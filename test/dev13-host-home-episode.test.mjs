@@ -3542,3 +3542,66 @@ test('intention-first unstarted resource admission refunds only the optional cal
  revision++;assert.equal(r.planner.inspectInstantThought().state,'none')
  assert.ok(!JSON.stringify(r.planner.status()).includes(thought))
 }))
+
+
+for(const variant of ['initial-admission','after-experience','retry-admission','stale-admission','provider'])test('Episode choice refunds only unstarted reservations and retains verified activity: '+variant,()=>temp(async dir=>{
+ let steps=0,motivations=0
+ const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{invokeMotivation:async()=>{motivations++;return '{}'}},onContinuationPrompt:(p,action,id,changeGeneration)=>{
+   steps++
+   if(steps===1&&variant==='after-experience')return {action:'inspect_exploration',id,bvid:BV}
+   if(steps===1&&variant==='retry-admission')return {action:'inspect_exploration',id,bvid:'BV1abcde9999'}
+   if(variant==='stale-admission')changeGeneration()
+   if(variant==='provider')throw Error('provider failed after admission')
+   throw new LifeResourceAdmissionError('life-resource-wait-timeout')
+ }})
+ const result=await r.planner.tick({force:true})
+ assert.equal(result.action,'browse_home');assert.equal(result.result,'verified-home-candidates')
+ assert.equal(r.planner.status().lifeRuns,r.modelCalls+motivations-(variant==='provider'?0:1))
+ assert.equal(r.planner.status().modelFailureStreak,variant==='provider'?1:0)
+ assert.equal(r.calls.filter(x=>x==='home').length,1)
+ assert.equal(r.calls.filter(x=>x==='metadata').length,variant==='after-experience'?1:0)
+ assert.equal(r.calls.includes('visual'),false)
+ assert.equal(result.continuation.reason,variant==='provider'?'model-unavailable':variant==='stale-admission'?'account-changed':'model-resource-deferred')
+ assert.equal(r.store.hasVerifiedVideoVisual(BV,scope),false)
+}))
+
+
+test('Episode preflight revocation before invoking the continuation model releases only that reservation',()=>temp(async dir=>{
+ let r,worldReads=0
+ r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{getLifeWorldEvidence:()=>{if(++worldReads===2)r.cfg.autonomousPlannerEnabled=false;return {}}},
+  onContinuationPrompt:()=>assert.fail('must not invoke after revocation')})
+ const out=await r.planner.tick({force:true})
+ assert.equal(worldReads,2);assert.equal(r.modelCalls,1);assert.equal(r.planner.status().lifeRuns,1)
+ assert.equal(out.result,'verified-home-candidates');assert.equal(out.continuation.reason,'life-read-scope-changed')
+ assert.deepEqual(r.calls,['home']);assert.equal(r.planner.status().modelFailureStreak,0)
+}))
+
+
+for(const lane of ['ordinary','episode'])for(const variant of ['abstract','copy','private-fragment','owner-fragment','same-turn-retain','changed-thought','invalid-shape','public-reject','private-invent','scope-revoked','private-stop','no-hint'])test('approved instantaneous curiosity uses a bounded abstract hint, independent public preparation and exact selection: '+lane+' '+variant,()=>temp(async dir=>{
+ const ownerSecret='锦绣温室未公开排期',secret='蓝瓷窗展览安排',thought='看见蓝瓷窗展览安排后突然想知道潮汐怎样改变海岸',hint='海岸侵蚀与潮汐机制',query='潮汐对海岸地貌的影响'
+ const proposal=variant==='copy'?thought:variant==='private-fragment'?secret:variant==='owner-fragment'?ownerSecret:variant==='invalid-shape'?'https://example.test':hint
+ const admitted=['abstract','public-reject','private-invent','scope-revoked','private-stop'].includes(variant)
+ let prepared=0,selected=0,continuations=0,r
+ const choice=id=>({action:'search_public_topic',...(id?{id}:{}),...(variant==='no-hint'?{}:{public_topic_proposal:proposal}),...(variant==='changed-thought'?{current_thought:'另一件私人念头'}:{}),...(variant==='same-turn-retain'?{intention_updates:[{op:'retain',text:hint}]}:{})})
+ r=rig(dir,{native:true,thoughtSupport:true,primary:lane==='ordinary'?'search_public_topic':'browse_home',searchMemory:{invokeMotivation:async p=>p.includes('verifiedExperience')?'{}':JSON.stringify({current_thought:thought}),getLifeOwnerContinuityContext:()=>({rows:[{memoryKind:'experience',source:'owner-dm',summary:'主人之前提起'+ownerSecret,at:T-1000}],isCurrent:()=>true})},
+ primaryChoice:()=>lane==='ordinary'?choice():{action:'browse_home'},
+ onContinuationPrompt:(p,_action,id)=>{
+   if(lane==='episode'&&++continuations===1){assert.ok(p.includes('public_topic_proposal'));return choice(id)}
+   return {action:'stop',stopReasonCode:'rest'}
+ },onSearchPrompt:p=>{
+   prepared++;const data=JSON.parse(p.split('\n').at(-1));assert.equal(data.publicTopicProposal,admitted?hint:undefined)
+   assert.ok(!p.includes(thought));assert.ok(!p.includes(secret));assert.ok(!p.includes(ownerSecret));assert.ok(!p.includes('另一件私人念头'))
+   if(variant==='scope-revoked')r.cfg.autonomousPlannerEnabled=false
+   return variant==='public-reject'?{action:'stop'}:{action:'search',topics:[query,...(admitted?[secret]:[])]}
+ },onPrivateSearchChoice:(p,data)=>{
+   selected++;assert.ok(data.publicTopicCandidates.includes(query));assert.ok(!data.publicTopicCandidates.includes(secret))
+   return variant==='private-stop'?{action:'stop'}:{action:'search',topic:variant==='private-invent'?hint:query}
+ }})
+ const result=await r.planner.tick({force:true})
+ assert.equal(prepared,1,JSON.stringify(result));assert.equal(selected,['public-reject','scope-revoked'].includes(variant)?0:1)
+ const successful=!['public-reject','scope-revoked','private-invent','private-stop'].includes(variant)
+ assert.equal(r.calls.includes('search'),successful,JSON.stringify(result))
+ const rows=r.store.intentions({includeClosed:true}).filter(x=>x.source==='self-public-search')
+ assert.equal(rows.length,successful?1:0);if(successful)assert.deepEqual(rows[0].publicSearchTopics,[query])
+ assert.ok(!JSON.stringify(r.planner.status()).includes(thought));assert.ok(!JSON.stringify(rows).includes(secret))
+}))

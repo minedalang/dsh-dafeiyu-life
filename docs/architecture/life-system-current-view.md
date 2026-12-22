@@ -1391,11 +1391,16 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   privateInner101 -.->|原独处模型也可自愿产生或修订| instantThought171
   instantThought171 -.->|仅原私域兼容的生活选择语境，不强制续写| retainOnly149
   instantThought171 -.->|显式进一步思考后的私域理解| privateInner101
-  publicTopics171["原公开主题隔离准备：仅既有公开语境；可停止"]
-  privateParams160 -.->|不交接私域念头| publicTopics171
+  publicTopics171["原公开主题独立准备：既有公开语境＋已核验可选通用知识线索；可改写或停止"]
+  privateParams160 -.->|不交接私域念头、原文或理由| publicTopics171
+  abstractTopicNow["原普通选择或续章已提供的即时念头：自愿抽象通用主题｜原形状与私域精确复制核验｜非搜索参数"]
+  instantThought171 -.->|自主选择搜索时有效且自愿提出| abstractTopicNow
+  abstractTopicNow -.->|只交接合格抽象线索| publicTopics171
+%% @code abstractTopicNow | lib/autonomous-planner.mjs | const publicTopicHint=
+%% @code abstractTopicNow | lib/autonomous-planner.mjs | const abstractHint=
   chooseTopic171["有即时或自愿保留想法：同一 Life 按准确公开候选自主选或停止｜原模型额度"]
   publicTopics171 -.->|独立公开候选| chooseTopic171
-  instantThought171 -.->|仅内部选择；不参与生成公开词| chooseTopic171
+  instantThought171 -.->|仅内部准确选择；不直接生成公开词| chooseTopic171
   retainedThoughts64 -.->|本轮已提供的准确快照| chooseTopic171
   thoughtRetention182 -.->|仅同次成功新增项，沿原范围和预算复核| chooseTopic171
   publicSearch171["原公开搜索权限、去重、实际读取与回执"]
@@ -2544,11 +2549,16 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   instantThought171 -.->|显式进一步思考后的私域理解| privateInner101
   localOwnerDecision286 -.->|原可选即时想法| instantThought171
   instantThought171 -.->|同一本地作用域接续| localOwnerDecision286
-  publicTopics171["原公开主题隔离准备：仅既有公开语境；可停止"]
-  privateParams160 -.->|不交接私域念头| publicTopics171
+  publicTopics171["原公开主题独立准备：既有公开语境＋已核验可选通用知识线索；可改写或停止"]
+  privateParams160 -.->|不交接私域念头、原文或理由| publicTopics171
+  abstractTopicNow["原普通选择或续章已提供的即时念头：自愿抽象通用主题｜原形状与私域精确复制核验｜非搜索参数"]
+  instantThought171 -.->|自主选择搜索时有效且自愿提出| abstractTopicNow
+  abstractTopicNow -.->|只交接合格抽象线索| publicTopics171
+%% @code abstractTopicNow | lib/autonomous-planner.mjs | const publicTopicHint=
+%% @code abstractTopicNow | lib/autonomous-planner.mjs | const abstractHint=
   chooseTopic171["有即时或自愿保留想法：同一 Life 按准确公开候选自主选或停止｜原模型额度"]
   publicTopics171 -.->|独立公开候选| chooseTopic171
-  instantThought171 -.->|仅内部选择；不参与生成公开词| chooseTopic171
+  instantThought171 -.->|仅内部准确选择；不直接生成公开词| chooseTopic171
   retainedThoughts64 -.->|本轮已提供的准确快照| chooseTopic171
   thoughtRetention182 -.->|仅同次成功新增项，沿原范围和预算复核| chooseTopic171
   publicSearch171["原公开搜索权限、去重、实际读取与回执"]
@@ -3846,11 +3856,16 @@ scopedWatch134 --> outbox
   privateInner101 -.->|原独处模型也可自愿产生或修订| instantThought171
   instantThought171 -.->|仅原私域兼容的生活选择语境，不强制续写| retainOnly149
   instantThought171 -.->|显式进一步思考后的私域理解| privateInner101
-  publicTopics171["原公开主题隔离准备：仅既有公开语境；可停止"]
-  privateParams160 -.->|不交接私域念头| publicTopics171
+  publicTopics171["原公开主题独立准备：既有公开语境＋已核验可选通用知识线索；可改写或停止"]
+  privateParams160 -.->|不交接私域念头、原文或理由| publicTopics171
+  abstractTopicNow["原普通选择或续章已提供的即时念头：自愿抽象通用主题｜原形状与私域精确复制核验｜非搜索参数"]
+  instantThought171 -.->|自主选择搜索时有效且自愿提出| abstractTopicNow
+  abstractTopicNow -.->|只交接合格抽象线索| publicTopics171
+%% @code abstractTopicNow | lib/autonomous-planner.mjs | const publicTopicHint=
+%% @code abstractTopicNow | lib/autonomous-planner.mjs | const abstractHint=
   chooseTopic171["有即时或自愿保留想法：同一 Life 按准确公开候选自主选或停止｜原模型额度"]
   publicTopics171 -.->|独立公开候选| chooseTopic171
-  instantThought171 -.->|仅内部选择；不参与生成公开词| chooseTopic171
+  instantThought171 -.->|仅内部准确选择；不直接生成公开词| chooseTopic171
   retainedThoughts64 -.->|本轮已提供的准确快照| chooseTopic171
   thoughtRetention182 -.->|仅同次成功新增项，沿原范围和预算复核| chooseTopic171
   publicSearch171["原公开搜索权限、去重、实际读取与回执"]
@@ -5010,11 +5025,16 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   privateInner101 -.->|原独处模型也可自愿产生或修订| instantThought171
   instantThought171 -.->|仅原私域兼容的生活选择语境，不强制续写| retainOnly149
   instantThought171 -.->|显式进一步思考后的私域理解| privateInner101
-  publicTopics171["原公开主题隔离准备：仅既有公开语境；可停止"]
-  privateParams160 -.->|不交接私域念头| publicTopics171
+  publicTopics171["原公开主题独立准备：既有公开语境＋已核验可选通用知识线索；可改写或停止"]
+  privateParams160 -.->|不交接私域念头、原文或理由| publicTopics171
+  abstractTopicNow["原普通选择或续章已提供的即时念头：自愿抽象通用主题｜原形状与私域精确复制核验｜非搜索参数"]
+  instantThought171 -.->|自主选择搜索时有效且自愿提出| abstractTopicNow
+  abstractTopicNow -.->|只交接合格抽象线索| publicTopics171
+%% @code abstractTopicNow | lib/autonomous-planner.mjs | const publicTopicHint=
+%% @code abstractTopicNow | lib/autonomous-planner.mjs | const abstractHint=
   chooseTopic171["有即时或自愿保留想法：同一 Life 按准确公开候选自主选或停止｜原模型额度"]
   publicTopics171 -.->|独立公开候选| chooseTopic171
-  instantThought171 -.->|仅内部选择；不参与生成公开词| chooseTopic171
+  instantThought171 -.->|仅内部准确选择；不直接生成公开词| chooseTopic171
   retainedThoughts64 -.->|本轮已提供的准确快照| chooseTopic171
   thoughtRetention182 -.->|仅同次成功新增项，沿原范围和预算复核| chooseTopic171
   publicSearch171["原公开搜索权限、去重、实际读取与回执"]

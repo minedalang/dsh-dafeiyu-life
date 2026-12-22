@@ -637,3 +637,28 @@ for(const variant of ['proceed','manual','quota','quiet','revoked','provider','r
   if(['proceed','manual'].includes(variant))assert.ok(x.traces.some(r=>r.kind==='free-motivation'&&r.code==='accepted'))
   if(variant==='resource')assert.equal(x.planner.status().modelFailureStreak,0)
 })
+
+
+for(const variant of ['quiet','after-motivation','stale-admission','stale-provider','provider'])test('local ordinary choice settles only an actually started model reservation: '+variant,async t=>{
+ let x,thinking=0,selectionCalls=0
+ const idea='想在窗边安静听风'
+ x=plannerFixture(t,{extra:variant==='quiet'?{}:{invokeMotivation:async p=>{if(++thinking===2){assert.ok(p.includes(idea));return '{}'}return JSON.stringify({current_thought:idea})}},answer:p=>{
+   if(++selectionCalls===2){assert.ok(p.includes(idea));return '{"action":"skip"}'}
+   if(['stale-admission','stale-provider'].includes(variant))x.setGeneration(5)
+   if(['provider','stale-provider'].includes(variant))throw Error('provider failure after admission')
+   throw new LifeResourceAdmissionError('life-resource-wait-timeout')
+ }})
+ const r=await x.planner.tick()
+ const status=x.planner.status()
+ assert.equal(status.lifeRuns,thinking+(['provider','stale-provider'].includes(variant)?1:0))
+ assert.equal(status.runs,status.lifeRuns)
+ assert.equal(status.modelFailureStreak,variant==='provider'?1:0)
+ assert.equal(x.ownerCalls,0)
+ assert.equal(x.ledger.retainedThoughts(SCOPE).length,0)
+ if(variant==='provider')assert.equal(r.skipped,'model-call-failed')
+ else if(['stale-admission','stale-provider'].includes(variant))assert.equal(r.skipped,'local-scope-changed')
+ else {assert.equal(r.diagnosticCode,'life-resource-deferred');assert.equal(r.result,'resource-deferred')}
+ if(variant==='quiet')assert.equal(status.lastAt,0)
+ else assert.equal(status.lastAt,NOW)
+ if(variant==='after-motivation'){x.advance();assert.equal((await x.planner.tick()).result,'voluntary-rest');assert.equal(selectionCalls,2)}
+})

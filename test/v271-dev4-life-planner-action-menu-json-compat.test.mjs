@@ -670,3 +670,25 @@ test('host failure after public-search scope revocation does not create a provid
  assert.equal(x.planner.status().modelRetryAt,0)
  assert.deepEqual(x.reads,[]);assert.deepEqual(x.memories,[])
 }))
+
+
+test('shared decision boundary preserves proof that scheduler rejection never started provider work after scope change',async()=>{
+ const {executeLifeDecision}=await import('../lib/life-agent-read-runtime.mjs')
+ const {LifeResourceAdmissionError}=await import('../lib/life-resource-scheduler.mjs')
+ let live=true
+ const out=await executeLifeDecision({isCurrent:()=>live,invoke:async()=>{live=false;throw new LifeResourceAdmissionError('life-resource-account-changed')}})
+ assert.deepEqual(out,{ok:false,reason:'life-decision-scope-changed',started:false})
+})
+
+
+test('ordinary primary preflight scope loss releases its booked but unstarted choice',()=>inDir(async dir=>{
+ const {createAutomaticSessionScope}=await import('../lib/session-integration-policy.mjs')
+ let revision=1,worldReads=0,calls=0
+ const automaticSession=createAutomaticSessionScope(()=>({mode:'autonomous-life',revision}))
+ const planner=createAutonomousPlanner({dataDir:dir,now:()=>NOW,automaticSession,getConfig:config,getTodos:()=>[TODO],getLifeAccountTag:()=>TAG,
+  getLifeWorldEvidence:()=>{worldReads++;revision++;return {}},invokeModel:async()=>{calls++;return '{"action":"skip"}'},
+  executeRead:async()=>assert.fail('no stale read'),updateTodo:async()=>assert.fail('no stale write'),reflect:async()=>assert.fail('no stale reflection')})
+ const r=await planner.tick({force:true})
+ assert.equal(worldReads,1);assert.equal(calls,0);assert.equal(r.skipped,'session-integration-paused')
+ assert.equal(planner.status().lifeRuns,0);assert.equal(planner.status().lastAt,0);assert.equal(planner.status().modelFailureStreak,0)
+}))

@@ -28,6 +28,7 @@ test('admission timeout before any model work neither charges Life quota nor poi
  assert.equal(r.planner.status().runs,0)
  assert.equal(r.planner.status().modelFailureStreak,0)
  assert.equal(r.planner.status().modelRetryAt,0)
+ assert.equal(r.planner.status().lastResult,'resource-deferred')
  assert.equal(r.events.status().pendingSocial,1,'same verified signal remains pending for later Life attention')
  const persisted=JSON.parse(readFileSync(join(dir,'autonomous-planner.json'),'utf8'))
  assert.equal(persisted.runs,0)
