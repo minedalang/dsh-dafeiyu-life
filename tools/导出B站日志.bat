@@ -640,6 +640,8 @@ inner_evidence=collections.Counter()
 context_row_coverage=collections.defaultdict(collections.Counter)
 choice_summary_coverage=collections.Counter()
 summary_inner_receipts=collections.Counter()
+summary_instant_receipts=collections.Counter()
+reselection_traces=collections.Counter()
 owner_contact_gates=collections.Counter()
 owner_expression_history=collections.Counter()
 owner_expression_recovered=0
@@ -665,6 +667,10 @@ if trace_root.is_dir():
             if v:row[k]=v
         steps=d.get('steps',[])
         if not isinstance(steps,list):steps=[]
+        if d.get('trigger')=='inner-life-reselection':
+            reselection_traces['trace']+=1
+            if any(isinstance(s,dict) and s.get('type')=='model-call' for s in steps):reselection_traces['model-call-recorded']+=1
+            if any(isinstance(s,dict) and s.get('type')=='model-choice' and s.get('code') in ('valid','model-accepted','valid-bundle') for s in steps):reselection_traces['valid-choice-recorded']+=1
         for s in steps:
             if not isinstance(s,dict) or s.get('type')!='context-evidence':continue
             kind=s.get('kind')
@@ -712,6 +718,10 @@ if trace_root.is_dir():
                     inner_evidence['private-inner-response/'+selection]+=1
             if s.get('type')=='context-evidence' and s.get('kind')=='instant-thought' and s.get('code') in ('accepted','released','offered-next-decision','offered-after-choice','format-rejected','not-proposed','not-proposed-carried'):
                 inner_evidence['instant-thought/'+s['code']]+=1
+            if s.get('type')=='context-evidence' and s.get('kind')=='inner-life-reselection' and s.get('code')=='requested':
+                inner_evidence['inner-life-reselection/requested']+=1
+            if s.get('type')=='context-evidence' and s.get('kind')=='private-instant-thought' and s.get('code') in ('accepted','released','format-rejected','not-proposed','not-proposed-carried'):
+                inner_evidence['private-instant-thought/'+s['code']]+=1
             if s.get('type')=='context-evidence' and s.get('kind')=='owner-idle-consideration' and s.get('code') in ('recorded','not-recorded'):
                 inner_evidence['owner-idle-consideration/'+s['code']]+=1
             if s.get('type')=='context-evidence' and s.get('kind')=='private-inner-format-recovery' and s.get('code') in ('reserved','not-available'):
@@ -747,7 +757,12 @@ if trace_root.is_dir():
                 part=choice_summary[key]
                 if part['menuRecords']:run_inner_menus[menu_key]=part['menuRecords']
                 if part['choiceRecords']:run_inner_choices[action]=part['choiceRecords']
-            if receipt is not None:summary_inner_receipts[receipt['state']+'/'+receipt['persistence']]+=1
+            if receipt is not None:
+                summary_inner_receipts[receipt['state']+'/'+receipt['persistence']]+=1
+                for field in ('instantThought','privateInstantThought'):
+                    status=receipt.get(field)
+                    if status in ('accepted','released','format-rejected','not-proposed','not-proposed-carried'):summary_instant_receipts[field+'/'+status]+=1
+                if receipt.get('reselectRequested') is True:summary_instant_receipts['reselectRequested']+=1
         elif d.get('detailTruncated') is True or len(steps)>=96:
             choice_summary_coverage['possibly-truncated']+=1
         else:choice_summary_coverage['retained-detail']+=1
@@ -1193,6 +1208,7 @@ if thought_root.is_dir():
 dump('life-continuity-diagnostics.json',{
     'traceFiles':len(trace_rows),'menuOccurrences':dict(inner_menus),'actualChoiceOccurrences':dict(inner_choices),
     'choiceSummaryCoverage':dict(choice_summary_coverage),'summarizedLatestInnerReceiptOccurrences':dict(summary_inner_receipts),
+    'summarizedLatestInnerInstantOccurrences':dict(summary_instant_receipts),'reselectionTraceOccurrences':dict(reselection_traces),
     'contextRowCoverage':{kind:dict(counts) for kind,counts in context_row_coverage.items()},
     'privateEvidenceOccurrences':dict(inner_evidence),'ownerContactGateOccurrences':dict(owner_contact_gates),'retainedThoughtLedgerCoverage':dict(thought_coverage),
     'retainedThoughtRows':thought_count,'hostClaimLedgerAvailable':isinstance(bridge_ledger,dict) and bridge_ledger.get('version')==1,

@@ -86,6 +86,7 @@ test('real console projection renders plain private text, revised times, clears 
  renderLifeInnerReceipt([{innerLife:{at:T,state:'considered',persistence:'saved',changed:1}}]);assert.match(elems['life-inner-receipt'].textContent,/已保存 1 项变更/)
  renderLifeInnerReceipt([{innerLife:{at:T,state:'considered',phase:'private-returned',materialCount:10,thoughtCount:0,persistence:'not-requested',persistenceCode:'not-proposed'}}]);assert.match(elems['life-inner-receipt'].textContent,/提供 10 条私域材料.*已有想法 0 条.*未提出想法变更.*未包含想法更新字段/)
  renderLifeInnerReceipt([{innerLife:{at:T,state:'considered',phase:'not-expanded',persistence:'not-attempted'}}]);assert.match(elems['life-inner-receipt'].textContent,/进一步私域思考未展开.*未进入有效保存步骤/)
+ renderLifeInnerReceipt([{innerLife:{at:T,state:'considered',phase:'private-completed',persistence:'not-requested',instantThought:'accepted',privateInstantThought:'released',reselectRequested:true}}]);assert.match(elems['life-inner-receipt'].textContent,/接纳即时念头.*主动放下即时念头.*自愿请求再次选择生活方向/)
  renderLifeInnerReceipt([{detailMayBeIncomplete:true,innerLife:null}]);assert.match(elems['life-inner-receipt'].textContent,/可能截断/)
  renderLifeInnerReceipt([],true);assert.match(elems['life-inner-receipt'].textContent,/暂不可用/)
 })
@@ -218,3 +219,18 @@ test('solitude receipt and later deep failure remain distinct; unknown response 
  const untrusted=projectInnerLifeReceipt({steps:[choice,{...evidence('private-inner-experiences','response-unavailable'),selection:'PRIVATE THOUGHT',httpStatus:900},result]})
  assert.equal(untrusted.responseCode,undefined);assert.equal(untrusted.httpStatus,undefined)
 })
+
+test('capped receipt keeps choice and deeper instant-thought statuses and voluntary reselect without private prose',()=>temp(dir=>{
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>A,now:()=>T})
+ const run=trace.begin({mode:'active'})
+ for(let i=0;i<96;i++)run.step('candidate-scan')
+ run.step('model-choice',{...choice,instantThought:'accepted',text:'PRIVATE BODY'})
+ run.step('context-evidence',{kind:'private-instant-thought',code:'released',text:'PRIVATE BODY'})
+ run.step('context-evidence',{kind:'inner-life-reselection',code:'requested'})
+ run.step('action-result',result)
+ run.finish({state:'finished'})
+ const item=trace.list().runs[0].innerLife
+ assert.equal(item.instantThought,'accepted');assert.equal(item.privateInstantThought,'released');assert.equal(item.reselectRequested,true)
+ assert.doesNotMatch(JSON.stringify(trace.list()),/PRIVATE BODY/)
+ assert.equal(projectInnerLifeReceipt({steps:[{...choice,instantThought:'PRIVATE BODY'},result]}).instantThought,undefined)
+}))

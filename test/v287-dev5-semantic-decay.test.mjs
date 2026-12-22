@@ -271,7 +271,7 @@ for(const engine of ['json','sqlite'])test(engine+' real experience, retained th
   assert.ok(p.includes(insight)&&p.includes(thought)&&p.includes(saved.id)&&p.includes(original.id))
   assert.match(p,/【可重新考虑的主观认识】/)
   assert.match(p,/不改变原证据/)
-  assert.match(p,/自主想法、真实经历、当前感受与长期主观认识可以自然联系/)
+  assert.match(p,/自己的经历、感受、念头与主观认识可以自然联系/)
   return {action:'consider_inner_life',recognition_update:{op:'revise',id:original.id,text:revised}}
  },{mixed:true})
  assert.equal(second.receipt.result,'inner-life-considered',JSON.stringify(second.receipt));assert.equal(second.prompts.length,2)

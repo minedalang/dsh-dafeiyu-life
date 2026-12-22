@@ -1429,10 +1429,16 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   solitudeChoice173 -.->|仅本轮明确 deepen_inner_life:true 且实际提供| privateInner101
   solitudePlain173 -.-> receipt172
   solitudePlain173 -.-> thoughtHome135
-  receipt173["原独处方向与后续深入思考分别结算；闭集服务异常证据"]
+  receipt173["原独处/深入阶段分别结算；即时念头匿名状态、长期保存与技术失败分离"]
   privateFormat172 -.-> receipt173
   solitudePlain173 -.-> receipt173
   receipt173 -.-> innerReceipt135
+  voluntaryReselect["深入后明确自愿 reselect_life；原账号/Session、时窗与剩余额度内重新扫描；最多一次，不自动执行"]
+  privateInner101 -.->|可选请求，不含行动目标| voluntaryReselect
+  voluntaryReselect -.->|新鲜合法主菜单；独立决策轨迹| planner
+  voluntaryReselect -.->|匿名请求及后继独立回执| receipt173
+%% @code voluntaryReselect | lib/autonomous-planner.mjs | const reselectRequested=allowReselect
+%% @code voluntaryReselect | lib/life-decision-trace.mjs | reselectRequested:bounded.some
 %% @code solitudeChoice173 | lib/life-continuation.mjs | export const isInnerLifeChoice=
 %% @code solitudeChoice173 | lib/autonomous-planner.mjs | const deepenInner=choice.action===
 %% @code solitudePlain173 | lib/autonomous-planner.mjs | code:'solitude-completed'

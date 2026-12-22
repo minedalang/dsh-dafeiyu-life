@@ -330,7 +330,7 @@ for(const action of ['talk_to_owner','skip','consider_inner_life','budget'])test
 test('empty local scheduled window can independently retain the first thought within one existing call',async t=>{
  const thought='即使没有现成经历，也可以慢慢整理自己的想法'
  const x=plannerFixture(t,{ready:false,answer:p=>{
-   assert.match(p,/没有既有想法或外部材料也成立/);assert.doesNotMatch(p,/"action":"talk_to_owner"/)
+   assert.match(p,/没有材料也成立/);assert.doesNotMatch(p,/"action":"talk_to_owner"/)
    return JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'retain',text:thought}]})
  }})
  const result=await x.planner.tick()
@@ -582,4 +582,26 @@ for(const mixed of [false,true])test('local solitude reports incomplete material
  const receipt=projectInnerLifeReceipt({steps:x.traces.filter(row=>row.stage).map(({stage,...row})=>({type:stage,...row}))})
  assert.equal(receipt.materialCount,full);assert.equal(receipt.state,'considered');assert.equal(receipt.persistence,'not-requested')
  assert.doesNotMatch(JSON.stringify(x.traces),/合成私域经历长材料|短且完整的私域经历/)
+})
+
+for(const variant of ['proceed','quota','scope'])test('local deeper solitude can request another natural choice without platform access: '+variant,async t=>{
+ let x,n=0
+ x=plannerFixture(t,{extra:{getLocalInnerExperiences:()=>({rows:[{summary:'合成经历'}],isCurrent:()=>true})},answer:p=>{
+  n++
+  if(n===1)return '{"action":"consider_inner_life","deepen_inner_life":true}'
+  if(n===2){
+   assert.match(p,/reselect_life/)
+   if(variant==='scope')x.setGeneration(5)
+   return '{"action":"consider_inner_life","reselect_life":true,"current_thought":"窗边的风"}'
+  }
+  assert.match(p,/刚才独处后你自愿/)
+  assert.match(p,/窗边的风/)
+  return '{"action":"skip"}'
+ }})
+ if(variant==='quota')x.cfg.autonomousPlannerDailyLimit=2
+ const r=await x.planner.tick()
+ assert.equal(x.ownerCalls,0)
+ if(variant==='proceed'){assert.equal(n,3);assert.equal(r.reselection.result,'voluntary-rest')}
+ else if(variant==='quota'){assert.equal(n,2);assert.equal(r.reselection.skipped,'quota')}
+ else{assert.equal(n,2);assert.equal(r.reselection,undefined)}
 })
