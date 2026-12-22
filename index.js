@@ -9352,6 +9352,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     hasVerifiedLifeVideoVisual:(bvid,tag)=>lifeOpportunities.hasVerifiedVideoVisual(bvid,tag),
     recheckWillingness:task=>dualContextAgency.assessReadExecution({task}),
     invokeModel:(prompt,maxChars)=>invokeInteractionPrompt(prompt,maxChars,{modelRoute:'behaviorDecision'}),
+    invokeMotivation:(prompt,maxChars)=>invokeInteractionPrompt(prompt,maxChars,{modelRoute:'behaviorDecision'}),
     executeRead:(id,{viewDepth,guard}={})=>{
       const current=currentLifePlans({includeClosed:true}).find(x=>x.id===id)
       if(!current||WRITE_TODO_TYPES.has(current.type))return {ok:false,error:'自主调度不允许写入型待办'}
@@ -12010,7 +12011,12 @@ logger:{warn:m=>log('社交意图：'+m)}
           if(!current())return sendJson(res,409,{ok:false,error:'当前平台生活作用域不可用'},{'cache-control':'no-store'})
           const rows=lifeOpportunities.retainedThoughts(scope)
           if(!current()||!Array.isArray(rows))return sendJson(res,409,{ok:false,error:'自主想法作用域已改变，请刷新'},{'cache-control':'no-store'})
-          return sendJson(res,200,{ok:true,retainedThoughts:rows.map(({id,text,createdAt,updatedAt})=>({id,text,createdAt,updatedAt}))},{'cache-control':'no-store'})
+          // Raw instantaneous text follows the already established explicit
+          // same-origin owner and loopback-only private-view boundary.
+          const local=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||''))
+          const instantThought=local?autonomousPlanner.inspectInstantThought():{state:'unavailable'}
+          if(!current())return sendJson(res,409,{ok:false,error:'自主想法作用域已改变，请刷新'},{'cache-control':'no-store'})
+          return sendJson(res,200,{ok:true,instantThought,retainedThoughts:rows.map(({id,text,createdAt,updatedAt})=>({id,text,createdAt,updatedAt}))},{'cache-control':'no-store'})
         }catch{return sendJson(res,500,{ok:false,error:'自主想法暂时无法读取'},{'cache-control':'no-store'})}
       }
       if(!platformReady()){

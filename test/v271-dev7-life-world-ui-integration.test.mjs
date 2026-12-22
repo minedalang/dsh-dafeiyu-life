@@ -151,5 +151,5 @@ test('原 Planner 不以已有探索的步骤数压过新线索，暂停和未�
  const world=prompt.split('\n').flatMap(line=>{try{return [JSON.parse(line)]}catch{return []}}).find(row=>Array.isArray(row?.lifeIntentions))
  assert.deepEqual(world.lifeIntentions.map(row=>row.id),['new-a','new-b','old-long'])
  assert.equal(reads,0)
- assert.ok(prompt.includes('已有探索的历史长度、候选排列与时钟不代表更值得选择'))
+ assert.ok(prompt.includes('候选顺序、历史进度和时钟不代表优先级'))
 }))

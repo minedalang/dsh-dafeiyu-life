@@ -37,7 +37,7 @@ const validVisual={ok:true,action:'watch',bvid:BV,viewDepth:'standard',info:{bvi
  {kind:'preview_visual_analysis',status:'analyzed',timePointsMs:[5000,10000]}]},
  perceptionHandoff:{video:{source:'low-resolution-preview',frameCount:2,frameTimesMs:[5000,10000],modelDescription:'真实场景变化'}}}
 const temp=async run=>{const dir=mkdtempSync(join(tmpdir(),'life-host-home-'));try{await run(dir)}finally{rmSync(dir,{recursive:true,force:true})}}
-function rig(dir,{choices=['inspect_exploration','observe_video','stop'],proof=candidates,changeDuringRead=false,visual=validVisual,selectionMode='ok',native=false,homeEnabled=true,primary='browse_home',searchChoice='search',capabilityUnavailable=false,now=()=>T,primaryChoice=null,seedThoughts=[],hostReply=null,encounter=null,searchMemory={},onSearchPrompt=null,onPrivateSearchChoice=null,onContinuationPrompt=null,thoughtSupport=false}={}){
+function rig(dir,{choices=['inspect_exploration','observe_video','stop'],proof=candidates,changeDuringRead=false,visual=validVisual,selectionMode='ok',native=false,homeEnabled=true,primary='browse_home',searchChoice='search',capabilityUnavailable=false,now=()=>T,primaryChoice=null,seedThoughts=[],hostReply=null,encounter=null,searchMemory={},onSearchPrompt=null,onPrivateSearchChoice=null,onContinuationPrompt=null,thoughtSupport=false,onVisualCommitted=null}={}){
  const cfg={...config(),homeRecommendationsEnabled:homeEnabled,agentFollowEnabled:Boolean(encounter)},calls=[],prompts=[];let current=true,modelCalls=0,accountGeneration=0
  const store=createLifeOpportunities({stateDir:dir,getCredential:()=>cred,now})
  if(seedThoughts.length)assert.ok(store.updateThoughts({accountTag:scope,offered:[],updates:seedThoughts.map(text=>({op:'retain',text})),isCurrent:()=>true}).ok)
@@ -58,7 +58,7 @@ function rig(dir,{choices=['inspect_exploration','observe_video','stop'],proof=c
   recordLifeVideoSelection:async args=>{calls.push('selection');assert.equal(args.bvid,BV);assert.equal(args.title,'实际核验标题');assert.equal(args.scope,scope);assert.equal(args.isCurrent(),true);if(selectionMode==='revoked')accountGeneration++;if(selectionMode==='error')throw Error('ledger unavailable');return {ok:selectionMode==='ok',...(encounter?{creatorEncounter:encounter}:{})}},
   getLifeWriteEvidence:async bvid=>({ok:true,bvid,title:'实际核验标题'}),
   executeLifeVideoObservation:async args=>{calls.push('visual');assert.equal(args.bvid,BV);assert.equal(args.isCurrent(),true);return typeof visual==='function'?visual():visual},
-  recordLifeVideoVisual:(...a)=>store.recordVideoVisual(...a),hasVerifiedLifeVideoVisual:(...a)=>store.hasVerifiedVideoVisual(...a),
+  recordLifeVideoVisual:(...a)=>{const result=store.recordVideoVisual(...a);if(result?.ok===true)onVisualCommitted?.(a[0]);return result},hasVerifiedLifeVideoVisual:(...a)=>store.hasVerifiedVideoVisual(...a),
   canLifeSearchPublicTopic:()=>native,publicTopicAvailable:(...a)=>store.publicTopicAvailable(...a),beginLifePublicTopic:(...a)=>store.beginPublicTopicExploration(...a),
   executeLifePublicTopicSearch:async(topic,tag,generation,isCurrent)=>{assert.equal(tag,scope);assert.equal(isCurrent(),true);calls.push('search');return {ok:true,topic,videos:candidates.videos}},
   invokeModel:async (prompt,maxChars)=>{prompts.push(prompt);const n=modelCalls++;if(hostReply)return hostReply(prompt,maxChars,n);if(n===0&&primaryChoice)return JSON.stringify(primaryChoice(store));if(n===0)return JSON.stringify(primary==='search_public_topic'?{action:primary}:{action:primary,reason:'想随便看看',...(primary==='use_capability'?{capability:'bilibili.video-explore'}:{})});
@@ -3337,4 +3337,208 @@ test('verified thought reference is voluntary, one-input-only and does not persi
   r.advance(60)
  }
  assert.equal(r.calls,4);assert.equal(r.external,0);assert.equal(r.store.retainedThoughts(scope).length,1)
+}))
+
+test('intention-first actual ordinary planner takes private free thought before any menu and delivers it to the chosen capability, then revises after verified visual experience',()=>temp(async dir=>{
+ let r,phase=0
+ const first='想了解纸飞机在气流中为什么旋转',after='画面让自己想起了空气阻力',notes='画面中纸飞机越过木桌后落下'
+ const prompts=[],trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ r=rig(dir,{native:true,thoughtSupport:true,visual:{...validVisual,perceptionHandoff:{video:{...validVisual.perceptionHandoff.video,modelDescription:notes}}},searchMemory:{
+  beginDecisionTrace:o=>trace.begin(o),
+  getLifeOwnerContinuityContext:()=>({rows:[{memoryKind:'experience',source:'owner-dm',summary:'上一段合法低敏交流经历。'.repeat(80),at:T-1000}],isCurrent:()=>true}),
+  invokeMotivation:async p=>{
+   prompts.push(p);assert.match(p,/^【Life 自主意愿 · 尚未提供行为候选】/);assert.doesNotMatch(p,/【本轮真正允许的动作|当前待办等专业能力行为菜单|"action":"browse_home"/)
+   if(prompts.length===1){assert.ok(!r.calls.length);return JSON.stringify({current_thought:first})}
+   if(p.includes('"kind":"video-metadata"'))assert.ok(p.includes('实际核验标题'),'new metadata must survive the original context budget')
+   if(p.includes(notes)){assert.ok(r.store.hasVerifiedVideoVisual(BV,scope));return JSON.stringify({current_thought:after})}
+   return '{}'
+  }},
+  primaryChoice:()=>{assert.equal(r.planner.inspectInstantThought().text,first);return {action:'browse_home'}},
+  onContinuationPrompt:(p,_action,id)=>{
+   if(phase===0){assert.ok(p.includes(first));phase++;return {action:'inspect_exploration',id,bvid:BV}}
+   if(phase===1){assert.ok(p.includes(first));phase++;return {action:'observe_video',id,bvid:BV,viewDepth:'standard'}}
+   assert.ok(p.includes(after));assert.equal(r.planner.inspectInstantThought().text,after);phase++;return {action:'stop'}
+  }})
+ const result=await r.planner.tick({force:true})
+ assert.equal(result.action,'browse_home',JSON.stringify(result));assert.equal(phase,3,JSON.stringify(result));assert.ok(prompts.length>=2)
+ assert.deepEqual(r.planner.inspectInstantThought(),{state:'current',text:after,at:T,phase:'experience',receipt:'not-proposed-carried'})
+ assert.equal(r.store.retainedThoughts(scope).length,0);assert.equal(r.planner.status().lifeRuns,r.modelCalls+prompts.length)
+ assert.doesNotMatch(JSON.stringify(r.planner.status()),/想了解纸飞机|空气阻力/)
+ assert.doesNotMatch(JSON.stringify(trace.list()),/想了解纸飞机|空气阻力/)
+ assert.ok(trace.list().runs[0].steps.some(x=>x.kind==='free-motivation'&&x.code==='accepted'))
+}))
+for(const mode of ['no-thought','release','invalid','quota','provider-failure','scope-change'])test('intention-first actual ordinary planner preserves optional thought, scope and shared model budget: '+mode,()=>temp(async dir=>{
+ let generation=0,revision=0,thoughtCalls=0,choices=0
+ const thought='想知道鲸鱼的声音怎样传播',cfg={...config(),homeRecommendationsEnabled:false,autonomousPlannerDailyLimit:mode==='quota'?1:8}
+ const store=createLifeOpportunities({stateDir:dir,getCredential:()=>cred,now:()=>T})
+ const events=createLifeAgentEvents({stateDir:dir,getAccountTag:()=>scope,now:()=>T})
+ const automaticSession=createAutomaticSessionScope(()=>({mode:'autonomous-life',revision}))
+ const planner=createAutonomousPlanner({dataDir:dir,now:()=>T,automaticSession,getConfig:()=>cfg,getTodos:()=>[],getLifeAccountTag:()=>scope,getLifeAccountGeneration:()=>generation,
+  getLifeEvents:()=>events.peek(),offerLifeWake:x=>events.offer(x),settleLifeEvents:(...a)=>events.settle(...a),getLifeEventStatus:()=>events.status(),
+  getOwnerChatReadiness:()=>({eligible:true,idleEligible:true,mainAvailable:true}),
+  getRetainedThoughts:tag=>store.retainedThoughts(tag),updateRetainedThoughts:req=>store.updateThoughts(req),
+  invokeMotivation:async p=>{
+   thoughtCalls++;assert.doesNotMatch(p,/"action":"talk_to_owner"/)
+   if(mode==='provider-failure')throw Error('provider unavailable')
+   if(mode==='scope-change')generation++
+   if(mode==='invalid')return JSON.stringify({action:'talk_to_owner',current_thought:thought})
+   return JSON.stringify(mode==='no-thought'?{}:{current_thought:thought})
+  },invokeModel:async p=>{
+   choices++;assert.equal(p.includes(thought),mode==='release')
+   if(mode==='invalid')assert.equal(planner.inspectInstantThought().receipt,'format-rejected','malformed free phase is visible before a later legal choice')
+   assert.match(p,/"action":"talk_to_owner"/)
+   return JSON.stringify(mode==='release'?{action:'skip',current_thought:null}:{action:'skip'})
+  },executeRead:()=>assert.fail('not allowed'),updateTodo:()=>assert.fail('not allowed'),reflect:()=>assert.fail('not allowed'),runOwnerChat:()=>assert.fail('not allowed')})
+ const result=await planner.tick({force:true})
+ assert.equal(thoughtCalls,mode==='quota'?0:1)
+ assert.equal(choices,['provider-failure','scope-change'].includes(mode)?0:1,JSON.stringify(result))
+ assert.equal(planner.status().lifeRuns,thoughtCalls+choices)
+ assert.equal(planner.inspectInstantThought().state,mode==='release'?'released':'none')
+ if(mode==='invalid')assert.equal(planner.inspectInstantThought().receipt,'not-proposed','the later legal choice independently settles omission')
+ assert.equal(store.retainedThoughts(scope).length,0)
+ revision++;assert.equal(planner.inspectInstantThought().state,'none')
+}))
+
+test('free motivation is not indirectly seeded by candidate-ranked public memories; the subsequent choice retains the exact original evidence',()=>temp(async dir=>{
+ const cue={id:'a'.repeat(24),source:'interest-milestone',topic:'候选甲的飞行原理'}
+ const independent='独立长期兴趣是海洋生物',recentTitle='最近真正观察过水母',directTitle='候选关联纸飞机的旧观察',related='按候选检索出的旧公开视频摘要'
+ const visual=(bvid,title,recallRoute,memoryId)=>({bvid,title,recallRoute,memoryId,source:'decoded-public-video',frameCount:3,at:T-60000,sceneNotes:['透明物体在水中缓慢上升']})
+ const visualRows=[visual(BV,directTitle,'direct','e-'+'a'.repeat(18)),visual(OTHER,recentTitle,'recent','e-'+'b'.repeat(18))]
+ let freePrompt='',worldReads=0,visualReads=0
+ const r=rig(dir,{native:true,thoughtSupport:true,primary:'skip',searchMemory:{
+  getLifeIntentionCues:()=>[cue],
+  getRecentLifeVideoMemory:async opts=>{visualReads++;assert.ok(opts.queries.includes(cue.topic));return visualRows},
+  validateLifeVideoMemory:()=>true,
+  getLifeWorldEvidence:opts=>{worldReads++;assert.equal(opts.query,cue.topic);return {interests:[{topic:independent,stage:'core'}],episodes:[{kind:'watch',stage:'clear',bvid:BV,summary:related,visibility:'public-event'}]}},
+  invokeMotivation:async p=>{freePrompt=p;return JSON.stringify({current_thought:'今天想弄明白水母怎么游动'})}
+ }})
+ const result=await r.planner.tick({force:true})
+ assert.equal(result.result,'voluntary-rest',JSON.stringify(result));assert.equal(worldReads,1);assert.equal(visualReads,1)
+ assert.ok(freePrompt.includes(independent));assert.ok(freePrompt.includes(recentTitle));assert.ok(!freePrompt.includes(directTitle));assert.ok(!freePrompt.includes(related));assert.ok(!freePrompt.includes(cue.topic))
+ assert.equal(r.prompts.length,1);assert.ok(r.prompts[0].includes(directTitle));assert.ok(r.prompts[0].includes(related));assert.ok(r.prompts[0].includes(cue.topic));assert.ok(r.prompts[0].includes('今天想弄明白水母怎么游动'))
+ assert.equal(r.planner.status().lifeRuns,2);assert.equal(r.calls.length,0)
+}))
+
+test('intention-first private thought may choose an entirely new public direction without exposing its private text to query generation',()=>temp(async dir=>{
+ let r,publicProposal=false,privateChoice=false
+ const thought='想了解鲸鱼的声音与海水的关系'
+ r=rig(dir,{native:true,thoughtSupport:true,primary:'search_public_topic',searchMemory:{
+  invokeMotivation:async p=>JSON.stringify(p.includes('verifiedExperience')?{}:{current_thought:thought})
+ },primaryChoice:()=>{assert.equal(r.planner.inspectInstantThought().text,thought);return {action:'search_public_topic'}},
+ onSearchPrompt:p=>{publicProposal=true;assert.ok(!p.includes(thought));return {action:'search',topics:['鲸鱼声学','云层变化']}},
+ onPrivateSearchChoice:(p,data)=>{privateChoice=true;assert.ok(p.includes(thought));assert.ok(data.publicTopicCandidates.includes('鲸鱼声学'));return {action:'search',topic:'鲸鱼声学'}},
+ choices:['stop']})
+ const result=await r.planner.tick({force:true})
+ assert.equal(result.action,'search_public_topic',JSON.stringify(result));assert.equal(result.result,'verified-search-results',JSON.stringify(result))
+ assert.ok(publicProposal&&privateChoice);assert.ok(r.calls.includes('search'));assert.equal(r.store.retainedThoughts(scope).length,0)
+}))
+test('manual ordinary consideration with no candidate and empty retained thoughts can consider inner life with no extra call',()=>temp(async dir=>{
+ const r=innerLifeRig(dir,{seed:false,extra:{invokeMotivation:()=>assert.fail('quiet single decision must not create extra call')},reply:()=>({action:'consider_inner_life',current_thought:'只是想安静地待一会儿'})})
+ const result=await r.planner.tick({force:true})
+ assert.equal(result.result,'inner-life-considered',JSON.stringify(result));assert.equal(r.calls,1)
+ assert.equal(r.planner.inspectInstantThought().text,'只是想安静地待一会儿');assert.equal(r.external,0)
+}))
+
+for(const scenario of ['verified','failed-receipt','skipped-without-proof','model-failure-after-receipt'])test('intention-first non-Episode verified action has a final independent inner opportunity: '+scenario,()=>temp(async dir=>{
+ const first='想整理最近的经历',after='整理后对自己的习惯有了新的认识'
+ let calls=0,reflected=0
+ const r=innerLifeRig(dir,{seed:false,extra:{
+  reflectionStatus:()=>({canAutoReflect:true}),
+  reflect:async()=>{reflected++;return scenario==='failed-receipt'?{ok:false}:scenario==='skipped-without-proof'?{ok:true,skipped:'account-scope-unavailable'}:{ok:true,receiptId:'reflection-run:fixture'}},
+  invokeMotivation:async p=>{
+   calls++; if(calls===1){assert.equal(reflected,0);return JSON.stringify({current_thought:first})}
+   assert.equal(reflected,1);assert.ok(p.includes('"verifiedExperience":{"action":"reflect","result":"completed"}'))
+   assert.doesNotMatch(p,/"action":"skip"|【本轮真正允许的动作/)
+   if(scenario==='model-failure-after-receipt')throw Error('provider failed after receipt')
+   return JSON.stringify({current_thought:after})
+  }},reply:({p})=>{assert.ok(p.includes(first));return {action:'reflect'}}})
+ const result=await r.planner.tick({force:true})
+ assert.equal(result.action,'reflect',JSON.stringify(result));assert.equal(result.result,scenario==='failed-receipt'?'skipped':'completed',JSON.stringify(result))
+ assert.equal(calls,['failed-receipt','skipped-without-proof'].includes(scenario)?1:2);assert.equal(reflected,1);assert.equal(r.planner.inspectInstantThought().text,scenario==='verified'?after:first)
+ assert.equal(r.store.retainedThoughts(scope).length,0);assert.equal(r.planner.status().lifeRuns,calls+1)
+}))
+
+test('intention-first terminal verified video can have a final private thought without another action choice',()=>temp(async dir=>{
+ let r,motivationCalls=0,actions=0
+ const note='纸飞机越过一张木桌后落下',terminal='那一刻让我想起自己以前的好奇心'
+ r=rig(dir,{native:true,thoughtSupport:true,visual:{...validVisual,perceptionHandoff:{video:{...validVisual.perceptionHandoff.video,modelDescription:note}}},
+  // The fixture commits the genuine visual receipt before simulating an
+  // already completed canonical Episode. No invented visual or write receipt.
+  onVisualCommitted:id=>{
+   assert.ok(r.store.hasVerifiedVideoVisual(BV,scope))
+   const file=join(dir,'life-opportunities',scope+'.json'),data=JSON.parse(readFileSync(file,'utf8'))
+   const ep=data.intentions.find(x=>x.id===id);ep.status='completed';ep.episodeStatus='completed'
+   writeFileSync(file,JSON.stringify(data)+'\n')
+  },
+  searchMemory:{invokeMotivation:async p=>{
+   motivationCalls++;if(p.includes(note)){assert.ok(r.store.hasVerifiedVideoVisual(BV,scope));return JSON.stringify({current_thought:terminal})}
+   return '{}'
+  }},
+  primaryChoice:()=>({action:'browse_home'}),
+  onContinuationPrompt:(_p,_a,id)=>{actions++;assert.ok(actions<=2,'a closed Episode cannot offer another action');return actions===1?{action:'inspect_exploration',id,bvid:BV}:{action:'observe_video',id,bvid:BV,viewDepth:'standard'}}
+ })
+ const result=await r.planner.tick({force:true})
+ assert.equal(result.action,'browse_home',JSON.stringify(result));assert.equal(result.continuation.reason,'no-current-intention')
+ assert.ok(result.continuation.episodeCompleted);assert.equal(actions,2);assert.equal(motivationCalls,3)
+ assert.equal(r.planner.inspectInstantThought().text,terminal);assert.equal(r.planner.inspectInstantThought().phase,'experience')
+ assert.equal(r.events.status().videoStartsToday,1)
+}))
+
+for(const mode of ['verified','unknown'])test('intention-first can think after a fully verified write bundle but never treats an uncertain child as success: '+mode,()=>temp(async dir=>{
+ let r,writes=0,terminalCalls=0,freeCalls=0
+ const note='纸飞机在木桌上停住后被轻轻抬起',terminal='刚完成了公开互动，想先安静一会儿'
+ const writer=async (sub,tag,{decisionCurrent})=>{assert.equal(tag,scope);assert.equal(decisionCurrent(),true);writes++;return mode==='unknown'&&writes===2?{ok:false,status:'uncertain'}:{ok:true,status:'verified'}}
+ writer.prepareBundle=async(actions,tag,{decisionCurrent})=>{assert.equal(decisionCurrent(),true);assert.equal(tag,scope);assert.equal(actions.length,2);return {ok:true,proof:{id:'proof'}}}
+ writer.cancelBundle=()=>{}
+ r=rig(dir,{native:true,thoughtSupport:true,visual:{...validVisual,perceptionHandoff:{video:{...validVisual.perceptionHandoff.video,modelDescription:note}}},searchMemory:{
+  getLifePublicWriteVoice:()=> '同一角色',executeLifeWrite:writer,startLifeWriteBundle:(...a)=>r.store.startWriteBundle(...a),recordLifeWriteBundleChild:(...a)=>r.store.recordWriteBundleChild(...a),
+  invokeMotivation:async p=>{freeCalls++;if(!p.includes('"actions":["collect_video","comment_video"]'))return '{}';terminalCalls++;assert.equal(writes,2);assert.match(p,/verified-public-action/);return JSON.stringify({current_thought:terminal})}
+ },hostReply:(p,max,n)=>{
+  if(p.startsWith('【Life 独立公开措辞】'))return JSON.stringify({parameters:[{action:'collect_video',folderTitle:'纸飞机'},{action:'comment_video',text:'这些细节真有意思'}]})
+  if(n===0)return '{"action":"browse_home"}'
+  const id=r.store.continuations()[0]?.id
+  if(n===1)return JSON.stringify({action:'inspect_exploration',id,bvid:BV})
+  if(n===2)return JSON.stringify({action:'observe_video',id,bvid:BV,viewDepth:'standard'})
+  assert.equal(n,3,'final cognition must not start another menu choice')
+  return JSON.stringify({action:'write_bundle',id,bvid:BV,actions:[{action:'collect_video'},{action:'comment_video',expressionStyle:'curious'}]})
+ }})
+ Object.assign(r.cfg,{autoVideoCollect:true,autoComment:true,commentDailyLimit:5,commentPerRound:1})
+ const out=await r.planner.tick()
+ assert.equal(writes,2);assert.equal(out.continuation.reason,mode==='verified'?'bundle-writes-verified':'bundle-write-unknown')
+ assert.equal(terminalCalls,mode==='verified'?1:0);assert.equal(r.modelCalls,5)
+ assert.equal(r.planner.status().lifeRuns,r.modelCalls+freeCalls)
+ assert.equal(r.planner.inspectInstantThought().text,mode==='verified'?terminal:undefined)
+ assert.equal(r.store.retainedThoughts(scope).length,0)
+}))
+
+test('intention-first preserves the original isolated public-search budget and does not take the reserved action slots',()=>temp(async dir=>{
+ let r,calls=0
+ r=rig(dir,{native:true,thoughtSupport:true,homeEnabled:false,primary:'search_public_topic',searchMemory:{invokeMotivation:async()=>{calls++;return '{}'}},
+  onSearchPrompt:()=>({action:'search',topic:'天文学'}),choices:['stop']})
+ r.cfg.autonomousPlannerDailyLimit=3
+ const result=await r.planner.tick({force:true})
+ assert.equal(result.action,'search_public_topic',JSON.stringify(result));assert.equal(result.result,'verified-search-results');assert.equal(calls,0)
+ assert.ok(r.calls.includes('search'));assert.equal(r.planner.status().lifeRuns,3)
+}))
+
+test('intention-first new private phase cannot be called by the dedicated manual video diagnostic',()=>temp(async dir=>{
+ const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{invokeMotivation:()=>assert.fail('diagnostic cannot run inner life')}})
+ const result=await r.planner.startManualVideo()
+ assert.equal(result.started,true,JSON.stringify(result));assert.equal(r.planner.inspectInstantThought().state,'none')
+ assert.ok(r.store.hasVerifiedVideoVisual(BV,scope))
+}))
+
+test('intention-first unstarted resource admission refunds only the optional call, preserves the original ordinary decision and exact scope',()=>temp(async dir=>{
+ let revision=0,attempt=0
+ const thought='原本想眺望远处的天空'
+ const automaticSession=createAutomaticSessionScope(()=>({mode:'autonomous-life',revision}))
+ const r=innerLifeRig(dir,{seed:false,extra:{
+  automaticSession,getOwnerChatReadiness:()=>({eligible:true,idleEligible:true,mainAvailable:true}),
+  invokeMotivation:()=>{attempt++;throw new LifeResourceAdmissionError('test-resource-busy')}
+ },reply:()=>({action:'skip',current_thought:thought})})
+ const result=await r.planner.tick({force:true})
+ assert.equal(result.action,'skip',JSON.stringify(result));assert.equal(attempt,1);assert.equal(r.calls,1)
+ assert.equal(r.planner.status().lifeRuns,1);assert.equal(r.planner.inspectInstantThought().text,thought)
+ revision++;assert.equal(r.planner.inspectInstantThought().state,'none')
+ assert.ok(!JSON.stringify(r.planner.status()).includes(thought))
 }))

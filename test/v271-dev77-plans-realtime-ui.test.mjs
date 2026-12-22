@@ -125,3 +125,31 @@ test('A10 local plans read the exact private view, never invoke platform loaders
  assert.match(html,/panel-plans\[data-local-only="true"\]>:not\(#local-life-plans\)\{display:none!important\}/)
  assert.match(host,/getThoughtReadScope:localOwnerThoughtReadScope/);assert.match(host,/Boolean\(localOwnerThoughtReadScope\(\)\)&&explicitManagementIntent\(req\)/)
 })
+
+// Exercise the real stream scheduling and narrow thought projection coordination,
+// including a hint arriving during an unrelated in-flight Life reconciliation.
+test('instant thought refresh is not starved by continuous hints or a busy full-life snapshot',async()=>{
+ const from=ui.indexOf('  let lifeStream=null,lifeStreamDebounce=null;'),to=ui.indexOf('  const lifeReconcileTimer=',from)
+ assert.ok(from>0&&to>from)
+ const timers=[],thoughts=[],broad=[]
+ const scope={cancelled:false,loading:false},env={
+  navigationScope:scope,active:'life-agent',onboarding:{capabilities:{active:{persona:false}}},document:{hidden:false},
+  platformUIReady:()=>true,setTimeout:fn=>{timers.push(fn);return timers.length},
+  refreshLiveNow:()=>new Promise(resolve=>broad.push(resolve)),
+  loadLifeBehaviorTree:async()=>{},loadLifeNowTimeline:async()=>{},loadLifeVideoGallery:async()=>{},
+  loadLifeInnerThoughts:(_opt,owner)=>new Promise(resolve=>thoughts.push({owner,resolve}))
+ }
+ const api=runInNewContext(ui.slice(from,to)+'\n;({reconcileVisibleLife,scheduleLifeChange,flushLifeChanges,refreshVisibleLifeThoughts})',env)
+ const spin=()=>new Promise(resolve=>setImmediate(resolve))
+ const running=api.reconcileVisibleLife(scope)
+ assert.equal(thoughts.length,1);assert.equal(broad.length,1)
+ api.scheduleLifeChange('life');api.scheduleLifeChange('life');api.scheduleLifeChange('timeline')
+ assert.equal(timers.length,1,'same existing batching window, no restarting on every trace step')
+ timers.shift()();await spin();assert.equal(thoughts.length,1,'do not overlap reads')
+ thoughts[0].resolve();await spin();assert.equal(thoughts.length,2,'a new hint while the full refresh is busy causes an immediate coalesced reread')
+ assert.equal(broad.length,1,'do not repeat the broader snapshot')
+ thoughts[1].resolve();broad[0]();await running;await spin()
+ const pending=api.refreshVisibleLifeThoughts(scope);assert.equal(thoughts.length,3)
+ api.refreshVisibleLifeThoughts(scope);scope.cancelled=true;thoughts[2].resolve();await pending;await spin();assert.equal(thoughts.length,3,'a revoked navigation scope may not reread')
+ env.document.hidden=true;await api.refreshVisibleLifeThoughts(scope);assert.equal(thoughts.length,3)
+})

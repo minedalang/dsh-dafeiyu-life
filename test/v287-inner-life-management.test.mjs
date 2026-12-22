@@ -40,7 +40,7 @@ test('actual trace list preserves scope isolation and does not carry retained pr
  account=B;assert.deepEqual(trace.list().runs,[])
 }))
 test('narrow management route reads the same ledger, does not mutate it, is same-origin and fences scope changes',()=>temp(dir=>{
- let account=A,generation=0,allowed=true,ready=true,changeDuringRead=false
+ let account=A,generation=0,allowed=true,ready=true,changeDuringRead=false,instantReads=0
  const store=createLifeOpportunities({stateDir:dir,getCredential:()=>null,getAccountTag:()=>account,getThoughtScope:()=>account,now:()=>T})
  assert.equal(store.updateThoughts({accountTag:A,offered:[],updates:[{op:'retain',text:'<img onerror=alert(1)>几天后仍想思考'}],isCurrent:()=>true}).ok,true)
  const file=join(dir,'life-opportunities',A+'.json'),before=readFileSync(file)
@@ -51,11 +51,17 @@ test('narrow management route reads the same ledger, does not mutate it, is same
   explicitManagementIntent:()=>allowed,refreshCfg:()=>{},trustedLifeAccountTag:()=>account,platformReady:()=>ready,
   accountBinding:{generation:()=>generation,status:()=>({blocked:false})},
   lifeOpportunities:{retainedThoughts:scope=>{const rows=store.retainedThoughts(scope);if(changeDuringRead){account=B;generation++}return rows}},
+  autonomousPlanner:{inspectInstantThought:()=>{instantReads++;return {state:'current',text:'本机即时念头',at:T,phase:'motivation',receipt:'accepted'}}},
   sendJson:(_res,status,body,headers)=>({status,body,headers})
  })
  const request=()=>read(new URL('http://localhost/life-opportunities?view=thoughts'),{},{}),first=request()
  assert.equal(first.status,200);assert.equal(first.headers['cache-control'],'no-store')
  assert.equal(first.body.retainedThoughts[0].text,store.retainedThoughts(A)[0].text)
+ assert.equal(first.body.instantThought.state,'unavailable');assert.equal(instantReads,0)
+ const local=read(new URL('http://localhost/life-opportunities?view=thoughts'),{socket:{remoteAddress:'127.0.0.1'}},{})
+ assert.equal(local.body.instantThought.text,'本机即时念头');assert.equal(instantReads,1)
+ const remote=read(new URL('http://localhost/life-opportunities?view=thoughts'),{socket:{remoteAddress:'10.2.3.4'}},{})
+ assert.equal(remote.body.instantThought.state,'unavailable');assert.equal(instantReads,1)
  assert.deepEqual(readFileSync(file),before)
  allowed=false;assert.equal(request().status,403);allowed=true
  ready=false;assert.equal(request().status,409);ready=true
@@ -69,20 +75,23 @@ test('real console projection renders plain private text, revised times, clears 
  assert.ok(start>0&&end>start)
  const make=()=>({textContent:'',className:'',children:[],replaceChildren(){this.children=[]},append(...rows){this.children.push(...rows)},appendChild(row){this.children.push(row)}})
  const elems=Object.fromEntries(['life-inner-thought-status','life-inner-thought-list','life-inner-receipt'].map(x=>[x,make()]))
- const pending=[]
- const ctx={document:{createElement:make},$:id=>elems[id],active:'life-agent',onboarding:{},platformUIReady:()=>true,request:(path)=>new Promise((resolve,reject)=>pending.push({path,resolve,reject}))}
+ const pending=[],flow=[]
+ const ctx={lifePanorama:{setThoughts:(rows,view)=>flow.push({rows,view})},document:{createElement:make},$:id=>elems[id],active:'life-agent',onboarding:{},platformUIReady:()=>true,request:(path)=>new Promise((resolve,reject)=>pending.push({path,resolve,reject}))}
  const {loadLifeInnerThoughts,renderLifeInnerReceipt}=vm.runInNewContext(src.slice(start,end)+'\n;({loadLifeInnerThoughts,renderLifeInnerReceipt})',ctx)
  const scope={check(){}},row={id:'r',text:'<img onerror=alert(1)>原始想法',createdAt:T,updatedAt:T+1000}
  const first=loadLifeInnerThoughts({},scope);assert.equal(pending[0].path,'/life-opportunities?view=thoughts')
- pending[0].resolve({retainedThoughts:[row]});await first
+ pending[0].resolve({retainedThoughts:[row],instantThought:{state:'current',text:'<img onerror=alert(2)>此刻的念头',at:T,phase:'motivation',receipt:'accepted'}});await first
+ assert.equal(flow.length,1);assert.equal(flow.at(-1).view.text,'<img onerror=alert(2)>此刻的念头');assert.equal(flow.at(-1).view.at,T);assert.equal(flow.at(-1).view.phase,'motivation')
  assert.equal(elems['life-inner-thought-list'].children[0].children[0].textContent,row.text)
  assert.match(elems['life-inner-thought-list'].children[0].children[1].textContent,/最近修订/)
  const old=loadLifeInnerThoughts({},scope),latest=loadLifeInnerThoughts({},scope)
- pending[2].resolve({retainedThoughts:[]});await latest;pending[1].resolve({retainedThoughts:[row]});await old
+ pending[2].resolve({retainedThoughts:[],instantThought:{state:'released'}});await latest;pending[1].resolve({retainedThoughts:[row],instantThought:{state:'current',text:'过期念头',at:T}});await old
+ assert.equal(flow.length,2);assert.equal(flow.at(-1).view.state,'released');assert.equal(flow.at(-1).view.text,undefined)
  assert.equal(elems['life-inner-thought-list'].children.length,0)
- const again=loadLifeInnerThoughts({},scope);pending[3].resolve({retainedThoughts:[row]});await again
+ const again=loadLifeInnerThoughts({},scope);pending[3].resolve({retainedThoughts:[row],instantThought:{state:'current',text:'再次出现',at:T,phase:'experience',receipt:'not-proposed-carried'}});await again
+ assert.equal(flow.at(-1).view.phase,'experience');assert.equal(flow.at(-1).view.receipt,'not-proposed-carried')
  const failure=loadLifeInnerThoughts({},scope);pending[4].reject(Error('unavailable'));await failure
- assert.equal(elems['life-inner-thought-list'].children.length,0);assert.match(elems['life-inner-thought-status'].textContent,/暂时无法读取/)
+ assert.equal(elems['life-inner-thought-list'].children.length,0);assert.match(elems['life-inner-thought-status'].textContent,/暂时无法读取/);assert.equal(flow.at(-1).rows,null);assert.equal(flow.at(-1).view,undefined)
  renderLifeInnerReceipt([{innerLife:{at:T,state:'considered',persistence:'saved',changed:1}}]);assert.match(elems['life-inner-receipt'].textContent,/已保存 1 项变更/)
  renderLifeInnerReceipt([{innerLife:{at:T,state:'considered',phase:'private-returned',materialCount:10,thoughtCount:0,persistence:'not-requested',persistenceCode:'not-proposed'}}]);assert.match(elems['life-inner-receipt'].textContent,/提供 10 条私域材料.*已有想法 0 条.*未提出想法变更.*未包含想法更新字段/)
  renderLifeInnerReceipt([{innerLife:{at:T,state:'considered',phase:'not-expanded',persistence:'not-attempted'}}]);assert.match(elems['life-inner-receipt'].textContent,/进一步私域思考未展开.*未进入有效保存步骤/)

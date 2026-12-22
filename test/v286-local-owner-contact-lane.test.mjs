@@ -605,3 +605,35 @@ for(const variant of ['proceed','quota','scope'])test('local deeper solitude can
  else if(variant==='quota'){assert.equal(n,2);assert.equal(r.reselection.skipped,'quota')}
  else{assert.equal(n,2);assert.equal(r.reselection,undefined)}
 })
+
+for(const variant of ['proceed','manual','quota','quiet','revoked','provider','resource'])test('local ordinary mixed Life shares the menu-free intention phase: '+variant,async t=>{
+  const idea='我突然想到风吹过树叶的声音'
+  let x,motivations=0,reads=0
+  x=plannerFixture(t,{ready:variant!=='quiet',extra:{
+    getLocalInnerExperiences:()=>{reads++;return null},
+    invokeMotivation:async p=>{
+      motivations++
+      assert.match(p,/尚未提供行为候选/)
+      assert.doesNotMatch(p,/owner-idle|当前唯一候选菜单|talk_to_owner/)
+      if(variant==='revoked')x.setGeneration(5)
+      if(variant==='provider')throw Error('provider unavailable')
+      if(variant==='resource')throw new LifeResourceAdmissionError('decision','deadline')
+      return JSON.stringify({current_thought:idea})
+    },
+  },answer:p=>{
+    assert.equal(p.includes(idea),['proceed','manual'].includes(variant))
+    return '{"action":"skip"}'
+  }})
+  if(variant==='quota')x.cfg.autonomousPlannerDailyLimit=1
+  const result=await x.planner.tick(variant==='manual'?{force:true}:{})
+  assert.equal(motivations,['proceed','manual','revoked','provider','resource'].includes(variant)?1:0)
+  assert.equal(x.modelCalls,['revoked','provider'].includes(variant)?0:1)
+  if(variant==='revoked')assert.equal(result.skipped,'local-scope-changed')
+  else if(variant==='provider')assert.equal(result.skipped,'model-call-failed')
+  else assert.equal(result.result,'voluntary-rest')
+  assert.equal(x.ownerCalls,0)
+  assert.ok(!JSON.stringify(x.traces).includes(idea))
+  assert.equal(x.ledger.retainedThoughts(SCOPE).length,0)
+  if(['proceed','manual'].includes(variant))assert.ok(x.traces.some(r=>r.kind==='free-motivation'&&r.code==='accepted'))
+  if(variant==='resource')assert.equal(x.planner.status().modelFailureStreak,0)
+})
