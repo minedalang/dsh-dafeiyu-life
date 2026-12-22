@@ -1598,7 +1598,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code postExperienceMotivationNow | lib/autonomous-planner.mjs | verifiedPrimaryExperience)
 %% @code postExperienceMotivationNow | lib/autonomous-planner.mjs | experience=null;turn.publicSocialEpisodeId=
 %% @code liveInstantOwnerViewNow | lib/autonomous-planner.mjs | const inspectInstantThought=
-%% @code liveInstantOwnerViewNow | index.js | autonomousPlanner.inspectInstantThought()
+%% @code liveInstantOwnerViewNow | index.js | autonomousPlanner.inspectInstantThought({includeReference:true})
 %% @code liveInstantOwnerViewNow | lib/management-console.js | setThoughts(rows,instantView)
 %% @code liveInstantOwnerViewNow | lib/management-console.js | const tooltipText=
 %% @code voluntaryMotivationNow | lib/autonomous-planner.mjs | const runFreeMotivation=
@@ -2759,7 +2759,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code postExperienceMotivationNow | lib/autonomous-planner.mjs | verifiedPrimaryExperience)
 %% @code postExperienceMotivationNow | lib/autonomous-planner.mjs | experience=null;turn.publicSocialEpisodeId=
 %% @code liveInstantOwnerViewNow | lib/autonomous-planner.mjs | const inspectInstantThought=
-%% @code liveInstantOwnerViewNow | index.js | autonomousPlanner.inspectInstantThought()
+%% @code liveInstantOwnerViewNow | index.js | autonomousPlanner.inspectInstantThought({includeReference:true})
 %% @code liveInstantOwnerViewNow | lib/management-console.js | setThoughts(rows,instantView)
 %% @code liveInstantOwnerViewNow | lib/management-console.js | const tooltipText=
 %% @code voluntaryMotivationNow | lib/autonomous-planner.mjs | const runFreeMotivation=
@@ -4090,7 +4090,7 @@ scopedWatch134 --> outbox
 %% @code postExperienceMotivationNow | lib/autonomous-planner.mjs | verifiedPrimaryExperience)
 %% @code postExperienceMotivationNow | lib/autonomous-planner.mjs | experience=null;turn.publicSocialEpisodeId=
 %% @code liveInstantOwnerViewNow | lib/autonomous-planner.mjs | const inspectInstantThought=
-%% @code liveInstantOwnerViewNow | index.js | autonomousPlanner.inspectInstantThought()
+%% @code liveInstantOwnerViewNow | index.js | autonomousPlanner.inspectInstantThought({includeReference:true})
 %% @code liveInstantOwnerViewNow | lib/management-console.js | setThoughts(rows,instantView)
 %% @code liveInstantOwnerViewNow | lib/management-console.js | const tooltipText=
 %% @code voluntaryMotivationNow | lib/autonomous-planner.mjs | const runFreeMotivation=
@@ -5265,7 +5265,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code postExperienceMotivationNow | lib/autonomous-planner.mjs | verifiedPrimaryExperience)
 %% @code postExperienceMotivationNow | lib/autonomous-planner.mjs | experience=null;turn.publicSocialEpisodeId=
 %% @code liveInstantOwnerViewNow | lib/autonomous-planner.mjs | const inspectInstantThought=
-%% @code liveInstantOwnerViewNow | index.js | autonomousPlanner.inspectInstantThought()
+%% @code liveInstantOwnerViewNow | index.js | autonomousPlanner.inspectInstantThought({includeReference:true})
 %% @code liveInstantOwnerViewNow | lib/management-console.js | setThoughts(rows,instantView)
 %% @code liveInstantOwnerViewNow | lib/management-console.js | const tooltipText=
 %% @code voluntaryMotivationNow | lib/autonomous-planner.mjs | const runFreeMotivation=

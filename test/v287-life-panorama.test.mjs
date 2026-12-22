@@ -88,6 +88,14 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  assert.ok(allNodes(chart).every(e=>e.tagName!=='title'&&!Object.hasOwn(e.attrs,'title')),'no native chart tooltips')
  const instantMarker=hover('instant-current');assert.equal(tip.hidden,false);assert.match(tip.textContent,/<img onerror=alert\(2\)>真实经历之后的即时念头/);assert.match(tip.textContent,/形成于/);assert.equal(instantMarker.attrs['aria-describedby'],tip.id);assert.ok(parseFloat(tip.style.left)+tip.offsetWidth<=392);assert.ok(parseFloat(tip.style.top)+tip.offsetHeight<=392)
  blur();assert.equal(tip.hidden,true);assert.equal(tip.textContent,'');assert.equal(instantMarker.attrs['aria-describedby'],undefined)
+ const ref='c'.repeat(16),flowKey='flow-'+ref+'-'+at(6)+'-observe_video';
+ ui.setFlow([{thoughtFlow:{events:[{type:'context-evidence',kind:'instant-thought',code:'accepted',at:at(8),instantRef:ref},{type:'model-choice',at:at(7),action:'observe_video',instantRef:ref,thoughtLink:'instant'},{type:'action-result',at:at(6),action:'observe_video',result:'verified'}]}}]);
+ const historyMarker=find('instant-history-'+ref),link=find(flowKey);assert.ok(historyMarker);assert.equal(link.attrs.visibility,'hidden');
+ chart.listeners.pointermove({target:{closest:sel=>sel==='[data-pan-key]'?historyMarker:null},clientX:20,clientY:20});assert.equal(link.attrs.visibility,'visible');
+ chart.listeners.pointermove({target:{closest:()=>link},clientX:20,clientY:20});assert.equal(link.attrs.visibility,'visible');
+ chart.listeners.click({target:{closest:()=>link}});blur();assert.equal(link.attrs.visibility,'visible');assert.equal(link.attrs['aria-pressed'],'true');
+ chart.listeners.click({target:{closest:()=>link}});assert.equal(link.attrs.visibility,'hidden');ui.setFlow([]);assert.equal(find(flowKey),undefined);
+
  hover('created-r');assert.match(tip.textContent,/修订前正文未保留/);assert.doesNotMatch(tip.textContent,/当前版本/)
  hover('revised-r');assert.match(tip.textContent,/当前版本/)
  const currentVersion=hover('retained-r');assert.match(tip.textContent,/当前版本/);assert.ok(currentVersion.children.some(e=>e.tagName==='rect'&&e.attrs['pointer-events']==='all'))
@@ -132,27 +140,16 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  ui.clear();assert.match(ids['life-panorama-status'].textContent,/等待真实记录/);assert.equal(history.hidden,true);assert.ok(filters>0)
 })
 
-test('actual continuity renderer links only anonymous verified references and distinguishes delegated from confirmed',()=>{
- const host=new Element('div');Object.defineProperty(host,'childNodes',{get:()=>host.children})
- const node=(tag,v='',className='')=>{const el=new Element(tag);el.textContent=v;el.className=className;return el}
- const ctx={$:id=>id==='life-thought-flow'?host:null,node,add:(el,...children)=>el.append(...children),Date,lifeTreeGroups:[{items:[['participate_discussion','参与讨论']]}]}
- const a=src.indexOf('  function renderLifeThoughtFlow('),b=src.indexOf('  const loadLifeBehaviorTree=',a)
- const render=vm.runInNewContext(src.slice(a,b)+'\nrenderLifeThoughtFlow',ctx)
- const instantRef='a'.repeat(16),actionRef='b'.repeat(16)
- render([{at:at(1),thoughtFlow:{events:[{at:at(1),type:'execution-result',action:'participate_discussion',delivery:'public-observed',actionRef}]}},{at:at(3),thoughtFlow:{events:[
-  {at:at(3),type:'context-evidence',kind:'instant-thought',code:'accepted',instantRef},
-  {at:at(3),type:'model-choice',action:'participate_discussion',code:'valid',thoughtLink:'instant',instantRef},
-  {at:at(2),type:'action-result',action:'participate_discussion',result:'discussion-choice-delegated',actionRef},
-  {at:at(2),type:'execution-result',action:'participate_discussion',delivery:'platform-accepted',actionRef}
- ]}}])
- assert.match(host.textContent,/主动关联即时想法 1 次/)
- assert.match(host.textContent,/同页可核对的公开交流 1 次/)
- assert.match(host.textContent,/已交给评论代理，等待确认/)
- assert.match(host.textContent,/接口已接受提交 · 公开待核/)
- assert.match(host.textContent,/独立公开回读查到/)
- assert.ok(host.textContent.indexOf('已交给评论代理')<host.textContent.indexOf('独立公开回读查到'))
- render([{at:at(5),steps:[{at:at(5),type:'model-choice',action:'participate_discussion',code:'valid'}],detailMayBeIncomplete:true}])
- assert.match(host.textContent,/记录不完整/)
- assert.doesNotMatch(host.textContent,/独立公开回读查到/)
- render([]);assert.equal(host.textContent,'目前没有可展示的接续记录。')
-})
+test('flow projects historical nodes and explicit linked receipts without private prose',()=>{
+ const ref='a'.repeat(16),other='b'.repeat(16);
+ const result=projection.flow([{thoughtFlow:{events:[
+ {at:at(5),type:'context-evidence',kind:'instant-thought',code:'accepted',instantRef:ref,text:'PRIVATE'},
+ {at:at(4),type:'context-evidence',kind:'instant-thought',code:'accepted',instantRef:other},
+ {at:at(3),type:'model-choice',action:'observe_video',thoughtLink:'instant',instantRef:ref},
+ {at:at(2),type:'action-result',action:'observe_video',result:'verified'},
+ {at:at(1),type:'model-choice',action:'observe_video'},
+ {at:NOW,type:'action-result',action:'observe_video',result:'verified'}]}}]);
+ assert.equal(result.thoughts.length,2);assert.equal(result.links.length,1);assert.equal(result.links[0].ref,ref);assert.doesNotMatch(JSON.stringify(result),/PRIVATE/);
+ assert.equal(projection.flow([]).thoughts.length,0);
+ assert.doesNotMatch(html,/id="life-thought-flow"/);
+});

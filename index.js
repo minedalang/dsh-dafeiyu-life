@@ -12100,7 +12100,7 @@ logger:{warn:m=>log('社交意图：'+m)}
           // Raw instantaneous text follows the already established explicit
           // same-origin owner and loopback-only private-view boundary.
           const local=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||''))
-          const instantThought=local?autonomousPlanner.inspectInstantThought():{state:'unavailable'}
+          const instantThought=local?autonomousPlanner.inspectInstantThought({includeReference:true}):{state:'unavailable'}
           if(!current())return sendJson(res,409,{ok:false,error:'自主想法作用域已改变，请刷新'},{'cache-control':'no-store'})
           return sendJson(res,200,{ok:true,instantThought,retainedThoughts:rows.map(({id,text,createdAt,updatedAt})=>({id,text,createdAt,updatedAt}))},{'cache-control':'no-store'})
         }catch{return sendJson(res,500,{ok:false,error:'自主想法暂时无法读取'},{'cache-control':'no-store'})}
@@ -12150,7 +12150,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       res.writeHead(result.ok?200:404,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(result));return
     }
     if(req.method==='GET'&&path==='/api/bili-duty/life-agent/decision-traces'){
-      try{return sendJson(res,200,lifeDecisionTrace.list({limit:30}))}
+      try{return sendJson(res,200,lifeDecisionTrace.list({limit:60}))}
       catch(e){return sendJson(res,409,{ok:false,error:'Life 决策诊断暂不可用：'+String(e?.message||e).slice(0,100)})}
     }
     if(req.method==='POST'&&path==='/api/bili-duty/life-agent/wake'){

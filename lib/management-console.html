@@ -1746,15 +1746,12 @@ input[type="file"]:focus-visible{outline:2px solid currentColor;outline-offset:2
 .overall-choice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}.overall-choice-card{display:flex;flex-direction:column;align-items:flex-start;text-align:left;white-space:normal;min-width:0;min-height:105px;padding:16px;gap:8px;border:1px solid var(--stroke);border-radius:14px;background:var(--panel);color:var(--ink)}.overall-choice-card:hover,.overall-choice-card:focus-visible,.overall-choice-card[data-selected="true"]{border-color:var(--action);background:color-mix(in srgb,var(--action) 8%,var(--panel))}.overall-choice-card strong{font-size:16px}.overall-choice-card small{color:var(--muted);line-height:1.6;overflow-wrap:anywhere}.overall-review{display:grid;gap:12px;margin:16px 0}.overall-changes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.overall-changes>div{display:grid;gap:4px;padding:10px;border:1px solid var(--stroke);border-radius:10px;overflow-wrap:anywhere}.overall-changes small{color:var(--muted)}.overall-summary{padding:12px;border:1px solid var(--stroke);border-radius:12px}.overall-summary p{margin:4px 0}.overall-review .checkline{white-space:normal;align-items:flex-start}#fs-wizard-page[data-stage^="overall-"] .overall-choice-card{min-height:0;padding:12px;gap:5px}#fs-wizard-page[data-stage^="overall-"] .toolbar button{flex:1 1 180px;white-space:normal}.overall-review-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--stroke)}.overall-review-row:last-child{border-bottom:0}.overall-review-copy{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}.overall-review-copy small{color:var(--muted)}.overall-review-editor{grid-column:1/-1;padding:8px 0}.overall-review-editor[hidden]{display:none}.overall-review>details>summary{cursor:pointer;margin-bottom:8px}#quick-overall-open{margin:12px 0}@media(max-width:620px){.overall-choice-grid,.overall-changes{grid-template-columns:1fr}.overall-choice-card{min-height:84px}}
 /* Thought continuity uses the panorama's existing theme, with a wrapping
    chronological flow rather than animation or invented causal arrows. */
-.life-thought-flow{padding:14px;border:1px solid currentColor;border-color:color-mix(in srgb,currentColor 16%,transparent);border-radius:12px;margin-bottom:16px}
-.life-thought-flow h3{margin:0 0 6px}
-.life-thought-flow-runs{display:grid;gap:10px;max-height:330px;overflow:auto;overscroll-behavior:contain}
-.life-thought-flow-run{border-top:1px solid color-mix(in srgb,currentColor 15%,transparent);padding-top:9px}
-.life-thought-flow-events{display:flex;flex-wrap:wrap;gap:6px;margin:7px 0 0;padding:0;list-style:none}
-.life-thought-flow-events li{border:1px solid color-mix(in srgb,currentColor 19%,transparent);border-radius:8px;padding:6px 9px;max-width:100%;font-size:12px;overflow-wrap:anywhere}
-.life-thought-flow-events li[data-stage="thought"]{border-inline-start:3px solid #967bbd}
-.life-thought-flow-events li[data-stage="choice"]{border-inline-start:3px solid #bd8a47}
-.life-thought-flow-events li[data-stage="receipt"]{border-inline-start:3px solid #338f83}
+@keyframes pan-thought-pulse{0%,100%{opacity:.45}50%{opacity:.95}}
+[data-flow-ref]{outline:none;cursor:pointer}
+[data-flow-ref]:focus-visible .pan-thought-link{stroke-width:3}
+.pan-thought-link{animation:pan-thought-pulse 1.8s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){.pan-thought-link{animation:none}}
+
 </style>
 <script defer src="/api/bili-duty/manage.js"></script>
 <style>
@@ -3311,16 +3308,11 @@ dialog[open]::backdrop{opacity:1}
 
 </section>
 <section class="life-panorama-flow" aria-labelledby="life-panorama-flow-title">
-  <section class="life-thought-flow" aria-labelledby="life-thought-flow-title">
-    <h3 id="life-thought-flow-title">想法与行动的接续</h3>
-    <p class="muted">最近六次真实决策：想法、选择、行动回执及之后的想法。相邻事件不等于因果；仅在模型主动引用时标记关联。</p>
-    <div id="life-thought-flow" class="life-thought-flow-runs" aria-live="polite">正在读取接续记录…</div>
-  </section>
   <div class="life-panorama-flow-head"><div><h3 id="life-panorama-flow-title">生活流</h3><p class="muted">行为、模拟心境、即时感受和自主想法共享时间坐标</p></div><div class="life-panorama-range" role="group" aria-label="生活全景时间范围"><button type="button" data-panorama-span="30" aria-pressed="false">30 分钟</button><button type="button" data-panorama-span="120" aria-pressed="true">2 小时</button><button type="button" data-panorama-span="1440" aria-pressed="false">24 小时</button><button type="button" data-panorama-span="10080" aria-pressed="false">7 天</button></div></div>
   <div class="life-panorama-chart-meta"><strong id="life-panorama-range-label">等待真实时间记录</strong><div class="life-panorama-legend"><span style="--track-color:#338f83">探索与观察</span><span style="--track-color:#c67a9e">交流与关系</span><span style="--track-color:#967bbd">自主反思</span><span style="--track-color:#8197a7">生活安排</span></div></div>
   <div class="life-panorama-chart-scroll" tabindex="0" aria-label="可横向滚动的生活全景"><svg id="life-panorama-chart" viewBox="0 0 1040 340" role="group" aria-label="生活记录时间轴，悬浮或键盘聚焦查看气泡，点击节点查看详情并定位"></svg></div>
   <div class="life-panorama-scrub"><output id="life-panorama-cursor-label" for="life-panorama-cursor">此刻</output><input id="life-panorama-cursor" type="range" min="0" max="120" step="1" value="120" data-view-only aria-label="选择生活时间"><button type="button" id="life-panorama-now">回到现在</button></div>
-  <div class="life-panorama-caption"><span id="life-panorama-instant-status" role="status" aria-live="polite">即时想法暂不可读</span><span>✦ 当前即时想法　● 保留　◇ 最近修订 · 悬浮查看气泡，点击查看详情 · 日期级记录不绘制，情绪连线不代表中间状态</span><button type="button" id="life-panorama-expand" aria-expanded="false" hidden>展开全部想法</button></div>
+  <div class="life-panorama-caption"><span id="life-panorama-instant-status" role="status" aria-live="polite">即时想法暂不可读</span><span>✦ 当前即时想法　◇ 历史即时想法（正文未保留）　悬停查看关联，点击线固定　● 保留　◇ 最近修订 · 悬浮查看气泡，点击查看详情 · 日期级记录不绘制，情绪连线不代表中间状态</span><button type="button" id="life-panorama-expand" aria-expanded="false" hidden>展开全部想法</button></div>
 <div class="life-now-timeline life-behavior-timeline" aria-label="生活流中的生活手账">
 <div id="life-timeline-section" class="settings-section life-section"><div class="toolbar life-timeline-controls"><select id="life-timeline-days" data-view-only hidden style="display:none" aria-label="内部读取范围"><option value="7" selected>7</option></select><div class="journal-filter-row"><label for="life-journal-filter">事件类型</label><select id="life-journal-filter" data-view-only><option value="all">全部</option><option value="explore">探索与观察</option><option value="social">社交与关系</option><option value="emotion">心情变化</option><option value="reflection">自主反思</option><option value="choice">生活安排</option></select><span id="life-journal-filter-empty" class="muted" hidden>当前筛选没有记录</span></div></div>
 <p id="life-timeline-summary" class="muted" role="status" hidden></p>
