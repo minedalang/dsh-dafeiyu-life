@@ -12,7 +12,7 @@ test('评论正文可见时，不再为同一条回复另造平台事务卡片',
  const rows=buildLifeTimeline({now:T+5000,days:1,lifeDecisions:[receipt('comment_reply')],comments:[comment()]})
  assert.equal(rows.length,1)
  assert.equal(rows[0].type,'comment')
- assert.equal(rows[0].label,'回复评论')
+ assert.equal(rows[0].label,'回复评论 · 已提交')
  assert.match(rows[0].title,/嫌完还是乖乖/)
  assert.doesNotMatch(JSON.stringify(rows),forbidden)
 })

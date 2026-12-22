@@ -131,3 +131,28 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  ui.setMood(null);ui.setDiary(null);assert.match(ids['life-panorama-snapshot-action'].textContent,/暂不可读/);assert.equal(ui.journalVisible(at(60)),false)
  ui.clear();assert.match(ids['life-panorama-status'].textContent,/等待真实记录/);assert.equal(history.hidden,true);assert.ok(filters>0)
 })
+
+test('actual continuity renderer links only anonymous verified references and distinguishes delegated from confirmed',()=>{
+ const host=new Element('div');Object.defineProperty(host,'childNodes',{get:()=>host.children})
+ const node=(tag,v='',className='')=>{const el=new Element(tag);el.textContent=v;el.className=className;return el}
+ const ctx={$:id=>id==='life-thought-flow'?host:null,node,add:(el,...children)=>el.append(...children),Date,lifeTreeGroups:[{items:[['participate_discussion','参与讨论']]}]}
+ const a=src.indexOf('  function renderLifeThoughtFlow('),b=src.indexOf('  const loadLifeBehaviorTree=',a)
+ const render=vm.runInNewContext(src.slice(a,b)+'\nrenderLifeThoughtFlow',ctx)
+ const instantRef='a'.repeat(16),actionRef='b'.repeat(16)
+ render([{at:at(1),thoughtFlow:{events:[{at:at(1),type:'execution-result',action:'participate_discussion',delivery:'public-observed',actionRef}]}},{at:at(3),thoughtFlow:{events:[
+  {at:at(3),type:'context-evidence',kind:'instant-thought',code:'accepted',instantRef},
+  {at:at(3),type:'model-choice',action:'participate_discussion',code:'valid',thoughtLink:'instant',instantRef},
+  {at:at(2),type:'action-result',action:'participate_discussion',result:'discussion-choice-delegated',actionRef},
+  {at:at(2),type:'execution-result',action:'participate_discussion',delivery:'platform-accepted',actionRef}
+ ]}}])
+ assert.match(host.textContent,/主动关联即时想法 1 次/)
+ assert.match(host.textContent,/同页可核对的公开交流 1 次/)
+ assert.match(host.textContent,/已交给评论代理，等待确认/)
+ assert.match(host.textContent,/接口已接受提交 · 公开待核/)
+ assert.match(host.textContent,/独立公开回读查到/)
+ assert.ok(host.textContent.indexOf('已交给评论代理')<host.textContent.indexOf('独立公开回读查到'))
+ render([{at:at(5),steps:[{at:at(5),type:'model-choice',action:'participate_discussion',code:'valid'}],detailMayBeIncomplete:true}])
+ assert.match(host.textContent,/记录不完整/)
+ assert.doesNotMatch(host.textContent,/独立公开回读查到/)
+ render([]);assert.equal(host.textContent,'目前没有可展示的接续记录。')
+})

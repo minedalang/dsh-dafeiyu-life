@@ -183,7 +183,7 @@ def excluded_private_export_path(path):
     return False
 EXCLUDED_DIRS = {'node_modules', '.git', '.cache', '.hf-cache', 'uv-cache', 'uv-python', 'uv-tools',
                  'pip-cache', 'embedding-runtime', 'projects', 'backups', 'backup', 'disaster-history', 'tmp', 'temp',
-                 'vision-attempt-diagnostics', 'vision-cache', 'asr-transcript-cache', 'modeldata', 'pythondata', '.vision-venv', '__pycache__'}
+                 'vision-attempt-diagnostics', 'instant-thought-recovery', 'vision-cache', 'asr-transcript-cache', 'modeldata', 'pythondata', '.vision-venv', '__pycache__'}
 AUTH_NAME = re.compile(r'(^|[-_.])(cookies?|credentials?|secrets?|passwords?|access[-_]?token|refresh[-_]?token|api[-_]?key|auth[-_]?token|sessdata|bili_jct)([-_.]|$)', re.I)
 AUTH_KEY = re.compile(r'cookie|credential|password|secret|access.?token|refresh.?token|api.?key|authorization|sessdata|bili.?jct|(^|[_.-])token$', re.I)
 DB_FILE = re.compile(r'\.(sqlite3?|db)(-wal|-shm|-journal)?$', re.I)
@@ -1981,7 +1981,7 @@ sys.exit(0)
         $privateName = $parts | Where-Object { $_ -match '^(dm-|owner-dm-|unified-life-dm-)' } | Select-Object -First 1
         if (($parts | Where-Object { $privateDirs -contains $_ }).Count -gt 0 -or $privateName -or $parts[-1] -in @('neural-recall-activity.json','owner-todo-followups.json','natural-expression.json','natural-expression-cooldown.json')) { continue }
       }
-      if ($file.Name -eq 'failed-storyboard.vision' -or $rel -match '(^|\\)vision-attempt-diagnostics(\\|$)') { continue }
+      if ($file.Name -eq 'failed-storyboard.vision' -or $rel -match '(^|\\)(vision-attempt-diagnostics|instant-thought-recovery)(\\|$)') { continue }
       $isAccount = $rel -match '^accounts\\'
       # Live SQLite files, WAL and SHM are NEVER copied directly. A coherent
       # Python sqlite3 backup is added below under the original archive path.

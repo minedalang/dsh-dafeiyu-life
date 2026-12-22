@@ -109,7 +109,10 @@ def read_action(tool, args):
             raise ValueError('楼中楼只读动作缺少根评论 ID')
         num = _exact_int(a.get('num', 20), minimum=1, maximum=300)
         target = _exact_int(a.get('target_rpid', 0))
-        return tool, json.dumps([bvid, str(root), num, str(target)], ensure_ascii=False, separators=(',', ':'))
+        public_view = a.get('public_view', False)
+        if not isinstance(public_view, bool) or public_view and not target:
+            raise ValueError('公开评论复核参数无效')
+        return tool, json.dumps([bvid, str(root), num, str(target)] + (['anonymous-public'] if public_view else []), ensure_ascii=False, separators=(',', ':'))
     if tool == 'bili_preview_frames':
         bv = str(a.get('bvid', ''))
         if not _BV.fullmatch(bv):

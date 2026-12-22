@@ -169,9 +169,9 @@ test('Issue #25: registry absence is unavailable rather than falsely missing; ar
   let live=false
   const bridge=createMainSessionBridge({dataDir:dir,agents:{get:()=>live?agent:null,list:()=>[]},getConfig:cfg,getWatched:()=>[],getComments:()=>({rows:[]}),getWorkspaceRegistry:()=>registry})
   try{
-    assert.equal(bridge.status().targetState,'unavailable');registry={list:()=>[{id:'w',sessionIds:['abc']}],get archivedSessionIds(){return archive}}
-    assert.equal(bridge.status().targetState,'not-loaded');live=true;assert.equal(bridge.status().targetState,'live')
-    archive=['abc'];assert.equal(bridge.status().targetState,'archived');assert.equal(bridge.status().targetLive,false)
+    assert.equal(bridge.status().targetState,'unavailable');assert.equal(bridge.instantThoughtRecoveryTarget(),null);registry={list:()=>[{id:'w',sessionIds:['abc']}],get archivedSessionIds(){return archive}}
+    assert.equal(bridge.status().targetState,'not-loaded');assert.equal(bridge.instantThoughtRecoveryTarget(),'abc');live=true;assert.equal(bridge.status().targetState,'live');assert.equal(bridge.instantThoughtRecoveryTarget(),'abc')
+    archive=['abc'];assert.equal(bridge.instantThoughtRecoveryTarget(),false);assert.equal(bridge.status().targetState,'archived');assert.equal(bridge.status().targetLive,false)
   }finally{bridge.stop();rmSync(dir,{recursive:true,force:true})}
 })
 

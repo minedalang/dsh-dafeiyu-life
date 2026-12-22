@@ -1744,6 +1744,17 @@ input[type="file"]:focus-visible{outline:2px solid currentColor;outline-offset:2
 }
 
 .overall-choice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}.overall-choice-card{display:flex;flex-direction:column;align-items:flex-start;text-align:left;white-space:normal;min-width:0;min-height:105px;padding:16px;gap:8px;border:1px solid var(--stroke);border-radius:14px;background:var(--panel);color:var(--ink)}.overall-choice-card:hover,.overall-choice-card:focus-visible,.overall-choice-card[data-selected="true"]{border-color:var(--action);background:color-mix(in srgb,var(--action) 8%,var(--panel))}.overall-choice-card strong{font-size:16px}.overall-choice-card small{color:var(--muted);line-height:1.6;overflow-wrap:anywhere}.overall-review{display:grid;gap:12px;margin:16px 0}.overall-changes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.overall-changes>div{display:grid;gap:4px;padding:10px;border:1px solid var(--stroke);border-radius:10px;overflow-wrap:anywhere}.overall-changes small{color:var(--muted)}.overall-summary{padding:12px;border:1px solid var(--stroke);border-radius:12px}.overall-summary p{margin:4px 0}.overall-review .checkline{white-space:normal;align-items:flex-start}#fs-wizard-page[data-stage^="overall-"] .overall-choice-card{min-height:0;padding:12px;gap:5px}#fs-wizard-page[data-stage^="overall-"] .toolbar button{flex:1 1 180px;white-space:normal}.overall-review-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--stroke)}.overall-review-row:last-child{border-bottom:0}.overall-review-copy{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}.overall-review-copy small{color:var(--muted)}.overall-review-editor{grid-column:1/-1;padding:8px 0}.overall-review-editor[hidden]{display:none}.overall-review>details>summary{cursor:pointer;margin-bottom:8px}#quick-overall-open{margin:12px 0}@media(max-width:620px){.overall-choice-grid,.overall-changes{grid-template-columns:1fr}.overall-choice-card{min-height:84px}}
+/* Thought continuity uses the panorama's existing theme, with a wrapping
+   chronological flow rather than animation or invented causal arrows. */
+.life-thought-flow{padding:14px;border:1px solid currentColor;border-color:color-mix(in srgb,currentColor 16%,transparent);border-radius:12px;margin-bottom:16px}
+.life-thought-flow h3{margin:0 0 6px}
+.life-thought-flow-runs{display:grid;gap:10px;max-height:330px;overflow:auto;overscroll-behavior:contain}
+.life-thought-flow-run{border-top:1px solid color-mix(in srgb,currentColor 15%,transparent);padding-top:9px}
+.life-thought-flow-events{display:flex;flex-wrap:wrap;gap:6px;margin:7px 0 0;padding:0;list-style:none}
+.life-thought-flow-events li{border:1px solid color-mix(in srgb,currentColor 19%,transparent);border-radius:8px;padding:6px 9px;max-width:100%;font-size:12px;overflow-wrap:anywhere}
+.life-thought-flow-events li[data-stage="thought"]{border-inline-start:3px solid #967bbd}
+.life-thought-flow-events li[data-stage="choice"]{border-inline-start:3px solid #bd8a47}
+.life-thought-flow-events li[data-stage="receipt"]{border-inline-start:3px solid #338f83}
 </style>
 <script defer src="/api/bili-duty/manage.js"></script>
 <style>
@@ -3300,6 +3311,11 @@ dialog[open]::backdrop{opacity:1}
 
 </section>
 <section class="life-panorama-flow" aria-labelledby="life-panorama-flow-title">
+  <section class="life-thought-flow" aria-labelledby="life-thought-flow-title">
+    <h3 id="life-thought-flow-title">想法与行动的接续</h3>
+    <p class="muted">最近六次真实决策：想法、选择、行动回执及之后的想法。相邻事件不等于因果；仅在模型主动引用时标记关联。</p>
+    <div id="life-thought-flow" class="life-thought-flow-runs" aria-live="polite">正在读取接续记录…</div>
+  </section>
   <div class="life-panorama-flow-head"><div><h3 id="life-panorama-flow-title">生活流</h3><p class="muted">行为、模拟心境、即时感受和自主想法共享时间坐标</p></div><div class="life-panorama-range" role="group" aria-label="生活全景时间范围"><button type="button" data-panorama-span="30" aria-pressed="false">30 分钟</button><button type="button" data-panorama-span="120" aria-pressed="true">2 小时</button><button type="button" data-panorama-span="1440" aria-pressed="false">24 小时</button><button type="button" data-panorama-span="10080" aria-pressed="false">7 天</button></div></div>
   <div class="life-panorama-chart-meta"><strong id="life-panorama-range-label">等待真实时间记录</strong><div class="life-panorama-legend"><span style="--track-color:#338f83">探索与观察</span><span style="--track-color:#c67a9e">交流与关系</span><span style="--track-color:#967bbd">自主反思</span><span style="--track-color:#8197a7">生活安排</span></div></div>
   <div class="life-panorama-chart-scroll" tabindex="0" aria-label="可横向滚动的生活全景"><svg id="life-panorama-chart" viewBox="0 0 1040 340" role="group" aria-label="生活记录时间轴，悬浮或键盘聚焦查看气泡，点击节点查看详情并定位"></svg></div>
@@ -3802,7 +3818,7 @@ dialog[open]::backdrop{opacity:1}
 <p id="report-meta" class="muted" role="status">正在核对本机日志…</p><details class="runtime-log-coverage"><summary>读取范围与文件来源</summary><div id="report-coverage"></div></details><div id="report-content" class="runtime-log-list" role="region" tabindex="0" aria-label="最近运行日志事件，可在此区域内滚动查看"><p class="runtime-log-empty">等待读取。</p></div>
 </section>
 <section id="panel-comments" hidden>
-<div class="feature-intro"><div><h2>💬 最近评论</h2><p>这里查看鱼鱼已经发送的公开评论。回复授权统一仍在本页保存；也可以从「社交互动」首页一键跳到对应设置。</p></div></div>
+<div class="feature-intro"><div><h2>💬 最近评论</h2><p>这里查看鱼鱼的评论提交回执及独立公开可见性复核。回复授权统一仍在本页保存；也可以从「社交互动」首页一键跳到对应设置。</p></div></div>
 <details class="settings-section comment-meme-fold" id="comments-meme-settings">
 <summary><span>🖼️ 评论梗图及调试</span><small>梗图权限与选择原因 · 点击展开设置</small></summary>
 <div class="comment-meme-body"><p class="setting-note">本地图片库在「表情包管理」页面；此处仅控制梗图授权和调试。</p>
@@ -3827,6 +3843,7 @@ dialog[open]::backdrop{opacity:1}
 <div class="settings-section"><h4>自然续聊采用统一 Life 表达机制</h4><p class="muted">公开评论与 @ 共用同一轮模型决定回复、沉默或拆成短消息；不再单独设置旧版 P6 开关。每条发送仍核验真实通知、对象、账号、授权、节奏与平台回执。读取已核验评论者公开投稿属于只读能力，不授予关注或外发权限。</p></div>
 <div class="settings-section"><h4>公开留言回复授权</h4><div class="fields">
 <div class="checkline"><input role="switch" class="ui-toggle" id="comment-watch-replies" type="checkbox"><label for="comment-watch-replies">允许鱼鱼自主考虑回复收到的公开留言</label></div>
+<div class="checkline"><input role="switch" class="ui-toggle" id="comment-public-visibility-auto" type="checkbox"><label for="comment-public-visibility-auto">新评论提交后自动单次公开复核（使用现有读取额度，不会重发）</label></div>
 <div><label for="comment-own-top-per-user">我的顶层评论下：同一人近24小时最多回复（1–1000）</label><input id="comment-own-top-per-user" type="number" min="1" max="1000" value="5"></div>
 <div><label for="comment-own-nested-per-user">我的楼中楼回复下：同一人近24小时最多回复（1–1000）</label><input id="comment-own-nested-per-user" type="number" min="1" max="1000" value="3"></div>
 </div><p class="muted">同一 UID 在不同评论场景中的限额，已移至「次数与额度」。已核验的评论留言会进入统一自然回复判断；仍受每次轮询、近24小时总上限和公开评论全局自然日硬上限约束。广告、刷屏、恶意攻击等仍可跳过。</p></div>
@@ -3839,7 +3856,7 @@ dialog[open]::backdrop{opacity:1}
 </details>
 <div id="comments-records" class="toolbar comments-record-toolbar"><h2 style="margin:0">最近公开评论记录</h2><label class="comments-search-field" for="comments-search"><span>搜索评论记录</span><input id="comments-search" data-view-only type="search" maxlength="120" autocomplete="off" placeholder="BV号 / 评论ID / 正文 / 昵称 / UID" aria-label="按BV号、评论ID、内容或回复对象搜索"></label><label for="comments-kind">评论分类</label><select id="comments-kind" aria-label="筛选主评论和回复别人评论"><option value="">全部评论</option><option value="top">主评论</option><option value="reply">回复别人评论</option></select><label for="comments-day">日期</label><input id="comments-day" type="date" title="留空显示全部日期"><button id="comments-day-clear">全部日期</button><select id="comments-limit" data-view-only><option value="20">每页20条</option><option value="50" selected>每页50条</option><option value="100">每页100条</option><option value="200">每页200条</option></select><button id="comments-load">刷新记录</button></div>
 <p class="muted">评论列表只读取主判重表 seen.md 及月度归档，不从诊断日志实时拼接；回复对象身份仅从已确认成功的互动状态补充，缺失时不猜测。成功回执不代表 B站 当前公开可见；新评论正文按有界长度保存并展示；旧版已截断正文无法凭账本恢复。梗图为提交回执状态，不能证明平台公开显示。</p>
-<p id="comments-summary" class="muted" role="status">读取中…</p><div id="recent-comments-list" class="records comments-record-grid"></div>
+<div class="toolbar"><button type="button" id="comments-verify-recent">复核近期公开可见性</button><span class="muted">只读，不会重发</span></div><p id="comments-summary" class="muted" role="status">读取中…</p><div id="recent-comments-list" class="records comments-record-grid"></div>
 <div class="toolbar"><button id="comments-prev">上一页</button><span id="comments-page-info" class="muted"></span><button id="comments-next">下一页</button></div>
 
 </section>

@@ -25,7 +25,7 @@ test('生活时间线把同一天的全部类型按真实毫秒时间倒序，�
  assert.equal(rows.at(-1).dateOnly,true)
  const precise=rows.filter(x=>!x.dateOnly).map(x=>Date.parse(x.at))
  assert.deepEqual(precise,[...precise].sort((a,b)=>b-a))
- assert.equal(rows.find(x=>x.type==='comment').label,'回复评论')
+ assert.equal(rows.find(x=>x.type==='comment').label,'回复评论 · 已提交')
 })
 
 
@@ -45,7 +45,7 @@ test('当时间线同一天混合数字与字符串时间输入仍排序，确�
    {at:t,mode:'active',action:'execute_read',result:'done',verifiedReadKind:'todo-read'}],
   comments:[{time:new Date(t+5000).toISOString(),bvid:BV,kind:'top',rpid:'987654321',snippet:'自己发的原创主评论'}]})
  assert.deepEqual(result.map(x=>x.type),['comment','life-reflection','life-read'])
- assert.equal(result.find(x=>x.type==='comment').label,'发表原创主评论')
+ assert.equal(result.find(x=>x.type==='comment').label,'原创主评论 · 已提交')
 })
 
 test('主动视频评论准入独立于退役报告模式，只看授权、单轮额度和日额度',()=>{
@@ -64,8 +64,9 @@ test('控制台公开区分顶层评论与回复，旧报告投递选项已退�
  const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
  const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
  assert.match(index,/const commentReadiness=\{\.\.\.videoCommentReadiness\(cfg\)/)
- assert.match(index,/observedTop:todayVisible\.filter\(row=>row\.kind==='top'\)/)
- assert.match(index,/observedReplies:todayVisible\.filter\(row=>row\.kind==='reply'\)/)
+ assert.match(index,/submissionTop:todaySubmitted\.filter\(row=>row\.kind==='top'\)/)
+ assert.match(index,/submissionReplies:todaySubmitted\.filter\(row=>row\.kind==='reply'\)/)
+ assert.match(index,/publicObservedReplies:todaySubmitted\.filter\(row=>row\.kind==='reply'&&row\.commentVisibility\?\.status==='public-observed'\)/)
  assert.match(index,/\['video','video-round','life-read','life-write','life-reflection','life-rest','life-action','comment'/)
  assert.doesNotMatch(index,/dmModeEff = dmDegraded \? 'off' : cfg.dmMode/)
  assert.doesNotMatch(index,/const dmModeEff = cfg.dmMode/)

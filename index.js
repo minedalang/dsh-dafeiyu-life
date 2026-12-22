@@ -81,7 +81,7 @@ import { homedir, cpus, totalmem, freemem } from 'node:os'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { McpClient } from './lib/mcp.mjs'
-import { verifyRecent } from './lib/verify.mjs'
+import { verifyRecent,commentVisibilitySnapshot } from './lib/verify.mjs'
 import { stateDirOf, readJson, writeJson, readLocalConfig, writeLocalConfig, ensureHomeFiles, ensureCharter, charterPath, dayKey } from './lib/state.mjs'
 import {createPluginUpgrade} from './lib/plugin-upgrade.mjs'
 import {originalStateDir,storageLocationStatus,inspectStorageTarget,storageCategories,validateLocalDataPath} from './lib/storage-location.mjs'
@@ -488,6 +488,7 @@ export const Config = !z ? undefined : z.object({
   dmApprovalEnabled: z.boolean().default(false).extra('volatile',true), // retired compatibility marker; never grants authority
   dmApprovalPhrase: z.string().default('白饭🍚').extra('volatile',true),
   commentWatchReplies: z.boolean().default(true).extra('volatile', true),
+  commentPublicVisibilityAutoEnabled: z.boolean().default(false).extra('volatile', true),
   commentWatchTop: z.boolean().default(false).extra('volatile', true),
   commentAtEnabled: z.boolean().default(true).extra('volatile',true),
   socialRhythmCrossChannelMinutes: z.natural().default(30).extra('volatile',true),
@@ -1029,7 +1030,7 @@ function reportMeta() {
     dmWhitelist: '', dmStrangerOnce: false, dmStrangerAutonomyEnabled: false, dmP6Enabled: true, dmP6MaxBubbles: 3, naturalThoughtOwnerMinutes:2, naturalThoughtIntimateMinutes:5, naturalThoughtFamiliarMinutes:10, naturalThoughtStrangerMinutes:30, naturalThoughtChancePercent:25, dmStrangerMaxReplies: 1, dmStrangerFirstFixed: false,
     dmApprovalEnabled: false, dmApprovalPhrase: '白饭🍚',
     pluginDefaultModelProvider: '', pluginDefaultModelId: '', pluginDefaultModelReasoningEffort: '', videoModelProvider: '', videoModelId: '', videoReasoningEffort: '', behaviorDecisionModelProvider: '', behaviorDecisionModelId: '', behaviorDecisionReasoningEffort: '', interactionModelProvider: '', interactionModelId: '', interactionReasoningEffort: '', interactionContextMode: 'compact', memeRulesModelProvider:'', memeRulesModelId:'', memeRulesReasoningEffort:'', memeRulesPrompt:'',
-    commentWatchReplies: true, commentWatchTop: false, commentAtEnabled: true, socialRhythmCrossChannelMinutes: 30, socialRhythmDailyPerPerson: 0, friendAtFeedbackEnabled:false, strangerInspirationEnabled:false, socialInvitationEnabled:false, socialInvitationAutoInspectEnabled:false, ownerCommentAgentEnabled: true, ownerCommentLikeEnabled: true, ownerCommentDraftEnabled:false, ownerCommentPublishEnabled:false, ownerCommentSocialPublishEnabled: true, ownerCommentNaturalAckEnabled:false, commentAtMode:'whitelist', commentAtWhitelist:'', commentTopCount: 5, commentTopVideoCount: 3, commentReplyHotCount: 12, backupDirectory: '', backupAutoEnabled: true,
+    commentWatchReplies: true, commentPublicVisibilityAutoEnabled:false, commentWatchTop: false, commentAtEnabled: true, socialRhythmCrossChannelMinutes: 30, socialRhythmDailyPerPerson: 0, friendAtFeedbackEnabled:false, strangerInspirationEnabled:false, socialInvitationEnabled:false, socialInvitationAutoInspectEnabled:false, ownerCommentAgentEnabled: true, ownerCommentLikeEnabled: true, ownerCommentDraftEnabled:false, ownerCommentPublishEnabled:false, ownerCommentSocialPublishEnabled: true, ownerCommentNaturalAckEnabled:false, commentAtMode:'whitelist', commentAtWhitelist:'', commentTopCount: 5, commentTopVideoCount: 3, commentReplyHotCount: 12, backupDirectory: '', backupAutoEnabled: true,
     commentAllowGeneralTop: false, commentReplyPerPoll: 12, commentReplyPerDay: 1000, commentOwnTopPerUser: 5, commentOwnNestedPerUser: 3,
     mainSessionAutoCompactEnabled: true, mainSessionAutoCompactTokens: 100000,
     lifeOwnerRecognitionExpressionEnabled:false,
@@ -1241,7 +1242,7 @@ function reportMeta() {
     if ('dmStrangerFirstFixed' in p) p.dmStrangerFirstFixed = p.dmStrangerFirstFixed === true
     if ('dmApprovalEnabled' in p) p.dmApprovalEnabled = p.dmApprovalEnabled === true
     if ('dmApprovalPhrase' in p) p.dmApprovalPhrase = String(p.dmApprovalPhrase||'白饭🍚').trim().slice(0,60)
-    for (const k of ['commentWatchReplies', 'commentWatchTop', 'commentAtEnabled', 'friendAtFeedbackEnabled', 'commentAllowGeneralTop']) if(k in p) p[k] = p[k] === true
+    for (const k of ['commentWatchReplies', 'commentPublicVisibilityAutoEnabled', 'commentWatchTop', 'commentAtEnabled', 'friendAtFeedbackEnabled', 'commentAllowGeneralTop']) if(k in p) p[k] = p[k] === true
     if ('commentAtMode' in p) p.commentAtMode = p.commentAtMode==='all'?'all':'whitelist'
     if ('commentAtWhitelist' in p) p.commentAtWhitelist = String(p.commentAtWhitelist||'').slice(0,2500)
     for (const [k,min,max,def] of [['commentTopCount',1,20,5],['commentTopVideoCount',1,6,3],['commentReplyHotCount',1,30,12],['commentReplyPerPoll',1,1000,12],['commentReplyPerDay',1,1000,1000],['commentOwnTopPerUser',1,1000,5],['commentOwnNestedPerUser',1,1000,3]]) {
@@ -4597,13 +4598,41 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
    * ⚠️ 措辞守则：看不到写「**没查到**」，**绝不写"没发出去"**（翻页/热度排序都会漏）。
    */
   let verifying = false
-  const runVerify = async (why = 'manual') => {
+  const commentVisibilityIdentity=()=>{
+    const tag=trustedLifeAccountTag(),binding=accountBinding.status()
+    return platformReady()&&!binding.blocked&&tag?{accountTag:tag,uid:String(binding.activeUid||''),generation:binding.generation}:null
+  }
+  const commentVisibilityForManagement=()=>commentVisibilitySnapshot(accountRuntimeDir,commentVisibilityIdentity())
+  const runVerify = async (why = 'manual',target=null) => {
     if(!integrationAvailable()||!platformReady()||accountBinding.status().blocked)return {ok:false,blocked:true,error:'当前模式或平台验证未就绪'}
     if (verifying) return { ok: false, error: '上一次复核还没跑完，等它完事' }
     verifying = true
     try {
+      const identity=commentVisibilityIdentity(),mode=automaticSession.capture()
+      if(!identity)return {ok:false,error:'账号未核验'}
+      const current=()=>{refreshCfg();const next=commentVisibilityIdentity();return integrationAvailable()&&automaticSession.isCurrent(mode)&&
+        next?.accountTag===identity.accountTag&&next?.uid===identity.uid&&next?.generation===identity.generation}
+      if(!current())return {ok:false,error:'公开只读复核作用域未就绪'}
+      const binding=accountBinding.status()
+      const history=recentComments(stateDir,{limit:200,search:target?.rpid||'',recipientMetadataDir:accountRuntimeDir}).rows||[]
+      const rows=history.filter(row=>row.hasReceipt===true&&
+        (binding.generation<=1||Date.parse(row.time)>=binding.cutoverAt)&&
+        (!target||row.bvid===target.bvid&&row.rpid===target.rpid))
+      if(target&&rows.length!==1)return {ok:false,error:'当前账本没有唯一可核验的该评论；不会猜测目标或重发'}
       log(`评论复核开始（${why}）`)
-      const r = await verifyRecent(stateDir, { log })
+      const r = await verifyRecent(accountRuntimeDir,{identity,rows,isCurrent:current,force:why==='manual'&&Boolean(target),
+        max:target?1:6,log,readPublic:async({bvid,root,rpid})=>parseMaybeJson(await call('bili_comment_thread',{
+          bvid,root:Number(root),target_rpid:Number(rpid),num:20,public_view:true},{isCurrent:current,beforeDispatch:current}))})
+      if(!r.ok)return r
+      for(const check of r.checked){
+        if(!current())continue
+        try{const actionRef=await commentInteract.lifeDiscussionReceiptRef({...check,accountUid:identity.uid})
+          if(!actionRef||!current())continue
+          const trace=lifeDecisionTrace.begin({mode:'active',trigger:'comment-public-check'})
+          trace.step('execution-result',{action:'participate_discussion',result:check.status==='public-observed'?'verified':check.status,delivery:check.status,actionRef})
+          trace.finish({state:'finished'})
+        }catch{}
+      }
             // ⭐ 2026-10-19：没有可核的记录时**别往 duty.log 里刷**（用户截图里看到同一句连了 4 行，
       //    那是每轮 90 秒后自动核一次 + 手动点，读起来像在报错 ✗）⇒ 只在有活干的时候记日志 ✓
       if (r.checked.length) log(`评论复核结束（${why}）：查了 ${r.checked.length} 条`)
@@ -4612,7 +4641,47 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     } catch (e) {
       log(`评论复核失败（${why}）：${e?.message ?? e}`)
       return { ok: false, why, error: String(e?.message ?? e) }
-    } finally { verifying = false }
+    } finally { verifying = false; armAutomaticCommentVisibility() }
+  }
+  // Optional, explicitly enabled observer. Not a second send/decision loop.
+  // One in-memory queue entry per exact new accepted video-comment receipt.
+  // No historical catch-up, no platform retry, no separate quota or wake.
+  const automaticCommentVisibilityQueue=new Map()
+  let automaticCommentVisibilityScheduled=false,automaticCommentVisibilityDraining=false
+  const armAutomaticCommentVisibility=()=>{
+    if(automaticCommentVisibilityScheduled||automaticCommentVisibilityDraining||verifying||!automaticCommentVisibilityQueue.size||instanceWork.isClosed())return
+    automaticCommentVisibilityScheduled=true
+    setImmediate(()=>{
+      automaticCommentVisibilityScheduled=false
+      if(instanceWork.isClosed()||verifying)return
+      automaticCommentVisibilityDraining=true
+      void instanceWork.run(async()=>{
+        try{
+          while(automaticCommentVisibilityQueue.size&&!instanceWork.isClosed()){
+            const [key,row]=automaticCommentVisibilityQueue.entries().next().value
+            try{
+              refreshCfg();const identity=commentVisibilityIdentity()
+              if(cfg.commentPublicVisibilityAutoEnabled===true&&cfg.masterEnabled===true&&automaticSession.current()&&
+                identity?.accountTag===row.identity.accountTag&&identity.uid===row.identity.uid&&identity.generation===row.identity.generation&&
+                automaticSession.isCurrent(row.mode)){
+                await runVerify('auto',{bvid:row.bvid,rpid:row.rpid})
+              }
+            }catch{}finally{automaticCommentVisibilityQueue.delete(key)}
+          }
+        }finally{automaticCommentVisibilityDraining=false;armAutomaticCommentVisibility()}
+      },'评论独立公开复核').catch(()=>{automaticCommentVisibilityDraining=false})
+    })
+  }
+  const queueAutomaticCommentVisibility=proof=>{
+    try{
+      refreshCfg();const identity=commentVisibilityIdentity()
+      if(cfg.commentPublicVisibilityAutoEnabled!==true||cfg.masterEnabled!==true||!automaticSession.current()||
+         !identity||identity.accountTag!==proof?.accountTag||!/^BV[0-9A-Za-z]{10}$/.test(String(proof.bvid||''))||
+         !validCommentId(proof.commentReceiptId))return
+      const key=proof.bvid+':'+proof.commentReceiptId
+      if(!automaticCommentVisibilityQueue.has(key))automaticCommentVisibilityQueue.set(key,{bvid:proof.bvid,rpid:proof.commentReceiptId,identity,mode:automaticSession.capture()})
+      armAutomaticCommentVisibility()
+    }catch{}
   }
 
   /**
@@ -6777,6 +6846,12 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     },logger:{warn:m=>log('主人评论 Agent：'+m)}
   })
   const commentInteract = createCommentInteract({
+    onLifeDiscussionReceipt:({actionRef,accountUid})=>{
+      if(!automaticSession.current()||accountBinding.status().blocked||String(accountBinding.status().activeUid||'')!==accountUid||!trustedLifeAccountTag())return
+      const trace=lifeDecisionTrace.begin({mode:'active',trigger:'comment-accepted'})
+      trace.step('execution-result',{action:'participate_discussion',result:'accepted',delivery:'platform-accepted',actionRef})
+      trace.finish({state:'finished'})
+    },
     canProcess:()=>{refreshCfg();return platformReady()&&automaticSession.current()&&interactionRepliesAllowed(cfg)},onUnsentLifeDecision:proof=>lifeProofSettler(proof)('not-sent'),
     getVerifiedFacts:verifiedFactsFor,
     dataDir: accountRuntimeDir,
@@ -7128,7 +7203,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
             return ack
           })
         })
-        log('评论发送结果：'+(result?.ok===true&&validCommentId(result.rpid)?'已核验回执':result?.notAttempted===true?'发送前延期':'未核验')+(result?.localPreflight==='social-cadence'&&result.reason==='prior-outcome-unresolved'?' [prior-outcome-unresolved]':''))
+        log('评论发送结果：'+(result?.ok===true&&validCommentId(result.rpid)?'接口接受提交（公开可见性另行复核）':result?.notAttempted===true?'发送前延期':'未核验')+(result?.localPreflight==='social-cadence'&&result.reason==='prior-outcome-unresolved'?' [prior-outcome-unresolved]':''))
         return result
       }catch(e){settleProof('uncertain');throw e}
       finally{settleProof('not-sent')}
@@ -7868,6 +7943,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   // Public receipt projection reuses the original action and word consumers.
   const rememberPublicCommentReceipt=async(proof,actualText,current=()=>true)=>{
     if(!proof||!current())return {ok:false,reason:'source-changed'}
+    queueAutomaticCommentVisibility(proof)
     const memoryCurrent=()=>current()&&cfg.mainSessionMemoryEnabled===true
     let admitted={ok:false,reason:'memory-disabled'}
     if(memoryCurrent())try{admitted=await rememberVerifiedLifeAction(proof,{isCurrent:memoryCurrent})}catch{log('公开评论行动经历接纳异常')}
@@ -9217,6 +9293,16 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     // they are NOT offered to the model until their scheduled time.
     getActiveLifeIntentionReservations:()=>lifeOpportunities.reservationIntentions(),
     getLifeAccountTag:()=>platformReady()?trustedLifeAccountTag():localOwnerContactScope(),getLifeAccountGeneration:()=>accountBinding.generation(),
+    getInstantThoughtRecoveryScope:()=>{
+      refreshCfg();const integration=getSessionIntegration()
+      if(cfg.masterEnabled!==true||cfg.autonomousPlannerEnabled!==true||cfg.lifeAgentMode!=='active'||!cfg.mainSessionId)return false
+      if(integration.mode!=='autonomous-life')return integration.mode==='unavailable'?null:false
+      if(!platformReady()||accountBinding.status().blocked)return null
+      const tag=trustedLifeAccountTag(),target=mainSessionBridge?.instantThoughtRecoveryTarget()
+      if(target===false)return false
+      if(!tag||!target)return null
+      return createHash('sha256').update(JSON.stringify(['instant-thought-recovery-v1',tag,accountBinding.generation(),target,integration.revision])).digest('hex')
+    },
     isLocalOwnerMode:()=>!platformReady()&&Boolean(localOwnerContactScope()),getLocalOwnerScope:localOwnerContactScope,
     isLocalOwnerSessionCurrent:scope=>!platformReady()&&getSessionIntegration().mode==='memory-foundation'&&localOwnerContactScope()===scope,
     beginLifeExploration:(id,goal,found,tag)=>lifeOpportunities.beginExploration(id,goal,found,tag),
@@ -13022,22 +13108,26 @@ logger:{warn:m=>log('社交意图：'+m)}
     if (req.method === 'GET' && path === '/api/bili-duty/life-timeline') {
       try{
         const days=Math.max(1,Math.min(90,Math.floor(Number(url.searchParams.get('days'))||30)))
-        const comments=recentComments(stateDir,{limit:200,recipientMetadataDir:accountRuntimeDir})?.rows||[]
+        const comments=recentComments(stateDir,{limit:200,recipientMetadataDir:accountRuntimeDir,visibilityFor:commentVisibilityForManagement()})?.rows||[]
         // Read-only, current-setting diagnosis; do not treat zero public top
         // comments as proof that the model failed to act or that the platform
         // rejected an attempt. No private identifiers are returned.
         const today=dayKey(new Date())
-        const todayVisible=comments.filter(row=>String(row.time||'').slice(0,10)===today)
+        const todaySubmitted=comments.filter(row=>String(row.time||'').slice(0,10)===today)
         let recentRoundComments=[]
         try{if(trustedLifeAccountTag())recentRoundComments=(lifeAgentEvents?.status()?.recentVideoRounds||[]).slice(0,8)
           .map(({startedAt,state,commentGate,commentDiagnostics})=>({startedAt,state,commentGate,commentDiagnostics}))}catch{}
         let willingnessAdmission=null
         try{willingnessAdmission=lifeWillingness?.status()?.admission||null}catch{}
         const commentReadiness={...videoCommentReadiness(cfg),day:today,recentRounds:recentRoundComments,
-          observedTop:todayVisible.filter(row=>row.kind==='top').length,
-          observedReplies:todayVisible.filter(row=>row.kind==='reply').length,
+          observedTop:todaySubmitted.filter(row=>row.kind==='top').length,
+          observedReplies:todaySubmitted.filter(row=>row.kind==='reply').length,
+          submissionTop:todaySubmitted.filter(row=>row.kind==='top').length,
+          submissionReplies:todaySubmitted.filter(row=>row.kind==='reply').length,
+          publicObservedTop:todaySubmitted.filter(row=>row.kind==='top'&&row.commentVisibility?.status==='public-observed').length,
+          publicObservedReplies:todaySubmitted.filter(row=>row.kind==='reply'&&row.commentVisibility?.status==='public-observed').length,
           sampleLimit:200,sampleTruncated:comments.length>=200,willingnessAdmission,
-          evidence:'本地公开评论账本最近 200 条；顶层原创评论与回复他人分开统计。没有记录不能证明平台上绝对没有发送。'}
+          evidence:'本地提交回执最近 200 条，顶层原创评论与回复他人分开统计；提交成功不等于公开可见。'}
         const relationships=listFriendRelationships(stateDir,cfg.friendDirectory)
         const emotion=emotionalState.snapshot()
         // Current verified account only. A missing/unsafe lifecycle ledger
@@ -13684,7 +13774,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         'diagMentionEnabled','diagDynamicEnabled','diagVisionEnabled','diagMemeEnabled','diagAtInviteEnabled','diagReplyInboxEnabled','commentMemesEnabled','commentMemesDebug','commentMemesPerDay','commentMemesPerRound','commentMemePrompt','visionPrompt','memeMemoryEnabled', 'memeMemoryMaxEntries', 'visionEnabled', 'visionDebug', 'visionMode', 'visionModelProvider', 'visionModelId', 'visionLocalModel', 'visionLocalThinking', 'visionReasoningEffort', 'visionFrames', 'visionBoardTiles', 'commentPerRound', 'mentionName', 'mentionTargets', 'mentionProfiles', 'friendDirectory', 'mentionMode', 'commentSyncDynamic', 'dynamicDailyLimit', 'commentDailyLimit',
         'pluginDefaultModelProvider','pluginDefaultModelId','pluginDefaultModelReasoningEffort','videoModelProvider','videoModelId','videoReasoningEffort','behaviorDecisionModelProvider','behaviorDecisionModelId','behaviorDecisionReasoningEffort','interactionModelProvider','interactionModelId','interactionReasoningEffort','interactionContextMode','memeRulesModelProvider','memeRulesModelId','memeRulesReasoningEffort','memeRulesPrompt',
         'keywords', 'coreInterestTopics', 'pythonPath', 'visionPythonPath', 'dshBin', 'headlessProfile', 'workspace', 'reportLevel', 'personaPrompt', 'characterLore', 'dmWatch', 'dmSentinelMinutes', 'socialSentinelMinutes', 'dmReconciliationMinutes', 'socialReconciliationMinutes', 'dmWatchMinutes', 'dmQuietMaxMinutes', 'dmActivePollEnabled', 'dmActivePollSeconds', 'dmOwnerPollEnabled', 'dmOwnerPollSeconds', 'dmOwnerActivePollSeconds', 'dmDetailMaxSessions', 'dmDetailSpacingMs', 'dmActiveWindowSeconds', 'commentReplyWatchMinutes', 'commentAtWatchMinutes', 'commentTopWatchMinutes', 'dmReplyPerDay', 'quotaPreset', 'dmContextMessages', 'dmOwnerUid', 'dmWhitelist', 'dmStrangerOnce', 'dmStrangerAutonomyEnabled', 'dmP6Enabled', 'dmP6MaxBubbles', 'naturalThoughtOwnerMinutes','naturalThoughtIntimateMinutes','naturalThoughtFamiliarMinutes','naturalThoughtStrangerMinutes','naturalThoughtChancePercent', 'dmStrangerText', 'dmStrangerMaxReplies', 'dmStrangerFirstFixed', 'dmApprovalEnabled','dmApprovalPhrase',
-        'commentWatchReplies', 'commentWatchTop', 'commentAtEnabled', 'socialRhythmCrossChannelMinutes', 'socialRhythmDailyPerPerson', 'friendAtFeedbackEnabled', 'strangerInspirationEnabled','socialInvitationEnabled','socialInvitationAutoInspectEnabled','ownerCommentAgentEnabled','ownerCommentLikeEnabled','ownerCommentDraftEnabled','ownerCommentPublishEnabled','ownerCommentSocialPublishEnabled','ownerCommentNaturalAckEnabled', 'commentAtMode', 'commentAtWhitelist', 'commentTopCount', 'commentTopVideoCount', 'commentReplyHotCount', 'commentAllowGeneralTop', 'commentReplyPerPoll', 'commentReplyPerDay', 'commentOwnTopPerUser', 'commentOwnNestedPerUser', 'mainSessionBridgeEnabled','mainSessionBackgroundResumeEnabled','mainSessionAutoCompactEnabled','mainSessionAutoCompactTokens', 'ownerSpontaneousChatEnabled', 'ownerContactPreset','ownerContactStartHour','ownerContactEndHour','ownerContactCooldownMinutes','ownerContactDailyLimit','ownerContactSilenceMinutes','mainSessionSilenceFollowupEnabled','mainSessionShortPauseEnabled','mainSessionShortPauseSeconds','ownerDmSilenceFollowupEnabled','mainSessionId', 'mainSessionAutoSync', 'mainSessionSyncMinutes', 'mainSessionDailyBatches', 'mainSessionBatchSize', 'mainSessionIncludeComments', 'mainSessionMemoryEnabled', 'mainSessionMemoryAutoBili', 'mainSessionMemorySemanticEnabled', 'mainSessionMemoryEmbeddingEnabled', 'mainSessionMemoryModelProvider', 'mainSessionMemoryModelId', 'mainSessionMemoryReasoningEffort', 'mainSessionMemoryCandidates', 'mainSessionMemorySearchDailyLimit', 'socialOutreachEnabled', 'socialLifeIntentEnabled', 'lifeProactiveFriendDmEnabled','lifeNaturalDmOutreachEnabled','lifePublicInteractionEnabled', 'lifeOwnerRecognitionExpressionEnabled', 'socialVideoRecommendationsAuthorizedV2', 'emotionSystemEnabled', 'socialAutoSend', 'socialOutreachDailyLimit', 'ownerTodoAutoReviewEnabled','ownerTodoReviewMinutes','ownerTodoCompletionFollowupEnabled','socialTodoCompletionFollowupEnabled','ownerTodoFollowupCooldownMinutes','ownerTodoFollowupDailyLimit','ownerTodoFollowupMinIntervalMinutes','ownerTodoFollowupQuietEnabled','ownerTodoFollowupQuietStartHour','ownerTodoFollowupQuietEndHour','autonomousPlannerEnabled','videoAgentMinIntervalMinutes','videoAgentReadTargetPerRound','videoAgentPickTargetPerRound','emotionRecallEnabled','emotionRecallMainEnabled','emotionRecallDmEnabled','emotionRecallUnlimited','emotionRecallDailyLimit','emotionRecallCooldownHours','emotionRecallStartHour','emotionRecallEndHour','emotionRecallCandidateLimit','emotionRecallHistoryLimit','emotionRecallRecentDays','emotionRecallMinAgeDays','emotionRecallEmotionMinIntensity','emotionRecallEmotionMaxAgeHours','ownerDmAgentEnabled','ownerDmAgentReadMainContext','ownerDmAgentSyncMain','ownerDmAgentContextTurns','ownerDmAgentContextChars','ownerDmAgentModelProvider','ownerDmAgentModelId','ownerDmAgentReasoningEffort','ownerDmReadCommandsEnabled','ownerDmActionsEnabled','ownerDmLikeEnabled','ownerDmCollectEnabled','ownerDmFollowEnabled','ownerDmCommentDraftEnabled','ownerDmCommentPublishEnabled','ownerDmDynamicDraftEnabled','ownerDmDynamicPublishEnabled','ownerDmFriendMessageEnabled','dailyDynamicModelProvider','dailyDynamicModelId','dailyDynamicReasoningEffort','autonomousPlannerMinutes','autonomousPlannerDailyLimit','autonomousPlannerStartHour','autonomousPlannerEndHour','autonomousPlannerActivityWindows', 'mainSessionReflectionAuto', 'mainSessionReflectionModelProvider', 'mainSessionReflectionModelId', 'mainSessionReflectionReasoningEffort', 'mainSessionReflectionMinCandidates', 'mainSessionReflectionBatchSize', 'mainSessionReflectionIntervalHours', 'mainSessionReflectionDailyBatches', 'mainSessionMemoryHalfLifeDays', 'socialMemoryHalfLifeNewDays', 'socialMemoryHalfLifeKnownDays', 'socialMemoryHalfLifeFamiliarDays', 'socialMemoryHalfLifeFriendDays', 'socialMemoryHalfLifeWhitelistDays', 'socialMemoryHalfLifeOwnerDays', 'mainSessionMemoryThreshold', 'mainSessionMemoryMaxItems', 'mainSessionMemoryMaxChars', 'mainSessionMemoryDailyQuota', 'mainSessionMemoryConsolidationEnabled', 'mainSessionMemoryFactsMax', 'favFolderId','autoVideoLike','autoVideoLikeDailyLimit','autoVideoCollect','autoFavoriteVisibility','autoFavoriteDelete','agentFollowEnabled','dmFollowAutonomyEnabled','incomingImageRecognitionEnabled','dailyDynamicEnabled','dailyDynamicDailyLimit','dailyDynamicDraftOnly']) {
+        'commentWatchReplies', 'commentPublicVisibilityAutoEnabled', 'commentWatchTop', 'commentAtEnabled', 'socialRhythmCrossChannelMinutes', 'socialRhythmDailyPerPerson', 'friendAtFeedbackEnabled', 'strangerInspirationEnabled','socialInvitationEnabled','socialInvitationAutoInspectEnabled','ownerCommentAgentEnabled','ownerCommentLikeEnabled','ownerCommentDraftEnabled','ownerCommentPublishEnabled','ownerCommentSocialPublishEnabled','ownerCommentNaturalAckEnabled', 'commentAtMode', 'commentAtWhitelist', 'commentTopCount', 'commentTopVideoCount', 'commentReplyHotCount', 'commentAllowGeneralTop', 'commentReplyPerPoll', 'commentReplyPerDay', 'commentOwnTopPerUser', 'commentOwnNestedPerUser', 'mainSessionBridgeEnabled','mainSessionBackgroundResumeEnabled','mainSessionAutoCompactEnabled','mainSessionAutoCompactTokens', 'ownerSpontaneousChatEnabled', 'ownerContactPreset','ownerContactStartHour','ownerContactEndHour','ownerContactCooldownMinutes','ownerContactDailyLimit','ownerContactSilenceMinutes','mainSessionSilenceFollowupEnabled','mainSessionShortPauseEnabled','mainSessionShortPauseSeconds','ownerDmSilenceFollowupEnabled','mainSessionId', 'mainSessionAutoSync', 'mainSessionSyncMinutes', 'mainSessionDailyBatches', 'mainSessionBatchSize', 'mainSessionIncludeComments', 'mainSessionMemoryEnabled', 'mainSessionMemoryAutoBili', 'mainSessionMemorySemanticEnabled', 'mainSessionMemoryEmbeddingEnabled', 'mainSessionMemoryModelProvider', 'mainSessionMemoryModelId', 'mainSessionMemoryReasoningEffort', 'mainSessionMemoryCandidates', 'mainSessionMemorySearchDailyLimit', 'socialOutreachEnabled', 'socialLifeIntentEnabled', 'lifeProactiveFriendDmEnabled','lifeNaturalDmOutreachEnabled','lifePublicInteractionEnabled', 'lifeOwnerRecognitionExpressionEnabled', 'socialVideoRecommendationsAuthorizedV2', 'emotionSystemEnabled', 'socialAutoSend', 'socialOutreachDailyLimit', 'ownerTodoAutoReviewEnabled','ownerTodoReviewMinutes','ownerTodoCompletionFollowupEnabled','socialTodoCompletionFollowupEnabled','ownerTodoFollowupCooldownMinutes','ownerTodoFollowupDailyLimit','ownerTodoFollowupMinIntervalMinutes','ownerTodoFollowupQuietEnabled','ownerTodoFollowupQuietStartHour','ownerTodoFollowupQuietEndHour','autonomousPlannerEnabled','videoAgentMinIntervalMinutes','videoAgentReadTargetPerRound','videoAgentPickTargetPerRound','emotionRecallEnabled','emotionRecallMainEnabled','emotionRecallDmEnabled','emotionRecallUnlimited','emotionRecallDailyLimit','emotionRecallCooldownHours','emotionRecallStartHour','emotionRecallEndHour','emotionRecallCandidateLimit','emotionRecallHistoryLimit','emotionRecallRecentDays','emotionRecallMinAgeDays','emotionRecallEmotionMinIntensity','emotionRecallEmotionMaxAgeHours','ownerDmAgentEnabled','ownerDmAgentReadMainContext','ownerDmAgentSyncMain','ownerDmAgentContextTurns','ownerDmAgentContextChars','ownerDmAgentModelProvider','ownerDmAgentModelId','ownerDmAgentReasoningEffort','ownerDmReadCommandsEnabled','ownerDmActionsEnabled','ownerDmLikeEnabled','ownerDmCollectEnabled','ownerDmFollowEnabled','ownerDmCommentDraftEnabled','ownerDmCommentPublishEnabled','ownerDmDynamicDraftEnabled','ownerDmDynamicPublishEnabled','ownerDmFriendMessageEnabled','dailyDynamicModelProvider','dailyDynamicModelId','dailyDynamicReasoningEffort','autonomousPlannerMinutes','autonomousPlannerDailyLimit','autonomousPlannerStartHour','autonomousPlannerEndHour','autonomousPlannerActivityWindows', 'mainSessionReflectionAuto', 'mainSessionReflectionModelProvider', 'mainSessionReflectionModelId', 'mainSessionReflectionReasoningEffort', 'mainSessionReflectionMinCandidates', 'mainSessionReflectionBatchSize', 'mainSessionReflectionIntervalHours', 'mainSessionReflectionDailyBatches', 'mainSessionMemoryHalfLifeDays', 'socialMemoryHalfLifeNewDays', 'socialMemoryHalfLifeKnownDays', 'socialMemoryHalfLifeFamiliarDays', 'socialMemoryHalfLifeFriendDays', 'socialMemoryHalfLifeWhitelistDays', 'socialMemoryHalfLifeOwnerDays', 'mainSessionMemoryThreshold', 'mainSessionMemoryMaxItems', 'mainSessionMemoryMaxChars', 'mainSessionMemoryDailyQuota', 'mainSessionMemoryConsolidationEnabled', 'mainSessionMemoryFactsMax', 'favFolderId','autoVideoLike','autoVideoLikeDailyLimit','autoVideoCollect','autoFavoriteVisibility','autoFavoriteDelete','agentFollowEnabled','dmFollowAutonomyEnabled','incomingImageRecognitionEnabled','dailyDynamicEnabled','dailyDynamicDailyLimit','dailyDynamicDraftOnly']) {
         if (k in body) patch[k] = body[k]
       }
       // The review already binds its approval to the *resolved* DSH route.
@@ -13931,7 +14021,13 @@ logger:{warn:m=>log('社交意图：'+m)}
 
     // ⭐ 「复核评论」：拿判重表里最近的记录，去 B站 核一遍到底公开可见没有
     //    （设置页那个按钮、以及每轮结束 90 秒后自动跑一次，都走这里）
-    if (req.method === 'POST' && path === '/api/bili-duty/verify') return sendJson(res, 200, await runVerify('manual'))
+    if (req.method === 'POST' && path === '/api/bili-duty/verify'){
+      if(!explicitManagementIntent(req))return sendJson(res,403,{ok:false,error:'需要管理中心同源复核'})
+      try{const body=await readBody(req),target=body?.bvid||body?.rpid?{bvid:String(body.bvid||''),rpid:String(body.rpid||'')}:null
+        if(target&&(!/^BV[0-9A-Za-z]{10}$/.test(target.bvid)||!validCommentId(target.rpid)))return sendJson(res,400,{ok:false,error:'评论定位参数无效'})
+        return sendJson(res,200,await runVerify('manual',target))
+      }catch{return sendJson(res,400,{ok:false,error:'复核请求无效'})}
+    }
 
     // 管理中心：合并判重表和评论发送工具的本地成功回执；不主动抓取 B站，也不声称已公开展示。
     if (req.method === 'GET' && path === '/api/bili-duty/recent-comments') {
@@ -13941,7 +14037,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         day: url.searchParams.get('day'),
         kind: url.searchParams.get('kind'),
         search: url.searchParams.get('search'),
-        recipientMetadataDir: accountRuntimeDir,
+        recipientMetadataDir: accountRuntimeDir,visibilityFor:commentVisibilityForManagement(),
       }))
     }
 

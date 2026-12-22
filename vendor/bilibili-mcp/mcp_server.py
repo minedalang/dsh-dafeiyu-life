@@ -1240,10 +1240,14 @@ async def bili_comments(bvid: str, num: int = 30) -> str:
 
 @tool()
 @_gate_read('bili_comment_thread')
-async def bili_comment_thread(bvid: str, root: int, num: int = 20, target_rpid: int = 0) -> str:
+async def bili_comment_thread(bvid: str, root: int, num: int = 20, target_rpid: int = 0, public_view: bool = False) -> str:
     """读取某条顶层评论下的楼中楼；优先翻页直到找到当前通知对应的回复，最多读取三页。"""
     if not re.fullmatch(r"BV[0-9A-Za-z]{10}", str(bvid)) or not str(root).isdigit() or int(root) <= 0:
         return json.dumps({"error": "视频或根评论 ID 无效"}, ensure_ascii=False)
+    # Public verification uses an independent, non-logged-in observer and
+    # returns only exact identity/coverage evidence, never comment text.
+    if public_view and (_DISCUSSION_VIDEO_ROUND or not target_rpid or not str(target_rpid).isdigit()):
+        return json.dumps({'error': '公开复核需要精确目标且不能借用视频轮次'}, ensure_ascii=False)
     # The video Agent may only open a root that this round actually got from
     # this BV's public comment list. Notification tools are unaffected.
     if _DISCUSSION_VIDEO_ROUND:
@@ -1257,7 +1261,7 @@ async def bili_comment_thread(bvid: str, root: int, num: int = 20, target_rpid: 
         # network requests after failure. Do not store a fabricated success.
         _DISCUSSION_THREADS[key] = {'error': '楼中楼读取尚未完成', 'status': 'failed'}
     try:
-        cred = get_cred()
+        cred = Credential() if public_view else get_cred()
         video_info = await video.Video(bvid=bvid, credential=cred).get_info()
         aid = int(video_info.get("aid") or 0)
         if aid <= 0:
@@ -1269,10 +1273,32 @@ async def bili_comment_thread(bvid: str, root: int, num: int = 20, target_rpid: 
         rows = []
         found_target = False
         root_comment = None
+        observed = None
+        exhausted = False
         for page_index in range(1, max_pages + 1):
             data = await top.get_sub_comments(page_index=page_index, page_size=page_size)
+            if public_view and (not isinstance(data, dict) or not ("replies" in data or "root" in data)):
+                raise ValueError("公开评论回读结构不完整")
             replies = data.get("replies") or []
             root_obj = data.get("root") if isinstance(data.get("root"), dict) else None
+            if public_view:
+                # Do not infer authorship/ID from the requested coordinate.
+                candidates = ([root_obj] if int(root) == int(target_rpid) and root_obj else
+                              replies if int(root) != int(target_rpid) else [])
+                for item in candidates:
+                    if not isinstance(item, dict) or str(item.get("rpid_str") or item.get("rpid") or "") != str(target_rpid):
+                        continue
+                    member = item.get("member") if isinstance(item.get("member"), dict) else {}
+                    observed = {"rpid": str(target_rpid), "mid": str(member.get("mid") or ""),
+                                "invisible": bool(item.get("invisible", False))}
+                    break
+                if observed is not None:
+                    break
+                if len(replies) < page_size:
+                    exhausted = True
+                    break
+                await asyncio.sleep(0.15)
+                continue
             if root_comment is None and root_obj:
                 root_member = root_obj.get("member") or {}
                 root_content = root_obj.get("content") or {}
@@ -1296,6 +1322,11 @@ async def bili_comment_thread(bvid: str, root: int, num: int = 20, target_rpid: 
             if len(replies) < page_size:
                 break
             await asyncio.sleep(0.15)
+        if public_view:
+            return json.dumps({"view": "anonymous-public", "bvid": bvid, "root": str(root),
+                               "target_rpid": str(target_rpid), "found": observed is not None,
+                               "observed": observed, "pages_read": page_index,
+                               "coverage": "complete" if exhausted else "partial"}, ensure_ascii=False)
         out = {"bvid": bvid, "root": str(root), "root_comment": root_comment,
                "replies": rows[-60:], "pages_read": page_index,
                "target_found": found_target}

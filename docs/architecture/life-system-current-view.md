@@ -1386,7 +1386,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% §7.170 仅自主公开交流可复访原有效期内已读讨论，复用原预算、临时引用及发送链。已有可信基线的 DM 在全量列表限流期可按原增量提示发现合法联系人；全量缺口及完整游标不结算。
 %% §7.171 原普通 Life 主决策与 Episode / 已选独处可选即时念头（不保存，同作用域跨普通决策接续，原语境）；公开搜索无念头沿旧路，有念头仅用独立公开候选 + 私域准确自选/停止，原预算、证据、权限不变。
 
-  instantThought171["即时自主想法：同进程跨普通决策持续｜新想法替换/null放下｜账号与Session作用域隔离"]
+  instantThought171["即时自主想法：同作用域跨普通决策持续｜新想法替换/null放下｜账号与Session作用域隔离"]
   retainOnly149 -.->|普通主选择及续章可选 current_thought| instantThought171
   privateInner101 -.->|原独处模型也可自愿产生或修订| instantThought171
   instantThought171 -.->|仅原私域兼容的生活选择语境，不强制续写| retainOnly149
@@ -1414,6 +1414,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code publicSearchFailure | lib/autonomous-planner.mjs | if(followupModelFailure)
 %% @code publicSearchFailure | lib/host-model-call.mjs | type:evidence.providerErrorType,requestId:evidence.requestId
 %% @code instantThought171 | lib/autonomous-planner.mjs | const splitInstantThought=
+%% @code instantThought171 | lib/instant-thought-recovery.mjs | createInstantThoughtRecovery
 %% @code instantThought171 | lib/autonomous-planner.mjs | const acceptInstantThought=
 %% @code publicTopics171 | lib/autonomous-planner.mjs | const runPublicTopicSearch=
 %% @code chooseTopic171 | lib/autonomous-planner.mjs | 【Life 私域公开主题选择】
@@ -1508,7 +1509,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 
 %% §7.182：既有公开 Episode 的 BV/已核验历史讨论标记；原 action/id，重新读取具体候选；仅自愿保留跨重启。
   socialContext182["公开社交候选：同一 BV｜以前读过的事实｜新读新 ref｜不自动发"]
-  thoughtRetention182["即时念头与主动留存分别可选｜只原留存跨重启｜不自动保存"]
+  thoughtRetention182["即时念头与主动留存分别可选｜同账号及核验 Session 本地单条恢复｜非长期记忆"]
   thoughtContract181 -.-> thoughtRetention182
   thoughtContract181 -.-> socialContext182
 %% @code socialContext182 | lib/autonomous-planner.mjs | discussionPreviouslyRead:
@@ -1602,6 +1603,12 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code liveInstantOwnerViewNow | lib/management-console.js | const tooltipText=
 %% @code voluntaryMotivationNow | lib/autonomous-planner.mjs | const runFreeMotivation=
 %% @code liveInstantOwnerViewNow | lib/management-console.js | refreshVisibleLifeThoughts(scope)
+
+%% 本轮评论现场修复：写入提交回执与独立匿名公开可见性读取分别结算，不重发。
+  commentPublicCheckCurrent["评论已提交 ≠ 公开可见｜原共享只读额度下独立匿名复核｜精确评论和作者｜未知不重发"]
+  instantThought171 -.-> commentPublicCheckCurrent
+%% @code commentPublicCheckCurrent | lib/verify.mjs | classifyCommentVisibility
+%% @code commentPublicCheckCurrent | lib/management-console.js | commentVisibilityText
 ```
 
 ## 二、八类候选细目
@@ -2549,7 +2556,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% §7.170 仅自主公开交流可复访原有效期内已读讨论，复用原预算、临时引用及发送链。已有可信基线的 DM 在全量列表限流期可按原增量提示发现合法联系人；全量缺口及完整游标不结算。
 %% §7.171 原普通 Life 主决策与 Episode / 已选独处可选即时念头（不保存，同作用域跨普通决策接续，原语境）；公开搜索无念头沿旧路，有念头仅用独立公开候选 + 私域准确自选/停止，原预算、证据、权限不变。
 
-  instantThought171["即时自主想法：同作用域跨普通决策接续｜进程内｜可无、改或放下｜原账号与私域校验"]
+  instantThought171["即时自主想法：同作用域跨普通决策接续｜优先进程内｜可无、改或放下｜原账号与私域校验"]
   retainOnly149 -.->|普通主选择及续章可选 current_thought| instantThought171
   privateInner101 -.->|原独处模型也可自愿产生或修订| instantThought171
   instantThought171 -.->|仅原私域兼容的生活选择语境，不强制续写| retainOnly149
@@ -2578,6 +2585,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code publicSearchFailure | lib/autonomous-planner.mjs | if(followupModelFailure)
 %% @code publicSearchFailure | lib/host-model-call.mjs | type:evidence.providerErrorType,requestId:evidence.requestId
 %% @code instantThought171 | lib/autonomous-planner.mjs | const splitInstantThought=
+%% @code instantThought171 | lib/instant-thought-recovery.mjs | createInstantThoughtRecovery
 %% @code instantThought171 | lib/autonomous-planner.mjs | const acceptInstantThought=
 %% @code publicTopics171 | lib/autonomous-planner.mjs | const runPublicTopicSearch=
 %% @code chooseTopic171 | lib/autonomous-planner.mjs | 【Life 私域公开主题选择】
@@ -2662,7 +2670,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 
 %% §7.182：既有公开 Episode 的 BV/已核验历史讨论标记；原 action/id，重新读取具体候选；仅自愿保留跨重启。
   socialContext182["公开社交候选：同一 BV｜以前读过的事实｜新读新 ref｜不自动发"]
-  thoughtRetention182["即时念头与主动留存分别可选｜只原留存跨重启｜不自动保存"]
+  thoughtRetention182["即时念头与主动留存分别可选｜同账号及核验 Session 本地单条恢复｜非长期记忆"]
   thoughtContract181 -.-> thoughtRetention182
   thoughtContract181 -.-> socialContext182
 %% @code socialContext182 | lib/autonomous-planner.mjs | discussionPreviouslyRead:
@@ -2756,6 +2764,12 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code liveInstantOwnerViewNow | lib/management-console.js | const tooltipText=
 %% @code voluntaryMotivationNow | lib/autonomous-planner.mjs | const runFreeMotivation=
 %% @code liveInstantOwnerViewNow | lib/management-console.js | refreshVisibleLifeThoughts(scope)
+
+%% 本轮评论现场修复：写入提交回执与独立匿名公开可见性读取分别结算，不重发。
+  commentPublicCheckCurrent["评论已提交 ≠ 公开可见｜原共享只读额度下独立匿名复核｜精确评论和作者｜未知不重发"]
+  instantThought171 -.-> commentPublicCheckCurrent
+%% @code commentPublicCheckCurrent | lib/verify.mjs | classifyCommentVisibility
+%% @code commentPublicCheckCurrent | lib/management-console.js | commentVisibilityText
 ```
 
 ## 三、可信回执与记忆闭环
@@ -3865,7 +3879,7 @@ scopedWatch134 --> outbox
 %% §7.170 仅自主公开交流可复访原有效期内已读讨论，复用原预算、临时引用及发送链。已有可信基线的 DM 在全量列表限流期可按原增量提示发现合法联系人；全量缺口及完整游标不结算。
 %% §7.171 原普通 Life 主决策与 Episode / 已选独处可选即时念头（不保存，同作用域跨普通决策接续，原语境）；公开搜索无念头沿旧路，有念头仅用独立公开候选 + 私域准确自选/停止，原预算、证据、权限不变。
 
-  instantThought171["即时自主想法：同进程跨普通决策持续｜新想法替换/null放下｜账号与Session作用域隔离"]
+  instantThought171["即时自主想法：同作用域跨普通决策持续｜新想法替换/null放下｜账号与Session作用域隔离"]
   retainOnly149 -.->|普通主选择及续章可选 current_thought| instantThought171
   privateInner101 -.->|原独处模型也可自愿产生或修订| instantThought171
   instantThought171 -.->|仅原私域兼容的生活选择语境，不强制续写| retainOnly149
@@ -3892,6 +3906,7 @@ scopedWatch134 --> outbox
 %% @code publicSearchFailure | lib/autonomous-planner.mjs | if(followupModelFailure)
 %% @code publicSearchFailure | lib/host-model-call.mjs | type:evidence.providerErrorType,requestId:evidence.requestId
 %% @code instantThought171 | lib/autonomous-planner.mjs | const splitInstantThought=
+%% @code instantThought171 | lib/instant-thought-recovery.mjs | createInstantThoughtRecovery
 %% @code instantThought171 | lib/autonomous-planner.mjs | const acceptInstantThought=
 %% @code publicTopics171 | lib/autonomous-planner.mjs | const runPublicTopicSearch=
 %% @code chooseTopic171 | lib/autonomous-planner.mjs | 【Life 私域公开主题选择】
@@ -3986,7 +4001,7 @@ scopedWatch134 --> outbox
 
 %% §7.182：既有公开 Episode 的 BV/已核验历史讨论标记；原 action/id，重新读取具体候选；仅自愿保留跨重启。
   socialContext182["公开社交候选：同一 BV｜以前读过的事实｜新读新 ref｜不自动发"]
-  thoughtRetention182["即时念头与主动留存分别可选｜只原留存跨重启｜不自动保存"]
+  thoughtRetention182["即时念头与主动留存分别可选｜同账号及核验 Session 本地单条恢复｜非长期记忆"]
   thoughtContract181 -.-> thoughtRetention182
   thoughtContract181 -.-> socialContext182
 %% @code socialContext182 | lib/autonomous-planner.mjs | discussionPreviouslyRead:
@@ -4080,6 +4095,12 @@ scopedWatch134 --> outbox
 %% @code liveInstantOwnerViewNow | lib/management-console.js | const tooltipText=
 %% @code voluntaryMotivationNow | lib/autonomous-planner.mjs | const runFreeMotivation=
 %% @code liveInstantOwnerViewNow | lib/management-console.js | refreshVisibleLifeThoughts(scope)
+
+%% 本轮评论现场修复：写入提交回执与独立匿名公开可见性读取分别结算，不重发。
+  commentPublicCheckCurrent["评论已提交 ≠ 公开可见｜原共享只读额度下独立匿名复核｜精确评论和作者｜未知不重发"]
+  verified -.-> commentPublicCheckCurrent
+%% @code commentPublicCheckCurrent | lib/verify.mjs | classifyCommentVisibility
+%% @code commentPublicCheckCurrent | lib/management-console.js | commentVisibilityText
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -5041,7 +5062,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% §7.170 仅自主公开交流可复访原有效期内已读讨论，复用原预算、临时引用及发送链。已有可信基线的 DM 在全量列表限流期可按原增量提示发现合法联系人；全量缺口及完整游标不结算。
 %% §7.171 原普通 Life 主决策与 Episode / 已选独处可选即时念头（不保存，同作用域跨普通决策接续，原语境）；公开搜索无念头沿旧路，有念头仅用独立公开候选 + 私域准确自选/停止，原预算、证据、权限不变。
 
-  instantThought171["即时自主想法：同作用域跨普通决策接续｜进程内｜可无、改或放下｜原账号与私域校验"]
+  instantThought171["即时自主想法：同作用域跨普通决策接续｜优先进程内｜可无、改或放下｜原账号与私域校验"]
   retainOnly149 -.->|普通主选择及续章可选 current_thought| instantThought171
   privateInner101 -.->|原独处模型也可自愿产生或修订| instantThought171
   instantThought171 -.->|仅原私域兼容的生活选择语境，不强制续写| retainOnly149
@@ -5068,6 +5089,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code publicSearchFailure | lib/autonomous-planner.mjs | if(followupModelFailure)
 %% @code publicSearchFailure | lib/host-model-call.mjs | type:evidence.providerErrorType,requestId:evidence.requestId
 %% @code instantThought171 | lib/autonomous-planner.mjs | const splitInstantThought=
+%% @code instantThought171 | lib/instant-thought-recovery.mjs | createInstantThoughtRecovery
 %% @code instantThought171 | lib/autonomous-planner.mjs | const acceptInstantThought=
 %% @code publicTopics171 | lib/autonomous-planner.mjs | const runPublicTopicSearch=
 %% @code chooseTopic171 | lib/autonomous-planner.mjs | 【Life 私域公开主题选择】
@@ -5154,7 +5176,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 
 %% §7.182：既有公开 Episode 的 BV/已核验历史讨论标记；原 action/id，重新读取具体候选；仅自愿保留跨重启。
   socialContext182["公开社交候选：同一 BV｜以前读过的事实｜新读新 ref｜不自动发"]
-  thoughtRetention182["即时念头与主动留存分别可选｜只原留存跨重启｜不自动保存"]
+  thoughtRetention182["即时念头与主动留存分别可选｜同账号及核验 Session 本地单条恢复｜非长期记忆"]
   thoughtContract181 -.-> thoughtRetention182
   thoughtContract181 -.-> socialContext182
 %% @code socialContext182 | lib/autonomous-planner.mjs | discussionPreviouslyRead:
@@ -5248,4 +5270,10 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code liveInstantOwnerViewNow | lib/management-console.js | const tooltipText=
 %% @code voluntaryMotivationNow | lib/autonomous-planner.mjs | const runFreeMotivation=
 %% @code liveInstantOwnerViewNow | lib/management-console.js | refreshVisibleLifeThoughts(scope)
+
+%% 本轮评论现场修复：写入提交回执与独立匿名公开可见性读取分别结算，不重发。
+  commentPublicCheckCurrent["评论已提交 ≠ 公开可见｜原共享只读额度下独立匿名复核｜精确评论和作者｜未知不重发"]
+  instantThought171 -.-> commentPublicCheckCurrent
+%% @code commentPublicCheckCurrent | lib/verify.mjs | classifyCommentVisibility
+%% @code commentPublicCheckCurrent | lib/management-console.js | commentVisibilityText
 ```

@@ -65,7 +65,7 @@ test('a top-level verified comment is visibly distinguished from a reply but no 
  const t=Date.parse('2026-11-14T02:14:49Z')
  const entries=buildLifeTimeline({now:t+20000,days:1,comments:[{time:new Date(t).toISOString(),bvid:BV,rpid:'323892167808',kind:'top',snippet:'我觉得这种反差挺带劲'}]})
  const row=entries.find(x=>x.type==='comment')
- assert.equal(row.label,'发表原创主评论')
+ assert.equal(row.label,'原创主评论 · 已提交')
  assert.match(row.detail,/不是对旧楼层的回复/)
  assert.match(row.detail,/单条公开评论回执没有完整的触发原因/)
  assert.equal(row.bvid,BV)
