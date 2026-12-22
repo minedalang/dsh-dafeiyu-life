@@ -805,7 +805,7 @@ flowchart TB
 %% @code menuGuard | lib/autonomous-planner.mjs | export function validateOfferedLifeAction
 %% @code home | lib/life-agent-events.mjs | homePickedCount
 %% @code lifeEpisode | lib/life-opportunities.mjs | const beginHomeExploration=
-%% @code episodeContinuation | lib/autonomous-planner.mjs | const continueLifeRead=async (intentionId,lifeActionMenu,initialObservation=null,initialActionEvent=null,publicSocialDirection=false)
+%% @code episodeContinuation | lib/autonomous-planner.mjs | const continueLifeRead=async (intentionId,lifeActionMenu,initialObservation=null,initialActionEvent=null,publicSocialDirection=false,initialExperience=null)
 %% @code homeEpisode | index.js | begin:(id,proof)=>lifeOpportunities.beginHomeDiscovery
 %% @code homeEpisode | lib/life-opportunities.mjs | const beginHomeDiscovery=
 %% @code homeCandidateMatch | lib/life-agent-events.mjs | let transientHomePickedBvids=null
@@ -1578,10 +1578,12 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 
 %% 意愿优先与生活流正式开发交付：普通平台及纯本地混合入口共用原额度内独立意愿；完全核验组合回执接续；既有 SSE 独立刷新。
   voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；未给菜单；候选导向回忆仅后续选择｜可空、延续、放下或自然发起"]
-  postExperienceMotivationNow["核验新经历 / 非 Episode / 完整组合 / Episode 真实结束：新证据优先、原额度内独立认知，不强制下一步"]
+  postExperienceMotivationNow["核验新经历 / 主选择进入 Episode / 非 Episode / 完整组合 / 真实结束：原执行回执独立于记忆入队，新证据优先，不强制下一步"]
   liveInstantOwnerViewNow["授权主人本机只读生活流：即时轨道与自定义气泡，既有 SSE 单飞刷新；真实时间及阶段；不恢复放下内容"]
   voluntaryMotivationNow --> instantThought171
   postExperienceMotivationNow --> voluntaryMotivationNow
+  branchExperienceNow["普通 Episode 独立分支：新公开搜索／评论者作品／已核验反思／确认动态／确认主人交流（非排队、草稿或未知）"]
+  branchExperienceNow --> postExperienceMotivationNow
   instantThought171 -.->|重新交付给原动作选择| thoughtChoiceRef
   instantThought171 -.->|同账号代际与 Session| liveInstantOwnerViewNow
 %% @code voluntaryMotivationNow | lib/autonomous-planner.mjs | const considerFreeMotivation=
@@ -1589,6 +1591,11 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code voluntaryMotivationNow | index.js | invokeMotivation:(prompt,maxChars)
 %% @code postExperienceMotivationNow | lib/autonomous-planner.mjs | verifiedPrimaryExperience
 %% @code postExperienceMotivationNow | lib/autonomous-planner.mjs | pendingMotivationExperience
+%% @code branchExperienceNow | lib/autonomous-planner.mjs | const considerVerifiedBranchExperience=
+%% @code branchExperienceNow | lib/autonomous-planner.mjs | const verifiedEpisodeExperience=
+%% @code branchExperienceNow | lib/autonomous-planner.mjs | await considerVerifiedBranchExperience(
+%% @code postExperienceMotivationNow | lib/autonomous-planner.mjs | verifiedPrimaryExperience)
+%% @code postExperienceMotivationNow | lib/autonomous-planner.mjs | experience=null;turn.publicSocialEpisodeId=
 %% @code liveInstantOwnerViewNow | lib/autonomous-planner.mjs | const inspectInstantThought=
 %% @code liveInstantOwnerViewNow | index.js | autonomousPlanner.inspectInstantThought()
 %% @code liveInstantOwnerViewNow | lib/management-console.js | setThoughts(rows,instantView)
@@ -2725,10 +2732,12 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 
 %% 意愿优先与生活流正式开发交付：普通平台及纯本地混合入口共用原额度内独立意愿；完全核验组合回执接续；既有 SSE 独立刷新。
   voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；未给菜单；候选导向回忆仅后续选择｜可空、延续、放下或自然发起"]
-  postExperienceMotivationNow["核验新经历 / 非 Episode / 完整组合 / Episode 真实结束：新证据优先、原额度内独立认知，不强制下一步"]
+  postExperienceMotivationNow["核验新经历 / 主选择进入 Episode / 非 Episode / 完整组合 / 真实结束：原执行回执独立于记忆入队，新证据优先，不强制下一步"]
   liveInstantOwnerViewNow["授权主人本机只读生活流：即时轨道与自定义气泡，既有 SSE 单飞刷新；真实时间及阶段；不恢复放下内容"]
   voluntaryMotivationNow --> instantThought171
   postExperienceMotivationNow --> voluntaryMotivationNow
+  branchExperienceNow["普通 Episode 独立分支：新公开搜索／评论者作品／已核验反思／确认动态／确认主人交流（非排队、草稿或未知）"]
+  branchExperienceNow --> postExperienceMotivationNow
   instantThought171 -.->|重新交付给原动作选择| thoughtChoiceRef
   instantThought171 -.->|同账号代际与 Session| liveInstantOwnerViewNow
 %% @code voluntaryMotivationNow | lib/autonomous-planner.mjs | const considerFreeMotivation=
@@ -2736,6 +2745,11 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code voluntaryMotivationNow | index.js | invokeMotivation:(prompt,maxChars)
 %% @code postExperienceMotivationNow | lib/autonomous-planner.mjs | verifiedPrimaryExperience
 %% @code postExperienceMotivationNow | lib/autonomous-planner.mjs | pendingMotivationExperience
+%% @code branchExperienceNow | lib/autonomous-planner.mjs | const considerVerifiedBranchExperience=
+%% @code branchExperienceNow | lib/autonomous-planner.mjs | const verifiedEpisodeExperience=
+%% @code branchExperienceNow | lib/autonomous-planner.mjs | await considerVerifiedBranchExperience(
+%% @code postExperienceMotivationNow | lib/autonomous-planner.mjs | verifiedPrimaryExperience)
+%% @code postExperienceMotivationNow | lib/autonomous-planner.mjs | experience=null;turn.publicSocialEpisodeId=
 %% @code liveInstantOwnerViewNow | lib/autonomous-planner.mjs | const inspectInstantThought=
 %% @code liveInstantOwnerViewNow | index.js | autonomousPlanner.inspectInstantThought()
 %% @code liveInstantOwnerViewNow | lib/management-console.js | setThoughts(rows,instantView)
@@ -4042,10 +4056,12 @@ scopedWatch134 --> outbox
 
 %% 意愿优先与生活流正式开发交付：普通平台及纯本地混合入口共用原额度内独立意愿；完全核验组合回执接续；既有 SSE 独立刷新。
   voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；未给菜单；候选导向回忆仅后续选择｜可空、延续、放下或自然发起"]
-  postExperienceMotivationNow["核验新经历 / 非 Episode / 完整组合 / Episode 真实结束：新证据优先、原额度内独立认知，不强制下一步"]
+  postExperienceMotivationNow["核验新经历 / 主选择进入 Episode / 非 Episode / 完整组合 / 真实结束：原执行回执独立于记忆入队，新证据优先，不强制下一步"]
   liveInstantOwnerViewNow["授权主人本机只读生活流：即时轨道与自定义气泡，既有 SSE 单飞刷新；真实时间及阶段；不恢复放下内容"]
   voluntaryMotivationNow --> instantThought171
   postExperienceMotivationNow --> voluntaryMotivationNow
+  branchExperienceNow["普通 Episode 独立分支：新公开搜索／评论者作品／已核验反思／确认动态／确认主人交流（非排队、草稿或未知）"]
+  branchExperienceNow --> postExperienceMotivationNow
   instantThought171 -.->|重新交付给原动作选择| thoughtChoiceRef
   instantThought171 -.->|同账号代际与 Session| liveInstantOwnerViewNow
 %% @code voluntaryMotivationNow | lib/autonomous-planner.mjs | const considerFreeMotivation=
@@ -4053,6 +4069,11 @@ scopedWatch134 --> outbox
 %% @code voluntaryMotivationNow | index.js | invokeMotivation:(prompt,maxChars)
 %% @code postExperienceMotivationNow | lib/autonomous-planner.mjs | verifiedPrimaryExperience
 %% @code postExperienceMotivationNow | lib/autonomous-planner.mjs | pendingMotivationExperience
+%% @code branchExperienceNow | lib/autonomous-planner.mjs | const considerVerifiedBranchExperience=
+%% @code branchExperienceNow | lib/autonomous-planner.mjs | const verifiedEpisodeExperience=
+%% @code branchExperienceNow | lib/autonomous-planner.mjs | await considerVerifiedBranchExperience(
+%% @code postExperienceMotivationNow | lib/autonomous-planner.mjs | verifiedPrimaryExperience)
+%% @code postExperienceMotivationNow | lib/autonomous-planner.mjs | experience=null;turn.publicSocialEpisodeId=
 %% @code liveInstantOwnerViewNow | lib/autonomous-planner.mjs | const inspectInstantThought=
 %% @code liveInstantOwnerViewNow | index.js | autonomousPlanner.inspectInstantThought()
 %% @code liveInstantOwnerViewNow | lib/management-console.js | setThoughts(rows,instantView)
@@ -5203,10 +5224,12 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 
 %% 意愿优先与生活流正式开发交付：普通平台及纯本地混合入口共用原额度内独立意愿；完全核验组合回执接续；既有 SSE 独立刷新。
   voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；未给菜单；候选导向回忆仅后续选择｜可空、延续、放下或自然发起"]
-  postExperienceMotivationNow["核验新经历 / 非 Episode / 完整组合 / Episode 真实结束：新证据优先、原额度内独立认知，不强制下一步"]
+  postExperienceMotivationNow["核验新经历 / 主选择进入 Episode / 非 Episode / 完整组合 / 真实结束：原执行回执独立于记忆入队，新证据优先，不强制下一步"]
   liveInstantOwnerViewNow["授权主人本机只读生活流：即时轨道与自定义气泡，既有 SSE 单飞刷新；真实时间及阶段；不恢复放下内容"]
   voluntaryMotivationNow --> instantThought171
   postExperienceMotivationNow --> voluntaryMotivationNow
+  branchExperienceNow["普通 Episode 独立分支：新公开搜索／评论者作品／已核验反思／确认动态／确认主人交流（非排队、草稿或未知）"]
+  branchExperienceNow --> postExperienceMotivationNow
   instantThought171 -.->|重新交付给原动作选择| thoughtChoiceRef
   instantThought171 -.->|同账号代际与 Session| liveInstantOwnerViewNow
 %% @code voluntaryMotivationNow | lib/autonomous-planner.mjs | const considerFreeMotivation=
@@ -5214,6 +5237,11 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code voluntaryMotivationNow | index.js | invokeMotivation:(prompt,maxChars)
 %% @code postExperienceMotivationNow | lib/autonomous-planner.mjs | verifiedPrimaryExperience
 %% @code postExperienceMotivationNow | lib/autonomous-planner.mjs | pendingMotivationExperience
+%% @code branchExperienceNow | lib/autonomous-planner.mjs | const considerVerifiedBranchExperience=
+%% @code branchExperienceNow | lib/autonomous-planner.mjs | const verifiedEpisodeExperience=
+%% @code branchExperienceNow | lib/autonomous-planner.mjs | await considerVerifiedBranchExperience(
+%% @code postExperienceMotivationNow | lib/autonomous-planner.mjs | verifiedPrimaryExperience)
+%% @code postExperienceMotivationNow | lib/autonomous-planner.mjs | experience=null;turn.publicSocialEpisodeId=
 %% @code liveInstantOwnerViewNow | lib/autonomous-planner.mjs | const inspectInstantThought=
 %% @code liveInstantOwnerViewNow | index.js | autonomousPlanner.inspectInstantThought()
 %% @code liveInstantOwnerViewNow | lib/management-console.js | setThoughts(rows,instantView)
