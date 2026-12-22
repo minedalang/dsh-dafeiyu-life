@@ -168,7 +168,7 @@ for(const mode of ['normal','memory-off','stale-before-model','forgotten-during-
   assert.ok(start>=0&&end>start)
   const binding={generation:()=>generation,status:()=>({blocked:false})},automatic={current:()=>true}
   const gateway=mode==='read-failed'?{recentPublicActionContext:()=>{throw Error('local read unavailable')}}:life
-  const host=new Function('cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeMemory','return ({'+source.slice(start,end)+'}).getLifeCompletedActions')(cfg,binding,()=>tag,automatic,gateway)
+  const host=new Function('refreshCfg','cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeMemory','return ({'+source.slice(start,end)+'}).getLifeCompletedActions')(()=>{},cfg,binding,()=>tag,automatic,gateway)
   if(mode==='foreign-account')tag=OTHER
   const adapter=args=>{const value=host(args);if(mode==='stale-before-model')generation++;return value}
   const planner=createAutonomousPlanner({dataDir:dir,getConfig:()=>cfg,now:()=>clock,getLifeAccountTag:()=>tag,getLifeAccountGeneration:()=>generation,

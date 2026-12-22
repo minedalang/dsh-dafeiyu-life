@@ -243,7 +243,7 @@ for(const engine of ['json','sqlite'])test(engine+' real experience, retained th
  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  const from=source.indexOf('    getLifeRecognitionContext:'),to=source.indexOf('    runOwnerChat:',from)
  assert.ok(from>0&&to>from)
- const makeAdapters=new Function('cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeReflection','longTermMemory','lifeMemory','return ({'+source.slice(from,to)+'})')
+ const makeAdapters=new Function('refreshCfg','cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeReflection','longTermMemory','lifeMemory','return ({'+source.slice(from,to)+'})')
  let external=0,recalled=0
  const forbidden=()=>{external++;throw Error('unexpected external execution')}
  const ledger=()=>createLifeOpportunities({stateDir:f.root,getCredential:()=>null,getAccountTag:()=>A,getThoughtScope:()=>A,now:f.now})
@@ -251,7 +251,7 @@ for(const engine of ['json','sqlite'])test(engine+' real experience, retained th
  const round=async (answer,{mixed=false,advance=true}={})=>{
   if(advance)f.advance(f.now()+DAY)
   const store=ledger(),prompts=[],traces=createLifeDecisionTrace({dataDir:f.root,getAccountTag:()=>A,now:f.now})
-  const adapters=makeAdapters(cfg,{generation:()=>generation,status:()=>({blocked:false})},()=>A,{current:()=>true},f.reflection,f.memory,f.g)
+  const adapters=makeAdapters(()=>{},cfg,{generation:()=>generation,status:()=>({blocked:false})},()=>A,{current:()=>true},f.reflection,f.memory,f.g)
   const planner=createAutonomousPlanner({dataDir:f.root,getConfig:()=>cfg,now:f.now,getTodos:()=>[],getLifeAccountTag:()=>A,getLifeAccountGeneration:()=>generation,
    getOwnerChatReadiness:()=>mixed?{eligible:true,mainAvailable:true,idleEligible:true,idleSourceKey:'test-idle'}:{eligible:false},
    getLifeVoice:()=> '同一角色语境',getRetainedThoughts:s=>store.retainedThoughts(s),hasRetainedThoughts:s=>store.hasRetainedThoughts(s),updateRetainedThoughts:r=>store.updateThoughts(r),
@@ -330,9 +330,9 @@ for(const engine of ['json','sqlite'])test(engine+' private recognition selectio
   autonomousPlannerMinutes:5,autonomousPlannerDailyLimit:24,autonomousSocialAttentionDailyLimit:0,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24,
   interactionRepliesEnabled:false,homeRecommendationsEnabled:false})
  const src=readFileSync(new URL('../index.js',import.meta.url),'utf8'),from=src.indexOf('    getLifeRecognitionContext:'),to=src.indexOf('    runOwnerChat:',from)
- const build=new Function('cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeReflection','longTermMemory','lifeMemory','return ({'+src.slice(from,to)+'})')
+ const build=new Function('refreshCfg','cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeReflection','longTermMemory','lifeMemory','return ({'+src.slice(from,to)+'})')
  let account=A,generation=1
- const adapters=()=>build(cfg,{generation:()=>generation,status:()=>({blocked:false})},()=>account,{current:()=>true},f.reflection,f.memory,f.g)
+ const adapters=()=>build(()=>{},cfg,{generation:()=>generation,status:()=>({blocked:false})},()=>account,{current:()=>true},f.reflection,f.memory,f.g)
  const stored=[]
  for(let i=0;i<texts.length;i++){
   f.advance(T+i*DAY)
@@ -406,7 +406,7 @@ for(const engine of ['json','sqlite'])for(const mode of ['faded','restricted'])t
  const cfg=Object.assign(f.conf,{lifeAgentMode:'active',autonomousPlannerEnabled:true,mainSessionMemorySemanticEnabled:true,autonomousPlannerMinutes:5,autonomousPlannerDailyLimit:24,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24,interactionRepliesEnabled:false,homeRecommendationsEnabled:false})
  const src=readFileSync(new URL('../index.js',import.meta.url),'utf8'),from=src.indexOf('    getLifeRecognitionContext:'),to=src.indexOf('    runOwnerChat:',from)
  assert.ok(from>0&&to>from)
- const adapters=new Function('cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeReflection','longTermMemory','lifeMemory','return ({'+src.slice(from,to)+'})')(cfg,{generation:()=>1,status:()=>({blocked:false})},()=>A,{current:()=>true},f.reflection,f.memory,f.g)
+ const adapters=new Function('refreshCfg','cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeReflection','longTermMemory','lifeMemory','return ({'+src.slice(from,to)+'})')(()=>{},cfg,{generation:()=>1,status:()=>({blocked:false})},()=>A,{current:()=>true},f.reflection,f.memory,f.g)
  const store=createLifeOpportunities({stateDir:f.root,getCredential:()=>null,getAccountTag:()=>A,getThoughtScope:()=>A,now:f.now})
  const seed=store.beginHomeDiscovery('a'.repeat(24),{ok:true,verified:true,videos:[{bvid:BV,title:'原首页候选'}]},A)
  assert.equal(seed.ok,true)

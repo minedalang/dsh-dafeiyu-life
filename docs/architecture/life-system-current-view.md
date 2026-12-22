@@ -5,6 +5,8 @@
 ## 一、系统全景
 
 ```mermaid
+%% 维护者批准：原私域普通独处、已选深入独处和本地独处以当前即时想法及原已提供的自愿保留想法作为本地相关性线索。Planner 只传给原私域经历适配器；平台沿 Gateway 原相关性检索替换原四条共享预算中的经历位置，保留认识位置；本地仅对原精确同源且不超过四条的完整集合排序，临时复用原混合检索算法，无命中保留原顺序。已选材料按原来源及 ID 活体复核，不因排序改变失效；不扩大来源、公开搜索、对外措辞、持久字段、模型调用或唤醒。
+%% 本地主 Session 原普通选择及已选深入独处复用进程内 current_thought；平台/本地、代际与 Session revision 隔离，不进入联系理由或外发。
 %% §7.112：普通合法续章把原独处方向纳入菜单后再判断是否无进一步探索选项；原已准入 Episode 即使只剩放弃也可自主转向独处/休息，后置私域读取、原预算与权限不变；手动与不支持私域的入口原早停不变。
 %% §7.111：原同账号 Gateway 已核验公开行动/本人公开词源随每次已有普通续章重新读取；原有界交付及活体复核→已选独处/普通主人交流；独立搜索和措辞仅本人已公开词源。待补偿未入库、未知、私域和外账号不作公开经历。
 %% §7.109：普通混合 Life 已交付浅/深视觉及补看只接续已选独处；现有独立人生记忆备份携带精确 scope 的保留想法，旧/同角色回退不复活，业务备份不含。
@@ -1123,7 +1125,7 @@ localPlannerLane286 --> ownerQueue
 %% @code hostYamlAudit | index.js | const hostFingerprint=createHostSourceFingerprint(dirname(bootRoot))
 %% @code localMemoryRoute286 | index.js | async function invokeMemoryPrompt(
 %% @code localPlannerLane286 | lib/autonomous-planner.mjs | const tickLocalOwnerContact=async
-%% @code localPlannerLane286| index.js | getLocalInnerExperiences:({scope,availabilityOnly=false})=>
+%% @code localPlannerLane286| index.js | getLocalInnerExperiences:({scope,availabilityOnly=false,query=''})=>
 %% @code localContactScope286 | lib/main-session-bridge.mjs | const contactScope=()=>
 %% @code localHostRecovery286 | lib/main-session-bridge.mjs | const recoverBound=async
 %% @code localPlatformFence286 | lib/main-session-bridge.mjs | const autonomousLife=()=>
@@ -1541,6 +1543,8 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 ## 二、八类候选细目
 
 ```mermaid
+%% 维护者批准：原私域普通独处、已选深入独处和本地独处以当前即时想法及原已提供的自愿保留想法作为本地相关性线索。Planner 只传给原私域经历适配器；平台沿 Gateway 原相关性检索替换原四条共享预算中的经历位置，保留认识位置；本地仅对原精确同源且不超过四条的完整集合排序，临时复用原混合检索算法，无命中保留原顺序。已选材料按原来源及 ID 活体复核，不因排序改变失效；不扩大来源、公开搜索、对外措辞、持久字段、模型调用或唤醒。
+%% 本地主 Session 原普通选择及已选深入独处复用进程内 current_thought；平台/本地、代际与 Session revision 隔离，不进入联系理由或外发。
 %% §7.179 CP8 上下文治理：主人摘要沿原隔离选择协议，公开目标/文字独立准备；即时想法读取不消费，失败不删除，Session revision 隔离。原候选、回执及外部执行权限不变。
 %% §7.112：普通合法续章把原独处方向纳入菜单后再判断是否无进一步探索选项；原已准入 Episode 即使只剩放弃也可自主转向独处/休息，后置私域读取、原预算与权限不变；手动与不支持私域的入口原早停不变。
 %% §7.111：原同账号 Gateway 已核验公开行动/本人公开词源随每次已有普通续章重新读取；原有界交付及活体复核→已选独处/普通主人交流；独立搜索和措辞仅本人已公开词源。待补偿未入库、未知、私域和外账号不作公开经历。
@@ -2234,9 +2238,9 @@ localOwnerDecision286 --> planner
 localOwnerMenu286 -.-> localOwnerFence286
 %% @code localOwnerMenu286 | index.js | const localOwnerContactScope=()=>
 %% @code localOwnerDecision286 | lib/autonomous-planner.mjs | const tickLocalOwnerContact=async
-%% @code localOwnerDecision286| index.js | getLocalInnerExperiences:({scope,availabilityOnly=false})=>
+%% @code localOwnerDecision286| index.js | getLocalInnerExperiences:({scope,availabilityOnly=false,query=''})=>
 %% @code localOwnerFence286 | lib/autonomous-planner.mjs | const tickLocalOwnerContact=async
-%% @code localOwnerFence286| index.js | getLocalInnerExperiences:({scope,availabilityOnly=false})=>
+%% @code localOwnerFence286| index.js | getLocalInnerExperiences:({scope,availabilityOnly=false,query=''})=>
 
 %% dev.23：回访候选只含匿名 ID/原渠道/收件人类别；普通 Planner 与其他 Life 机会同次选择。仅精确选中后才加载该联系人原语境用于表达。
 subgraph unifiedTodoFollowupCandidates286["dev.23｜同一 Life 菜单中的完成回访候选"]
@@ -2471,6 +2475,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   privateInner101 -.->|原独处模型也可自愿产生或修订| instantThought171
   instantThought171 -.->|仅原私域兼容的生活选择语境，不强制续写| retainOnly149
   instantThought171 -.->|显式进一步思考后的私域理解| privateInner101
+  localOwnerDecision286 -.->|原可选即时想法| instantThought171
+  instantThought171 -.->|同一本地作用域接续| localOwnerDecision286
   publicTopics171["原公开主题隔离准备：仅既有公开语境；可停止"]
   privateParams160 -.->|不交接私域念头| publicTopics171
   chooseTopic171["有即时或自愿保留想法：同一 Life 按准确公开候选自主选或停止｜原模型额度"]
@@ -2628,6 +2634,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% 维护者批准：原私域普通独处、已选深入独处和本地独处以当前即时想法及原已提供的自愿保留想法作为本地相关性线索。Planner 只传给原私域经历适配器；平台沿 Gateway 原相关性检索替换原四条共享预算中的经历位置，保留认识位置；本地仅对原精确同源且不超过四条的完整集合排序，临时复用原混合检索算法，无命中保留原顺序。已选材料按原来源及 ID 活体复核，不因排序改变失效；不扩大来源、公开搜索、对外措辞、持久字段、模型调用或唤醒。
+%% 本地主 Session 原普通选择及已选深入独处复用进程内 current_thought；平台/本地、代际与 Session revision 隔离，不进入联系理由或外发。
 %% §7.112：普通合法续章把原独处方向纳入菜单后再判断是否无进一步探索选项；原已准入 Episode 即使只剩放弃也可自主转向独处/休息，后置私域读取、原预算与权限不变；手动与不支持私域的入口原早停不变。
 %% §7.111：原同账号 Gateway 已核验公开行动/本人公开词源随每次已有普通续章重新读取；原有界交付及活体复核→已选独处/普通主人交流；独立搜索和措辞仅本人已公开词源。待补偿未入库、未知、私域和外账号不作公开经历。
 %% §7.109：普通混合 Life 已交付浅/深视觉及补看只接续已选独处；现有独立人生记忆备份携带精确 scope 的保留想法，旧/同角色回退不复活，业务备份不含。
@@ -3426,7 +3434,7 @@ localMemoryReceipt286 --> localOwnerDecisionReceipt286 --> localOwnerContactRece
 localOwnerContactReceipt286 -.-> localOwnerPlatformFence286
 %% @code localMemoryReceipt286 | index.js | async function invokeMemoryPrompt(
 %% @code localOwnerDecisionReceipt286 | lib/autonomous-planner.mjs | const tickLocalOwnerContact=async
-%% @code localOwnerDecisionReceipt286| index.js | getLocalInnerExperiences:({scope,availabilityOnly=false})=>
+%% @code localOwnerDecisionReceipt286| index.js | getLocalInnerExperiences:({scope,availabilityOnly=false,query=''})=>
 %% @code localOwnerContactReceipt286 | lib/main-session-bridge.mjs | const contactScope=()=>
 %% @code localOwnerPlatformFence286 | lib/main-session-bridge.mjs | const autonomousLife=()=>
 
@@ -3884,6 +3892,8 @@ scopedWatch134 --> outbox
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% 维护者批准：原私域普通独处、已选深入独处和本地独处以当前即时想法及原已提供的自愿保留想法作为本地相关性线索。Planner 只传给原私域经历适配器；平台沿 Gateway 原相关性检索替换原四条共享预算中的经历位置，保留认识位置；本地仅对原精确同源且不超过四条的完整集合排序，临时复用原混合检索算法，无命中保留原顺序。已选材料按原来源及 ID 活体复核，不因排序改变失效；不扩大来源、公开搜索、对外措辞、持久字段、模型调用或唤醒。
+%% 本地主 Session 原普通选择及已选深入独处复用进程内 current_thought；平台/本地、代际与 Session revision 隔离，不进入联系理由或外发。
 %% §7.179 CP8 上下文治理：主人摘要沿原隔离选择协议，公开目标/文字独立准备；即时想法读取不消费，失败不删除，Session revision 隔离。原候选、回执及外部执行权限不变。
 %% §7.112：普通合法续章把原独处方向纳入菜单后再判断是否无进一步探索选项；原已准入 Episode 即使只剩放弃也可自主转向独处/休息，后置私域读取、原预算与权限不变；手动与不支持私域的入口原早停不变。
 %% §7.111：原同账号 Gateway 已核验公开行动/本人公开词源随每次已有普通续章重新读取；原有界交付及活体复核→已选独处/普通主人交流；独立搜索和措辞仅本人已公开词源。待补偿未入库、未知、私域和外账号不作公开经历。
@@ -4611,7 +4621,7 @@ localOwnerScopeEpisode286 --> localOwnerChoiceEpisode286 --> localOwnerReceiptEp
 localOwnerReceiptEpisode286 --> localOwnerNoEpisode286
 %% @code localOwnerScopeEpisode286 | index.js | const localOwnerContactScope=()=>
 %% @code localOwnerChoiceEpisode286 | lib/autonomous-planner.mjs | const tickLocalOwnerContact=async
-%% @code localOwnerChoiceEpisode286| index.js | getLocalInnerExperiences:({scope,availabilityOnly=false})=>
+%% @code localOwnerChoiceEpisode286| index.js | getLocalInnerExperiences:({scope,availabilityOnly=false,query=''})=>
 %% @code localOwnerReceiptEpisode286 | lib/main-session-bridge.mjs | const initiateOwnerChatAdmitted = async
 %% @code localOwnerNoEpisode286 | lib/main-session-bridge.mjs | const contactScope=()=>
 

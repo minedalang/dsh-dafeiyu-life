@@ -482,3 +482,62 @@ for(const kind of ['provider','resource','revoked'])test('local chosen solitude 
  assert.equal(x.planner.status().modelFailureStreak,0)
  assert.equal(x.planner.status().modelRetryAt,0)
 })
+
+ test('local instant thought carries, releases and never enters owner contact',async t=>{
+  const secret='今天想起了风的声音';let n=0
+  const x=plannerFixture(t,{answer:p=>{n++;if(n===1)return JSON.stringify({action:'skip',current_thought:secret});if(n===2){assert.ok(p.includes(secret));return JSON.stringify({action:'talk_to_owner',id:'owner-idle',reason:secret,current_thought:null})}assert.ok(!p.includes(secret));return '{"action":"skip"}'}})
+  assert.equal((await x.planner.tick()).result,'voluntary-rest');x.advance()
+  assert.equal((await x.planner.tick()).result,'owner-chat-queued');x.advance()
+  assert.equal((await x.planner.tick()).result,'voluntary-rest')
+  assert.equal(x.ownerCalls,1);assert.ok(!JSON.stringify(x.traces).includes(secret));assert.deepEqual(x.ledger.retainedThoughts(SCOPE),[])
+ })
+ test('local instant thought is not carried across generation',async t=>{
+  const secret='想看看云';let n=0
+  const x=plannerFixture(t,{answer:p=>{if(++n===1)return JSON.stringify({action:'skip',current_thought:secret});assert.ok(!p.includes(secret));return '{"action":"skip"}'}})
+  await x.planner.tick();x.advance();x.setGeneration(5);assert.equal((await x.planner.tick()).result,'voluntary-rest')
+ })
+
+for(const action of ['skip','consider_inner_life'])test('local quiet choice discards stale delivered experience before accepting instant thought: '+action,async t=>{
+ let live=true,round=0
+ const secret='由已撤回经历产生的念头'
+ const x=plannerFixture(t,{ready:false,extra:{getLocalInnerExperiences:()=>live?{rows:[{summary:'本轮真实经历'}],isCurrent:()=>live}:null},answer:p=>{
+  if(++round===1){assert.ok(p.includes('本轮真实经历'));live=false;return JSON.stringify({action,current_thought:secret})}
+  assert.ok(!p.includes(secret));return '{"action":"skip"}'
+ }})
+ const result=await x.planner.tick();assert.equal(result.skipped,'local-scope-changed');assert.equal(x.ownerCalls,0)
+ x.advance();assert.equal((await x.planner.tick()).result,'voluntary-rest')
+ assert.ok(!JSON.stringify(x.traces).includes(secret))
+})
+
+for(const mode of ['omit','replace','release'])test('local deepening carries instant thought and settles only explicit update: '+mode,async t=>{
+ let round=0;const first='想起窗外的风',second='想起雨后的树'
+ const x=plannerFixture(t,{answer:p=>{
+  if(++round===1)return JSON.stringify({action:'consider_inner_life',deepen_inner_life:true,current_thought:first})
+  if(round===2){assert.ok(p.includes(first));return JSON.stringify({action:'consider_inner_life',...(mode==='replace'?{current_thought:second}:mode==='release'?{current_thought:null}:{})})}
+  assert.equal(p.includes(first),mode==='omit');assert.equal(p.includes(second),mode==='replace');return '{"action":"skip"}'
+ }})
+ assert.equal((await x.planner.tick()).result,'inner-life-considered');assert.equal(x.modelCalls,2)
+ x.advance();assert.equal((await x.planner.tick()).result,'voluntary-rest');assert.equal(x.modelCalls,3)
+ assert.deepEqual(x.ledger.retainedThoughts(SCOPE),[]);assert.ok(!JSON.stringify(x.traces).includes(first));assert.ok(!JSON.stringify(x.traces).includes(second))
+})
+
+test('local private recall receives carried and retained thoughts only in private reads',async t=>{
+ const instant='星空观测',retained='天文摄影';let round=0;const queries=[]
+ const x=plannerFixture(t,{ready:false,extra:{getLocalInnerExperiences:({query,availabilityOnly})=>{if(!availabilityOnly)queries.push(query);return {rows:[{summary:'真实经历'}],isCurrent:()=>true}}},answer:()=>++round===1?JSON.stringify({action:'consider_inner_life',current_thought:instant,intention_updates:[{op:'retain',text:retained}]}):'{"action":"skip"}'})
+ await x.planner.tick();x.advance();await x.planner.tick()
+ assert.equal(queries[0],'');assert.ok(queries[1].includes(instant));assert.ok(queries[1].includes(retained));assert.equal(x.ownerCalls,0);assert.equal(x.modelCalls,2)
+})
+
+test('local same-source recall ranks only exact eligible experiences and preserves no-match fallback',t=>{
+ const dir=temp();t.after(()=>rmSync(dir,{recursive:true,force:true}));const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>'',getConfig:()=>({mainSessionMemoryEnabled:true}),now:()=>NOW});t.after(()=>gateway.close())
+ const refs=['我和主人讨论过厨房收纳与餐具整理。','我和主人讨论过星空观测与天文摄影。','我和主人讨论过星空观测摄影技巧。'].map((summary,i)=>{const ref={kind:'user',accountTag:'',sessionId:i===2?'other':'owner-session',messageId:'m'+i,seq:i+1,time:NOW-1000+i};const event=prepareGeneralExperience({memoryKind:'learning',eventId:mainSessionExperienceEventId(ref.sessionId,ref.messageId,'learning',summary),semanticSummary:summary,accountTag:'',at:ref.time,mainSessionSource:{sessionId:ref.sessionId,messageId:ref.messageId}});assert.ok(event);assert.equal(gateway.recordEvents([event]).added,1);return ref})
+ const request={accountTag:'',sources:refs.slice(0,2)};const baseline=gateway.sameSourceExperienceCandidates(request);assert.equal(baseline.length,2)
+ const ranked=gateway.sameSourceExperienceCandidates({...request,query:'星空观测'});assert.match(ranked[0].summary,/星空观测/);assert.deepEqual(new Set(ranked.map(r=>r.id)),new Set(baseline.map(r=>r.id)))
+ assert.deepEqual(gateway.sameSourceExperienceCandidates({...request,query:'量子火星'}),baseline)
+})
+
+test('chosen local deepening uses newly accepted instant thought but mixed menu does not read private recall',async t=>{
+ const instant='星空观测';const queries=[];let round=0
+ const x=plannerFixture(t,{extra:{getLocalInnerExperiences:({query,availabilityOnly})=>{if(!availabilityOnly)queries.push(query);return {rows:[{summary:'真实经历'}],isCurrent:()=>true}}},answer:()=>{if(++round===1){assert.deepEqual(queries,[]);return JSON.stringify({action:'consider_inner_life',deepen_inner_life:true,current_thought:instant})}assert.deepEqual(queries,[instant]);return '{"action":"consider_inner_life"}'}})
+ assert.equal((await x.planner.tick()).result,'inner-life-considered');assert.equal(x.modelCalls,2);assert.equal(x.ownerCalls,0)
+})

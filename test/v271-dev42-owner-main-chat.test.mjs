@@ -560,7 +560,7 @@ for(const mode of ['send','skip','disabled','disabled-generation-before-dispatch
  const start=source.indexOf('    getLifePublicWords:('),begin=source.indexOf('    runOwnerChat:async(',start),end=source.indexOf('    // The planner can prioritize',begin)
  assert.ok(start>=0&&begin>start&&end>begin)
  const binding={generation:()=>generation,status:()=>({blocked:false})}
- const publicWords=new Function('cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeMemory','return ({'+source.slice(start,begin)+'}).getLifePublicWords')(cfg,binding,()=>account,{current:()=>true},gateway)
+ const publicWords=new Function('refreshCfg','cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeMemory','return ({'+source.slice(start,begin)+'}).getLifePublicWords')(()=>{},cfg,binding,()=>account,{current:()=>true},gateway)
  const host=new Function('cfg','refreshCfg','isLocalOwnerContactScope','trustedLifeAccountTag','accountBinding','mainSessionBridge','return ({'+source.slice(begin,end)+'}).runOwnerChat')(cfg,()=>{},()=>false,()=>account,binding,bridge)
  const noHistory=['disabled','disabled-generation-before-dispatch','stale-history'].includes(mode)
  if(mode.startsWith('disabled'))cfg.mainSessionMemoryEnabled=false
@@ -630,7 +630,7 @@ for(const [mode,branch] of [...['send','skip','unsettled','zero-yield','deleted-
  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8'),start=source.indexOf('    getLifePrivateRecognitionContexts:('),end=source.indexOf('    getLifePublicWords:',start)
  assert.ok(start>=0&&end>start)
  const binding={generation:()=>generation,status:()=>({blocked:false})},bridge=h.make()
- const {getLifeReflectionContext:adapter,getLifePrivateRecognitionContexts:privateAdapter}=new Function('cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeReflection','longTermMemory','lifeMemory','return ({'+source.slice(start,end)+'})')(cfg,binding,()=>account,{current:()=>true},reflection,memory,gateway)
+ const {getLifeReflectionContext:adapter,getLifePrivateRecognitionContexts:privateAdapter}=new Function('refreshCfg','cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeReflection','longTermMemory','lifeMemory','return ({'+source.slice(start,end)+'})')(()=>{},cfg,binding,()=>account,{current:()=>true},reflection,memory,gateway)
  const hostStart=source.indexOf('    runOwnerChat:async(',end),hostEnd=source.indexOf('    // The planner can prioritize',hostStart)
  const host=new Function('cfg','refreshCfg','isLocalOwnerContactScope','trustedLifeAccountTag','accountBinding','mainSessionBridge','return ({'+source.slice(hostStart,hostEnd)+'}).runOwnerChat')(cfg,()=>{},()=>false,()=>account,binding,bridge)
  const remove=()=>assert.equal(memory.remove(saved[0].id),true)
@@ -645,7 +645,7 @@ for(const [mode,branch] of [...['send','skip','unsettled','zero-yield','deleted-
   assert.equal(gateway.publicSocialEvidence(3).some(x=>x.ownText===event.text),mode==='search-duplicate-deleted','older source is normally outside recent words')
  }
  const publicWordsEnd=source.indexOf('    runOwnerChat:async(',end)
- const publicWords=new Function('cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeMemory','return ({'+source.slice(end,publicWordsEnd)+'}).getLifePublicWords')(cfg,binding,()=>account,{current:()=>true},gateway)
+ const publicWords=new Function('refreshCfg','cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeMemory','return ({'+source.slice(end,publicWordsEnd)+'}).getLifePublicWords')(()=>{},cfg,binding,()=>account,{current:()=>true},gateway)
  const store=createLifeOpportunities({stateDir:dir,getCredential:()=>({}),getAccountTag:()=>account,now:()=>at})
  let originalId='',continuationChosen=false,continuationPrompt=''
  if(branch){const seed=store.beginHomeDiscovery('a'.repeat(24),{ok:true,verified:true,videos:[{bvid:'BV1abcde1234',title:'原首页候选'}]},scope);assert.equal(seed.ok,true);originalId=seed.id}
@@ -711,7 +711,7 @@ for(const mode of ['send','rest','forgotten-before-dispatch','generation-before-
  const bridge=h.make(),source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  const start=source.indexOf('    getLifePublicWords:('),begin=source.indexOf('    runOwnerChat:async(',start),end=source.indexOf('    // The planner can prioritize',begin)
  const binding={generation:()=>gen,status:()=>({blocked:false})}
- const publicWords=new Function('cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeMemory','return ({'+source.slice(start,begin)+'}).getLifePublicWords')(cfg,binding,()=>scope,{current:()=>true},gateway)
+ const publicWords=new Function('refreshCfg','cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeMemory','return ({'+source.slice(start,begin)+'}).getLifePublicWords')(()=>{},cfg,binding,()=>scope,{current:()=>true},gateway)
  const host=new Function('cfg','refreshCfg','isLocalOwnerContactScope','trustedLifeAccountTag','accountBinding','mainSessionBridge','lifeAgentEvents','return ({'+source.slice(begin,end)+'}).runOwnerChat')(cfg,()=>{},()=>false,()=>scope,binding,bridge,journal)
  const planner=createAutonomousPlanner({dataDir:h.dir,getConfig:()=>cfg,now:()=>clock,getLifeAccountTag:()=>scope,getLifeAccountGeneration:()=>gen,
   getLifeEvents:()=>journal.peek(),getLifeEventStatus:()=>journal.status(),settleLifeEvents:(...a)=>journal.settle(...a),getTodos:()=>[],

@@ -8861,25 +8861,29 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       }catch{return false}}
       return current()?mainSessionBridge?.offerOwnerExpressionRecall({scope,isCurrent:current}):null
     },
-    getLocalInnerExperiences:({scope,availabilityOnly=false})=>{
+    getLocalInnerExperiences:({scope,availabilityOnly=false,query=''})=>{
       // Empty account is NOT a Session identity. Only exact trusted owner
       // source references from this bound local Session can locate experiences.
       const epoch=accountBinding.generation()
       const sessionId=String(cfg.mainSessionId||'').replace(/^session-/,'')
-      const current=()=>cfg.mainSessionMemoryEnabled===true&&cfg.mainSessionMemorySemanticEnabled===true&&
+      const current=()=>{try{
+        refreshCfg()
+        return cfg.mainSessionMemoryEnabled===true&&cfg.mainSessionMemorySemanticEnabled===true&&
         !trustedLifeAccountTag()&&isLocalOwnerContactScope(scope)&&epoch===accountBinding.generation()&&
         sessionId===String(cfg.mainSessionId||'').replace(/^session-/,'')&&mainSessionSource.status().phase==='observing'
+      }catch{return false}}
       if(!lifeMemory||!current())return null
       const refs=[...new Map([...mainSessionSource.recoveredOwnerSources(),...(mainSessionSource.latestCompletedTurn()?.sources||[]),...mainSessionSource.latestSources()]
         .filter(r=>r.kind==='user'&&r.accountTag===''&&r.sessionId===sessionId).map(r=>[r.messageId,r])).values()].slice(-14)
       if(!refs.length)return null
-      const read=()=>lifeMemory.sameSourceExperienceCandidates({accountTag:'',sources:refs})
-      const rows=read()
+      const read=(query='')=>lifeMemory.sameSourceExperienceCandidates({accountTag:'',sources:refs,query})
+      const rows=read(availabilityOnly?'':query)
       if(availabilityOnly)return rows.length>0&&current()
-      const basis=JSON.stringify(rows)
+      const fingerprint=items=>JSON.stringify([...items].sort((a,b)=>a.id.localeCompare(b.id)))
+      const basis=fingerprint(rows)
       if(!rows.length||!current())return null
       return {rows:rows.map(({memoryKind,summary})=>({memoryKind,summary,source:'owner-session'})),
-        isCurrent:()=>{try{return current()&&JSON.stringify(read())===basis&&current()}catch{return false}}}
+        isCurrent:()=>{try{return current()&&fingerprint(read())===basis&&current()}catch{return false}}}
     },
     getLifeOwnerContinuityContext:({accountTag,query=''})=>{
       // Ordinary Life may recall a tiny, low-sensitivity owner-conversation
@@ -8894,12 +8898,15 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       }catch{return false}}
       return lifeMemory?.offerOwnerExperienceContinuity({accountTag,query,isCurrent:current})||null
     },
-    getLifeQuietOwnerExperiences:({accountTag})=>{
+    getLifeQuietOwnerExperiences:({accountTag,query=''})=>{
       // Only the planner's private-only ordinary window requests this existing
       // low-sensitivity owner review projection. Never use it for public wording.
       const epoch=accountBinding.generation()
-      const current=()=>cfg.mainSessionMemoryEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&
+      const current=()=>{try{
+        refreshCfg()
+        return cfg.mainSessionMemoryEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&
         /^[a-f0-9]{16}$/.test(accountTag)&&accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!accountBinding.status().blocked&&automaticSession.current()
+      }catch{return false}}
       if(!lifeMemory||!current())return null
       const read=selected=>{
         const experienceIds=selected===null?null:selected.filter(row=>row.source!=='owner-reflection').map(row=>row.id)
@@ -8911,10 +8918,18 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         // wake, extra model call or an independent recognition store.
         return [...experiences,...recognitions].sort((a,b)=>b.at-a.at||a.id.localeCompare(b.id)).slice(0,4)
       }
-      const rows=read(null)
+      let rows=read(null)
+      if(query&&rows.some(row=>row.source!=='owner-reflection')){
+        const ranked=lifeMemory.ownerExperienceReviewCandidates({accountTag,query,limit:rows.filter(row=>row.source!=='owner-reflection').length})
+        if(ranked.length===rows.filter(row=>row.source!=='owner-reflection').length){
+          let i=0
+          rows=rows.map(row=>row.source==='owner-reflection'?row:ranked[i++])
+        }
+      }
       if(!rows.length||!current())return null
-      const basis=JSON.stringify(rows)
-      const isCurrent=()=>{try{return current()&&JSON.stringify(read(rows))===basis&&current()}catch{return false}}
+      const fingerprint=items=>JSON.stringify([...items].sort((a,b)=>a.id.localeCompare(b.id)))
+      const basis=fingerprint(rows)
+      const isCurrent=()=>{try{return current()&&fingerprint(read(rows))===basis&&current()}catch{return false}}
       return {rows:rows.map(({id,proof,...row})=>row),isCurrent,
         recognitionOffers:rows.filter(row=>row.source==='owner-reflection').map(({id,summary})=>({id,text:summary})),
         updateRecognition:({id,op,text},guard)=>{
@@ -8924,8 +8939,11 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     },
     getLifeCompletedActions:({accountTag})=>{
       const epoch=accountBinding.generation()
-      const current=()=>cfg.mainSessionMemoryEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&
+      const current=()=>{try{
+        refreshCfg()
+        return cfg.mainSessionMemoryEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&
         accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!accountBinding.status().blocked&&automaticSession.current()
+      }catch{return false}}
       if(!lifeMemory||!current())return null
       const read=ids=>lifeMemory.recentPublicActionContext({accountTag,ids,limit:3})
       const rows=read(null)
@@ -8936,7 +8954,10 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       }catch{return false}}}
     },
     getLifeRecognitionContext:({accountTag,limit,includeRestricted=false})=>{
-      const epoch=accountBinding.generation(),current=()=>cfg.mainSessionMemoryEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!accountBinding.status().blocked&&automaticSession.current()
+      const epoch=accountBinding.generation(),current=()=>{try{
+        refreshCfg()
+        return cfg.mainSessionMemoryEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!accountBinding.status().blocked&&automaticSession.current()
+      }catch{return false}}
       if(!lifeReflection||!longTermMemory||!current()||limit<=0)return null
       const read=ids=>lifeReflection.recognitionContext({getMemories:()=>longTermMemory.activeRecognitions(),ids,limit,includeRestricted})
       const rows=read(null),ids=rows.map(row=>row.id),basis=JSON.stringify(rows)
@@ -8948,7 +8969,10 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     },
     getLifePrivateRecognitionContexts:({accountTag})=>{
       const epoch=accountBinding.generation()
-      const current=()=>cfg.mainSessionMemoryEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!accountBinding.status().blocked&&automaticSession.current()
+      const current=()=>{try{
+        refreshCfg()
+        return cfg.mainSessionMemoryEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!accountBinding.status().blocked&&automaticSession.current()
+      }catch{return false}}
       if(!lifeReflection||!longTermMemory||!current())return null
       const read=ids=>lifeReflection.privateInsightContext({getMemories:()=>longTermMemory.activeMemories(),getRecognitions:()=>longTermMemory.activeRecognitions(),ids})
       const snapshot=read(null)
@@ -8966,8 +8990,11 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     },
     getLifeReflectionContext:({accountTag})=>{
       const epoch=accountBinding.generation()
-      const current=()=>cfg.mainSessionMemoryEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&
+      const current=()=>{try{
+        refreshCfg()
+        return cfg.mainSessionMemoryEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&
         accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!accountBinding.status().blocked&&automaticSession.current()
+      }catch{return false}}
       if(!lifeReflection||!longTermMemory||!current())return null
       const read=ids=>lifeReflection.publicInsightContext({getMemories:()=>longTermMemory.activeMemories(),ids})
       const snapshot=read(null)
@@ -8992,8 +9019,11 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     },
     getLifePublicWords:({accountTag})=>{
       const epoch=accountBinding.generation()
-      const current=()=>cfg.mainSessionMemoryEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&
+      const current=()=>{try{
+        refreshCfg()
+        return cfg.mainSessionMemoryEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&
         accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!accountBinding.status().blocked&&automaticSession.current()
+      }catch{return false}}
       if(!lifeMemory||!current())return null
       // Reuse the same bounded, privacy-reviewed own-public-words projection
       // as other Life expression. Incoming remarks and private conversations

@@ -826,3 +826,31 @@ test('continuity receipt uses the live SQLite authority after cutover, never an 
   assert.deepEqual(readFileSync(file),locator)
  }finally{gateway?.close()}
 })
+
+test('owner continuity revalidation uses only delivered SQLite rows after the initial ranking',nativeOnly,t=>{
+ const {root,file,db}=fixture(t);let clock=now,scope=tag,g
+ const make=()=>createLifeMemoryGateway({dataDir:root,getAccountTag:()=>scope,now:()=>clock,getConfig:()=>({mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:30}),logger:{warn(){}}})
+ try{
+  g=make();assert.equal(g.recordEvents(Array.from({length:42},(_,i)=>prepareGeneralExperience({...record('owner-exact-'+i,i===0?'我和主人讨论过月亮观测与星图辨识。':'我曾经独立整理厨房收纳和生活心得。'),at:now-i*1000}))).added,42)
+  g.close();select(file,db);g=make();const stats=countExactSql(t,db)
+  const offer=g.offerOwnerExperienceContinuity({accountTag:tag,query:'月亮观测',isCurrent:()=>true});assert.equal(offer.rows.length,2)
+  const before={...stats};assert.equal(offer.isCurrent(),true);assert.equal(stats.full,before.full);assert.equal(stats.point-before.point,2)
+  scope='b'.repeat(16);assert.equal(offer.isCurrent(),false);scope=tag
+  clock+=200*86400000;assert.equal(offer.isCurrent(),false)
+ }finally{g?.close()}
+})
+
+test('local exact Session experience reads only matching modern and possible legacy rows on warm SQLite',nativeOnly,t=>{
+ const {root,file,db}=fixture(t);let g=open(root)
+ const ref={sessionId:'local-source',messageId:'local-message',kind:'user',accountTag:tag,seq:1,time:now},summary='我和主人讨论过月亮观测与星图辨识。'
+ const event=(r,modern)=>prepareGeneralExperience({...record(mainSessionExperienceEventId(r.sessionId,r.messageId,'learning',summary),summary),...(modern?{mainSessionSource:r}:{})})
+ try{
+  const legacy={...ref,messageId:'legacy',seq:2}
+  assert.equal(g.recordEvents([event(ref,true),event(legacy,false),...Array.from({length:40},(_,i)=>event({...ref,messageId:'other-'+i},true))]).added,42)
+  const request={accountTag:tag,sources:[ref,legacy]},expected=g.sameSourceExperienceCandidates(request);assert.equal(expected.length,2)
+  g.close();select(file,db);g=open(root);const stats=countExactSql(t,db)
+  assert.deepEqual(g.sameSourceExperienceCandidates(request),expected)
+  const before={...stats};assert.deepEqual(g.sameSourceExperienceCandidates(request),expected);assert.equal(stats.full,before.full);assert.equal(stats.point-before.point,2)
+  assert.deepEqual(g.sameSourceExperienceCandidates({...request,sources:[{...ref,messageId:'absent'}]}),[])
+ }finally{g.close()}
+})
