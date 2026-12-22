@@ -153,3 +153,11 @@ test('flow projects historical nodes and explicit linked receipts without privat
  assert.equal(projection.flow([]).thoughts.length,0);
  assert.doesNotMatch(html,/id="life-thought-flow"/);
 });
+
+test('instant replacement is explicit evidence, not inferred from adjacent timestamps',()=>{
+ const a='a'.repeat(16),b='b'.repeat(16),c='c'.repeat(16);
+ const event=(ref,time,previousInstantRef)=>({type:'context-evidence',kind:'instant-thought',code:'accepted',instantRef:ref,at:time,previousInstantRef});
+ const result=projection.flow([{steps:[event(a,at(9)),event(b,at(8),a),event(c,at(7),'private prose')]}]);
+ assert.deepEqual(clone(result.transitions),[{from:a,to:b,at:at(8)}]);
+ assert.doesNotMatch(JSON.stringify(result),/private prose/);
+});

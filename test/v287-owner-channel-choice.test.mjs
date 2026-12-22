@@ -147,11 +147,12 @@ for(const variant of ['recovered','unavailable','revoked'])test('ordinary Life c
 })
 
 test('selected ordinary owner channels can share an independent thought and update actual simulated mood, not the raw ledger',async t=>{
- for(const variant of ['main-reply','main-skip','main-invalid-feeling','main-released','dm-reply','dm-skip','dm-changed']){
+ for(const variant of ['main-reply','main-skip','main-invalid-feeling','main-released','main-instant-only','dm-reply','dm-skip','dm-changed']){
   await t.test(variant,async t=>{
    const dir=temp(t),dm=variant.startsWith('dm'),messages=[],prompts=[],outbound=[],emotion=createEmotionalState({dataDir:dir,now:()=>clock})
    let rows=raw.slice(),thoughts=[{id:'PRIVATE_LEDGER_ID',text:'我想弄明白等待和放下之间的区别。',createdAt:clock-100,updatedAt:clock-100}],reads=0,updates=0
-   const privateThought=thoughts[0].text,expression='有时候等待本身也让我想起很多事情，想和你随便聊聊。'
+   const instantThought='想问问主人最近的小鲸鱼画得怎么样。',privateThought=thoughts[0].text,expression='有时候等待本身也让我想起很多事情，想和你随便聊聊。'
+   if(variant==='main-instant-only')thoughts=[]
    const cfg={masterEnabled:true,lifeAgentMode:'active',autonomousPlannerEnabled:true,autonomousPlannerDailyLimit:6,autonomousPlannerMinutes:5,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24,
      mainSessionId:'home',mainSessionMemoryEnabled:true,mainSessionMemorySemanticEnabled:true,ownerSpontaneousChatEnabled:true,
      ownerDmAgentEnabled:true,ownerDmSilenceFollowupEnabled:true,dmWatch:true,dmOwnerUid:'123'}
@@ -173,8 +174,8 @@ test('selected ordinary owner channels can share an independent thought and upda
         checkText:()=>true,reserve:()=>stable.reserveOwnerContact({sourceKey:input.idleSourceKey,channel:'owner-dm'}),
         settle:status=>stable.settleOwnerContact({sourceKey:input.idleSourceKey,status}),send:async(text,beforeDispatch)=>{assert.equal(await beforeDispatch(),true);outbound.push(text);return {ok:true,receiptId:'verified'}}})
     },
-    invokeModel:async prompt=>{prompts.push(prompt);if(prompts.length===1){assert.match(prompt,/observedUnansweredExpressions/);return JSON.stringify({action:'talk_to_owner',id:dm?'owner-idle-dm':'owner-idle'})}
-      assert.ok(prompt.includes(privateThought));assert.doesNotMatch(prompt,/PRIVATE_LEDGER_ID/);assert.match(prompt,/自己愿意分享/);assert.match(prompt,/mood_update/)
+    invokeModel:async prompt=>{prompts.push(prompt);if(prompts.length===1){assert.match(prompt,/observedUnansweredExpressions/);return JSON.stringify({action:'talk_to_owner',id:dm?'owner-idle-dm':'owner-idle',current_thought:instantThought})}
+      assert.ok(prompt.includes(instantThought));if(variant==='main-instant-only')assert.ok(!prompt.includes(privateThought));else assert.ok(prompt.includes(privateThought));assert.doesNotMatch(prompt,/PRIVATE_LEDGER_ID/);assert.match(prompt,/自己愿意分享/);assert.match(prompt,/mood_update/)
       if(variant==='main-released')thoughts=[]
       if(variant==='dm-changed')rows=[...rows,{key:'latest',ts:clock,fromMe:false,kind:1,text:'新的回复'}]
       const mood_update=variant==='main-invalid-feeling'?{mood:'sad',intensity:99}:{mood:'sad',intensity:2,additional_feelings:[{mood:'warm',intensity:1}]}

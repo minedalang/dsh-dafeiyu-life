@@ -53,3 +53,11 @@ test('public reply diary exposes exact comment coordinates, not inferred root',(
   assert.match(serialized,/"commentRoot":"323696602097"/)
   assert.doesNotMatch(JSON.stringify(buildLifeTimeline({comments:[{...row,root:''}],now})),/"commentRoot":/)
 })
+
+test('replacement evidence survives trace compaction without private text',t=>{
+ const traces=createLifeDecisionTrace({dataDir:fixture(t),getAccountTag:()=> 'a'.repeat(16),now:()=>Date.now()});
+ const run=traces.begin({mode:'active'});for(let i=0;i<96;i++)run.step('candidate-scan',{provided:i});
+ const previousInstantRef='1'.repeat(16),instantRef='2'.repeat(16);
+ run.step('context-evidence',{kind:'instant-thought',code:'accepted',phase:'choice',instantRef,previousInstantRef,text:'private prose'});run.finish({state:'finished'});
+ const row=traces.list().runs[0];assert.ok(row.thoughtFlow.events.some(e=>e.instantRef===instantRef&&e.previousInstantRef===previousInstantRef));assert.doesNotMatch(JSON.stringify(row),/private prose/);
+});

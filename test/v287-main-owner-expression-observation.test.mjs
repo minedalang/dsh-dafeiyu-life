@@ -450,6 +450,14 @@ for(const mode of ['autonomous-life','memory-foundation'])test('ordinary retaine
   assert.equal((await round.planner.tick()).result,'voluntary-rest');assert.equal(round.prompts.length,1)
   assert.equal(reads,4);assert.equal(x.messages.length,1);assert.deepEqual(x.ledger(),original)
   assert.deepEqual(makeLedger().retainedThoughts(tag),[]);assert.equal(external,0)
+  // Rest is an independent choice, not a prohibition on thought updates.
+  advance();const restStore=makeLedger()
+  assert.equal(restStore.updateThoughts({accountTag:tag,offered:[],updates:[{op:'retain',text:firstText}],isCurrent:()=>true}).ok,true)
+  const restRow=restStore.retainedThoughts(tag)[0]
+  round=makePlanner(p=>{assert.ok(p.includes(restRow.id));return {action:'skip',intention_updates:[{op:'revise',id:restRow.id,text:revised}]}})
+  const revisedRest=await round.planner.tick();assert.equal(revisedRest.result,'voluntary-rest');assert.equal(revisedRest.thoughtReceipt.status,'saved');assert.equal(restStore.retainedThoughts(tag)[0].text,revised)
+  advance();round=makePlanner(p=>{assert.ok(p.includes(revised));return {action:'skip',intention_updates:[{op:'release',id:restRow.id}]}})
+  const releasedRest=await round.planner.tick();assert.equal(releasedRest.result,'voluntary-rest');assert.equal(releasedRest.thoughtReceipt.status,'saved');assert.deepEqual(restStore.retainedThoughts(tag),[])
  }finally{restartedSource?.stop();restartedBridge?.stop();x.close()}
 })
 
