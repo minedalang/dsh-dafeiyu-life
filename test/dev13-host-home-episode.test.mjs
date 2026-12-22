@@ -2604,7 +2604,7 @@ for(const mode of ['read-then-solitude','change-mind-before-read','invalid-priva
   onLifeSelectedDiscussion:async()=>{assert.fail('no concrete response chosen')}
  },hostReply:(p,max,n)=>{
   if(n===0){assert.match(p,/"action":"socialize_public"/);return JSON.stringify({action:'socialize_public',id,current_thought:thought})}
-  if(p.includes('刚才独处之后')){assert.equal(mode,'reselect');assert.ok(p.includes(thought));return JSON.stringify({action:'skip'})}
+  if(p.includes('刚才独处之后')){assert.equal(mode,'reselect');assert.ok(p.includes(thought));const line=p.split('\n').find(x=>x.includes('thought_ref（仅本轮编号'));const refs=JSON.parse(line.slice(line.indexOf('：[')+1,line.indexOf(']。')+1));return JSON.stringify({action:'skip',thought_ref:refs[0].ref})}
   if(p.startsWith('【Life 自主选择后的私域独处】')){
    privateCalls++;assert.ok(p.includes(thought));assert.equal(p.includes(snippet),mode!=='change-mind-before-read')
    if(mode==='private-provider-revoked')epGeneration++
@@ -2612,7 +2612,7 @@ for(const mode of ['read-then-solitude','change-mind-before-read','invalid-priva
    return mode==='invalid-private-twice'?'not-json':JSON.stringify({action:'consider_inner_life',...(mode==='reselect'?{reselect_life:true}:{})})
   }
   episodeChoices++;assert.ok(p.includes(thought));assert.ok(p.includes('此刻想去公开交流'))
-  if(episodeChoices===1&&!['change-mind-before-read','plain-before-read'].includes(mode))return JSON.stringify({action:'inspect_video_discussion',id,bvid:BV})
+  if(episodeChoices===1&&!['change-mind-before-read','plain-before-read'].includes(mode)){const line=p.split('\n').find(x=>x.includes('thought_ref（仅本轮编号'));const refs=JSON.parse(line.slice(line.indexOf('：[')+1,line.indexOf(']。')+1));return JSON.stringify({action:'inspect_video_discussion',id,bvid:BV,thought_ref:refs[0].ref})}
   if(!['change-mind-before-read','plain-before-read'].includes(mode))assert.ok(p.includes(snippet))
   return JSON.stringify({action:'consider_inner_life',...(!mode.startsWith('plain-')?{deepen_inner_life:true}:{})})
  }})
@@ -2626,7 +2626,7 @@ for(const mode of ['read-then-solitude','change-mind-before-read','invalid-priva
   assert.equal(result.modelFailure,undefined);assert.equal(r.planner.status().modelFailureStreak,0)
   assert.equal(r.planner.status().modelRetryAt,0);assert.equal(row,undefined);return
  }
- if(mode==='reselect'){assert.equal(result.reselection.result,'voluntary-rest');assert.equal(row.innerLifeReceipt.reselectRequested,true)}
+ if(mode==='reselect'){assert.equal(result.reselection.result,'voluntary-rest');assert.equal(row.innerLifeReceipt.reselectRequested,true);const choices=trace.list().runs.flatMap(r=>r.steps).filter(s=>s.type==='model-choice');assert.equal(choices.find(s=>s.action==='inspect_video_discussion').thoughtLink,'instant');assert.equal(choices.find(s=>s.action==='skip').thoughtLink,'instant')}
  assert.ok(row)
  const journal=buildLifeTimeline({now:T,lifeDecisions:[row]}).find(x=>x.title==='先考虑公开交流，后来转向独处')
  assert.ok(journal);assert.equal(journal.label,'独处与思考')
@@ -3309,4 +3309,32 @@ test('ordinary diary distinguishes accepted, carried, released and absent instan
   assert.ok(!JSON.stringify(diary).includes('窗边的风令人好奇'))
   r.advance(60)
  }
+}))
+
+test('verified thought reference is voluntary, one-input-only and does not persist the alias or private text',()=>temp(async dir=>{
+ let r,n=0,priorRef
+ const privateText='窗边的风让我想看看叶子'
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>r?.clock||T})
+ r=innerLifeRig(dir,{seed:true,extra:{beginDecisionTrace:o=>trace.begin(o)},reply:({p})=>{
+  const line=p.split('\n').find(l=>l.includes('thought_ref（仅本轮编号'))
+  const refs=JSON.parse(line.slice(line.indexOf('：[')+1,line.indexOf(']。')+1))
+  n++
+  if(n===1){priorRef=refs[0].ref;return {action:'consider_inner_life',thought_ref:priorRef,current_thought:privateText}}
+  assert.ok(refs.every(x=>x.ref!==priorRef))
+  if(n===2)return {action:'skip',thought_ref:refs.find(x=>x.label.includes('即时')).ref,current_thought:privateText}
+  if(n===3)return {action:'skip',thought_ref:priorRef}
+  return {action:'skip'}
+ }})
+ for(const code of ['retained','instant','reference-rejected','not-proposed']){
+  assert.equal((await r.planner.tick()).ok,true)
+  const run=trace.list().runs[0]
+  const choice=run.steps.find(s=>s.type==='model-choice')
+  assert.equal(choice.thoughtLink,code)
+  if(['instant','retained'].includes(code))assert.ok(run.steps.find(s=>s.type==='model-input').thoughtRefs.includes(choice.thoughtLinkRef))
+  else assert.equal(choice.thoughtLinkRef,undefined)
+  assert.equal(run.steps.some(s=>s.kind==='instant-thought-repeat'&&s.code==='same-as-current'),code==='instant')
+  assert.doesNotMatch(JSON.stringify(run),new RegExp(priorRef+'|'+privateText))
+  r.advance(60)
+ }
+ assert.equal(r.calls,4);assert.equal(r.external,0);assert.equal(r.store.retainedThoughts(scope).length,1)
 }))

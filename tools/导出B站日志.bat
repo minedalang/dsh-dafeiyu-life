@@ -108,6 +108,7 @@ try {
 # Embedded standard-library helper for the standalone Windows batch exporter.
 # No model/platform writes. Direct local developer BAT defaults to full private evidence; management payload retains its separate explicit profile.
 import collections
+import hashlib
 from contextlib import closing
 import datetime as dt
 import json
@@ -642,6 +643,11 @@ choice_summary_coverage=collections.Counter()
 summary_inner_receipts=collections.Counter()
 summary_instant_receipts=collections.Counter()
 reselection_traces=collections.Counter()
+thought_choice_links=collections.Counter()
+reselection_sources={}
+reselection_children=[]
+life_trigger_stats=collections.defaultdict(collections.Counter)
+life_prompt_sizes=collections.defaultdict(list)
 owner_contact_gates=collections.Counter()
 owner_expression_history=collections.Counter()
 owner_expression_recovered=0
@@ -667,9 +673,67 @@ if trace_root.is_dir():
             if v:row[k]=v
         steps=d.get('steps',[])
         if not isinstance(steps,list):steps=[]
+        trigger=d.get('trigger') if d.get('trigger') in ('automatic','manual','social','social-read','inner-life-reselection') else 'unknown'
+        stats=life_trigger_stats[trigger]
+        stats['traces']+=1
+        if d.get('detailTruncated') is True or len(steps)>=96:stats['possiblyIncompleteTraces']+=1
+        choices=[i for i,s in enumerate(steps) if isinstance(s,dict) and s.get('type')=='model-choice']
+        def valid_choice(s):
+            return s.get('code') in ('valid','model-accepted','valid-bundle') or s.get('action')=='stop' and s.get('modelScene')=='life-continuation' and s.get('code') in ('fish-chose-rest','fish-chose-enough-evidence','fish-chose-prefer-text','fish-chose-not-interested','fish-chose-later','fish-chose-to-stop')
+        for pos,i in enumerate(choices):
+            choice=steps[i]
+            if not valid_choice(choice):continue
+            stats['validChoices']+=1
+            link=choice.get('thoughtLink')
+            if link not in ('instant','retained','not-proposed','reference-rejected'):continue
+            stats['thoughtLinkChoices']+=1
+            thought_choice_links[link]+=1
+            if link in ('instant','retained'):
+                # Verify the random alias digest against the actual most recent
+                # input in this choice boundary. Never export the digests.
+                before=steps[choices[pos-1]+1 if pos else 0:i]
+                offered=next((s for s in reversed(before) if isinstance(s,dict) and s.get('type')=='model-input'),{})
+                refs=offered.get('thoughtRefs')
+                ref=choice.get('thoughtLinkRef')
+                if isinstance(ref,str) and re.fullmatch(r'[0-9a-f]{16}',ref) and isinstance(refs,list) and ref in refs:
+                    thought_choice_links[link+'/matched-input-reference']+=1
+                else:thought_choice_links[link+'/input-reference-unproven']+=1
+                # Only same action and same choice boundary, not temporal proximity.
+                tail=steps[i+1:choices[pos+1] if pos+1<len(choices) else len(steps)]
+                receipt=next((s for s in tail if isinstance(s,dict) and s.get('type') in ('action-result','execution-result') and s.get('action')==choice.get('action')),None)
+                thought_choice_links[link+('/receipt-recorded' if receipt else '/receipt-not-recorded')]+=1
+        for step in steps:
+            if not isinstance(step,dict):continue
+            if step.get('type')=='model-input' and step.get('modelScene') in ('autonomous-life','life-continuation','local-owner-only'):
+                size=number(step.get('inputChars'))
+                if size is not None:life_prompt_sizes[trigger].append(size)
+            if step.get('type')=='model-input' and step.get('action')=='consider_inner_life':
+                stats['privateModelInputs']+=1
+            if step.get('type')=='context-evidence':
+                kind,stage=step.get('kind'),step.get('code')
+                if kind in ('instant-thought','private-instant-thought') and stage in ('accepted','released','not-proposed','not-proposed-carried','format-rejected','offered-next-decision','offered-after-choice'):
+                    stats[kind+'/'+stage]+=1
+                if kind=='instant-thought-repeat' and stage=='same-as-current':stats['instant-thought-repeat/same-as-current']+=1
+                if kind=='private-inner-experiences' and stage in ('offered-after-choice','completed','response-unavailable','format-rejected','not-expanded-budget-or-scope','solitude-completed','single-completed','scope-changed','not-delivered'):
+                    stats[kind+'/'+stage]+=1
+                if kind=='retained-thoughts' and stage in ('recorded','not-proposed','empty-updates','write-outcome-unknown','format-rejected'):
+                    stats[kind+'/'+stage]+=1
+        requested=any(isinstance(s,dict) and s.get('kind')=='inner-life-reselection' and s.get('code')=='requested' for s in steps)
+        summary=d.get('choiceSummary')
+        if isinstance(summary,dict) and isinstance(summary.get('lastInnerLifeReceipt'),dict):
+            requested=requested or summary['lastInnerLifeReceipt'].get('reselectRequested') is True
+        trace_id=d.get('id')
+        if requested and isinstance(trace_id,str) and f.stem==trace_id and re.fullmatch(r'[0-9a-f-]{36}',trace_id,re.I):
+            ref=hashlib.sha256(('life-prompt-or-target-v1\0'+trace_id).encode()).hexdigest()[:16]
+            reselection_sources[(f.parent,ref)]=trigger
         if d.get('trigger')=='inner-life-reselection':
+            start=next((s for s in steps if isinstance(s,dict) and s.get('type')=='start'),{})
+            ref=start.get('sourceRef')
+            reselection_children.append((f.parent,ref if isinstance(ref,str) else '',any(valid_choice(steps[i]) for i in choices)))
             reselection_traces['trace']+=1
             if any(isinstance(s,dict) and s.get('type')=='model-call' for s in steps):reselection_traces['model-call-recorded']+=1
+            if any(isinstance(s,dict) and s.get('type')=='model-input' for s in steps):reselection_traces['model-input-recorded']+=1
+            if any(isinstance(s,dict) and s.get('type')=='model-output' for s in steps):reselection_traces['model-output-recorded']+=1
             if any(isinstance(s,dict) and s.get('type')=='model-choice' and s.get('code') in ('valid','model-accepted','valid-bundle') for s in steps):reselection_traces['valid-choice-recorded']+=1
         for s in steps:
             if not isinstance(s,dict) or s.get('type')!='context-evidence':continue
@@ -1205,16 +1269,30 @@ if thought_root.is_dir():
             thought_coverage['thought-ledger-present']+=1
             thought_count+=len(ledger['thoughts'])
         else:thought_coverage['legacy-or-unsupported']+=1
+for parent,ref,chosen in reselection_children:
+    if (parent,ref) in reselection_sources:
+        reselection_traces['matched-explicit-request']+=1
+        reselection_traces['matched-origin-'+reselection_sources[(parent,ref)]]+=1
+        if chosen:reselection_traces['matched-valid-choice']+=1
+    else:reselection_traces['source-unproven']+=1
+for trigger,sizes in life_prompt_sizes.items():
+    sizes.sort()
+    stats=life_trigger_stats[trigger]
+    stats['recordedPromptSizes']=len(sizes)
+    stats['promptCharsMin']=sizes[0]
+    stats['promptCharsMax']=sizes[-1]
+    stats['promptCharsMedian']=(sizes[(len(sizes)-1)//2]+sizes[len(sizes)//2])/2
 dump('life-continuity-diagnostics.json',{
     'traceFiles':len(trace_rows),'menuOccurrences':dict(inner_menus),'actualChoiceOccurrences':dict(inner_choices),
     'choiceSummaryCoverage':dict(choice_summary_coverage),'summarizedLatestInnerReceiptOccurrences':dict(summary_inner_receipts),
     'summarizedLatestInnerInstantOccurrences':dict(summary_instant_receipts),'reselectionTraceOccurrences':dict(reselection_traces),
+    'thoughtChoiceLinkOccurrences':dict(thought_choice_links),'lifeTriggerObservations':{kind:dict(counts) for kind,counts in life_trigger_stats.items()},
     'contextRowCoverage':{kind:dict(counts) for kind,counts in context_row_coverage.items()},
     'privateEvidenceOccurrences':dict(inner_evidence),'ownerContactGateOccurrences':dict(owner_contact_gates),'retainedThoughtLedgerCoverage':dict(thought_coverage),
     'retainedThoughtRows':thought_count,'hostClaimLedgerAvailable':isinstance(bridge_ledger,dict) and bridge_ledger.get('version')==1,
     'hostClaims':dict(host_claims),'hostExpressionCoverage':dict(host_expression),
     'ownerExpressionHistoryOccurrences':dict(owner_expression_history),'ownerExpressionRecoveredObservations':owner_expression_recovered,
-    'note':'Bounded recorded occurrences, not decision rates or lifetime totals. Inner/owner menu and choice totals include valid long-run summaries; other step counts may be prefix-only. Older capped traces may be incomplete. Queued is host acceptance, not delivery. No text observed is not evidence of voluntary silence. Older or unbound rows remain unproven. Context row coverage counts complete rows in actual recorded input; clipped and omitted rows are both not complete. Missing historical counts are unknown, not zero.'})
+    'note':'Bounded recorded occurrences, not decision rates or lifetime totals. Inner/owner menu and choice totals include valid long-run summaries; other step counts may be prefix-only. Older capped traces may be incomplete. Queued is host acceptance, not delivery. No text observed is not evidence of voluntary silence. Older or unbound rows remain unproven. Context row coverage counts complete rows in actual recorded input; clipped and omitted rows are both not complete. Missing historical counts are unknown, not zero. Thought links describe voluntary model declarations with verified references, not causation. Exact repetition is identical re-proposed immediate text, not semantic similarity. Same-action receipts within the same choice boundary are recorded results, not necessarily successful execution. Trigger statistics are visible details only; reselection matched via exact same-account source trace reference, not time.'})
 
 # Model usage counts and polling can be influenced by rest, budgets, network and backoff.
 model_files=list((root/'model-invocations').glob('*.jsonl')) if (root/'model-invocations').is_dir() else []

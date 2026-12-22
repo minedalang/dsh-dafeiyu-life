@@ -596,12 +596,12 @@ for(const variant of ['proceed','quota','scope'])test('local deeper solitude can
   }
   assert.match(p,/刚才独处后你自愿/)
   assert.match(p,/窗边的风/)
-  return '{"action":"skip"}'
+  const line=p.split('\n').find(x=>x.includes('thought_ref（仅本轮编号'));const refs=JSON.parse(line.slice(line.indexOf('：[')+1,line.indexOf(']。')+1));return JSON.stringify({action:'skip',thought_ref:refs[0].ref})
  }})
  if(variant==='quota')x.cfg.autonomousPlannerDailyLimit=2
  const r=await x.planner.tick()
  assert.equal(x.ownerCalls,0)
- if(variant==='proceed'){assert.equal(n,3);assert.equal(r.reselection.result,'voluntary-rest')}
+ if(variant==='proceed'){assert.equal(n,3);assert.equal(r.reselection.result,'voluntary-rest');assert.equal(x.traces.find(s=>s.stage==='model-choice'&&s.action==='skip').thoughtLink,'instant')}
  else if(variant==='quota'){assert.equal(n,2);assert.equal(r.reselection.skipped,'quota')}
  else{assert.equal(n,2);assert.equal(r.reselection,undefined)}
 })

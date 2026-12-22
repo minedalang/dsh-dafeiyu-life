@@ -61,3 +61,16 @@ test('Mermaid preview uses portable LF and accepts a Git-normalized Windows chec
   const genuinelyStale=windowsCheckout.replace('大肥鱼 Life 源码全景','大肥鱼 Life 历史草图')
   assert.equal(checkLifeArchitecture(root,{overrides:{[view]:genuinelyStale}}).ok,false)
 })
+
+test('indented annotations are checked rather than skipped',()=>{
+ const swapped=source.replace('  %% @code episodeRecall | lib/autonomous-planner.mjs | publicRecallRuntime:createLifeReadRuntime','  %% @code episodeRecall | lib/autonomous-planner.mjs | obsoleteAnchorFixture')
+ assert.notEqual(swapped,source)
+ const result=checkLifeArchitecture(root,{overrides:{[name]:swapped}})
+ assert.ok(result.errors.some(x=>x.includes('episodeRecall')&&x.includes('源码标记失效')))
+})
+
+test('subgraph and plain node identifiers must not collide',()=>{
+ const swapped=source+'\nsubgraph collisionFixture["group"]\n  collisionFixture["node"]\nend\n'
+ const result=checkLifeArchitecture(root,{overrides:{[name]:swapped}})
+ assert.ok(result.errors.some(x=>x.includes('collisionFixture')&&x.includes('标识重名')))
+})

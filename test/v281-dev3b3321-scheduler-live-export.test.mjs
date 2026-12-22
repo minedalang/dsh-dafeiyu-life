@@ -746,3 +746,31 @@ test('offline owner tool delivery exports only latest validated numeric coverage
  assert.deepEqual(data.ownerToolContextCoverage,{unknownAccounts:2,measuredAccounts:1,modelInputs:3,candidateRows:6,completeRows:3,partialInputs:2})
  assert.doesNotMatch(JSON.stringify(data),/PRIVATE_ACCOUNT|PRIVATE_TOOL_CONTENT|PRIVATE_DM/)
 })
+
+test('exporter links only exact same-account explicit reselection requests and same-choice receipts',async t=>{
+ const {createHash}=await import('node:crypto')
+ const source='11111111-1111-4111-8111-111111111111'
+ const ref=createHash('sha256').update('life-prompt-or-target-v1\0'+source).digest('hex').slice(0,16)
+ const {read}=await helper(t,'',{prepare:({duty})=>{
+  const put=(account,id,trigger,steps)=>{
+   const dir=join(duty,'life-decision-traces',account);mkdirSync(dir,{recursive:true})
+   writeFileSync(join(dir,id+'.json'),JSON.stringify({id,trigger,at:1800000000000,state:'finished',steps}))
+  }
+  put('a'.repeat(16),source,'automatic',[{type:'model-input',modelScene:'autonomous-life',inputChars:12345},{type:'model-choice',action:'consider_inner_life',code:'valid',thoughtLink:'not-proposed'},{type:'context-evidence',kind:'inner-life-reselection',code:'requested'}])
+  const child=[{type:'start',sourceRef:ref},{type:'model-input',modelScene:'autonomous-life',inputChars:1000,thoughtRefs:['a'.repeat(16)]},{type:'model-output'},{type:'model-choice',action:'inspect_video_discussion',code:'valid',thoughtLink:'instant',thoughtLinkRef:'a'.repeat(16),text:'PRIVATE_VALUE'},{type:'action-result',action:'inspect_video_discussion',result:'verified-discussion-read'},{type:'model-choice',action:'skip',code:'valid',thoughtLink:'retained'},{type:'action-result',action:'observe_video',result:'visual-read-verified'}]
+  put('a'.repeat(16),'22222222-2222-4222-8222-222222222222','inner-life-reselection',child)
+  put('b'.repeat(16),'33333333-3333-4333-8333-333333333333','inner-life-reselection',[{type:'start',sourceRef:ref},{type:'model-choice',action:'skip',code:'valid',thoughtLink:'PRIVATE_VALUE'}])
+ }})
+ const data=read('life-continuity-diagnostics.json')
+ assert.equal(data.reselectionTraceOccurrences['matched-explicit-request'],1)
+ assert.equal(data.reselectionTraceOccurrences['matched-origin-automatic'],1)
+ assert.equal(data.reselectionTraceOccurrences['matched-valid-choice'],1)
+ assert.equal(data.reselectionTraceOccurrences['source-unproven'],1)
+ assert.equal(data.thoughtChoiceLinkOccurrences['instant/receipt-recorded'],1)
+ assert.equal(data.thoughtChoiceLinkOccurrences['instant/matched-input-reference'],1)
+ assert.equal(data.thoughtChoiceLinkOccurrences['retained/input-reference-unproven'],1)
+ assert.equal(data.thoughtChoiceLinkOccurrences['retained/receipt-not-recorded'],1)
+ assert.equal(data.lifeTriggerObservations.automatic.promptCharsMedian,12345)
+ assert.equal(data.lifeTriggerObservations['inner-life-reselection'].validChoices,3)
+ assert.doesNotMatch(JSON.stringify(data),new RegExp(ref+'|PRIVATE_VALUE|'+source))
+})

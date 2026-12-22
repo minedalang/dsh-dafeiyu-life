@@ -13,7 +13,7 @@ import {fileURLToPath} from 'node:url'
 
 const diagrams=['life-system-current.mmd','life-candidates-current.mmd','life-receipt-memory-current.mmd','life-universal-episodes-current.mmd']
 const required=['todos','cues','opportunities','intentions','social','video','reflection','eventRefs','planner','catalog','verified','outbox','episode','recall']
-const anchor=/^%% @code\s+([A-Za-z][A-Za-z0-9_]*)\s*\|\s*([^|\r\n]+?)\s*\|\s*(\S[^\r\n]*?)\s*$/gm
+const anchor=/^[ \t]*%% @code\s+([A-Za-z][A-Za-z0-9_]*)\s*\|\s*([^|\r\n]+?)\s*\|\s*(\S[^\r\n]*?)\s*$/gm
 const diagramDir='docs/architecture/diagrams'
 const canonicalDoc='docs/architecture/life-system-current.md'
 const previewDoc='docs/architecture/life-system-current-view.md'
@@ -45,6 +45,10 @@ export function checkLifeArchitecture(root,{overrides={}}={}){
     let diagram
     try{diagram=read(rel)}catch(e){errors.push(`无法读取 ${rel}: ${e.code||'error'}`);continue}
     if(!/^flowchart\s+(TB|TD|LR|RL)\b/m.test(diagram))errors.push(`${rel}: 缺少 Mermaid flowchart 声明`)
+    const subgraphs=new Set([...diagram.matchAll(/^[ \t]*subgraph[ \t]+([A-Za-z][A-Za-z0-9_]*)\s*\[/gm)].map(m=>m[1]))
+    const nodeLines=diagram.split(/\r?\n/).filter(line=>!/^\s*(?:%%|subgraph\b)/.test(line)).join('\n').replace(/"[^"\r\n]*"/g,'""')
+    const nodes=new Set([...nodeLines.matchAll(/(?:^|[^\w])([A-Za-z][A-Za-z0-9_]*)\[/gm)].map(m=>m[1]))
+    for(const id of subgraphs)if(nodes.has(id))errors.push(`${rel}: Mermaid 子图与节点标识重名: ${id}`)
     const anchors=[...diagram.matchAll(anchor)]
     if(anchors.length<7)errors.push(`${rel}: @code 锚点太少，无法验证主要代码归属`)
     for(const [,node,pathRaw,markerRaw] of anchors){
@@ -54,7 +58,7 @@ export function checkLifeArchitecture(root,{overrides={}}={}){
       if(!back||back==='..'||back.startsWith('../')||back!==path||isAbsolute(pathRaw)||!allowedPath){
         errors.push(`${rel}: @code ${node} 不允许访问项目外文件: ${path}`);continue
       }
-      if(!new RegExp('(?:^|\\n)\\s*'+node+'\\[','m').test(diagram)){
+      if(!nodes.has(node)){
         errors.push(`${rel}: @code ${node} 没有对应的 Mermaid 节点定义`)
       }
       observed.add(node)

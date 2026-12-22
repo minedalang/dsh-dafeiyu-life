@@ -516,7 +516,10 @@ flowchart TB
   %% @code privateFading | lib/life-memory-gateway.mjs | function accessible
   %% @code privateReflection | lib/life-reflection.mjs | function validateOutput
   %% @code privateUnderstanding | lib/social-context-assembler.mjs | privateFamiliarity
-  %% @code publicReplyFence | lib/interaction-privacy.mjs | export function publicPrivateDisclosureRisk
+  %% @code publicReplyFence | lib/social-policy-gate.mjs | const memoryScope=
+  %% @code publicReplyFence | lib/interaction-privacy.mjs | export const EXTERNAL_PRIVACY_POLICY
+  %% @code publicReplyFence | lib/life-continuation.mjs | export function publicWritePrompt
+  %% @code publicReplyFence | lib/autonomous-planner.mjs | await executeLifeWrite(choice,scope
   universalCausal -.->|仅提供可信行为上下文| planner
   episode --> growth
   growth --> curiosity
@@ -911,7 +914,7 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 %% @code thoughtRestore109 | lib/cold-state-snapshot.mjs | export function restorePortableDisaster(
 
 %% §7.128：主人私信内明确委托的好友私信写入，只有原平台返回真实接收者与 msg_key 回执后，才把该条已发送气泡交给原私密对话缓冲；不以受理、草稿或未知发送结果生成经历。复用现有 Life 意愿、owner-dm-actions 账本、SocialPolicyGate 与 privateConversationExperiences，不增加发送权限或记忆库。
-subgraph ownerDmManualReceipt128["主人私信明确委托的好友私信回执"]
+subgraph ownerDmManualReceiptGroup128["主人私信明确委托的好友私信回执"]
   ownerDmManualAction128["原主人私信有限行动：指定好友私信"]
   ownerDmManualReceipt128["真实平台接收者 + msg_key 核验"]
   ownerDmManualPrivateBuffer128["MCP 文本回执统一交接：实际收件人/原账号代际与角色/物理消息键"]
@@ -1083,9 +1086,10 @@ scopedWatch134 --> outbox
 %% @code lifeFeeling166 | lib/autonomous-planner.mjs | const settlePrivateFeeling=
   privateInner101 -.->|自愿感受，非外发| lifeFeeling166
 
-%% §7.167 普通混合选择独处后候选不提前保存，只由原私域模型独立决定。
-  thoughtDraft167["选中独处：当轮可选念头仅内存备选｜已有想法引用与当前性再核验"]
-  retainOnly149 -.->|混合选择独处，尚未保存| thoughtDraft167
+%% §7.167 普通混合选择独处：仅明确深入时备选不提前保存；普通独处按原核验直接结算。
+  thoughtDraft167["明确深入独处：当轮可选念头仅内存备选｜已有想法引用与当前性再核验"]
+  retainOnly149 -.->|普通独处直接核验自愿留存| solitudePlain173
+  retainOnly149 -.->|混合选择明确 deepen_inner_life:true，尚未保存| thoughtDraft167
   thoughtDraft167 -.->|原私域调用决定留、改或略过；不足不保存| privateInner101
   privateInner101 -.->|最终合法自愿更新，原账本结算| thoughtLedger135
   thoughtDraft167 -.->|仅有限匿名码，非保存回执| innerClosure161
@@ -1271,3 +1275,13 @@ scopedWatch134 --> outbox
 %% @code singleStateVoiceNow | lib/autonomous-planner.mjs | const readDecisionVoice=
 %% @code singleStateVoiceNow | lib/emotional-state.mjs | const ownerContext=
 %% @code singleStateVoiceNow | index.js | getLifeVoice:({maxChars=1900,decisionState}
+
+
+%% 自愿声明已提供的念头与生活选择有联系：匿名引用仅当轮有效，不参与执行权限。
+  thoughtChoiceRef["普通主选择 / Episode / 本地：本轮匿名 thought_ref，可省略；经当前性核验"]
+  thoughtLinkEvidence["有效选择的匿名联系类别；回执另核验，不证明因果"]
+  thoughtContract181 -.-> thoughtChoiceRef
+  thoughtChoiceRef -.-> thoughtLinkEvidence
+%% @code thoughtChoiceRef | lib/autonomous-planner.mjs | const thoughtChoiceOffer=
+%% @code thoughtChoiceRef | lib/autonomous-planner.mjs | const choiceThoughtLink=
+%% @code thoughtLinkEvidence | lib/life-decision-trace.mjs | out.thoughtLink=fields.thoughtLink
