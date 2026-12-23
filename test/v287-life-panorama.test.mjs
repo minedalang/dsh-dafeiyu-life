@@ -90,13 +90,27 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  blur();assert.equal(tip.hidden,true);assert.equal(tip.textContent,'');assert.equal(instantMarker.attrs['aria-describedby'],undefined)
  const ref='c'.repeat(16),actionRef='f'.repeat(16),flowKey='flow-'+ref+'-'+actionRef;
  ui.setFlow([{thoughtFlow:{events:[{type:'context-evidence',kind:'instant-thought',code:'accepted',at:at(8),instantRef:ref},{type:'model-choice',at:at(7),action:'observe_video',instantRef:ref,thoughtLink:'instant',actionRef},{type:'action-result',at:at(6),action:'observe_video',result:'verified',actionRef},{type:'execution-result',at:at(5),action:'observe_video',result:'verified',actionRef}]}}]);
- assert.equal(find(flowKey),undefined,'trace alone cannot create an action endpoint');
+ assert.equal(find(flowKey),undefined,'a generic result cannot establish an observation endpoint');
+ assert.equal(find('trace-receipt-'+actionRef),undefined);
+ ui.setFlow([{thoughtFlow:{events:[{type:'context-evidence',kind:'instant-thought',code:'accepted',at:at(8),instantRef:ref},
+  {type:'model-choice',at:at(7),action:'observe_video',instantRef:ref,thoughtLink:'instant',actionRef},
+  {type:'action-result',at:at(6),action:'observe_video',result:'visual-read-verified',actionRef}]}}]);
+ const tracePoint=find('trace-receipt-'+actionRef),traceLink=find(flowKey);
+ assert.ok(tracePoint);assert.equal(traceLink.attrs.visibility,'visible');
+ assert.match(traceLink.attrs['aria-label'],/决策回执.*主动关联/);
+ chart.listeners.click({target:{closest:()=>tracePoint}});
+ assert.match(ids['life-panorama-detail-title'].textContent,/决策回执/);
+ assert.match(ids['life-panorama-detail-content'].textContent,/采样画面/);
+ assert.equal(ids['life-panorama-detail-content'].querySelector('.life-panorama-detail-journal'),null);
+ ids['life-panorama-detail-dialog'].close();
  ui.setDiary([{id:'actual',at:at(10),type:'life-visual',title:'精确的观察',label:'视频观察',actionRef}]);
- const historyMarker=find('instant-history-'+ref),link=find(flowKey);assert.ok(historyMarker);assert.equal(link.attrs.visibility,'hidden');
+ assert.equal(find('trace-receipt-'+actionRef),undefined,'the unique journal endpoint takes over when it becomes available');
+ const historyMarker=find('instant-history-'+ref),link=find(flowKey);assert.ok(historyMarker);assert.equal(link.attrs.visibility,'visible');
  chart.listeners.pointermove({target:{closest:sel=>sel==='[data-pan-key]'?historyMarker:null},clientX:20,clientY:20});assert.equal(link.attrs.visibility,'visible');
  chart.listeners.pointermove({target:{closest:()=>link},clientX:20,clientY:20});assert.equal(link.attrs.visibility,'visible');
  chart.listeners.click({target:{closest:()=>link}});blur();assert.equal(link.attrs.visibility,'visible');assert.equal(link.attrs['aria-pressed'],'true');
- chart.listeners.click({target:{closest:()=>link}});assert.equal(link.attrs.visibility,'hidden');
+ chart.listeners.click({target:{closest:()=>link}});blur();
+ assert.equal(link.attrs.visibility,'visible');assert.equal(link.attrs['aria-pressed'],'false');
  chart.listeners.click({target:{closest:()=>historyMarker}});assert.match(ids['life-panorama-detail-content'].textContent,/正在读取本机正文/);
  historyResolve({thought:{at:at(8)-1,expiresAt:NOW+10000,text:'<strong>本机正文</strong>'}});await new Promise(setImmediate);
  assert.match(ids['life-panorama-detail-content'].textContent,/<strong>本机正文<\/strong>/);
@@ -222,6 +236,30 @@ test('one story interleaves real journal records and explicit thought transition
  assert.equal(projection.story(flow,detail,[...diary,{...diary[0]}],{}).some(r=>r.kind==='action'),false);
  assert.equal(projection.story(flow,detail,[...diary,{actionRef:solitude,at:at(2),title:'独处手账'}],{}).some(r=>r.kind==='receipt'),false);
  assert.equal(projection.story(flow,detail,[],{}).some(r=>r.kind==='action'),false);
+});
+
+test('only a matching, known trace outcome provides a receipt when the journal cannot identify the action',()=>{
+ const [thoughtRef,actionRef,otherRef]=['1','2','3'].map(x=>x.repeat(16));
+ const choice={type:'model-choice',at:at(9),instantRef:thoughtRef,action:'inspect_video_discussion',thoughtLink:'instant',actionRef};
+ const result={type:'action-result',at:at(8),action:choice.action,actionRef,result:'verified-discussion-read'};
+ const project=(steps,fields={})=>projection.flow([{thoughtFlow:{events:steps,...fields}}]).links;
+ const diary=[{at:at(8),title:'时间相同的其他行为',actionRef:otherRef}];
+ const exact=project([choice,result]);
+ assert.deepEqual(clone(projection.actionEvidence(exact,diary).get(actionRef)),{
+  source:'trace',key:'trace-receipt-'+actionRef,actionRef,at:at(8),group:'explore',label:'读取视频讨论',title:'读取视频讨论',detail:'已取得公开讨论读取回执。'
+ });
+ const matching={at:at(7),title:'同一执行的手账条目',actionRef};
+ assert.equal(projection.actionEvidence(exact,[matching]).get(actionRef),matching);
+ assert.equal(projection.actionEvidence(exact,[matching,{...matching}]).size,0);
+ for(const links of [
+   project([choice,{...result,actionRef:otherRef}]),
+   project([{...choice,actionRef:undefined},result]),
+   project([{...choice,thoughtLink:'not-proposed'},result]),
+   project([choice,{...result,result:'discussion-read-unverified'}]),
+   project([{...choice,action:'observe_video'},{...result,action:'observe_video'}]),
+   project([choice,result],{incomplete:true}),
+   project([choice])
+ ])assert.equal(projection.actionEvidence(links,diary).size,0);
 });
 
 test('owner reconsideration associates the actual newly offered instant thought, not an invented cause',()=>{
