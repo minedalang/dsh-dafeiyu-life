@@ -98,19 +98,36 @@ test('real planner accepts, restores across new Node processes, carries into mod
  const program=`
  import assert from 'node:assert/strict'
  import {createAutonomousPlanner} from './lib/autonomous-planner.mjs'
+ import {createLifeAgentEvents} from './lib/life-agent-events.mjs'
+ import {buildLifeTimeline} from './lib/life-timeline.mjs'
+ import {createLifeDecisionTrace} from './lib/life-decision-trace.mjs'
  import {createLifeOpportunities} from './lib/life-opportunities.mjs'
  const [dataDir,stage,stamp,scope,identity,text]=process.argv.slice(1),now=()=>Number(stamp)
  const ledger=createLifeOpportunities({stateDir:dataDir,getAccountTag:()=>scope,getThoughtScope:()=>scope,getCredential:()=>null,now})
  if(stage==='create')assert.ok(ledger.updateThoughts({accountTag:scope,offered:[],updates:[{op:'retain',text:'以后想了解不同的作品'}],isCurrent:()=>true}).ok)
- let calls=0;
+ let calls=0;const events=createLifeAgentEvents({stateDir:dataDir,getAccountTag:()=>scope,now});
+ const traces=createLifeDecisionTrace({dataDir,getAccountTag:()=>scope,now});
  const cfg={masterEnabled:true,lifeAgentMode:'active',autonomousPlannerEnabled:true,autonomousPlannerDailyLimit:12,autonomousPlannerMinutes:5,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24,mainSessionMemoryEnabled:true,mainSessionMemorySemanticEnabled:true}
  const planner=createAutonomousPlanner({dataDir,now,getConfig:()=>cfg,getLifeAccountTag:()=>scope,getLifeAccountGeneration:()=>1,getInstantThoughtRecoveryScope:()=>identity,
+ beginDecisionTrace:traces.begin,recordLifeDecision:events.recordDecision,
  getLifeVoice:()=> '同一角色',getRetainedThoughts:ledger.retainedThoughts,hasRetainedThoughts:ledger.hasRetainedThoughts,updateRetainedThoughts:ledger.updateThoughts,getLifeEvents:()=>[],getLifeEventStatus:()=>({}),getTodos:()=>[],
  reflectionStatus:()=>({canAutoReflect:false,pending:0}),executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false}),
- invokeModel:async p=>{calls++;assert.match(p,/current_thought/);if(['carry','repeat','release'].includes(stage))assert.ok(p.includes(text));return JSON.stringify({action:'consider_inner_life',...(stage==='carry'?{}:{current_thought:stage==='release'?null:text})})}})
+ invokeModel:async p=>{calls++;assert.match(p,/current_thought/);if(stage==='fail')throw Error('request timeout');if(['carry','repeat','release'].includes(stage))assert.ok(p.includes(text));return JSON.stringify({action:'consider_inner_life',...(stage==='carry'?{}:{current_thought:stage==='release'?null:text})})}})
  const before=planner.inspectInstantThought({includeReference:true})
  if(stage==='inspect'||stage==='after-release'){console.log(JSON.stringify(before));process.exit(0)}
- const result=await planner.tick({force:true});assert.equal(result.result,'inner-life-considered',JSON.stringify(result));assert.equal(calls,1);
+ const result=await planner.tick({force:true});
+ const journal=events.status({includeDiaryRefs:true}).timeline;
+ if(stage==='fail'){
+   assert.equal(result.result,'model-or-execution-error')
+   assert.equal(journal[0]?.action,'unavailable')
+   assert.equal(journal[0]?.actionRef,undefined)
+   console.log(JSON.stringify(result));process.exit(0)
+ }
+ const receipt=traces.list().runs[0]?.steps.find(e=>e.type==='execution-result'&&e.action==='consider_inner_life')
+ assert.match(receipt?.actionRef??'',/^[a-f0-9]{16}$/)
+ assert.equal(journal[0]?.actionRef,receipt.actionRef)
+ assert.ok(buildLifeTimeline({lifeDecisions:journal,now:now()+1}).some(row=>row.type==='life-consider'&&row.label==='独处与思考'&&row.actionRef===receipt.actionRef))
+ assert.equal(result.result,'inner-life-considered',JSON.stringify(result));assert.equal(calls,1);
  console.log(JSON.stringify(planner.inspectInstantThought({includeReference:true})))
  `
  const run=(stage,at=now,key=identity)=>{const r=spawnSync(process.execPath,['--input-type=module','-e',program,dataDir,stage,String(at),scope,key,text],{cwd:new URL('..',import.meta.url),encoding:'utf8'});assert.equal(r.status,0,r.stderr+'\n'+r.stdout);return JSON.parse(r.stdout.trim().split('\n').at(-1))}
@@ -120,6 +137,7 @@ test('real planner accepts, restores across new Node processes, carries into mod
  const repeated=run('repeat',now+720000);assert.equal(repeated.ref,created.ref);assert.equal(repeated.at,created.at);assert.equal(repeated.restartSaved,true)
  assert.equal(run('release',now+1080000).state,'released');assert.equal(existsSync(path),false)
  assert.equal(run('after-release',now+1140000).state,'none')
+ assert.equal(run('fail',now+1500000).action,'unavailable')
 })
 
 test('failed checkpoint removal cannot restore a released thought in the current process',async t=>{

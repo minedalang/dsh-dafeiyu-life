@@ -96,7 +96,7 @@ test('production native homepage entry and account-bound timeline retain true ca
   assert.match(planner,/if\(!primaryCurrent\(\)\)return discardPrimaryDecision\(\)[\s\S]{0,200}launched\.homeStatus==='candidates'&&launched\.lifeIntentionId/)
   assert.match(planner,/outcome\.canonicalReceiptId=launched\.canonicalReceiptId/)
   assert.match(index,/videoRounds=ledger\?\.recentVideoRounds/)
-  assert.match(index,/ledger=readLifeDiagnostic\('事件',\(\)=>lifeAgentEvents\?\.status\(\{includeSharedVideoRefs:true\}\),null\)/)
+  assert.match(index,/ledger=readLifeDiagnostic\('事件',\(\)=>lifeAgentEvents\?\.status\(\{includeSharedVideoRefs:true,includeDiaryRefs:true\}\),null\)/)
   assert.match(index,/timelineScope===trustedLifeAccountTag\(\)&&timelineGeneration===accountBinding\.generation\(\)/)
   assert.match(index,/episodeRows=readLifeDiagnostic\('经历',/)
   assert.match(index,/explorationEvidence=readLifeDiagnostic\('契机',/)

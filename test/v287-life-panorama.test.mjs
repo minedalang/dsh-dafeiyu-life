@@ -98,13 +98,24 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  chart.listeners.click({target:{closest:()=>link}});blur();assert.equal(link.attrs.visibility,'visible');assert.equal(link.attrs['aria-pressed'],'true');
  chart.listeners.click({target:{closest:()=>link}});assert.equal(link.attrs.visibility,'hidden');
  chart.listeners.click({target:{closest:()=>historyMarker}});assert.match(ids['life-panorama-detail-content'].textContent,/正在读取本机正文/);
- historyResolve({thought:{at:at(8)-1,expiresAt:NOW+10000,text:'<strong>本机正文</strong>'}});await Promise.resolve();
+ historyResolve({thought:{at:at(8)-1,expiresAt:NOW+10000,text:'<strong>本机正文</strong>'}});await new Promise(setImmediate);
  assert.match(ids['life-panorama-detail-content'].textContent,/<strong>本机正文<\/strong>/);
  expireHistory();assert.match(ids['life-panorama-detail-content'].textContent,/未留存或已到期/);
  const dialog=ids['life-panorama-detail-dialog'];dialog.close();
  chart.listeners.click({target:{closest:()=>find('instant-history-'+ref)}});dialog.close();
- historyResolve({thought:{text:'LATE PRIVATE RESPONSE'}});await Promise.resolve();
+ historyResolve({thought:{text:'LATE PRIVATE RESPONSE'}});await new Promise(setImmediate);
  assert.equal(ids['life-panorama-detail-content'].textContent,'');
+ const closelyRelated='9'.repeat(16);
+ const thoughtMarker=(instantRef,at,previousInstantRef)=>({type:'context-evidence',kind:'instant-thought',code:'accepted',instantRef,at,previousInstantRef});
+ ui.setFlow([{steps:[thoughtMarker(ref,at(8)),thoughtMarker(closelyRelated,at(8)+1200,ref)]}]);
+ const arcs=allNodes(chart).filter(el=>el.attrs.class==='pan-instant-transition');
+ assert.equal(arcs.length,1);
+ assert.equal(arcs[0].attrs['pointer-events'],'none');
+ const markerShape=id=>find('instant-history-'+id).children.at(-1).attrs.y;
+ assert.notEqual(markerShape(ref),markerShape(closelyRelated),'closely timed thoughts retain separate click targets');
+ buttons[0].listeners.click();
+ assert.equal(allNodes(chart).filter(el=>el.attrs.class==='pan-instant-transition').length,1);
+ buttons[1].listeners.click();
  ui.setFlow([{steps:[{type:'model-choice',at:at(7),action:'observe_video',thoughtLink:'retained',retainedRef:'e'.repeat(16),actionRef},
    {type:'action-result',at:at(5),action:'observe_video',result:'verified',actionRef}]}]);
  assert.equal(chart.querySelectorAll('[data-pan-key]').filter(el=>el.dataset.panKey.startsWith('retained-history-')).length,0);
@@ -120,7 +131,7 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  {type:'context-evidence',kind:'retained-thought-lifecycle',code:'released',retainedRef:releasedRef,at:at(6),text:'FORGOTTEN'}]}}]);
  assert.match(ids['life-panorama-instant-status'].textContent,/已保存重启检查点/);
  hover('retained-r');const retainedLink=find('flow-'+retainedRef+'-'+actionRef);assert.ok(retainedLink);assert.equal(retainedLink.attrs.visibility,'visible');
- chart.listeners.click({target:{closest:()=>find('retained-r')}});assert.match(ids['life-panorama-detail-content'].textContent,/关联活动时间线/);assert.match(ids['life-panorama-detail-content'].textContent,/保留想法生命周期/);ids['life-panorama-detail-dialog'].close();
+ chart.listeners.click({target:{closest:()=>find('retained-r')}});assert.match(ids['life-panorama-detail-content'].textContent,/精确的观察/);assert.match(ids['life-panorama-detail-content'].textContent,/修订想法/);ids['life-panorama-detail-dialog'].close();
  const released=find('retained-history-'+releasedRef+'-'+at(6)+'-released');assert.ok(released);chart.listeners.click({target:{closest:()=>released}});assert.match(ids['life-panorama-detail-content'].textContent,/正文不还原/);assert.doesNotMatch(ids['life-panorama-detail-content'].textContent,/FORGOTTEN/);ids['life-panorama-detail-dialog'].close();
  ui.setFlow([]);ui.setDiary([{id:'video-a',at:at(10),type:'life-visual',label:'视频观察',title:'精确的观察'},{id:'video-b',at:at(20),type:'life-visual',label:'视频观察',title:'别的观察'},{at:at(60),type:'life-consider',label:'主动交流',title:'主 Session 已受理',detail:'未确认送达'},{at:at(90),type:'life-read',title:'公开资料'},{at:at(45),type:'video',dateOnly:true,title:'不绘制'}]);ui.setThoughts(retained,instant);ids['life-panorama-now'].listeners.click();
  hover('created-r');assert.match(tip.textContent,/修订前正文未保留/);assert.doesNotMatch(tip.textContent,/当前版本/)
@@ -152,7 +163,7 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  buttons[0].listeners.click();ui.setThoughts(retained,{...instant,at:at(50)})
  assert.match(find('instant-current').attrs['aria-label'],/范围前形成/)
  hover('instant-current');assert.match(tip.textContent,/真实经历之后的即时念头/)
- const live=find('instant-current');chart.listeners.click({target:{closest:()=>live}});assert.equal(modal.open,true);assert.match(content.textContent,/当前念头，不还原/);assert.match(content.textContent,/真实经历之后的即时念头/)
+ const live=find('instant-current');chart.listeners.click({target:{closest:()=>live}});assert.equal(modal.open,true);assert.match(content.textContent,/当前即时想法/);assert.match(content.textContent,/真实经历之后的即时念头/)
  ui.setThoughts(retained,{state:'released',text:'MUST NOT LEAK'});assert.notEqual(modal.open,true);assert.equal(content.textContent,'');assert.equal(tip.textContent,'');assert.equal(find('instant-current'),undefined);assert.match(ids['life-panorama-instant-status'].textContent,/已主动放下/)
  ui.setThoughts(retained,instant);hover('instant-current');hitTestAfterRedraw=true
  ui.setThoughts(retained,{...instant,text:'新的即时想法',at:at(3)});assert.equal(tip.hidden,false);assert.match(tip.textContent,/新的即时想法/);assert.doesNotMatch(tip.textContent,/真实经历之后的即时念头/)
@@ -187,6 +198,30 @@ test('instant replacement is explicit evidence, not inferred from adjacent times
  const result=projection.flow([{steps:[event(a,at(9)),event(b,at(8),a),event(c,at(7),'private prose')]}]);
  assert.deepEqual(clone(result.transitions),[{from:a,to:b,at:at(8)}]);
  assert.doesNotMatch(JSON.stringify(result),/private prose/);
+});
+
+test('one story interleaves real journal records and explicit thought transitions without inventing missing records',()=>{
+ const [a,b,c,unrelated,actionRef,solitude,unverified]='abcdef9'.split('').map(x=>x.repeat(16));
+ const thought=(instantRef,minutes,previousInstantRef)=>({type:'context-evidence',kind:'instant-thought',code:'accepted',instantRef,at:at(minutes),previousInstantRef});
+ const execution=(instantRef,actionRef,action,result,minutes)=>[
+  {type:'model-choice',actionRef,instantRef,action,at:at(minutes+1)},
+  {type:'execution-result',actionRef,action,result,at:at(minutes)}
+ ];
+ const flow=projection.flow([{steps:[
+  thought(a,10),thought(b,8,a),thought(c,4,b),thought(unrelated,3),
+  ...execution(a,actionRef,'observe_video','verified',9),
+  ...execution(c,solitude,'consider_inner_life','inner-life-considered',2),
+  ...execution(c,unverified,'observe_video','verified',1)
+ ]}]);
+ const diary=[{actionRef,at:at(9),title:'同次观察'},{at:at(1),title:'只有时间相同'}];
+ const detail={kind:'instant-history',ref:c,at:at(4)};
+ const rows=clone(projection.story(flow,detail,diary,{state:'unavailable'}));
+ assert.deepEqual(rows.map(r=>[r.kind,r.at]),[['instant',at(10)],['action',at(9)],['instant',at(8)],['instant',at(4)],['receipt',at(2)]]);
+ assert.deepEqual(rows.filter(r=>r.selected).map(r=>r.ref),[c]);
+ assert.equal(rows[1].row.title,'同次观察');
+ assert.equal(projection.story(flow,detail,[...diary,{...diary[0]}],{}).some(r=>r.kind==='action'),false);
+ assert.equal(projection.story(flow,detail,[...diary,{actionRef:solitude,at:at(2),title:'独处手账'}],{}).some(r=>r.kind==='receipt'),false);
+ assert.equal(projection.story(flow,detail,[],{}).some(r=>r.kind==='action'),false);
 });
 
 test('owner reconsideration associates the actual newly offered instant thought, not an invented cause',()=>{

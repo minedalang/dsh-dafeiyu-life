@@ -3312,7 +3312,7 @@ dialog[open]::backdrop{opacity:1}
   <div class="life-panorama-chart-meta"><strong id="life-panorama-range-label">等待真实时间记录</strong><div class="life-panorama-legend"><span style="--track-color:#338f83">探索与观察</span><span style="--track-color:#c67a9e">交流与关系</span><span style="--track-color:#967bbd">自主反思</span><span style="--track-color:#8197a7">生活安排</span></div></div>
   <div class="life-panorama-chart-scroll" tabindex="0" aria-label="可横向滚动的生活全景"><svg id="life-panorama-chart" viewBox="0 0 1040 340" role="group" aria-label="生活记录时间轴，悬浮或键盘聚焦查看气泡，点击节点查看详情并定位"></svg></div>
   <div class="life-panorama-scrub"><output id="life-panorama-cursor-label" for="life-panorama-cursor">此刻</output><input id="life-panorama-cursor" type="range" min="0" max="120" step="1" value="120" data-view-only aria-label="选择生活时间"><button type="button" id="life-panorama-now">回到现在</button></div>
-  <div class="life-panorama-caption"><span id="life-panorama-instant-status" role="status" aria-live="polite">即时想法暂不可读</span><span>✦ 当前即时想法　◇ 历史即时想法（点击查看）　悬停查看关联，点击线固定　● 保留　◇ 最近修订 · 悬浮查看气泡，点击查看详情 · 日期级记录不绘制，情绪连线不代表中间状态</span><button type="button" id="life-panorama-expand" aria-expanded="false" hidden>展开全部想法</button></div>
+  <div class="life-panorama-caption"><span id="life-panorama-instant-status" role="status" aria-live="polite">即时想法暂不可读</span><span>✦ 当前即时想法　◇ 历史即时想法（点击查看）　紫线连接前后想法　悬停查看行为关联，点击行为关联线固定　● 保留　◇ 最近修订 · 悬浮查看气泡，点击查看详情 · 日期级记录不绘制，情绪连线不代表中间状态</span><button type="button" id="life-panorama-expand" aria-expanded="false" hidden>展开全部想法</button></div>
 <div class="life-now-timeline life-behavior-timeline" aria-label="生活流中的生活手账">
 <div id="life-timeline-section" class="settings-section life-section"><div class="toolbar life-timeline-controls"><select id="life-timeline-days" data-view-only hidden style="display:none" aria-label="内部读取范围"><option value="7" selected>7</option></select><div class="journal-filter-row"><label for="life-journal-filter">事件类型</label><select id="life-journal-filter" data-view-only><option value="all">全部</option><option value="explore">探索与观察</option><option value="social">社交与关系</option><option value="emotion">心情变化</option><option value="reflection">自主反思</option><option value="choice">生活安排</option></select><span id="life-journal-filter-empty" class="muted" hidden>当前筛选没有记录</span></div></div>
 <p id="life-timeline-summary" class="muted" role="status" hidden></p>
@@ -5037,6 +5037,87 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 #panel-life-agent #life-panorama .life-panorama-snapshot-panel>summary .life-panorama-snapshot-time{margin-left:auto;font-size:11px}
 #panel-life-agent #life-panorama .life-panorama-snapshot-panel>.life-panorama-snapshot{padding:8px}
 #life-panorama-detail-dialog{width:min(520px,94vw);max-height:86vh;border-radius:18px;padding:16px;background:var(--panel);color:var(--ink);border:1px solid var(--stroke);overflow:auto}
+#life-panorama-detail-dialog[data-story="true"]{width:min(1140px,calc(100vw - 24px));max-width:calc(100vw - 24px);box-sizing:border-box;padding:0}
+#life-panorama-detail-dialog[data-story="true"] .life-panorama-detail-head{
+  position:sticky;top:0;z-index:1;padding:16px 22px;margin:0;background:var(--panel);border-bottom:1px solid var(--stroke)
+}
+#life-panorama-detail-dialog[data-story="true"] .life-panorama-detail-content{padding:14px 22px 22px}
+.pan-instant-transition{fill:none;stroke:#8367aa;stroke-width:1.65;stroke-linecap:round;opacity:.83}
+.life-panorama-story{
+  --story-gap:16px;--story-line:color-mix(in srgb,#8268ab 64%,var(--stroke));
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-flow:row dense;gap:var(--story-gap);list-style:none;margin:0;padding:0
+}
+.life-panorama-story-step{position:relative;min-width:0;padding-top:24px;--step-color:#7856a8;--line-left:50%;--line-right:auto;--arrow:45deg}
+.life-panorama-story-step[data-kind="action"],.life-panorama-story-step[data-kind="receipt"]{--step-color:#277d74}
+.life-panorama-story-step::before{
+  content:"";position:absolute;z-index:1;top:6px;left:calc(50% - 5px);width:10px;height:10px;
+  border-radius:50%;background:var(--step-color);box-shadow:0 0 0 3px var(--panel)
+}
+.life-panorama-story-step:not(:last-child)::after{
+  content:"";position:absolute;top:10px;left:var(--line-left);right:var(--line-right);
+  width:calc(100% + var(--story-gap));border-top:2px solid var(--story-line);pointer-events:none
+}
+.life-panorama-story-card{
+  position:relative;display:grid;align-content:start;gap:6px;height:100%;min-width:0;box-sizing:border-box;padding:12px;
+  background:color-mix(in srgb,var(--step-color) 6%,var(--panel));border:1px solid var(--stroke);border-radius:12px;overflow-wrap:anywhere
+}
+.life-panorama-story-step[aria-current="true"] .life-panorama-story-card{border-color:var(--step-color);box-shadow:0 0 0 1px var(--step-color)}
+.life-panorama-story-card strong{color:var(--ink);font-size:14px}
+.life-panorama-story-card time{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.life-panorama-story-card p{font-size:14px;line-height:1.55;margin:0;white-space:pre-wrap}
+.life-panorama-story-card p.muted{font-size:12px}
+.life-panorama-story-card button{justify-self:start;margin:3px 0 0}
+.life-panorama-story-step:not(:last-child) .life-panorama-story-card::before{
+  content:"";position:absolute;top:-18px;left:var(--line-left);right:var(--line-right);
+  margin-left:calc(50% + 4px);margin-right:calc(50% + 4px);width:6px;height:6px;
+  border:solid var(--story-line);border-width:2px 2px 0 0;transform:rotate(var(--arrow));pointer-events:none
+}
+@media(min-width:900px){
+  .life-panorama-story-step:nth-child(8n+5){grid-column:4}
+  .life-panorama-story-step:nth-child(8n+6){grid-column:3}
+  .life-panorama-story-step:nth-child(8n+7){grid-column:2}
+  .life-panorama-story-step:nth-child(8n+8){grid-column:1}
+  .life-panorama-story-step:nth-child(8n+5),.life-panorama-story-step:nth-child(8n+6),
+  .life-panorama-story-step:nth-child(8n+7),.life-panorama-story-step:nth-child(8n+8){
+    --line-left:auto;--line-right:50%;--arrow:225deg
+  }
+  .life-panorama-story-step:nth-child(4n){--turn-height:calc(100% + var(--story-gap) + 2px)}
+}
+@media(600px <= width < 900px){
+  .life-panorama-story{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .life-panorama-story-step:nth-child(4n+3){grid-column:2}
+  .life-panorama-story-step:nth-child(4n+4){grid-column:1}
+  .life-panorama-story-step:nth-child(4n+3),.life-panorama-story-step:nth-child(4n+4){
+    --line-left:auto;--line-right:50%;--arrow:225deg
+  }
+  .life-panorama-story-step:nth-child(2n){--turn-height:calc(100% + var(--story-gap) + 2px)}
+}
+@media(min-width:600px){
+  .life-panorama-story-step:not(:last-child)::after{box-sizing:border-box}
+  .life-panorama-story-step:not(:last-child):nth-child(even)::after{
+    height:var(--turn-height,0);width:var(--turn-width,calc(100% + var(--story-gap)));
+    border-bottom:var(--turn-border,0);border-left:var(--turn-left,0);border-right:var(--turn-right,0);border-radius:var(--turn-radius,0)
+  }
+}
+@media(min-width:900px){
+  .life-panorama-story-step:nth-child(8n+4){--turn-width:calc(50% + 8px);--turn-border:2px solid var(--story-line);--turn-right:var(--turn-border);--turn-radius:0 12px 12px 0}
+  .life-panorama-story-step:nth-child(8n+8){--turn-width:calc(50% + 8px);--turn-border:2px solid var(--story-line);--turn-left:var(--turn-border);--turn-radius:12px 0 0 12px}
+  .life-panorama-story-step:nth-child(4n) .life-panorama-story-card::before{display:none}
+}
+@media(600px <= width < 900px){
+  .life-panorama-story-step:nth-child(4n+2){--turn-width:calc(50% + 8px);--turn-border:2px solid var(--story-line);--turn-right:var(--turn-border);--turn-radius:0 12px 12px 0}
+  .life-panorama-story-step:nth-child(4n+4){--turn-width:calc(50% + 8px);--turn-border:2px solid var(--story-line);--turn-left:var(--turn-border);--turn-radius:12px 0 0 12px}
+  .life-panorama-story-step:nth-child(2n) .life-panorama-story-card::before{display:none}
+}
+@media(max-width:599px){
+  #life-panorama-detail-dialog[data-story="true"] .life-panorama-detail-head{padding:12px 14px}
+  #life-panorama-detail-dialog[data-story="true"] .life-panorama-detail-content{padding:12px 14px 17px}
+  .life-panorama-story{grid-template-columns:minmax(0,1fr);--story-gap:12px}
+  .life-panorama-story-step{padding:0 0 0 21px}
+  .life-panorama-story-step::before{left:0;top:14px}
+  .life-panorama-story-step:not(:last-child)::after{left:4px;top:19px;width:0;height:calc(100% + var(--story-gap));border:0;border-left:2px solid var(--story-line)}
+  .life-panorama-story-step .life-panorama-story-card::before{display:none}
+}
 #life-panorama-detail-dialog::backdrop{background:#15283280;backdrop-filter:blur(2px)}
 #life-panorama-detail-dialog .life-panorama-detail-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
 #life-panorama-detail-dialog .life-panorama-detail-head h3{margin:0;font-size:18px}
