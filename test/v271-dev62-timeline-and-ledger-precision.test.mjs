@@ -319,3 +319,27 @@ test('resumed episode with unavailable continuation model projects technical int
   assert.equal(legacy.label,'探索回顾');assert.doesNotMatch(legacy.detail,/模型不可用/)
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
+
+test('legacy exact target and unique execution interval recover only actual original operations, not time or BV guesses',()=>{
+ const id='a'.repeat(16),rootRef='b'.repeat(16),actionRef='c'.repeat(16),metaRef='d'.repeat(16)
+ const step={at:t+20,action:'observe-video',traceEpisodeRef:id,episodeRef:'f'.repeat(16),bvid:BV,title:'同次真实观察',frameCount:2}
+ const meta={at:t+6,action:'inspect-video',traceEpisodeRef:id,episodeRef:step.episodeRef,bvid:BV,title:'资料'}
+ const events=[{type:'model-choice',at:t,action:'inspect_exploration',targetRef:id,actionRef:metaRef},
+  {type:'action-start',at:t+1,action:'inspect_exploration',actionRef:metaRef},
+  {type:'model-choice',at:t+10,action:'observe_video',actionRef},
+  {type:'action-start',at:t+11,action:'observe_video',actionRef},
+  {type:'action-result',at:t+21,action:'observe_video',actionRef,result:'visual-read-verified'},
+  {type:'execution-result',at:t+30,action:'inspect_exploration',actionRef:metaRef,result:'verified-metadata'}]
+ const run={mode:'active',thoughtFlow:{incomplete:false,events}}
+ const build=(evidence,runOverride=run)=>buildLifeTimeline({now:t+100,explorationEvidence:evidence,lifeTraceRuns:[runOverride]})
+ const exact=build([meta,step]);assert.equal(exact.find(x=>x.actionRef===actionRef)?.title,'同次真实观察');assert.equal(exact.find(x=>x.actionRef===metaRef)?.at,new Date(meta.at).toISOString())
+ for(const [evidence,variant] of [
+   [[{...step,traceEpisodeRef:rootRef}],run],
+   [[step,{...step,at:step.at+1}],run],
+   [[step],{...run,thoughtFlow:{...run.thoughtFlow,incomplete:true}}],
+   [[step],{...run,thoughtFlow:{...run.thoughtFlow,events:events.filter(x=>x.type!=='action-start')}}],
+   [[step],{...run,thoughtFlow:{...run.thoughtFlow,events:[...events,{type:'action-result',at:t+21,result:'branched-to-existing-episode'}]}}]
+ ])assert.equal(build(evidence,variant).some(x=>x.actionRef===actionRef),false)
+ // Original data are never rewritten by the repair.
+ assert.equal(step.actionRef,undefined);assert.equal(meta.actionRef,undefined)
+})

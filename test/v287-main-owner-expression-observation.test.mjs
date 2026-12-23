@@ -9,6 +9,7 @@ import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
 import {createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
 import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
 import {createLifeDecisionTrace} from '../lib/life-decision-trace.mjs'
+import {buildLifeTimeline} from '../lib/life-timeline.mjs'
 import {createEmotionalState} from '../lib/emotional-state.mjs'
 import {projectLifeDecisionState} from '../lib/life-system-integration.mjs'
 
@@ -27,9 +28,9 @@ const make=({mode='autonomous-life',followup,legacy=false,shortPause=false,histo
  const source=createMainSessionSource({getPolicy:()=>({id:'home',allowed:sourceAllowed,revision:0,epoch,accountTag:account,characterId:'fixture-character'}),recovery:createMainSessionRecovery({dataDir:dir}),getAgent:()=>agent,onOwnerExpression:proof=>bridge.observeOwnerExpression(proof),...(history?{readHistoryPage:async request=>{historyReads++;historyChange?.({session,events,config,change:()=>{epoch++}});const rows=events.filter(e=>e.seq<request.beforeSeq&&e.seq<=request.throughSeq).slice(-3);return {cursor:request.throughSeq,hasMore:events.some(e=>e.seq<rows[0]?.seq),records:rows.map(event=>({type:'event',event}))}}}:{})})
  bridge=createMainSessionBridge({sourceObserver:source,dataDir:dir,agents:{list:()=>[agent]},getConfig:()=>config,getWatched:()=>[],getComments:()=>[],
   getAccountTag:()=>account,getLocalOwnerContactScope:()=>local,getRecoveryGeneration:()=>epoch,getCharacterId:()=> 'fixture-character',getSessionIntegration:()=>({mode:currentMode,revision:0}),now:()=>clock,shouldShortPause:async()=>({ok:true,action:'act',settle:()=>{}}),logger:{}})
- const request=()=>bridge.initiateOwnerChat({sourceKey:bridge.idleContactCandidate(mode==='autonomous-life'?scope:local).sourceKey,eventKind:'self-initiated'})
+ const request=(extra={})=>bridge.initiateOwnerChat({sourceKey:bridge.idleContactCandidate(mode==='autonomous-life'?scope:local).sourceKey,eventKind:'self-initiated',...extra})
  const ledger=()=>JSON.parse(readFileSync(join(dir,'main-session-memory.json'),'utf8'))
- return {dir,source,bridge,session,agent,emit,messages,surface,config,request,ledger,events,mute:()=>{muted=true},historyReads:()=>historyReads,getEpoch:()=>epoch,getAccount:()=>account,disableSource:()=>{sourceAllowed=false},advance:(ms=120000)=>{clock+=ms},inbox:message=>{for(const l of inboxListeners)l({message})},change:()=>{account='aaaaaaaaaaaaaaaa';epoch++},close:()=>{source.stop();bridge.stop();rmSync(dir,{recursive:true,force:true})}}
+ return {dir,source,bridge,session,agent,emit,messages,surface,config,request,ledger,events,mute:()=>{muted=true},historyReads:()=>historyReads,getEpoch:()=>epoch,bumpEpoch:()=>{epoch++},getAccount:()=>account,disableSource:()=>{sourceAllowed=false},advance:(ms=120000)=>{clock+=ms},inbox:message=>{for(const l of inboxListeners)l({message})},change:()=>{account='aaaaaaaaaaaaaaaa';epoch++},close:()=>{source.stop();bridge.stop();rmSync(dir,{recursive:true,force:true})}}
 }
 const begin=(emit,msg)=>{emit('turn/start',{turn:4});emit('user/message',msg,'append');emit('step/start',{turn:4,step:2})}
 const assistant=(emit,text='真实的自主表达',interrupted=false)=>emit('assistant/message',{turn:4,step:2,interrupted,message:{id:'reply-'+text,role:'assistant',source:{kind:'model'},content:[{type:'text',text}]}},'append')
@@ -398,6 +399,13 @@ for(const mode of ['autonomous-life','memory-foundation'])test('ordinary retaine
   assert.equal(saved.text,firstText);assert.equal(saved.createdAt,stamp);assert.equal(saved.updatedAt,stamp)
   const original=x.ledger();assert.equal(original.ownerChatAttempts[0].expression.status,'text-observed')
   assert.equal(original.ownerChatAttempts[0].status,'queued');assert.equal(x.messages.length,1)
+  const choice=round.traces.list().runs[0].thoughtFlow.events.find(e=>e.type==='model-choice'&&e.action==='talk_to_owner')
+  assert.match(choice?.actionRef||'',/^[a-f0-9]{16}$/)
+  assert.equal(original.ownerChatAttempts[0].actionRef,choice.actionRef)
+  const ownerRows=bridge.ownerExpressionEvidence({scope:tag});assert.equal(ownerRows.length,1);assert.equal(ownerRows[0].actionRef,choice.actionRef)
+  const diary=buildLifeTimeline({now:stamp+1000,ownerExpressionEvidence:ownerRows,lifeDecisions:[{at:stamp,mode:'active',action:'talk_to_owner',result:'owner-chat-queued',actionRef:choice.actionRef}]})
+  assert.equal(diary.length,1);assert.equal(diary[0].label,'自主表达');assert.equal(diary[0].actionRef,choice.actionRef)
+  assert.doesNotMatch(JSON.stringify(diary),/蓝色雨伞|notificationId|sourceKey|idDigest|textDigest/)
   assert.ok(!JSON.stringify(x.messages).includes(firstText));assert.equal(reads,1)
   // Recreate the exact same bound host incarnation, not a new contact or
   // a historical reconstruction. Each subsequent round uses a fresh Planner.
@@ -633,5 +641,58 @@ for(const variant of ['skip','continue','changed','malformed'])test('main Sessio
   if(variant==='skip'){assert.equal(result.skipped,true);assert.equal(result.ok,true)}
   else if(variant==='continue')assert.equal(result.queued,true)
   else assert.equal(result.ok,false)
+ }finally{x.close()}
+})
+
+
+for(const mode of ['autonomous-life','memory-foundation'])for(const variant of ['text','no-text','unknown','no-action-ref','duplicate','revoked','new-incarnation'])test('original host expression is an independent anonymous diary receipt: '+mode+'/'+variant,async()=>{
+ const x=make({mode,followup:(msg,emit)=>{begin(emit,msg);assistant(emit,variant==='no-text'?'   ':'PRIVATE EXPRESSION');end(emit);if(variant==='unknown')throw Error('unknown host outcome')}})
+ const tag=mode==='autonomous-life'?scope:local,actionRef='a'.repeat(16)
+ try{
+  const result=await x.request(variant==='no-action-ref'?{}:{actionRef})
+  assert.equal(result.uncertain===true,variant==='unknown')
+  const original=x.ledger(),claim=original.ownerChatAttempts[0]
+  assert.equal(claim.expression.at,x.events.at(-1).time)
+  if(variant==='duplicate'){const state=x.ledger();state.ownerChatAttempts.push({...claim,sourceKey:claim.sourceKey+':other'});writeFileSync(join(x.dir,'main-session-memory.json'),JSON.stringify(state))}
+  if(variant==='revoked')x.change()
+  if(variant==='new-incarnation')x.session.header.createdAt++
+  const before=x.ledger()
+  const evidence=x.bridge.ownerExpressionEvidence({scope:tag})
+  if(['duplicate','revoked','new-incarnation'].includes(variant)){assert.deepEqual(evidence,[]);assert.deepEqual(x.ledger(),before);return}
+  assert.equal(evidence.length,1);assert.equal(evidence[0].actionRef,variant==='no-action-ref'?undefined:actionRef)
+  const rows=buildLifeTimeline({now:stamp+1000,ownerExpressionEvidence:evidence,lifeDecisions:[{at:stamp,mode:'active',action:'talk_to_owner',result:variant==='unknown'?'owner-chat-unknown':'owner-chat-queued',actionRef,failed:true}]})
+  assert.equal(rows.length,1);assert.equal(rows[0].label,variant==='no-text'?'交流处理':'自主表达')
+  assert.match(rows[0].detail,/不能证明主人收到或阅读/)
+  assert.equal(rows[0].at,new Date(claim.expression.at).toISOString())
+  assert.doesNotMatch(JSON.stringify(rows),/PRIVATE EXPRESSION|notificationId|sourceKey|idDigest|textDigest/)
+  assert.deepEqual(x.ledger(),before);assert.equal(x.messages.length,1)
+ }finally{x.close()}
+})
+
+for(const variant of ['different-native','same-native','same-native-new-epoch','legacy-witness','unverifiable-native','cooldown','quota','unknown-source'])test('pending notification fence only separates positively different native incarnations: '+variant,async()=>{
+ const x=make({followup:variant==='unknown-source'?()=>{throw Error('unconfirmed transport')}:undefined})
+ try{
+  const firstKey=x.bridge.idleContactCandidate(scope).sourceKey
+  const result=await x.request()
+  assert.equal(result.uncertain===true,variant==='unknown-source')
+  const initial=x.ledger().ownerChatAttempts[0]
+  assert.match(initial.notificationIncarnation,/^[a-f0-9]{64}$/)
+  if(variant==='legacy-witness'){const state=x.ledger();delete state.ownerChatAttempts[0].notificationIncarnation;writeFileSync(join(x.dir,'main-session-memory.json'),JSON.stringify(state))}
+  if(variant==='same-native'){x.session.seq++;x.source.refresh()}else if(variant==='same-native-new-epoch'){x.bumpEpoch();x.source.refresh()}else if(variant==='unverifiable-native')delete x.session.header
+  else x.session.header.createdAt++
+  if(variant!=='cooldown')x.advance(31*60000)
+  if(variant==='quota')Object.assign(x.config,{ownerContactPreset:'custom',ownerContactStartHour:0,ownerContactEndHour:24,ownerContactCooldownMinutes:1,ownerContactDailyLimit:1})
+  const before=x.ledger(),c=x.bridge.idleContactCandidate(scope)
+  if(variant==='different-native'){
+   assert.equal(c.eligible,true,JSON.stringify(c));assert.notEqual(c.sourceKey,firstKey)
+   assert.equal((await x.bridge.initiateOwnerChat({sourceKey:firstKey,eventKind:'self-initiated'})).ok,false,'old source cannot be replayed')
+   assert.equal((await x.request()).queued,true);assert.equal(x.messages.length,2)
+   assert.deepEqual(x.ledger().ownerChatAttempts[0],initial)
+   assert.notEqual(x.ledger().ownerChatAttempts[1].notificationIncarnation,initial.notificationIncarnation)
+  }else{
+   assert.equal(c.eligible,false)
+   assert.equal(c.reason,variant==='cooldown'?'cooldown':variant==='quota'?'daily-limit':variant==='unknown-source'?'source-used':'owner-contact-notification-pending')
+   assert.deepEqual(x.ledger(),before);assert.equal(x.messages.length,1)
+  }
  }finally{x.close()}
 })

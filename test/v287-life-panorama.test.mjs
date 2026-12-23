@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import vm from 'node:vm'
+import {buildLifeTimeline} from '../lib/life-timeline.mjs'
 const src=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
 const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
 const start=src.indexOf('  const createLifePanoramaProjection='),mid=src.indexOf('  const lifePanorama=(()=>',start),end=src.indexOf('  let lifeTimelineFirstRead=',mid)
@@ -130,7 +131,7 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  historyResolve({thought:{text:'LATE PRIVATE RESPONSE'}});await new Promise(setImmediate);
  assert.equal(ids['life-panorama-detail-content'].textContent,'');
  const closelyRelated='9'.repeat(16);
- const thoughtMarker=(instantRef,at,previousInstantRef)=>({type:'context-evidence',kind:'instant-thought',code:'accepted',instantRef,at,previousInstantRef});
+ const thoughtMarker=(instantRef,at,previousInstantRef)=>({type:'context-evidence',kind:'instant-thought',code:'accepted',instantRef,at,previousInstantRef,semanticInstantRef:previousInstantRef});
  ui.setFlow([{steps:[thoughtMarker(ref,at(8)),thoughtMarker(closelyRelated,at(8)+1200,ref)]}]);
  const arcs=allNodes(chart).filter(el=>el.attrs.class==='pan-instant-transition');
  assert.equal(arcs.length,1);
@@ -415,17 +416,18 @@ test('a focus batch links each verified window to its own receipt via the exact 
  assert.equal(older.links.length,0);
 });
 
-test('instant replacement is explicit evidence, not inferred from adjacent timestamps',()=>{
- const a='a'.repeat(16),b='b'.repeat(16),c='c'.repeat(16);
- const event=(ref,time,previousInstantRef)=>({type:'context-evidence',kind:'instant-thought',code:'accepted',instantRef:ref,at:time,previousInstantRef});
- const result=projection.flow([{steps:[event(a,at(9)),event(b,at(8),a),event(c,at(7),'private prose')]}]);
+test('only model-declared semantic continuation forms a thought story; storage replacement alone never does',()=>{
+ const a='a'.repeat(16),b='b'.repeat(16),c='c'.repeat(16),d='d'.repeat(16),e='e'.repeat(16);
+ const event=(ref,time,previousInstantRef,semanticInstantRef)=>({type:'context-evidence',kind:'instant-thought',code:'accepted',instantRef:ref,at:time,previousInstantRef,semanticInstantRef});
+ const result=projection.flow([{steps:[event(a,at(9)),event(b,at(8),a,a),event(c,at(7),b),event(d,at(6),c,a),event(e,at(5),'private prose','private prose')]}]);
  assert.deepEqual(clone(result.transitions),[{from:a,to:b,at:at(8)}]);
+ assert.deepEqual(clone(projection.story(result,{kind:'instant-history',ref:c,at:at(7)},[],{})).map(x=>x.ref),[c]);
  assert.doesNotMatch(JSON.stringify(result),/private prose/);
 });
 
 test('one story interleaves real journal records and explicit thought transitions without inventing missing records',()=>{
  const [a,b,c,unrelated,actionRef,solitude,unverified]='abcdef9'.split('').map(x=>x.repeat(16));
- const thought=(instantRef,minutes,previousInstantRef)=>({type:'context-evidence',kind:'instant-thought',code:'accepted',instantRef,at:at(minutes),previousInstantRef});
+ const thought=(instantRef,minutes,previousInstantRef)=>({type:'context-evidence',kind:'instant-thought',code:'accepted',instantRef,at:at(minutes),previousInstantRef,semanticInstantRef:previousInstantRef});
  const execution=(instantRef,actionRef,action,result,minutes)=>[
   {type:'model-choice',actionRef,instantRef,action,at:at(minutes+1)},
   {type:'execution-result',actionRef,action,result,at:at(minutes)}
@@ -503,4 +505,26 @@ test('retained lifecycle and exact voluntary action links remain anonymous, incl
  assert.doesNotMatch(JSON.stringify(result),/PRIVATE/);
  assert.equal(projection.flow([{thoughtFlow:{events,incomplete:true}}]).links.length,0);
  assert.equal(projection.flow([{steps:[{...events[2],thoughtLink:'not-proposed'},events[3]]}]).links.some(r=>r.ref===b),false);
+});
+
+test('original host expression is the thought story endpoint for both queued and unknown original transport',()=>{
+ const [ref,actionRef,receiptRef]=['a','b','c'].map(x=>x.repeat(16));
+ for(const result of ['owner-chat-queued','owner-chat-unknown','owner-contact-branch-queued','owner-contact-branch-unknown']){
+  const transport=result.endsWith('unknown')?'unknown':'queued';
+  const flow=projection.flow([{thoughtFlow:{events:[
+   {type:'context-evidence',kind:'instant-thought',code:'accepted',at:at(9),instantRef:ref},
+   {type:'model-choice',at:at(8),action:'talk_to_owner',instantRef:ref,thoughtLink:'instant',actionRef},
+   {type:'execution-result',at:at(7),action:'talk_to_owner',result,actionRef}
+  ]}}]);
+  const receipt={receiptRef,actionRef,at:at(5),expression:'text-observed',transport};
+  const rows=buildLifeTimeline({now:NOW,ownerExpressionEvidence:[receipt]});
+  const diary=projection.diary(rows);
+  const story=projection.story(flow,{kind:'instant-history',ref,at:at(9)},diary,{state:'unavailable'});
+  const item=story.find(r=>r.kind==='action');
+  assert.ok(item,result);assert.equal(item.at,at(5));assert.equal(item.row.title,'在主 Session 自主表达了想法');
+  assert.match(item.row.detail,/不能证明主人收到或阅读/);
+  assert.match(item.row.detail,transport==='unknown'?/原请求结果仍未知/:/原请求已受理/);
+  const legacy=projection.diary(buildLifeTimeline({now:NOW,ownerExpressionEvidence:[{...receipt,actionRef:undefined}]}));
+  assert.equal(projection.actionEvidence(flow.links,legacy).size,0);
+ }
 });

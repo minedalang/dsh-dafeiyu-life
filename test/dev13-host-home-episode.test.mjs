@@ -46,7 +46,7 @@ function rig(dir,{choices=['inspect_exploration','observe_video','stop'],proof=c
  const capabilities=createLifeCapabilities([{id:'bilibili.video-explore',risk:'delegated-existing-permissions',description:'探索公开首页',available:()=>({ok:true}),execute:opts=>{
    assert.equal(opts.entryMode,'home')
    if(capabilityUnavailable)return {started:false,reason:'adapter-unavailable'}
-   return openLifeHomeEpisode({readId:READ,isCurrent:()=>current,read:async()=>{calls.push('home');if(changeDuringRead)current=false;return proof},begin:(id,p)=>store.beginHomeDiscovery(id,p,scope)})
+   return openLifeHomeEpisode({readId:READ,isCurrent:()=>current,read:async()=>{calls.push('home');if(changeDuringRead)current=false;return proof},begin:(id,p)=>store.beginHomeDiscovery(id,p,scope,{actionRef:opts.actionRef})})
  }}])
  const planner=createAutonomousPlanner({dataDir:dir,now,getConfig:()=>cfg,getTodos:()=>[],getLifeAccountTag:()=>scope,getLifeAccountGeneration:()=>accountGeneration,
   getLifeEvents:()=>events.peek(),offerLifeWake:x=>events.offer(x),settleLifeEvents:(...a)=>events.settle(...a),getLifeEventStatus:()=>events.status(),recordVideoStart:()=>events.recordVideoStart(),recordLifeDecision:x=>events.recordDecision(x),
@@ -165,8 +165,11 @@ test('host homepage candidate receipt is not a picked or visual receipt; exact r
  assert.equal(continuationMenu(row,{at:T,writeActions:['comment_video']}).some(x=>x.action==='comment_video'),false)
 }))
 test('normal autonomous tick uses original Life decisions for home -> metadata -> visual -> voluntary stop',()=>temp(async dir=>{
- const r=rig(dir),result=await r.planner.tick()
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ const r=rig(dir,{searchMemory:{beginDecisionTrace:o=>trace.begin(o)}}),result=await r.planner.tick()
  assert.equal(result.action,'browse_home');assert.equal(result.result,'verified-home-candidates')
+ const diary=buildLifeTimeline({lifeDecisions:r.events.status({includeDiaryRefs:true}).timeline,explorationEvidence:r.store.timelineEvidence({includeObservationRefs:true}),now:T})
+ assert.equal(diary.filter(x=>x.label==='浏览首页').length,1);assert.equal(diary.find(x=>x.label==='浏览首页').relatedVideos.length,2)
  assert.deepEqual(r.calls,['home','metadata','selection','visual']);assert.equal(r.modelCalls,4)
  assert.equal(r.events.status().videoStartsToday,1);assert.equal(r.events.status().recentVideoRounds.length,0)
  assert.equal(r.store.hasVerifiedVideoVisual(BV,scope),true)
@@ -3714,4 +3717,61 @@ for(const mode of ['verified','failed','revoked-after-receipt'])test('commenter 
  if(mode!=='failed')assert.equal(out.continuation.reason,'branched-to-public-person',JSON.stringify(out))
  assert.equal(r.store.intentions({includeClosed:true}).find(x=>x.id===id).episodeSteps,3)
  assert.equal(r.planner.inspectInstantThought().text===thought,mode==='verified')
+}))
+
+
+test('exact current predecessor is optional: continue, move on, reject stale, release, and start anew without a forced gap',()=>temp(async dir=>{
+ let r,n=0,firstRef,secondRef
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>r?.clock||T})
+ const refFrom=p=>p.match(/current_thought_from:"([a-f0-9]{16})"/)?.[1]
+ r=innerLifeRig(dir,{extra:{beginDecisionTrace:o=>trace.begin(o)},reply:({p})=>{
+   const stage=n++;const reference=refFrom(p)
+   if(stage===0){assert.equal(reference,undefined);return {action:'consider_inner_life',current_thought:'想研究声音怎样形成'}}
+   if(stage===1){firstRef=reference;assert.match(firstRef,/^[a-f0-9]{16}$/);return {action:'consider_inner_life',current_thought:'振膜怎样推动空气呢',current_thought_from:reference}}
+   if(stage===2){secondRef=reference;assert.notEqual(secondRef,firstRef);return {action:'consider_inner_life',current_thought:'去逛首页看看新鲜的东西'}}
+   if(stage===3){assert.notEqual(reference,secondRef);return {action:'consider_inner_life',current_thought:'想了解这个 AI 视频',current_thought_from:firstRef}}
+   if(stage===4)return {action:'consider_inner_life',current_thought:null,current_thought_from:reference}
+   assert.equal(reference,undefined);return {action:'consider_inner_life',current_thought:'想安静看看窗外'}
+ }})
+ for(let i=0;i<6;i++){assert.equal((await r.planner.tick({force:true})).result,'inner-life-considered');r.advance()}
+ const accepted=trace.list().runs.flatMap(x=>x.thoughtFlow.events).filter(x=>x.kind==='instant-thought'&&x.code==='accepted').sort((a,b)=>a.at-b.at)
+ assert.equal(accepted.length,5);assert.equal(accepted[1].previousInstantRef,firstRef);assert.equal(accepted[1].semanticInstantRef,firstRef)
+ assert.equal(accepted[2].previousInstantRef,secondRef);assert.equal(accepted[2].semanticInstantRef,undefined)
+ assert.equal(accepted[3].semanticInstantRef,undefined);assert.equal(accepted[4].previousInstantRef,undefined)
+ assert.equal(r.calls,6);assert.equal(r.external,0);assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),[r.marker])
+ assert.doesNotMatch(JSON.stringify(trace.list()),/声音怎样形成|逛首页看看|想了解这个 AI 视频/)
+}))
+
+test('successful home and metadata receipts remain independently linkable after a later model failure',()=>temp(async dir=>{
+ let r
+ const traces=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ r=rig(dir,{native:true,thoughtSupport:true,primaryChoice:()=>({action:'browse_home',current_thought:'想看看有什么新鲜的'}),searchMemory:{beginDecisionTrace:traces.begin},
+  onContinuationPrompt:(p,_action,id)=>{if(!r.store.continuations()[0]?.metadataAt)return {action:'inspect_exploration',id,bvid:BV};throw Error('provider timeout')}})
+ const out=await r.planner.tick({force:true})
+ assert.equal(out.result,'verified-home-candidates')
+ const run=traces.list().runs[0],ledger=r.events.status({includeDiaryRefs:true}).timeline
+ const rows=buildLifeTimeline({now:T,lifeDecisions:ledger,explorationEvidence:r.store.timelineEvidence({includeObservationRefs:true}),lifeTraceRuns:[run]})
+ const home=rows.filter(x=>x.label==='浏览首页'),metadata=rows.filter(x=>x.label==='核验视频资料')
+ assert.equal(home.length,1);assert.equal(metadata.length,1);assert.equal(home[0].relatedVideos.length,2)
+ assert.equal(home[0].actionRef,run.thoughtFlow.events.find(x=>x.type==='model-choice'&&x.action==='browse_home').actionRef)
+ assert.equal(metadata[0].actionRef,run.thoughtFlow.events.find(x=>x.type==='model-choice'&&x.action==='inspect_exploration').actionRef)
+ assert.equal(metadata[0].title,'实际核验标题');assert.equal(rows.some(x=>x.label==='观察视频画面'),false)
+}))
+
+
+test('each exact original candidate read survives reload, failure and absent model settlement without inventing a watch',()=>temp(async dir=>{
+ const r=rig(dir),s=r.store,refs=['1','2','3','4','5'].map(x=>x.repeat(16))
+ const initial=s.beginHomeDiscovery(READ,candidates,scope,{actionRef:refs[0]});assert.ok(initial.ok)
+ assert.ok(s.browseHomeMore(initial.id,{ok:true,verified:true,videos:[{bvid:'BV1abcde1259',title:'首页新增'}]},scope,{actionRef:refs[1]}).ok)
+ assert.ok(s.completeExploration(initial.id,BV,{ok:true,bvid:BV,title:'原视频'},scope).ok)
+ assert.ok(s.inspectCreatorSpace(initial.id,{ok:true,bvid:BV,creatorUid:'333',accountUid:cred.dedeuserid,videos:[{bvid:'BV1abcde1258',title:'作者作品'}]},scope,{actionRef:refs[2]}).ok)
+ const search=s.beginPublicTopicExploration('声音科学',{ok:true,topic:'声音科学',videos:candidates.videos},scope,true,{actionRef:refs[3]});assert.ok(search.ok)
+ assert.ok(s.refinePublicTopicExploration(search.id,'声波传播',{ok:true,topic:'声波传播',videos:[{bvid:'BV1abcde1257',title:'声波作品'}]},scope,true,{actionRef:refs[4]}).ok)
+ const reloaded=createLifeOpportunities({stateDir:dir,getCredential:()=>cred,now:()=>T})
+ const evidence=reloaded.timelineEvidence({includeObservationRefs:true}),rows=buildLifeTimeline({now:T,explorationEvidence:evidence,lifeDecisions:refs.map(actionRef=>({at:T,actionRef,mode:'active',failed:true}))})
+ for(const [i,label] of ['浏览首页','继续浏览首页','查看作者作品','自主探索','自主探索'].entries()){
+  const exact=rows.filter(x=>x.actionRef===refs[i]);assert.equal(exact.length,1);assert.equal(exact[0].label,label);assert.equal(exact[0].relatedVideos.length,i===0||i===3?2:1)
+ }
+ assert.equal(rows.some(x=>x.type==='video'||x.label==='观察视频画面'),false)
+ assert.ok(reloaded.timelineEvidence().every(x=>!x.actionRef&&!x.traceEpisodeRef))
 }))

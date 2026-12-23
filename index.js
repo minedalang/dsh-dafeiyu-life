@@ -8044,7 +8044,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(!lifeVideoGate(cfg,budget,Date.now()).eligible)return {ok:false,reason:'video-launch-cooldown'}
       return {ok:true}
     },
-    execute:async({entryMode='mixed',manualTrigger=false,requireNative=false}={})=>{
+    execute:async({entryMode='mixed',manualTrigger=false,requireNative=false,actionRef=''}={})=>{
       // The Life Planner has already made the single AI willingness choice
       // and validated this exact capability in its offered action menu. Do not
       // ask a second AI to approve the same activity. This layer performs only
@@ -8080,7 +8080,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         const release=lifeResourceScheduler.tryAcquire({lane:'exploration',resources:{video:1}})
         if(!release)return {started:false,reason:'video-busy'}
         try{return await openLifeHomeEpisode({isCurrent:current,read:()=>readLifeHome(scopeBefore,current),
-          begin:(id,proof)=>lifeOpportunities.beginHomeDiscovery(id,proof,scopeBefore),readId:randomBytes(12).toString('hex')})}
+          begin:(id,proof)=>lifeOpportunities.beginHomeDiscovery(id,proof,scopeBefore,{actionRef}),readId:randomBytes(12).toString('hex')})}
         finally{release()}
       }
       return {started:false,reason:'adapter-unavailable'}
@@ -9135,7 +9135,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         return current()&&JSON.stringify(read(ids))===basis&&current()
       }catch{return false}}}
     },
-    runOwnerChat:async({id,reason,expectedAccount,exploration,text,expectedGeneration,idleSourceKey,silenceSourceKey,ownerLifeContext,prepareOwnerContact,onOwnerFeeling,ownerContactTestCurrent=()=>true,manualIdle=false})=>{
+    runOwnerChat:async({id,reason,expectedAccount,exploration,text,expectedGeneration,idleSourceKey,silenceSourceKey,ownerLifeContext,prepareOwnerContact,onOwnerFeeling,ownerContactTestCurrent=()=>true,manualIdle=false,actionRef=''})=>{
       refreshCfg()
       if(isLocalOwnerContactScope(expectedAccount)){
         if(!['owner-idle','owner-silence'].includes(id)||exploration)return {ok:false,reason:'local-owner-contact-source-not-supported'}
@@ -9145,7 +9145,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         const isCurrent=()=>ownerContactTestCurrent()&&epoch===accountBinding.generation()&&
           localOwnerContactScope()===expectedAccount&&candidate()?.sourceKey===sourceKey
         if(!sourceKey||expectedGeneration!==epoch||!isCurrent())return {ok:false,reason:'source-not-current'}
-        return mainSessionBridge?.initiateOwnerChat({sourceKey,eventKind:silence?'owner-silence':'self-initiated',reason,isCurrent,prepareOwnerContact,onOwnerFeeling,manualIdle})||
+        return mainSessionBridge?.initiateOwnerChat({sourceKey,eventKind:silence?'owner-silence':'self-initiated',reason,isCurrent,prepareOwnerContact,onOwnerFeeling,manualIdle,actionRef})||
           {ok:false,reason:'session-bridge-unavailable'}
       }
       if(cfg.masterEnabled!==true||cfg.lifeAgentMode!=='active'||cfg.ownerSpontaneousChatEnabled!==true||
@@ -9236,7 +9236,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const epoch=accountBinding.generation()
       const isCurrent=()=>ownerContactTestCurrent()&&epoch===accountBinding.generation()&&trustedLifeAccountTag()===expectedAccount&&
         (e.kind==='experience-ready'?lifeAgentEvents.peek(4).some(row=>row.id===id&&row.kind===e.kind):e.kind==='owner-silence'?mainSessionBridge?.mainSilenceCandidate()?.sourceKey===sourceKey:e.kind==='self-initiated'?mainSessionBridge?.idleContactCandidate(expectedAccount,'main',{manual:manualIdle})?.sourceKey===sourceKey:true)
-      return mainSessionBridge?.initiateOwnerChat({sourceKey,eventKind:e.kind,reason,isCurrent,ownerLifeContext,prepareOwnerContact,onOwnerFeeling,manualIdle})||{ok:false,reason:'session-bridge-unavailable'}
+      return mainSessionBridge?.initiateOwnerChat({sourceKey,eventKind:e.kind,reason,isCurrent,ownerLifeContext,prepareOwnerContact,onOwnerFeeling,manualIdle,actionRef})||{ok:false,reason:'session-bridge-unavailable'}
     },
     // The planner can prioritize a real ongoing episode without granting any
     // additional tool. Model calls still use the existing daily Life budget.
@@ -9318,21 +9318,21 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     },
     isLocalOwnerMode:()=>!platformReady()&&Boolean(localOwnerContactScope()),getLocalOwnerScope:localOwnerContactScope,
     isLocalOwnerSessionCurrent:scope=>!platformReady()&&getSessionIntegration().mode==='memory-foundation'&&localOwnerContactScope()===scope,
-    beginLifeExploration:(id,goal,found,tag)=>lifeOpportunities.beginExploration(id,goal,found,tag),
-    beginLifeVideoExploration:(id,goal,found,tag)=>lifeOpportunities.beginVideoExploration(id,goal,found,tag),
+    beginLifeExploration:(id,goal,found,tag,options)=>lifeOpportunities.beginExploration(id,goal,found,tag,options),
+    beginLifeVideoExploration:(id,goal,found,tag,options)=>lifeOpportunities.beginVideoExploration(id,goal,found,tag,options),
     beginInspectedOpportunity:(...args)=>lifeOpportunities.beginInspectedOpportunity(...args),
     beginCompletedVideoTodo:(...args)=>lifeOpportunities.beginCompletedVideoTodo(...args),
     recordExplorationCueFailure:(id,code,tag)=>lifeOpportunities.failExplorationCueRead(id,code,tag),
     completeLifeExploration:(id,bvid,receipt,tag,options)=>lifeOpportunities.completeExploration(id,bvid,receipt,tag,options),
     failLifeExploration:(id,bvid,tag,code)=>lifeOpportunities.failExplorationRead(id,bvid,tag,code),
-    inspectLifeCreatorSpace:(id,proof,tag)=>lifeOpportunities.inspectCreatorSpace(id,proof,tag),
+    inspectLifeCreatorSpace:(id,proof,tag,options)=>lifeOpportunities.inspectCreatorSpace(id,proof,tag,options),
     failLifeCreatorRead:(id,tag)=>lifeOpportunities.failCreatorRead(id,tag),
     pauseLifeExploration:(id,delay,tag,reason)=>lifeOpportunities.pauseExploration(id,delay,tag,reason),
     abandonLifeExploration:(id,reason,tag)=>lifeOpportunities.abandonExploration(id,reason,tag),
     canLifeSearchPublicTopic:()=>{refreshCfg();return cfg.masterEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&platformReady()&&automaticSession.current()&&lifeOpportunityAccountReady()&&!!trustedLifeAccountTag()},
     publicTopicAvailable:(topic,tag)=>lifeOpportunities.publicTopicAvailable(topic,tag),
-    beginLifePublicTopic:(topic,result,tag,isolated)=>lifeOpportunities.beginPublicTopicExploration(topic,result,tag,isolated),
-    refineLifePublicTopic:(id,topic,result,tag,isolated)=>lifeOpportunities.refinePublicTopicExploration(id,topic,result,tag,isolated),
+    beginLifePublicTopic:(topic,result,tag,isolated,options)=>lifeOpportunities.beginPublicTopicExploration(topic,result,tag,isolated,options),
+    refineLifePublicTopic:(id,topic,result,tag,isolated,options)=>lifeOpportunities.refinePublicTopicExploration(id,topic,result,tag,isolated,options),
     executeLifePublicTopicSearch:async(topic,tag,generation,isCurrent)=>readActionContext.run({source:'life-planner'},async()=>{
       const current=()=>{refreshCfg();return typeof isCurrent==='function'&&isCurrent()===true&&platformReady()&&automaticSession.current()&&cfg.masterEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&lifeOpportunityAccountReady()&&tag===trustedLifeAccountTag()&&generation===accountBinding.generation()}
       if(!current()||!topic||normalizeLifePublicTopic(topic)!==topic)return {ok:false}
@@ -9390,7 +9390,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     recordSharedBiliLinkDeferral:(id,retryAt,scope,reason)=>recordSharedBiliLinkDeferral(id,retryAt,scope,reason),
     executeSharedDynamicWrite:params=>executeSharedDynamicWrite(params),
     executeLifeHomeMore:(expectedScope,isCurrent)=>readLifeHome(expectedScope,isCurrent),
-    recordLifeHomeMore:(id,proof,scope)=>lifeOpportunities.browseHomeMore(id,proof,scope),
+    recordLifeHomeMore:(id,proof,scope,options)=>lifeOpportunities.browseHomeMore(id,proof,scope,options),
     executeVideoDiscussion:async(bvid,expectedScope,isCurrent=()=>true)=>readActionContext.run({source:'life-planner'},async()=>{
       // The Bilibili adapter's public comment list is READ-ONLY. The result
       // must have the same verified BV and a fully successful list read.
@@ -9624,7 +9624,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         allowed:trusted&&cfg.masterEnabled===true,pausedByMaster:trusted&&cfg.masterEnabled!==true}
     },
     getAgent:()=>mainSessionBridge?.boundLiveAgent(),
-    onOwnerExpression:proof=>mainSessionBridge?.observeOwnerExpression(proof),
+    onOwnerExpression:proof=>{const observed=mainSessionBridge?.observeOwnerExpression(proof)===true;if(observed)try{lifeManagementEvents.publish('timeline')}catch{};return observed},
     recovery:createMainSessionRecovery({dataDir:stateDir}),
     confirmQueuedReceipts:input=>lifeMemory?.confirmMainSessionSettlements(input)||[],
     discoverQueuedReceipts:async input=>{
@@ -13154,8 +13154,8 @@ logger:{warn:m=>log('社交意图：'+m)}
         const emotion=emotionalState.snapshot()
         // Current verified account only. A missing/unsafe lifecycle ledger
         // must not block the original watched/comment timeline.
-        let videoRounds=[],lifeDecisions=[],episodeRows=[],explorationEvidence=[],sharedVideoEvidence=[],ownerWatchEvidence=[]
-        const timelineScope=trustedLifeAccountTag(),timelineGeneration=accountBinding.generation()
+        let videoRounds=[],lifeDecisions=[],episodeRows=[],explorationEvidence=[],sharedVideoEvidence=[],ownerWatchEvidence=[],lifeTraceRuns=[],ownerExpressionEvidence=[]
+        const timelineScope=trustedLifeAccountTag(),timelineGeneration=accountBinding.generation(),ownerScope=lifeWillingnessScope()
         const watchSnapshot=ownedSelectionSnapshot({includeOwnerWatches:true})
         const watched=watchSnapshot.ok===true?watchSnapshot.rows:[]
         if(timelineScope&&timelineScope===trustedLifeAccountTag()&&timelineGeneration===accountBinding.generation()){
@@ -13166,6 +13166,7 @@ logger:{warn:m=>log('社交意图：'+m)}
           if(timelineScope!==trustedLifeAccountTag()||timelineGeneration!==accountBinding.generation())sharedVideoEvidence=[]
           episodeRows=readLifeDiagnostic('经历',()=>universalLifeEpisodes?.list({limit:20,includeClosed:true,includeCommentReceiptRefs:true,publicBvids:watched.map(row=>row.bvid)})||[],[])
           explorationEvidence=readLifeDiagnostic('契机',()=>lifeOpportunities?.timelineEvidence({days,limit:300,includeObservationRefs:true})||[],[])
+          if(lifeWillingnessScope()===timelineScope)lifeTraceRuns=readLifeDiagnostic('决策轨迹',()=>lifeDecisionTrace.list({limit:60}).runs||[],[])
           // Join only operation IDs from the original verified receipt ledgers.
           const observationRefs=explorationEvidence.filter(row=>row.observationId)
           for(const decision of lifeDecisions){
@@ -13183,12 +13184,13 @@ logger:{warn:m=>log('社交意图：'+m)}
           discussionRefs=await commentInteract.diaryDiscussionRefs({rows:comments,accountUid:String(accountBinding.status().activeUid||'')})
         }catch{}
         if(!timelineCurrent())return sendJson(res,409,{ok:false,error:'生活手账账号已改变，请刷新'},{'cache-control':'no-store'})
+        if(ownerScope&&ownerScope===lifeWillingnessScope()&&(!timelineScope||ownerScope===timelineScope))ownerExpressionEvidence=readLifeDiagnostic('主人自主表达',()=>mainSessionBridge?.ownerExpressionEvidence({scope:ownerScope})||[],[])
         const diaryComments=comments.map(row=>({...row,commentReceiptRef:lifeEpisodeCommentReceiptRef(timelineScope,row.rpid),
           actionRef:discussionRefs.get(row.bvid+':'+row.rpid)}))
-        const rows=buildLifeTimeline({watched,ownerWatches:watchSnapshot.ownerWatches||[],videoRounds,lifeDecisions,comments:diaryComments,emotionHistory:emotion.history,relationshipRows:relationships,episodes:episodeRows,explorationEvidence,sharedVideoEvidence,ownerWatchEvidence,days,limit:160})
+        const rows=buildLifeTimeline({watched,ownerWatches:watchSnapshot.ownerWatches||[],videoRounds,lifeDecisions,comments:diaryComments,emotionHistory:emotion.history,relationshipRows:relationships,episodes:episodeRows,explorationEvidence,sharedVideoEvidence,ownerWatchEvidence,lifeTraceRuns,ownerExpressionEvidence,days,limit:160})
         const continuity=groupLifeTimeline(rows)
         const counts=Object.fromEntries(['video','video-round','life-read','life-write','life-reflection','life-rest','life-action','comment','life-idle','life-consider','emotion','relationship'].map(k=>[k,rows.filter(row=>row.type===k).length]))
-        return sendJson(res,200,{ok:true,days,rows,continuity,counts,commentReadiness,privacy:'仅展示公开经历与情绪类别；不展示私信正文或私人画像内容。未出现的动作不能据此推断发生过。'})
+        return sendJson(res,200,{ok:true,days,rows,continuity,counts,commentReadiness,privacy:'展示公开经历、情绪类别和当前核验主 Session 的匿名表达状态；不展示私信正文、主 Session 原话或私人画像内容。未出现的动作不能据此推断发生过。'})
       }catch(e){return sendJson(res,400,{ok:false,error:'生活时间线读取失败：'+String(e?.message||e).slice(0,180)})}
     }
 

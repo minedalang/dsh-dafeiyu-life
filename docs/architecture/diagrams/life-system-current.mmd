@@ -1,3 +1,4 @@
+%% 版本收口：current_thought_from 仅模型自愿引用实际当前匿名念头；semanticInstantRef 与 previousInstantRef 分离；原读取 actionRef 独立于后置认知失败；历史精确目标与唯一执行区间只读关联合格原回执，不造历史。
 %% 生活流只连接独立手账回执中的同次执行；公开评论按原提交回执合并。历史即时正文只读本机七天，不回流模型、备份或诊断。 行动树按最近选择与执行引用识别回执；已打开的历史正文到期清除。
 %% 2.8.7-dev.5 维护者批准：原公开评论日额度 SQLite 同一原子占用按顶层/回复独立最短间隔（各默认及最低5分钟，可调高）；跨重启/跨日，失败/未知尝试保留，原判重/回执不变；冷却拒绝为未派发并释放准确占位，不新增调度、公开权限或模型调用。旧时间未知不补造。
 %% 收口：原单条即时恢复检查点原子保存、同作用域读回核验，删除失败不在当前进程复活；保留想法主动引用与已提交生命周期共用稳定匿名摘要，生活流不恢复历史正文。
@@ -1277,7 +1278,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code thoughtHome135 | index.js | thoughtView==='thoughts'
 %% @code thoughtHome135 | index.js | thoughtView==='thought-history'
 %% @code thoughtHome135 | lib/management-console.js | const renderLifeInnerThoughts=
-  ownerExpression136["原通知 ID + 同绑定连续完整宿主轮次 → 表达观察及原尝试行有界摘要引用；当前原消息精确私域回读，不等于送达或主人事实"]
+  ownerExpression136["原通知 ID + 同原生实例完整轮次 → 原尝试行表达观察及匿名执行引用；本机手账同作用域投影，私域原消息精确回读；不等于送达或主人事实"]
   mainSessionSource285 -.->|仅实际宿主事件；不新增唤醒| ownerExpression136
 %% @code ownerExpression136 | lib/main-session-source.mjs | onOwnerExpression?.
 %% @code ownerExpression136 | lib/main-session-bridge.mjs | const observeOwnerExpression=proof=>
@@ -1337,7 +1338,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 
 %% §7.164 主人自由联系：普通 Life 与续章同一机会只选一渠道；回读后可停止；不新增调度或额度。
   ownerChoice164["Life 原菜单：主 Session / B站主人私信 / 不联系｜有界渠道概况"]
-  ownerMain164["主 Session 回读后可自主中断；原 followup + 完整轮次观察，未结算不重复入队"]
+  ownerMain164["主 Session 回读后可自主中断；原 followup + 完整轮次观察，未结算不重复入队；仅确证不同原生实例解除旧额外阻塞"]
   ownerDm164["B站主人私信：当前会话 → Life skip/reply → 原账本/精确封印/发送事务/平台回执"]
   episodeBranch108 -.-> ownerChoice164
   ownerChoice164 --> ownerMain164
@@ -1583,13 +1584,16 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% 意愿优先与生活流正式开发交付：普通平台及纯本地混合入口共用原额度内独立意愿；完全核验组合回执接续；既有 SSE 独立刷新。
   voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；未给菜单；候选导向回忆仅后续选择｜可空、延续、放下或自然发起"]
   postExperienceMotivationNow["核验新经历 / 主选择进入 Episode / 非 Episode / 完整组合 / 真实结束：原执行回执独立于记忆入队，新证据优先，不强制下一步"]
-  liveInstantOwnerViewNow["授权主人本机只读生活流：入选引用与执行编号定位原手账行为，清晰公开经历提供画面描述，回放匹配同次图库"]
+  liveInstantOwnerViewNow["授权主人本机只读生活流：显式语义接续与槽位替换分开；原入选/读取/实际主人表达执行编号定位独立手账；清晰公开经历与同次图库"]
   voluntaryMotivationNow --> instantThought171
   postExperienceMotivationNow --> voluntaryMotivationNow
   branchExperienceNow["普通 Episode 独立分支：新公开搜索／评论者作品／已核验反思／确认动态／确认主人交流（非排队、草稿或未知）"]
   branchExperienceNow --> postExperienceMotivationNow
   instantThought171 -.->|重新交付给原动作选择| thoughtChoiceRef
   instantThought171 -.->|同账号代际与 Session| liveInstantOwnerViewNow
+  ownerExpression136 -.->|同原生绑定原表达与唯一执行引用| liveInstantOwnerViewNow
+%% @code ownerExpression136 | lib/main-session-bridge.mjs | const ownerExpressionEvidence=
+%% @code liveInstantOwnerViewNow | lib/life-timeline.mjs | life-owner-expression:
 %% @code voluntaryMotivationNow | lib/autonomous-planner.mjs | const considerFreeMotivation=
 %% @code voluntaryMotivationNow | lib/autonomous-planner.mjs | const freeHistory=
 %% @code voluntaryMotivationNow | index.js | invokeMotivation:(prompt,maxChars)
