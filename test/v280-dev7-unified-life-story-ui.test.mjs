@@ -98,3 +98,15 @@ test('background read is quiet, foreground and writes still show communication s
   p=ctx.req('/live-activity');assert.equal(indicator.hidden,false);finish();await p;assert.equal(indicator.hidden,true);
   p=ctx.req('/config',{enabled:true},{background:true});assert.equal(indicator.hidden,false);finish();await p;assert.equal(indicator.hidden,true);
 });
+
+test('a non-list timeline response marks the journal unavailable instead of synchronizing an empty diary',async()=>{
+  const code=js.slice(js.indexOf('  let lifeTimelineFirstRead='),js.indexOf('  const socialHalfLifeFields='));
+  for(const response of [{ok:true},{ok:true,rows:{}},null]){
+    const rows=[];
+    const ctx={$:()=>({value:'7'}),request:async()=>response,active:'life-agent',
+      lifePanorama:{setDiary: value=>rows.push(value)}};
+    const read=vm.runInNewContext(code+'\nrenderLifeTimeline',ctx);
+    await assert.rejects(read(),/缺少记录列表/);
+    assert.deepEqual(rows,[null]);
+  }
+});

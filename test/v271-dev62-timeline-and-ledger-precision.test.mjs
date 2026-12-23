@@ -70,6 +70,44 @@ test('only exact same-episode metadata and verified vision merge into one public
  assert.match(matches[0].detail,/12 个/)
  assert.doesNotMatch(matches[0].detail,/仅核对了/)
 })
+test('distinct decision receipts sharing a millisecond remain separately clickable',()=>{
+ const ref='e'.repeat(16),at=t+100
+ const shared={at,mode:'active'}
+ const decisions=[
+  {...shared,action:'execute_read',verifiedReadKind:'todo-read',result:'done'},
+  {...shared,action:'consider_inner_life',result:'inner-life-considered'},
+  {...shared,action:'reflect',result:'completed'}
+ ].flatMap((row,i)=>[0,1].map(j=>({...row,actionRef:String(i*2+j+1).repeat(16)})))
+ const timeline=buildLifeTimeline({now:t+5000,lifeDecisions:decisions})
+ assert.equal(timeline.length,6)
+ assert.equal(new Set(timeline.map(row=>row.id)).size,6)
+ assert.deepEqual(timeline.map(row=>row.actionRef).sort(),decisions.map(row=>row.actionRef).sort())
+});
+
+test('independent observations of the same BV and millisecond are not consumed by another episode merge',()=>{
+ const ref='e'.repeat(16),other='a'.repeat(16),at=t+650
+ const choice={at:t+100,mode:'active',action:'inspect_exploration',result:'verified-metadata',
+  verifiedReadKind:'video-metadata',continuation:ref,actionRef:'1'.repeat(16)}
+ const meta={at:t+80,action:'inspect-video',episodeRef:ref,bvid:BV,title:'公开资料'}
+ const visual={at,action:'observe-video',episodeRef:ref,bvid:BV,frameCount:4,observationId:'1'.repeat(32)}
+ const otherVisual={...visual,episodeRef:other,observationId:'2'.repeat(32),frameCount:8}
+ const build=(lifeDecisions,explorationEvidence)=>buildLifeTimeline({now:t+20000,lifeDecisions,explorationEvidence})
+ const rows=build([choice],[meta,visual,otherVisual])
+ assert.equal(rows.length,2)
+ assert.equal(rows.filter(r=>r.mergedVisualAt===at).length,1)
+ assert.match(rows.find(r=>r.type==='life-visual').detail,/8 个/)
+ const parallel=build([],[visual,otherVisual])
+ assert.equal(parallel.length,2)
+ const oneObservationTwoReads=build([choice,{...choice,actionRef:'2'.repeat(16),at:choice.at+100}],[meta,visual])
+ assert.equal(oneObservationTwoReads.length,3)
+ assert.equal(oneObservationTwoReads.filter(r=>r.mergedVisualAt!==undefined).length,0)
+ const oneReadTwoObservations=build([choice],[meta,visual,{...otherVisual,episodeRef:ref}])
+ assert.equal(oneReadTwoObservations.length,3)
+ assert.equal(oneReadTwoObservations.filter(r=>r.mergedVisualAt!==undefined).length,0)
+ const future=build([choice],[meta,{...visual,at:t+20001}])
+ assert.equal(future.length,1);assert.equal(future[0].label,'核验视频资料')
+});
+
 test('metadata-only diary explains recorded stop reason without inventing a visual receipt',()=>{
  const ref='e'.repeat(16),rows=buildLifeTimeline({now:t+20000,days:3,
   lifeDecisions:[{at:t+100,mode:'active',action:'inspect_exploration',result:'verified-metadata',
