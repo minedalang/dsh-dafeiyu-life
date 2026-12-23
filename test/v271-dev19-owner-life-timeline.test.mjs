@@ -1,15 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
+import {readFileSync,mkdtempSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {createUniversalLifeEpisodes,lifeEpisodeCommentReceiptRef} from '../lib/life-universal-episodes.mjs'
 import {buildLifeTimeline} from '../lib/life-timeline.mjs'
 
 const T=Date.parse('2026-11-07T16:12:43Z'),BV='BV1aBcD2eF3G'
 const receipt=(kind,at=T,evidence='platform-transaction-receipt')=>({at,mode:'active',action:'verified_write',result:'verified-action',verifiedActionKind:kind,verifiedEvidence:evidence})
 const comment=(at=T,kind='reply')=>({time:new Date(at).toISOString(),bvid:BV,rpid:'323218031856',kind,snippet:'嫌完还是乖乖待在屏幕上',recipientName:'大肥鱼念念'})
+const matchRef='a'.repeat(24),differentRef='b'.repeat(24)
 const forbidden=/(平台发送事务|独立平台只读回查|原发送事务|已核验|回执|执行前|账本|内部反思已结算|视频 Agent|退出码)/
 
 test('评论正文可见时，不再为同一条回复另造平台事务卡片',()=>{
- const rows=buildLifeTimeline({now:T+5000,days:1,lifeDecisions:[receipt('comment_reply')],comments:[comment()]})
+ const rows=buildLifeTimeline({now:T+5000,days:1,lifeDecisions:[{...receipt('comment_reply'),commentReceiptRef:matchRef}],comments:[{...comment(),commentReceiptRef:matchRef}]})
  assert.equal(rows.length,1)
  assert.equal(rows[0].type,'comment')
  assert.equal(rows[0].label,'回复评论 · 已提交')
@@ -17,14 +21,28 @@ test('评论正文可见时，不再为同一条回复另造平台事务卡片',
  assert.doesNotMatch(JSON.stringify(rows),forbidden)
 })
 
-test('视频原创主评论同样合并；错误种类、不同日不合并',()=>{
- const rows=buildLifeTimeline({now:T+86400_000,days:2,lifeDecisions:[receipt('video_comment',T)],comments:[comment(T+1000,'top')]})
+test('主评只合并同一提交回执，同毫秒的不同评论和无引用旧记录保留',()=>{
+ const rows=buildLifeTimeline({now:T+86400_000,days:2,lifeDecisions:[{...receipt('video_comment',T),commentReceiptRef:matchRef},{...receipt('video_comment',T),commentReceiptRef:differentRef}],
+   comments:[{...comment(T,'top'),commentReceiptRef:matchRef}]})
  assert.equal(rows.filter(x=>x.type==='comment').length,1)
- assert.equal(rows.filter(x=>x.type==='life-write').length,0)
+ assert.equal(rows.filter(x=>x.type==='life-write').length,1)
  const later=buildLifeTimeline({now:T+86400_000,days:2,lifeDecisions:[receipt('video_comment',T)],comments:[comment(T+4*60_000,'top')]})
  assert.equal(later.filter(x=>x.type==='life-write').length,1)
- const wrongKind=buildLifeTimeline({now:T+5000,days:1,lifeDecisions:[receipt('video_comment')],comments:[comment(T,'reply')]})
+ const wrongKind=buildLifeTimeline({now:T+5000,days:1,lifeDecisions:[{...receipt('video_comment'),commentReceiptRef:matchRef}],comments:[{...comment(T,'reply'),commentReceiptRef:matchRef}]})
  assert.equal(wrongKind.filter(x=>x.type==='life-write').length,1)
+})
+
+test('生产 Episode 使用真实提交 ID 匹配同账号手账，保留同毫秒另一视频评论',t=>{
+ const stateDir=mkdtempSync(join(tmpdir(),'life-comment-diary-'));t.after(()=>rmSync(stateDir,{recursive:true,force:true}));
+ const accountTag='a'.repeat(16),ledger=createUniversalLifeEpisodes({stateDir,getAccountTag:()=>accountTag,now:()=>T});
+ const first=comment(T,'top'),second={...first,bvid:'BV1B3UjzSEdZ',rpid:'327812345409'};
+ for(const row of [first,second])assert.ok(ledger.record({accountTag,sourceRef:'verified-video:'+row.bvid,
+  receiptId:'bili-comment:'+row.rpid,action:'video_comment',kind:'video',owner:'life',channel:'video-agent',publicBvid:row.bvid}).ok);
+ const opts={now:T,episodes:ledger.list({includeCommentReceiptRefs:true,publicBvids:[BV,second.bvid]})};
+ const rows=buildLifeTimeline({...opts,comments:[{...first,commentReceiptRef:lifeEpisodeCommentReceiptRef(accountTag,first.rpid)}]});
+ assert.equal(rows.length,2);assert.ok(rows.some(row=>row.type==='comment'&&row.bvid===BV));assert.ok(rows.some(row=>row.type==='life-action'&&row.bvid===second.bvid));
+ assert.equal(buildLifeTimeline({...opts,comments:[{...first,commentReceiptRef:lifeEpisodeCommentReceiptRef('b'.repeat(16),first.rpid)}]}).length,3);
+ assert.ok(ledger.list().every(episode=>episode.history.every(step=>!step.commentReceiptRef)));
 })
 
 test('评论明细缺席时只展示简短真实互动，不泄露内部回执信息',()=>{

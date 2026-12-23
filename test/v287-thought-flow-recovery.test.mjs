@@ -24,6 +24,25 @@ test('restart checkpoint restores a single current thought only for exact verifi
   key='a'.repeat(64);assert.equal(create().save(first),true)
   assert.equal(create().remove(),true);assert.equal(existsSync(path),false)
 })
+test('new superseded text is readable by one verified scope for seven days, while a release is never archived',t=>{
+  const dataDir=fixture(t),formed=Date.now()
+  let now=formed,key='a'.repeat(64)
+  const recovery=createInstantThoughtRecovery({dataDir,getIdentity:()=>key,now:()=>now})
+  const row=(ref,text)=>({ref:ref.repeat(16),text,at:now,phase:'choice'})
+  const old=row('1','这条来自升级之前');
+  assert.ok(recovery.save(old))
+  now+=1000
+  const first=row('2','形成了第一个念头');assert.ok(recovery.save(first,{archivePrevious:true}))
+  now+=1000
+  const released=row('3','这是后来放下的想法');assert.ok(recovery.save(released,{archivePrevious:true}))
+  assert.equal(recovery.readHistory(old.ref),null)
+  assert.deepEqual(recovery.readHistory(first.ref),{text:first.text,at:first.at,expiresAt:first.at+7*86400000})
+  assert.ok(recovery.remove());assert.equal(recovery.readHistory(released.ref),null)
+  key=null;assert.equal(recovery.readHistory(first.ref),null)
+  key='b'.repeat(64);assert.equal(recovery.readHistory(first.ref),null)
+  key='a'.repeat(64);now=first.at+7*86400000-1;assert.ok(recovery.readHistory(first.ref))
+  now+=1;assert.equal(recovery.readHistory(first.ref),null)
+})
 test('late choice, delegation and receipt remain visible without private prose or changing the first 96 steps',t=>{
   const dataDir=fixture(t),now=Date.now(),tag='a'.repeat(16)
   const traces=createLifeDecisionTrace({dataDir,getAccountTag:()=>tag,now:()=>now})

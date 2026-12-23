@@ -36,19 +36,19 @@ async function helper(t,url,{prepare=()=>{},full=false,binary=false,excludePriva
  return {out,read}
 }
 
-test('direct developer BAT defaults to raw full evidence while management business profile remains separate',async t=>{
+test('direct developer BAT retains full business evidence but excludes private thought recovery and transcripts',async t=>{
  const header=exporter.split(':parse_args')[0];
  assert.match(header,/set "BILI_EXPORT_FULL_MEMORY=1"/);assert.match(header,/set "BILI_EXPORT_EXCLUDE_PRIVATE=0"/);
  assert.doesNotMatch(exporter,/Include full memory diagnostics\? \[Y\/N\]/);
  const raw=JSON.stringify({people:{123:{seen:['123:message'],history:[{text:'PRIVATE ORIGINAL'}]}}});
  const queue=JSON.stringify({rows:[{uid:'123',id:'123:message',text:'PRIVATE ORIGINAL'}]});
- const prepare=({duty})=>{const runtime=join(duty,'accounts','123','runtime');mkdirSync(runtime,{recursive:true});writeFileSync(join(runtime,'dm-autoreply-state.json'),raw);writeFileSync(join(runtime,'dm-life-inbox.json'),queue);writeFileSync(join(duty,'bili_credential.json'),'DO NOT EXPORT');writeFileSync(join(duty,'model-raw-debug.jsonl'),'{"phase":"request","text":"PRIVATE ORIGINAL"}\n');writeFileSync(join(duty,'model-raw-debug.previous.jsonl'),'{"phase":"response","text":"RAW RESPONSE"}\n');};
+ const prepare=({duty})=>{const runtime=join(duty,'accounts','123','runtime');mkdirSync(runtime,{recursive:true});const recovery=join(duty,'instant-thought-recovery');mkdirSync(recovery);writeFileSync(join(recovery,'history-aaaaaaaaaaaaaaaa.json'),'LOCAL THOUGHT');writeFileSync(join(runtime,'dm-autoreply-state.json'),raw);writeFileSync(join(runtime,'dm-life-inbox.json'),queue);writeFileSync(join(duty,'bili_credential.json'),'DO NOT EXPORT');writeFileSync(join(duty,'model-raw-debug.jsonl'),'{"phase":"request","text":"PRIVATE ORIGINAL"}\n');writeFileSync(join(duty,'model-raw-debug.previous.jsonl'),'{"phase":"response","text":"RAW RESPONSE"}\n');};
  const result=await helper(t,'',{prepare,full:true});
  const account=join(result.out,'_expanded-state','accounts','123','runtime');
  assert.equal(readFileSync(join(account,'dm-autoreply-state.json'),'utf8'),raw);assert.equal(readFileSync(join(account,'dm-life-inbox.json'),'utf8'),queue);
  assert.equal(existsSync(join(result.out,'_expanded-state','bili_credential.json')),false);
- assert.equal(readFileSync(join(result.out,'_expanded-state','model-raw-debug.jsonl'),'utf8'),'{"phase":"request","text":"PRIVATE ORIGINAL"}\n');
- assert.equal(readFileSync(join(result.out,'_expanded-state','model-raw-debug.previous.jsonl'),'utf8'),'{"phase":"response","text":"RAW RESPONSE"}\n');
+ for(const name of ['instant-thought-recovery','model-raw-debug.jsonl','model-raw-debug.previous.jsonl'])
+   assert.equal(existsSync(join(result.out,'_expanded-state',name)),false);
  assert.ok(exporter.includes("if ($file.Name -in @('model-raw-debug.jsonl','model-raw-debug.previous.jsonl')) { continue }"));
  const business=await helper(t,'',{prepare,full:true,excludePrivate:true});assert.equal(existsSync(join(business.out,'_expanded-state')),false);
 });

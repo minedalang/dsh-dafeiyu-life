@@ -1,4 +1,6 @@
 import test from 'node:test'
+import {createHash} from 'node:crypto'
+import {lifeEpisodeCommentReceiptRef} from '../lib/life-universal-episodes.mjs'
 import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
@@ -428,7 +430,7 @@ for(const mode of ['valid','zero','omitted','wrong-ref','duplicate-ref','memory-
  assert.ok(begin>=0&&end>begin)
  const remember=runInNewContext(host.slice(begin,end)+'\nrememberVerifiedLifeAction',{verifiedLifeActionEvent,trustedLifeAccountTag:()=>account,lifeMemoryCoordinator:mode==='memory-failed'?{recordEvents:async()=>({ok:false,admitted:false})}:coordinator})
  const receiptStart=host.indexOf('  const rememberPublicCommentReceipt='),receiptEnd=host.indexOf('  const shareMemoryBackfilled=',receiptStart)
- const publicReceipt=runInNewContext(host.slice(receiptStart,receiptEnd)+'\nrememberPublicCommentReceipt',{rememberVerifiedLifeAction:remember,publicCommentWordsEvent,verifiedLifeActionEvent,cfg:settings,lifeMemoryCoordinator:coordinator,lifeAgentEvents:{recordVerifiedCompletion:()=>({ok:true})},log:()=>{}})
+ const publicReceipt=runInNewContext(host.slice(receiptStart,receiptEnd)+'\nrememberPublicCommentReceipt',{rememberVerifiedLifeAction:remember,publicCommentWordsEvent,verifiedLifeActionEvent,cfg:settings,lifeMemoryCoordinator:coordinator,createHash,lifeEpisodeCommentReceiptRef,queueAutomaticCommentVisibility:proof=>assert.equal(proof.accountTag,account),lifeAgentEvents:{recordVerifiedCompletion:({kind,commentReceiptRef})=>{assert.equal(kind,'video_comment');assert.match(commentReceiptRef,/^[a-f0-9]{24}$/);return {ok:true}}},log:()=>{}})
  const videoStart=host.indexOf('    onVerifiedAction:({kind,target,scope,sourceId,at,episodeId,receiptId,commentText})=>{'),videoEnd=host.indexOf('    onCommentReview:',videoStart)
  assert.ok(videoStart>=0&&videoEnd>videoStart)
  const hostVideoReceipt=runInNewContext('({'+host.slice(videoStart,videoEnd)+'}).onVerifiedAction',{trustedLifeAccountTag:()=>account,parseSeenTable:()=>[{picked:true,bvid:BV,title:evidence.title}],lifeOpportunities:{continuations:()=>[]},lifeActionAttribution:{verified:()=>{}},rememberVerifiedLifeAction:remember,publicCommentReceiptProof,rememberPublicCommentReceipt:publicReceipt,log:()=>{}})

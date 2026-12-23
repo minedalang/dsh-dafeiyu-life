@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import vm from 'node:vm'
 import {createLifeDecisionTrace,projectInnerLifeReceipt} from '../lib/life-decision-trace.mjs'
+import {createInstantThoughtRecovery} from '../lib/instant-thought-recovery.mjs'
 import {createLifeOpportunities,retainedThoughtReference} from '../lib/life-opportunities.mjs'
 const A='a'.repeat(16),B='b'.repeat(16),T=Date.UTC(2026,11,18,12)
 const temp=async(fn)=>{const dir=mkdtempSync(join(tmpdir(),'inner-life-management-'));try{await fn(dir)}finally{rmSync(dir,{recursive:true,force:true})}}
@@ -40,18 +41,22 @@ test('actual trace list preserves scope isolation and does not carry retained pr
  account=B;assert.deepEqual(trace.list().runs,[])
 }))
 test('narrow management route reads the same ledger, does not mutate it, is same-origin and fences scope changes',()=>temp(dir=>{
- let account=A,generation=0,allowed=true,ready=true,changeDuringRead=false,instantReads=0
+ let account=A,generation=0,allowed=true,ready=true,changeDuringRead=false,instantReads=0,historyReads=0,now=T,session='a'.repeat(64)
+ const recovery=createInstantThoughtRecovery({dataDir:dir,getIdentity:()=>session,now:()=>now})
+ const ref='a'.repeat(16),text='同主会话的一条即时想法'
+ assert.ok(recovery.save({ref,text,at:T,phase:'choice'},{archivePrevious:true}))
+ assert.ok(recovery.save({ref:'b'.repeat(16),text:'后一个即时想法',at:T,phase:'choice'},{archivePrevious:true}))
  const store=createLifeOpportunities({stateDir:dir,getCredential:()=>null,getAccountTag:()=>account,getThoughtScope:()=>account,now:()=>T})
  assert.equal(store.updateThoughts({accountTag:A,offered:[],updates:[{op:'retain',text:'<img onerror=alert(1)>几天后仍想思考'}],isCurrent:()=>true}).ok,true)
  const file=join(dir,'life-opportunities',A+'.json'),before=readFileSync(file)
  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
- const start=source.indexOf("      if(url.searchParams.get('view')==='thoughts'){"),end=source.indexOf('      if(!platformReady()){',start)
+ const start=source.indexOf("      const thoughtView=url.searchParams.get('view')"),end=source.indexOf('      if(!platformReady()){',start)
  assert.ok(start>0&&end>start)
  const read=vm.runInNewContext('(url,req,res)=>{'+source.slice(start,end)+'}',{
   retainedThoughtReference,explicitManagementIntent:()=>allowed,refreshCfg:()=>{},trustedLifeAccountTag:()=>account,platformReady:()=>ready,
   accountBinding:{generation:()=>generation,status:()=>({blocked:false})},
   lifeOpportunities:{retainedThoughts:scope=>{const rows=store.retainedThoughts(scope);if(changeDuringRead){account=B;generation++}return rows}},
-  autonomousPlanner:{inspectInstantThought:()=>{instantReads++;return {state:'current',text:'本机即时念头',at:T,phase:'motivation',receipt:'accepted'}}},
+  autonomousPlanner:{inspectInstantThoughtHistory:ref=>{historyReads++;return recovery.readHistory(ref)},inspectInstantThought:()=>{instantReads++;return {state:'current',text:'本机即时念头',at:T,phase:'motivation',receipt:'accepted'}}},
   sendJson:(_res,status,body,headers)=>({status,body,headers})
  })
  const request=()=>read(new URL('http://localhost/life-opportunities?view=thoughts'),{},{}),first=request()
@@ -64,6 +69,14 @@ test('narrow management route reads the same ledger, does not mutate it, is same
  assert.equal(local.body.instantThought.text,'本机即时念头');assert.equal(instantReads,1)
  const remote=read(new URL('http://localhost/life-opportunities?view=thoughts'),{socket:{remoteAddress:'10.2.3.4'}},{})
  assert.equal(remote.body.instantThought.state,'unavailable');assert.equal(instantReads,1)
+ const history=(id,remoteAddress='127.0.0.1')=>read(new URL('http://localhost/life-opportunities?view=thought-history&ref='+id),{socket:{remoteAddress}},{});
+ assert.equal(history(ref,'10.2.3.4').status,403);assert.equal(historyReads,0)
+ assert.equal(history('bad-ref').status,400);assert.equal(historyReads,0)
+ const archived=history(ref);
+ assert.equal(archived.headers['cache-control'],'no-store');assert.equal(archived.body.thought.text,text)
+ session='b'.repeat(64);assert.equal(history(ref).body.thought,null)
+ session='a'.repeat(64);now=T+7*86400000;assert.equal(history(ref).body.thought,null)
+ allowed=false;assert.equal(history(ref).status,403);allowed=true
  assert.deepEqual(readFileSync(file),before)
  allowed=false;assert.equal(request().status,403);allowed=true
  ready=false;assert.equal(request().status,409);ready=true

@@ -207,7 +207,7 @@ import { createSocialPolicyGate, currentDmConsent } from './lib/social-policy-ga
 import { createSocialContextAssembler } from './lib/social-context-assembler.mjs'
 import { createSocialInteractionCoordinator } from './lib/social-interaction-coordinator.mjs'
 import { createLifeMemoryCoordinator, assertLifeOutboxReadable } from './lib/life-memory-coordinator.mjs'
-import {createUniversalLifeEpisodes} from './lib/life-universal-episodes.mjs'
+import {createUniversalLifeEpisodes,lifeEpisodeCommentReceiptRef} from './lib/life-universal-episodes.mjs'
 import {lifeSubagentHandoff,dmContactFollowCandidates,validateSubagentNextAction,subagentActionMenu} from './lib/life-subagent-continuity.mjs'
 import {lifeVideoGate} from './lib/life-pace-policy.mjs'
 import {createLifeActionAttribution} from './lib/life-action-attribution.mjs'
@@ -5516,7 +5516,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   const hostText = (llm, prompt, custom, maxChars, timeoutMs, {cancelOnPause=false,standalone=false,resolvedRoute=false,debugScene='host-text',effortSource='resolved-route',probeSignal,probePhase}={}) => {
     if(!standalone&&!platformReady())throw Error(platformMessage())
     if(cancelOnPause&&cfg.masterEnabled!==true)throw Error('大肥鱼已暂停，不启动后台模型调用')
-    const debugObserver=rawModelDebug.observer({scene:debugScene,effortSource,accountScope:trustedLifeAccountTag()})
+    const debugObserver=debugScene==='behaviorDecision'||debugScene==='life-private'?undefined:rawModelDebug.observer({scene:debugScene,effortSource,accountScope:trustedLifeAccountTag()})
     const invoke=signal=>runHostModelText({
       debugObserver,llm, prompt, selection:resolvedRoute?{}:hostSelection(), custom:resolvedRoute?custom:withDefaultModelEffort(cfg,custom), maxChars, timeoutMs, signal:signal??probeSignal, probePhase,
     })
@@ -5593,7 +5593,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     }
     return false
   }
-  async function invokeMemoryPrompt(promptText,maxChars=4200,{consolidation=false,isCurrent=()=>true}={}) {
+  async function invokeMemoryPrompt(promptText,maxChars=4200,{consolidation=false,isCurrent=()=>true,privateLife=false}={}) {
     const start=Date.now(),expectedScope=trustedLifeAccountTag(),mode=getSessionIntegration(),epoch=accountBinding.generation()
     const standalone=localMemoryReady()&&!platformReady()
     const route=consolidation&&!standalone?'reflection':'memory'
@@ -5603,7 +5603,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     // the platform-only automaticSession scope (which is unavailable offline).
     const stillCurrent=()=>{const p=getSessionIntegration();const generationCurrent=p.mode===mode.mode&&p.revision===mode.revision&&accountBinding.generation()===epoch
       return generationCurrent&&(standalone?mode.mode==='memory-foundation'&&!platformReady():automaticSession.current())&&isCurrent()}
-    const work=()=>{if(!stillCurrent()||standalone&&!standaloneMemoryModelReady())throw sessionIntegrationPaused();return invokeMemoryPromptRaw(promptText,maxChars,{standalone,route,consolidation,onRoute:value=>{attemptedRoute=value}})}
+    const work=()=>{if(!stillCurrent()||standalone&&!standaloneMemoryModelReady())throw sessionIntegrationPaused();return invokeMemoryPromptRaw(promptText,maxChars,{standalone,route,consolidation,privateLife,onRoute:value=>{attemptedRoute=value}})}
     try{const output=standalone?await lifeResourceScheduler.runOwnerMemory(work,{waitMs:20_000}):await lifeResourceScheduler.run({lane:'background',resources:{model:1},waitMs:20_000},work)
       if(!stillCurrent())throw sessionIntegrationPaused()
       modelInvocationJournal.record({scene:route,trigger:'memory',expectedScope,durationMs:Date.now()-start,
@@ -5614,7 +5614,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         provider:attemptedRoute?.provider||'',
         model:attemptedRoute?.model||'',reasoningEffort:attemptedRoute?attemptedRoute.reasoningEffort??null:undefined,error});throw error}
   }
-  async function invokeMemoryPromptRaw(promptText,maxChars=4200,{standalone=false,route='memory',consolidation=false,onRoute=()=>{}}={}) {
+  async function invokeMemoryPromptRaw(promptText,maxChars=4200,{standalone=false,route='memory',consolidation=false,privateLife=false,onRoute=()=>{}}={}) {
     refreshCfg()
     const cancelOnPause=consolidation||automaticSession.scopedRevision?.()!==undefined
     if(cancelOnPause&&cfg.masterEnabled!==true)throw Error('大肥鱼已暂停，不启动后台模型调用')
@@ -5628,7 +5628,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       onRoute(actual)
       recordModelTask(stateDir,route)
       const prompt=boundedText(String(promptText),16500)
-      return hostText(native,prompt,actual,maxChars,35_000,{standalone,cancelOnPause,resolvedRoute:true,debugScene:route,effortSource:taskModelEffortSource(cfg,route,actual)})
+      return hostText(native,prompt,actual,maxChars,35_000,{standalone,cancelOnPause,resolvedRoute:true,debugScene:privateLife?'life-private':route,effortSource:taskModelEffortSource(cfg,route,actual)})
     }
     throw hostUnavailable()
   }
@@ -7956,7 +7956,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     catch{log('公开评论真实文字经历待补偿（不含正文）')}
     if(current())try{
       const sourceRef=createHash('sha256').update(verifiedLifeActionEvent(proof).key).digest('hex').slice(0,16)
-      lifeAgentEvents.recordVerifiedCompletion({kind:proof.action,sourceRef})
+      lifeAgentEvents.recordVerifiedCompletion({kind:proof.action,sourceRef,commentReceiptRef:lifeEpisodeCommentReceiptRef(proof.accountTag,proof.commentReceiptId)})
     }catch{log('已核验公开评论完成契机待补偿')}
     if(admitted&&typeof admitted==='object')Object.defineProperty(admitted,'publicWordsAdmitted',{value:publicWordsAdmitted})
     return admitted
@@ -8180,7 +8180,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         // Reuse the existing verified, tool-free standalone memory model and
         // its owner-memory resource slot; do not fabricate a platform scope.
         if(!standaloneMemoryModelReady())throw Error('life-local-model-unavailable')
-        const result=await invokeMemoryPrompt(prompt,maxChars,{isCurrent:()=>localOwnerContactScope()===scope})
+        const result=await invokeMemoryPrompt(prompt,maxChars,{isCurrent:()=>localOwnerContactScope()===scope,privateLife:true})
         if(!isLocalLifeWillingnessScope(scope)||localOwnerContactScope()!==scope)throw sessionIntegrationPaused()
         return result
       }
@@ -12091,7 +12091,16 @@ logger:{warn:m=>log('社交意图：'+m)}
       catch(e){return sendJson(res,500,{ok:false,error:'中断动作复核失败：'+String(e?.message||e).slice(0,100)})}
     }
     if(req.method==='GET'&&path==='/api/bili-duty/life-opportunities'){
-      if(url.searchParams.get('view')==='thoughts'){
+      const thoughtView=url.searchParams.get('view')
+      if(thoughtView==='thought-history'){
+        const headers={'cache-control':'no-store'}
+        if(!explicitManagementIntent(req)||!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||'')))
+          return sendJson(res,403,{ok:false,error:'仅允许主人本机管理中心查看历史想法'},headers)
+        const ref=url.searchParams.get('ref')
+        if(!/^[a-f0-9]{16}$/.test(ref||''))return sendJson(res,400,{ok:false,error:'想法引用无效'},headers)
+        return sendJson(res,200,{ok:true,thought:autonomousPlanner.inspectInstantThoughtHistory(ref)},headers)
+      }
+      if(thoughtView==='thoughts'){
         if(!explicitManagementIntent(req))return sendJson(res,403,{ok:false,error:'仅允许管理中心同源读取自主想法'})
         try{
           refreshCfg()
@@ -13140,12 +13149,12 @@ logger:{warn:m=>log('社交意图：'+m)}
         const watchSnapshot=ownedSelectionSnapshot({includeOwnerWatches:true})
         const watched=watchSnapshot.ok===true?watchSnapshot.rows:[]
         if(timelineScope&&timelineScope===trustedLifeAccountTag()&&timelineGeneration===accountBinding.generation()){
-          const ledger=readLifeDiagnostic('事件',()=>lifeAgentEvents?.status({includeSharedVideoRefs:true}),null)
+          const ledger=readLifeDiagnostic('事件',()=>lifeAgentEvents?.status({includeSharedVideoRefs:true,includeDiaryRefs:true}),null)
           videoRounds=ledger?.recentVideoRounds||[]
           lifeDecisions=ledger?.timeline||[]
           sharedVideoEvidence=readLifeDiagnostic('分享视频',()=>lifeSharedBiliLinks.diaryVideoEvidence(lifeDecisions.map(row=>row.sharedVideoRef).filter(Boolean),timelineScope),[])
           if(timelineScope!==trustedLifeAccountTag()||timelineGeneration!==accountBinding.generation())sharedVideoEvidence=[]
-          episodeRows=readLifeDiagnostic('经历',()=>universalLifeEpisodes?.list({limit:20,includeClosed:true,publicBvids:watched.map(row=>row.bvid)})||[],[])
+          episodeRows=readLifeDiagnostic('经历',()=>universalLifeEpisodes?.list({limit:20,includeClosed:true,includeCommentReceiptRefs:true,publicBvids:watched.map(row=>row.bvid)})||[],[])
           explorationEvidence=readLifeDiagnostic('契机',()=>lifeOpportunities?.timelineEvidence({days,limit:300,includeObservationRefs:true})||[],[])
           // Join only operation IDs from the original verified receipt ledgers.
           const observationRefs=explorationEvidence.filter(row=>row.observationId)
@@ -13158,7 +13167,15 @@ logger:{warn:m=>log('社交意图：'+m)}
           ownerWatchEvidence=readLifeDiagnostic('主人观察经历',()=>lifeMemory?.ownerWatchEvidence({accountTag:timelineScope,ownerWatches:observationRefs.length?[...ownerWatches,...observationRefs]:ownerWatches})||[],[])
           if(timelineScope!==trustedLifeAccountTag()||timelineGeneration!==accountBinding.generation())ownerWatchEvidence=[]
         }else lifeDiagnosticFailures.clear()
-        const rows=buildLifeTimeline({watched,ownerWatches:watchSnapshot.ownerWatches||[],videoRounds,lifeDecisions,comments,emotionHistory:emotion.history,relationshipRows:relationships,episodes:episodeRows,explorationEvidence,sharedVideoEvidence,ownerWatchEvidence,days,limit:160})
+        const timelineCurrent=()=>timelineScope===trustedLifeAccountTag()&&timelineGeneration===accountBinding.generation()&&(!timelineScope||!accountBinding.status().blocked)
+        let discussionRefs=new Map()
+        if(timelineScope&&timelineCurrent())try{
+          discussionRefs=await commentInteract.diaryDiscussionRefs({rows:comments,accountUid:String(accountBinding.status().activeUid||'')})
+        }catch{}
+        if(!timelineCurrent())return sendJson(res,409,{ok:false,error:'生活手账账号已改变，请刷新'},{'cache-control':'no-store'})
+        const diaryComments=comments.map(row=>({...row,commentReceiptRef:lifeEpisodeCommentReceiptRef(timelineScope,row.rpid),
+          actionRef:discussionRefs.get(row.bvid+':'+row.rpid)}))
+        const rows=buildLifeTimeline({watched,ownerWatches:watchSnapshot.ownerWatches||[],videoRounds,lifeDecisions,comments:diaryComments,emotionHistory:emotion.history,relationshipRows:relationships,episodes:episodeRows,explorationEvidence,sharedVideoEvidence,ownerWatchEvidence,days,limit:160})
         const continuity=groupLifeTimeline(rows)
         const counts=Object.fromEntries(['video','video-round','life-read','life-write','life-reflection','life-rest','life-action','comment','life-idle','life-consider','emotion','relationship'].map(k=>[k,rows.filter(row=>row.type===k).length]))
         return sendJson(res,200,{ok:true,days,rows,continuity,counts,commentReadiness,privacy:'仅展示公开经历与情绪类别；不展示私信正文或私人画像内容。未出现的动作不能据此推断发生过。'})

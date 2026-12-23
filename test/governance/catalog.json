@@ -3500,6 +3500,13 @@
       "date": "2026-12-19"
     },
     {
+      "file": "v280-dev16-life-action-origin.test.mjs",
+      "oldCheck": "assert.match(js,/liveVideoObserve\\?'Life 自主观看画面（回执待确认）':showInner\\?'鱼鱼自主选择 · 独处与思考':latest\\?lifeOriginLabel\\(plan\\)/)",
+      "newCheck": "assert.match(js,/liveVideoObserve\\?'Life 自主观看画面（回执待确认）':showInner\\?'鱼鱼自主选择 · 独处与思考':latest\\?lifeOriginLabel\\(actionPlan\\)/)",
+      "reason": "依据当前动作复用同一执行计划来源，保留实时视觉和独处来源判断，避免将父动作来源套给续章。",
+      "date": "2026-12-22"
+    },
+    {
       "file": "dev13-host-home-episode.test.mjs",
       "oldCheck": "assert.equal(Boolean(option),scenario!=='disabled');assert.ok(!prompt.includes(thought));assert.doesNotMatch(prompt,/intention_updates/);assert.doesNotMatch(prompt,/【本次精确公开观察交流背景】/)",
       "newCheck": "assert.equal(Boolean(option),scenario!=='disabled');assert.ok(!prompt.includes(thought));assert.match(prompt,/仅新增，不提供已有想法或引用/);assert.doesNotMatch(prompt,/【本次精确公开观察交流背景】/)",

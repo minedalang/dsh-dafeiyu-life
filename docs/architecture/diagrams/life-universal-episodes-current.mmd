@@ -1,3 +1,4 @@
+%% 生活流只连接独立手账回执中的同次执行；公开评论按原提交回执合并。历史即时正文只读本机七天，不回流模型、备份或诊断。 行动树按最近选择与执行引用识别回执；已打开的历史正文到期清除。
 %% 2.8.7-dev.5 维护者批准：原公开评论日额度 SQLite 同一原子占用按顶层/回复独立最短间隔（各默认及最低5分钟，可调高）；跨重启/跨日，失败/未知尝试保留，原判重/回执不变；冷却拒绝为未派发并释放准确占位，不新增调度、公开权限或模型调用。旧时间未知不补造。
 %% 收口：原单条即时恢复检查点原子保存、同作用域读回核验，删除失败不在当前进程复活；保留想法主动引用与已提交生命周期共用稳定匿名摘要，生活流不恢复历史正文。
 %% 本轮诊断接续：本地选择记录实际提供的即时想法引用；主人重新考虑语境关联真实结果；长期想法成功提交后记录同作用域匿名生命周期，不保存旧正文，不回流模型。
@@ -460,7 +461,7 @@ flowchart TB
 %% @code firstOther | lib/autonomous-planner.mjs | const good=new Map([
 %% @code eligible | lib/life-episode-entrypoints.mjs | export function eligibleLifeEpisodeSources
 %% @code record | lib/life-universal-episodes.mjs | export function createUniversalLifeEpisodes
-%% @code context | lib/life-universal-episodes.mjs | const view=(e,publicVideos)=>
+%% @code context | lib/life-universal-episodes.mjs | const view=(e,publicVideos,includeCommentReceiptRefs=false)=>
 %% @code due | lib/life-universal-episodes.mjs | const due=(
 %% @code menu | lib/autonomous-planner.mjs | action:'resume_episode'
 %% @code read | lib/autonomous-planner.mjs | const continueLifeRead=async
@@ -849,7 +850,8 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code innerReceipt135 | lib/life-decision-trace.mjs | export function projectInnerLifeReceipt(
 %% @code innerReceipt135 | lib/autonomous-planner.mjs | const traceInnerLifePersistence=
 %% @code thoughtLedger135 | lib/life-opportunities.mjs | const retainedThoughts=expectedAccount=>
-%% @code thoughtHome135 | index.js | url.searchParams.get('view')==='thoughts'
+%% @code thoughtHome135 | index.js | thoughtView==='thoughts'
+%% @code thoughtHome135 | index.js | thoughtView==='thought-history'
 %% @code thoughtHome135 | lib/management-console.js | const renderLifeInnerThoughts=
   ownerExpression136["原通知 ID + 同绑定连续完整宿主轮次 → 表达观察及原尝试行有界摘要引用；当前原消息精确私域回读，不等于送达或主人事实"]
   ownerHandoff108 -.->|仅实际宿主事件；不新增唤醒| ownerExpression136

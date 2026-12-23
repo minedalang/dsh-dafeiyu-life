@@ -70,7 +70,7 @@ test('safe diagnosis is exported through existing reports/ without modifying own
 test('Life action tree prioritizes recent real executed video step above parent plan',()=>{
  const ui=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
  assert.match(ui,/const startedActions=steps\.filter\(x=>x\.type==='action-start'\)/)
- assert.match(ui,/const actions=\[showInner\?'consider_inner_life':null,actionStep\?\.action,actionStep\?\.kind,plan\?\.action/)
+ assert.match(ui,/const actionBoundary=steps\.findLast\(step=>step===actionStep\|\|step===choiceStep/)
  assert.match(ui,/x\.action===selected/)
  const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
  assert.match(html,/<details id="life-video-attempt-panel"[^>]*><summary>最近视觉尝试/)
@@ -85,8 +85,8 @@ test('Life action tree prioritizes recent real executed video step above parent 
 // a live observation is an in-flight overlay, never a verified watch.
 test('Life action tree selects newest executed video step, preserving live override',()=>{
  const ui=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
- const start=ui.indexOf("      const startedActions=steps.filter(x=>x.type==='action-start');")
- const end=ui.indexOf('      const result=steps.slice().reverse()',start)
+ const start=ui.indexOf("      const isTreeAction=action=>")
+ const end=ui.indexOf('      const now=Date.now(),age=',start)
  assert.ok(start>0&&end>start,'missing runtime Life action selection block')
  const logic=ui.slice(start,end)
  const choose=vm.runInNewContext(`(steps,plan,lifeTreeGroups,liveVideoObserve,innerLife=null)=>{
@@ -96,19 +96,28 @@ test('Life action tree selects newest executed video step, preserving live overr
    const $=()=>null;
    const lifeOriginLabel=()=>'';
    ${logic}
-   return selected;
+   return {selected,receipt:result?.result};
  }`)
  const groups=[{items:[['inspect_exploration','核实视频'],['observe_video','观看视频画面'],['focus_video','局部复查视频画面'],['consider_inner_life','独处与思考']]}]
  const plan={action:'inspect_exploration'}
+ assert.equal(choose([],undefined,groups,null).selected,'')
  const one=[{type:'action-start',action:'inspect_exploration'},
             {type:'action-start',action:'observe_video'}]
- assert.equal(choose(one,plan,groups,null),'observe_video')
- assert.equal(choose([...one,{type:'action-start',action:'focus_video'}],plan,groups,null),'focus_video')
- assert.equal(choose([one[0]],plan,groups,null),'inspect_exploration')
- assert.equal(choose([one[0]],plan,groups,{kind:'video-observe'}),'observe_video')
+ assert.equal(choose(one,plan,groups,null).selected,'observe_video')
+ assert.equal(choose([...one,{type:'action-start',action:'focus_video'}],plan,groups,null).selected,'focus_video')
+ assert.equal(choose([one[0]],plan,groups,null).selected,'inspect_exploration')
+ assert.equal(choose([one[0]],plan,groups,{kind:'video-observe'}).selected,'observe_video')
  const inner={type:'model-choice',action:'consider_inner_life',code:'valid'}
- assert.equal(choose([...one,inner],plan,groups,null,{latestChoice:true}),'consider_inner_life')
- assert.equal(choose([...one,inner],plan,groups,{kind:'video-observe'},{latestChoice:true}),'observe_video')
- assert.equal(choose([...one,inner,{type:'action-start',action:'focus_video'}],plan,groups,null,{latestChoice:true}),'focus_video')
- assert.equal(choose([...one,{...inner,code:'invalid'}],plan,groups,null),'observe_video')
+ assert.equal(choose([...one,inner],plan,groups,null,{latestChoice:true}).selected,'consider_inner_life')
+ assert.equal(choose([...one,inner],plan,groups,{kind:'video-observe'},{latestChoice:true}).selected,'observe_video')
+ assert.equal(choose([...one,inner,{type:'action-start',action:'focus_video'}],plan,groups,null,{latestChoice:true}).selected,'focus_video')
+ assert.equal(choose([...one,{...inner,code:'invalid'}],plan,groups,null).selected,'observe_video')
+ const oldRef='a'.repeat(16),newRef='b'.repeat(16);
+ const firstStart={type:'action-start',action:'observe_video',actionRef:oldRef};
+ const firstReceipt={type:'action-result',action:'observe_video',actionRef:oldRef,result:'visual-read-verified'};
+ const newChoice={type:'model-choice',action:'observe_video',code:'valid',actionRef:newRef};
+ const ownReceipt={type:'action-result',action:'observe_video',actionRef:newRef,result:'visual-read-verified'};
+ assert.equal(choose([firstStart,firstReceipt,newChoice,firstReceipt],plan,groups,null).receipt,undefined)
+ assert.equal(choose([firstStart,firstReceipt,newChoice,ownReceipt],plan,groups,null).receipt,ownReceipt.result)
+ assert.equal(choose([firstStart,firstReceipt,newChoice,ownReceipt],plan,groups,{kind:'video-observe'}).receipt,undefined)
 })

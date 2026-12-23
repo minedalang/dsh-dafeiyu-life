@@ -62,15 +62,15 @@ class Element{
  getBoundingClientRect(){return {width:1040,left:0,right:1040,top:0,bottom:300}}
  focus(){} scrollIntoView(){}
 }
-test('actual panorama renderer: range, timestamp selection, journal linkage, expiry, evidence failure and clear',()=>{
+test('actual panorama renderer: range, timestamp selection, journal linkage, expiry, evidence failure and clear',async()=>{
  const ids=Object.fromEntries([...html.matchAll(/id="([^"]+)"/g)].map(x=>[x[1],new Element('div',x[1])]))
  assert.equal(ids['life-panorama-journal-scope'],undefined,'retired range/near control is not part of V8')
  const buttons=[30,120,1440,10080].map(n=>{const el=new Element('button');el.dataset.panoramaSpan=String(n);return el})
  const node=(tag,value='',cls='')=>{const el=new Element(tag);el.className=cls;el.textContent=value;return el}
- let filters=0;let message='';let opened=[];let matching=true
+ let filters=0;let message='';let opened=[];let matching=true;let historyResolve,expireHistory
  class Clock extends Date{static now(){return NOW}}
  const body=new Element('body');let hovered=null,hitTestAfterRedraw=false
- const ctx={document:{body,querySelector:sel=>body.querySelector(sel),createElementNS:(_,tag)=>new Element(tag),createDocumentFragment:()=>new Element('fragment'),querySelectorAll:()=>buttons,elementFromPoint:()=>hitTestAfterRedraw?ids['life-panorama-chart'].querySelectorAll('[data-pan-key]').find(el=>el.dataset.panKey===hovered?.dataset.panKey):hovered,activeElement:null},$:(id)=>ids[id],Date:Clock,node,add:(el,...child)=>{el.append(...child);return el},info:v=>node('p',v),window:{innerWidth:400,innerHeight:400,matchMedia:()=>({matches:true})},applyJournalFilter:()=>{filters++},message:s=>message=s,galleryForTimelineButton:b=>matching&&b.dataset.galleryId==='a'.repeat(32)?{id:b.dataset.galleryId,images:[{file:'fixture.jpg'}]}:null,openLifeGallery:r=>opened.push(r.id),closeLifeGallery:()=>opened.push('close')}
+ const ctx={document:{body,querySelector:sel=>body.querySelector(sel),createElementNS:(_,tag)=>new Element(tag),createDocumentFragment:()=>new Element('fragment'),querySelectorAll:()=>buttons,elementFromPoint:()=>hitTestAfterRedraw?ids['life-panorama-chart'].querySelectorAll('[data-pan-key]').find(el=>el.dataset.panKey===hovered?.dataset.panKey):hovered,activeElement:null},$:(id)=>ids[id],Date:Clock,node,add:(el,...child)=>{el.append(...child);return el},info:v=>node('p',v),window:{innerWidth:400,innerHeight:400,matchMedia:()=>({matches:true})},applyJournalFilter:()=>{filters++},loadPanoramaHistoryThought:()=>new Promise(resolve=>{historyResolve=resolve}),setTimeout:fn=>{expireHistory=fn;return 1},clearTimeout:()=>{expireHistory=null},message:s=>message=s,galleryForTimelineButton:b=>matching&&b.dataset.galleryId==='a'.repeat(32)?{id:b.dataset.galleryId,images:[{file:'fixture.jpg'}]}:null,openLifeGallery:r=>opened.push(r.id),closeLifeGallery:()=>opened.push('close')}
  const ui=vm.runInNewContext(src.slice(start,end)+'\nlifePanorama',ctx)
  const chart=ids['life-panorama-chart'],history=ids['life-panorama-thought-history']
  ui.setDiary([{id:'video-a',at:at(10),type:'life-visual',label:'视频观察',title:'精确的观察'},{id:'video-b',at:at(20),type:'life-visual',label:'视频观察',title:'别的观察'},{at:at(60),type:'life-consider',label:'主动交流',title:'主 Session 已受理',detail:'未确认送达'},{at:at(90),type:'life-read',title:'公开资料'},{at:at(45),type:'video',dateOnly:true,title:'不绘制'}])
@@ -88,27 +88,41 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  assert.ok(allNodes(chart).every(e=>e.tagName!=='title'&&!Object.hasOwn(e.attrs,'title')),'no native chart tooltips')
  const instantMarker=hover('instant-current');assert.equal(tip.hidden,false);assert.match(tip.textContent,/<img onerror=alert\(2\)>真实经历之后的即时念头/);assert.match(tip.textContent,/形成于/);assert.equal(instantMarker.attrs['aria-describedby'],tip.id);assert.ok(parseFloat(tip.style.left)+tip.offsetWidth<=392);assert.ok(parseFloat(tip.style.top)+tip.offsetHeight<=392)
  blur();assert.equal(tip.hidden,true);assert.equal(tip.textContent,'');assert.equal(instantMarker.attrs['aria-describedby'],undefined)
- const ref='c'.repeat(16),flowKey='flow-'+ref+'-'+at(6)+'-observe_video';
- ui.setFlow([{thoughtFlow:{events:[{type:'context-evidence',kind:'instant-thought',code:'accepted',at:at(8),instantRef:ref},{type:'model-choice',at:at(7),action:'observe_video',instantRef:ref,thoughtLink:'instant'},{type:'action-result',at:at(6),action:'observe_video',result:'verified'}]}}]);
+ const ref='c'.repeat(16),actionRef='f'.repeat(16),flowKey='flow-'+ref+'-'+actionRef;
+ ui.setFlow([{thoughtFlow:{events:[{type:'context-evidence',kind:'instant-thought',code:'accepted',at:at(8),instantRef:ref},{type:'model-choice',at:at(7),action:'observe_video',instantRef:ref,thoughtLink:'instant',actionRef},{type:'action-result',at:at(6),action:'observe_video',result:'verified',actionRef},{type:'execution-result',at:at(5),action:'observe_video',result:'verified',actionRef}]}}]);
+ assert.equal(find(flowKey),undefined,'trace alone cannot create an action endpoint');
+ ui.setDiary([{id:'actual',at:at(10),type:'life-visual',title:'精确的观察',label:'视频观察',actionRef}]);
  const historyMarker=find('instant-history-'+ref),link=find(flowKey);assert.ok(historyMarker);assert.equal(link.attrs.visibility,'hidden');
  chart.listeners.pointermove({target:{closest:sel=>sel==='[data-pan-key]'?historyMarker:null},clientX:20,clientY:20});assert.equal(link.attrs.visibility,'visible');
  chart.listeners.pointermove({target:{closest:()=>link},clientX:20,clientY:20});assert.equal(link.attrs.visibility,'visible');
  chart.listeners.click({target:{closest:()=>link}});blur();assert.equal(link.attrs.visibility,'visible');assert.equal(link.attrs['aria-pressed'],'true');
- chart.listeners.click({target:{closest:()=>link}});assert.equal(link.attrs.visibility,'hidden');ui.setFlow([]);assert.equal(find(flowKey),undefined);
+ chart.listeners.click({target:{closest:()=>link}});assert.equal(link.attrs.visibility,'hidden');
+ chart.listeners.click({target:{closest:()=>historyMarker}});assert.match(ids['life-panorama-detail-content'].textContent,/正在读取本机正文/);
+ historyResolve({thought:{at:at(8)-1,expiresAt:NOW+10000,text:'<strong>本机正文</strong>'}});await Promise.resolve();
+ assert.match(ids['life-panorama-detail-content'].textContent,/<strong>本机正文<\/strong>/);
+ expireHistory();assert.match(ids['life-panorama-detail-content'].textContent,/未留存或已到期/);
+ const dialog=ids['life-panorama-detail-dialog'];dialog.close();
+ chart.listeners.click({target:{closest:()=>find('instant-history-'+ref)}});dialog.close();
+ historyResolve({thought:{text:'LATE PRIVATE RESPONSE'}});await Promise.resolve();
+ assert.equal(ids['life-panorama-detail-content'].textContent,'');
+ ui.setFlow([{steps:[{type:'model-choice',at:at(7),action:'observe_video',thoughtLink:'retained',retainedRef:'e'.repeat(16),actionRef},
+   {type:'action-result',at:at(5),action:'observe_video',result:'verified',actionRef}]}]);
+ assert.equal(chart.querySelectorAll('[data-pan-key]').filter(el=>el.dataset.panKey.startsWith('retained-history-')).length,0);
+ assert.equal(find(flowKey),undefined);ui.setFlow([]);
 
  const retainedRef='d'.repeat(16),releasedRef='e'.repeat(16);
  ui.setThoughts([{...retained[0],ref:retainedRef}],{...instant,restartSaved:true});
  ui.setFlow([{thoughtFlow:{events:[
  {type:'context-evidence',kind:'retained-thought-lifecycle',code:'retained',retainedRef,at:at(110)},
  {type:'context-evidence',kind:'retained-thought-lifecycle',code:'revised',retainedRef,at:at(30)},
- {type:'model-choice',action:'observe_video',thoughtLink:'retained',retainedRef,at:at(9)},
- {type:'action-result',action:'observe_video',result:'verified',at:at(8)},
+ {type:'model-choice',action:'observe_video',thoughtLink:'retained',retainedRef,at:at(9),actionRef},
+ {type:'action-result',action:'observe_video',result:'verified',at:at(8),actionRef},
  {type:'context-evidence',kind:'retained-thought-lifecycle',code:'released',retainedRef:releasedRef,at:at(6),text:'FORGOTTEN'}]}}]);
  assert.match(ids['life-panorama-instant-status'].textContent,/已保存重启检查点/);
- hover('retained-r');const retainedLink=find('flow-'+retainedRef+'-'+at(8)+'-observe_video');assert.ok(retainedLink);assert.equal(retainedLink.attrs.visibility,'visible');
+ hover('retained-r');const retainedLink=find('flow-'+retainedRef+'-'+actionRef);assert.ok(retainedLink);assert.equal(retainedLink.attrs.visibility,'visible');
  chart.listeners.click({target:{closest:()=>find('retained-r')}});assert.match(ids['life-panorama-detail-content'].textContent,/关联活动时间线/);assert.match(ids['life-panorama-detail-content'].textContent,/保留想法生命周期/);ids['life-panorama-detail-dialog'].close();
  const released=find('retained-history-'+releasedRef+'-'+at(6)+'-released');assert.ok(released);chart.listeners.click({target:{closest:()=>released}});assert.match(ids['life-panorama-detail-content'].textContent,/正文不还原/);assert.doesNotMatch(ids['life-panorama-detail-content'].textContent,/FORGOTTEN/);ids['life-panorama-detail-dialog'].close();
- ui.setFlow([]);ui.setThoughts(retained,instant);ids['life-panorama-now'].listeners.click();
+ ui.setFlow([]);ui.setDiary([{id:'video-a',at:at(10),type:'life-visual',label:'视频观察',title:'精确的观察'},{id:'video-b',at:at(20),type:'life-visual',label:'视频观察',title:'别的观察'},{at:at(60),type:'life-consider',label:'主动交流',title:'主 Session 已受理',detail:'未确认送达'},{at:at(90),type:'life-read',title:'公开资料'},{at:at(45),type:'video',dateOnly:true,title:'不绘制'}]);ui.setThoughts(retained,instant);ids['life-panorama-now'].listeners.click();
  hover('created-r');assert.match(tip.textContent,/修订前正文未保留/);assert.doesNotMatch(tip.textContent,/当前版本/)
  hover('revised-r');assert.match(tip.textContent,/当前版本/)
  const currentVersion=hover('retained-r');assert.match(tip.textContent,/当前版本/);assert.ok(currentVersion.children.some(e=>e.tagName==='rect'&&e.attrs['pointer-events']==='all'))
@@ -201,10 +215,10 @@ test('retained lifecycle and exact voluntary action links remain anonymous, incl
   {type:'action-result',action:'participate_discussion',result:'discussion-choice-delegated',actionRef,at:at(6)},
   {type:'context-evidence',kind:'retained-thought-lifecycle',code:'released',retainedRef:b,at:at(5)}];
  const confirmation={type:'execution-result',action:'participate_discussion',delivery:'public-observed',actionRef,at:at(4)};
- const result=projection.flow([{thoughtFlow:{events:[confirmation]}},{thoughtFlow:{events}}]);
+ const result=projection.flow([{trigger:'comment-public-check',thoughtFlow:{events:[confirmation]}},{thoughtFlow:{events}}]);
  assert.deepEqual(clone(result.retained.map(r=>r.code)),['retained','revised','released']);
- assert.equal(result.links.length,4);assert.equal(result.links.filter(r=>r.ref===b&&r.explicit).length,2);
- assert.equal(result.links.filter(r=>r.ref===a&&!r.explicit).length,2);
+ assert.equal(result.links.length,2);assert.equal(result.links.filter(r=>r.ref===b&&r.explicit).length,1);
+ assert.equal(result.links.filter(r=>r.ref===a&&!r.explicit).length,1);assert.ok(result.links.every(link=>link.delivery==='public-observed'));
  assert.doesNotMatch(JSON.stringify(result),/PRIVATE/);
  assert.equal(projection.flow([{thoughtFlow:{events,incomplete:true}}]).links.length,0);
  assert.equal(projection.flow([{steps:[{...events[2],thoughtLink:'not-proposed'},events[3]]}]).links.some(r=>r.ref===b),false);
