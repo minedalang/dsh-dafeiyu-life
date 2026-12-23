@@ -42,7 +42,7 @@ import { growthSuggestionPrompt, parseGrowthSuggestion, growthSuggestionIssue } 
 import {readVideoDiscussionDiagnostics,discussionAccountTag} from './lib/video-discussion-diagnostics.mjs'
 import {currentLifeAccountScope} from './lib/account-life-scope.mjs'
 import {createAccountSocialGrants} from './lib/account-social-grants.mjs'
-import {createLifeOpportunities,normalizeLifePublicTopic,assertLifeOpportunityStorageReadable} from './lib/life-opportunities.mjs'
+import {createLifeOpportunities,normalizeLifePublicTopic,assertLifeOpportunityStorageReadable,retainedThoughtReference} from './lib/life-opportunities.mjs'
 import {withLifeVideoVisualLease} from './lib/life-planner-atomic.mjs'
 import {createLifeSharedBiliLinks} from './lib/life-shared-bili-links.mjs'
 import {canReadSharedLinkFromSender} from './lib/life-shared-link-policy.mjs'
@@ -12102,7 +12102,7 @@ logger:{warn:m=>log('社交意图：'+m)}
           const local=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||''))
           const instantThought=local?autonomousPlanner.inspectInstantThought({includeReference:true}):{state:'unavailable'}
           if(!current())return sendJson(res,409,{ok:false,error:'自主想法作用域已改变，请刷新'},{'cache-control':'no-store'})
-          return sendJson(res,200,{ok:true,instantThought,retainedThoughts:rows.map(({id,text,createdAt,updatedAt})=>({id,text,createdAt,updatedAt}))},{'cache-control':'no-store'})
+          return sendJson(res,200,{ok:true,instantThought,retainedThoughts:rows.map(({id,text,createdAt,updatedAt})=>({id,text,createdAt,updatedAt,ref:retainedThoughtReference(scope,id)}))},{'cache-control':'no-store'})
         }catch{return sendJson(res,500,{ok:false,error:'自主想法暂时无法读取'},{'cache-control':'no-store'})}
       }
       if(!platformReady()){

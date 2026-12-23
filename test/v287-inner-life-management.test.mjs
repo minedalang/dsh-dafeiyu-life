@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import vm from 'node:vm'
 import {createLifeDecisionTrace,projectInnerLifeReceipt} from '../lib/life-decision-trace.mjs'
-import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
+import {createLifeOpportunities,retainedThoughtReference} from '../lib/life-opportunities.mjs'
 const A='a'.repeat(16),B='b'.repeat(16),T=Date.UTC(2026,11,18,12)
 const temp=async(fn)=>{const dir=mkdtempSync(join(tmpdir(),'inner-life-management-'));try{await fn(dir)}finally{rmSync(dir,{recursive:true,force:true})}}
 const choice={type:'model-choice',action:'consider_inner_life',code:'valid',modelScene:'life-continuation',at:T}
@@ -48,7 +48,7 @@ test('narrow management route reads the same ledger, does not mutate it, is same
  const start=source.indexOf("      if(url.searchParams.get('view')==='thoughts'){"),end=source.indexOf('      if(!platformReady()){',start)
  assert.ok(start>0&&end>start)
  const read=vm.runInNewContext('(url,req,res)=>{'+source.slice(start,end)+'}',{
-  explicitManagementIntent:()=>allowed,refreshCfg:()=>{},trustedLifeAccountTag:()=>account,platformReady:()=>ready,
+  retainedThoughtReference,explicitManagementIntent:()=>allowed,refreshCfg:()=>{},trustedLifeAccountTag:()=>account,platformReady:()=>ready,
   accountBinding:{generation:()=>generation,status:()=>({blocked:false})},
   lifeOpportunities:{retainedThoughts:scope=>{const rows=store.retainedThoughts(scope);if(changeDuringRead){account=B;generation++}return rows}},
   autonomousPlanner:{inspectInstantThought:()=>{instantReads++;return {state:'current',text:'本机即时念头',at:T,phase:'motivation',receipt:'accepted'}}},
@@ -57,6 +57,8 @@ test('narrow management route reads the same ledger, does not mutate it, is same
  const request=()=>read(new URL('http://localhost/life-opportunities?view=thoughts'),{},{}),first=request()
  assert.equal(first.status,200);assert.equal(first.headers['cache-control'],'no-store')
  assert.equal(first.body.retainedThoughts[0].text,store.retainedThoughts(A)[0].text)
+ assert.equal(first.body.retainedThoughts[0].ref,retainedThoughtReference(A,store.retainedThoughts(A)[0].id))
+ assert.notEqual(retainedThoughtReference(A,store.retainedThoughts(A)[0].id),retainedThoughtReference(B,store.retainedThoughts(A)[0].id))
  assert.equal(first.body.instantThought.state,'unavailable');assert.equal(instantReads,0)
  const local=read(new URL('http://localhost/life-opportunities?view=thoughts'),{socket:{remoteAddress:'127.0.0.1'}},{})
  assert.equal(local.body.instantThought.text,'本机即时念头');assert.equal(instantReads,1)

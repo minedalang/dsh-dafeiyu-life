@@ -389,22 +389,22 @@ test('local owner choice is valid independently of host acceptance or a later so
  }
 })
 
-for(const scenario of ['contact','rest','forged-revise','invalid-action','generation','revoked','omit'])test('ordinary local choice may retain a new thought with an isolated private motivation snapshot: '+scenario,async t=>{
+for(const scenario of ['contact','rest','forged-revise','release','invalid-action','generation','revoked','omit'])test('ordinary local choice may retain a new thought with an isolated private motivation snapshot: '+scenario,async t=>{
  const prior='以前保留的独处想法',fresh='想找主人聊聊海洋里的声音'
  let x,reads=0
  x=plannerFixture(t,{extra:{getRetainedThoughts:tag=>{reads++;return x.ledger.retainedThoughts(tag)}},answer:p=>{
   assert.ok(reads>0);assert.ok(p.includes(prior)&&p.includes(x.ledger.retainedThoughts(SCOPE)[0].id));assert.match(p,/仅内部生活理解/)
   if(scenario==='generation')x.setGeneration(5)
   if(scenario==='revoked')x.cfg.ownerSpontaneousChatEnabled=false
-  return JSON.stringify({action:scenario==='invalid-action'?'reach_out_friend':scenario==='rest'?'skip':'talk_to_owner',...(scenario==='rest'?{}:{id:'owner-idle'}),...(scenario==='omit'?{}:{intention_updates:[{op:'retain',text:fresh},...(scenario==='forged-revise'?[{op:'release',id:x.ledger.retainedThoughts(SCOPE)[0].id}]:[])]})})
+  return JSON.stringify({action:scenario==='invalid-action'?'reach_out_friend':scenario==='rest'?'skip':'talk_to_owner',...(scenario==='rest'?{}:{id:'owner-idle'}),...(scenario==='omit'?{}:{intention_updates:[{op:'retain',text:fresh},...(['forged-revise','release'].includes(scenario)?[{op:'release',id:scenario==='forged-revise'?'unoffered-thought':x.ledger.retainedThoughts(SCOPE)[0].id}]:[])]})})
  }})
  assert.ok(x.ledger.updateThoughts({accountTag:SCOPE,offered:[],updates:[{op:'retain',text:prior}],isCurrent:()=>true}).ok)
  const result=await x.planner.tick()
  assert.equal(x.modelCalls,1);assert.ok(reads>0)
- assert.deepEqual(x.ledger.retainedThoughts(SCOPE).map(r=>r.text),['contact','rest'].includes(scenario)?[prior,fresh]:[prior])
+ assert.deepEqual(x.ledger.retainedThoughts(SCOPE).map(r=>r.text),scenario==='release'?[fresh]:['contact','rest'].includes(scenario)?[prior,fresh]:[prior])
  if(['contact','rest'].includes(scenario))assert.equal(result.thoughtReceipt.status,'saved')
  if(scenario==='forged-revise')assert.equal(result.thoughtReceipt.status,'rejected')
- assert.equal(x.ownerCalls,['contact','forged-revise','omit'].includes(scenario)?1:0)
+ assert.equal(x.ownerCalls,['contact','forged-revise','release','omit'].includes(scenario)?1:0)
  assert.ok(!JSON.stringify(x.traces).includes(fresh));assert.ok(!JSON.stringify(x.planner.status()).includes(fresh))
 })
 

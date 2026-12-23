@@ -246,7 +246,7 @@ test('未核验 Session 时跨重启仅接续自愿保留和真实历史，旧�
   return {action:'participate_discussion',id,bvid:BV,discussionRef:offer.choices[0].ref}
  },(prompt,id)=>{
   assert.match(prompt,new RegExp(retained));assert.doesNotMatch(prompt,new RegExp(fleeting))
-  assert.match(prompt,/仅当选择 consider_inner_life 时，才可用已提供的准确 ID 修订/);assert.match(prompt,/其他选择仍只能自愿新增/)
+  assert.match(prompt,/任何合法动作均可用已提供的准确 ID 修订/);assert.match(prompt,/想法去留独立于生活动作/)
   assert.deepEqual(menuFrom(prompt).find(row=>row.action==='socialize_public').choices,[{id,title:'真实作品',bvid:BV,directions:['read-for-possible-reply'],discussionPreviouslyRead:true}])
   assert.equal(x.reads.length,1);assert.equal(x.sent.length,0)
   return {action:'socialize_public',id}

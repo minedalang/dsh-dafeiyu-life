@@ -4,7 +4,7 @@ import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createHash} from 'node:crypto'
-import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
+import {retainedThoughtReference,createLifeOpportunities} from '../lib/life-opportunities.mjs'
 import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
 import {createMemoryRetriever} from '../lib/memory-retriever.mjs'
 import {attachVideoObservationReceipt,verifyEpisodeVideoVisual} from '../lib/life-episode-video-visual.mjs'
@@ -2281,7 +2281,7 @@ test('live Planner continuation can actually choose, retain, and expose the rece
  assert.equal(data.runs[0].innerLife.changed,1);assert.doesNotMatch(JSON.stringify(data),/慢慢理解这件事/)
 }))
 
-for(const scenario of ['contact','rest','invalid','forged','generation'])test('ordinary platform Life retains a new thought independently of its action: '+scenario,()=>temp(async dir=>{
+for(const scenario of ['contact','rest','invalid','forged','revise','generation'])test('ordinary platform Life retains a new thought independently of its action: '+scenario,()=>temp(async dir=>{
  let r,reads=0,ownerCalls=0
  const fresh='以后想和主人聊聊自己对海洋的看法'
  r=innerLifeRig(dir,{extra:{
@@ -2291,18 +2291,18 @@ for(const scenario of ['contact','rest','invalid','forged','generation'])test('o
  },reply:({p,store,revokeGeneration})=>{
   assert.ok(reads>0);const [old]=store.retainedThoughts(scope);assert.ok(p.includes(old.text)&&p.includes(old.id));assert.match(p,/仅内部生活理解/)
   if(scenario==='generation')revokeGeneration()
-  return {action:scenario==='rest'?'skip':'talk_to_owner',...(scenario==='rest'?{}:{id:scenario==='invalid'?'unoffered':'owner-idle'}),intention_updates:[{op:'retain',text:fresh},...(scenario==='forged'?[{op:'revise',id:old.id,text:'不应该生效'}]:[])]}
+  return {action:scenario==='rest'?'skip':'talk_to_owner',...(scenario==='rest'?{}:{id:scenario==='invalid'?'unoffered':'owner-idle'}),intention_updates:[{op:'retain',text:fresh},...(['forged','revise'].includes(scenario)?[{op:'revise',id:scenario==='forged'?'unoffered-thought':old.id,text:'已自愿修订的想法'}]:[])]}
  }})
  const out=await r.planner.tick()
  assert.equal(r.calls,1);assert.ok(reads>0)
- assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),['contact','rest'].includes(scenario)?[r.marker,fresh]:[r.marker])
- assert.equal(ownerCalls,['contact','forged'].includes(scenario)?1:0)
- if(['contact','rest'].includes(scenario))assert.equal(out.thoughtReceipt.status,'saved')
+ assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),scenario==='revise'?['已自愿修订的想法',fresh]:['contact','rest'].includes(scenario)?[r.marker,fresh]:[r.marker])
+ assert.equal(ownerCalls,['contact','forged','revise'].includes(scenario)?1:0)
+ if(['contact','rest','revise'].includes(scenario))assert.equal(out.thoughtReceipt.status,'saved')
  if(scenario==='forged')assert.equal(out.thoughtReceipt.status,'rejected')
  assert.ok(!JSON.stringify(r.planner.status()).includes(fresh))
 }))
 
-for(const scenario of ['retain','forged','generation'])test('ordinary Episode stop may retain a new thought, with private motivation: '+scenario,()=>temp(async dir=>{
+for(const scenario of ['retain','forged','release','generation'])test('ordinary Episode stop may retain a new thought, with private motivation: '+scenario,()=>temp(async dir=>{
  let r,reads=0
  const old='以前想了解纸飞机的气流',fresh='想下次从新的角度观察飞行'
  r=rig(dir,{native:true,primaryChoice:()=>({action:'browse_home'}),seedThoughts:[old],choices:['stop'],searchMemory:{
@@ -2311,12 +2311,12 @@ for(const scenario of ['retain','forged','generation'])test('ordinary Episode st
  },onContinuationPrompt:(p,action,id,revoke)=>{
   const row=r.store.retainedThoughts(scope)[0];assert.ok(reads>0);assert.ok(p.includes(old)&&p.includes(row.id));assert.match(p,/仅内部生活理解/)
   if(scenario==='generation')revoke()
-  return {action:'stop',stopReasonCode:'rest',intention_updates:[{op:'retain',text:fresh},...(scenario==='forged'?[{op:'release',id:row.id}]:[])]}
+  return {action:'stop',stopReasonCode:'rest',intention_updates:[{op:'retain',text:fresh},...(['forged','release'].includes(scenario)?[{op:'release',id:scenario==='forged'?'unoffered-thought':row.id}]:[])]}
  }})
  const out=await r.planner.tick()
  assert.equal(r.modelCalls,2);assert.ok(reads>0);assert.deepEqual(r.calls,['home'])
- assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),scenario==='retain'?[old,fresh]:[old])
- if(scenario==='retain'){assert.equal(out.continuation.reason,'fish-chose-rest');assert.equal(out.thoughtReceipt.status,'saved')}
+ assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),scenario==='release'?[fresh]:scenario==='retain'?[old,fresh]:[old])
+ if(['retain','release'].includes(scenario)){assert.equal(out.continuation.reason,'fish-chose-rest');assert.equal(out.thoughtReceipt.status,'saved')}
  if(scenario==='forged')assert.equal(out.thoughtReceipt.status,'rejected')
  assert.ok(!JSON.stringify(r.planner.status()).includes(fresh))
 }))
@@ -3333,6 +3333,7 @@ test('verified thought reference is voluntary, one-input-only and does not persi
   assert.equal(choice.thoughtLink,code)
   if(['instant','retained'].includes(code))assert.ok(run.steps.find(s=>s.type==='model-input').thoughtRefs.includes(choice.thoughtLinkRef))
   else assert.equal(choice.thoughtLinkRef,undefined)
+  assert.equal(choice.retainedRef,code==='retained'?retainedThoughtReference(scope,r.store.retainedThoughts(scope)[0].id):undefined)
   assert.equal(run.steps.some(s=>s.kind==='instant-thought-repeat'&&s.code==='same-as-current'),code==='instant')
   assert.doesNotMatch(JSON.stringify(run),new RegExp(priorRef+'|'+privateText))
   r.advance(60)
@@ -3362,7 +3363,7 @@ test('intention-first actual ordinary planner takes private free thought before 
   }})
  const result=await r.planner.tick({force:true})
  assert.equal(result.action,'browse_home',JSON.stringify(result));assert.equal(phase,3,JSON.stringify(result));assert.ok(prompts.length>=2)
- assert.deepEqual(r.planner.inspectInstantThought(),{state:'current',text:after,at:T,phase:'experience',receipt:'not-proposed-carried'})
+ assert.deepEqual(r.planner.inspectInstantThought(),{state:'current',text:after,at:T,phase:'experience',receipt:'not-proposed-carried',restartSaved:false})
  assert.equal(r.store.retainedThoughts(scope).length,0);assert.equal(r.planner.status().lifeRuns,r.modelCalls+prompts.length)
  assert.doesNotMatch(JSON.stringify(r.planner.status()),/想了解纸飞机|空气阻力/)
  assert.doesNotMatch(JSON.stringify(trace.list()),/想了解纸飞机|空气阻力/)

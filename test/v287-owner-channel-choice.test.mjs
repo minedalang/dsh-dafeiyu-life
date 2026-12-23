@@ -161,7 +161,9 @@ test('selected ordinary owner channels can share an independent thought and upda
    const stable=createMainSessionBridge({dataDir:dir,agents:{list:()=>[agent]},getConfig:()=>cfg,getAccountTag:()=>scope,getRecoveryGeneration:()=>3,now:()=>clock,getWatched:()=>[],getComments:()=>[],logger:{}})
    t.after(()=>stable.stop())
    const candidate=()=>stable.idleContactCandidate(scope,dm?'owner-dm':'main')
+   const steps=[]
    const planner=createAutonomousPlanner({dataDir:dir,now:()=>clock,getConfig:()=>cfg,getLifeAccountTag:()=>scope,getLifeAccountGeneration:()=>3,
+    beginDecisionTrace:()=>({step:(type,fields)=>steps.push({type,...fields}),finish:()=>{}}),
     getLifeState:()=>emotion.snapshot({includeHistory:false}),getLifeVoice:()=> '同一个拥有自己生活的鱼',
     getRetainedThoughts:()=>thoughts.slice(),hasRetainedThoughts:()=>thoughts.length>0,updateRetainedThoughts:()=>({ok:true,changed:0}),
     getLifeEvents:()=>[],getLifeEventStatus:()=>({}),getTodos:()=>[],
@@ -183,6 +185,9 @@ test('selected ordinary owner channels can share an independent thought and upda
     }, reflectionStatus:()=>({canAutoReflect:false,pending:0}),executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
    const result=await planner.tick({force:true})
    assert.equal(prompts.length,2,JSON.stringify(result))
+   const accepted=steps.find(x=>x.kind==='instant-thought'&&x.code==='accepted');
+   const reconsidered=steps.find(x=>x.kind==='instant-thought'&&x.code==='offered-for-owner-contact');
+   assert.ok(accepted?.instantRef);assert.equal(reconsidered?.instantRef,accepted.instantRef);
    const blocked=['main-released','dm-changed'].includes(variant),skip=variant.endsWith('skip')
    if(blocked)assert.equal(result.result,'owner-chat-blocked',JSON.stringify(result))
    else if(skip)assert.equal(result.result,'owner-chat-skipped',JSON.stringify(result))

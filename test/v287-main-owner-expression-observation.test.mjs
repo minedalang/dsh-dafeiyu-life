@@ -456,8 +456,10 @@ for(const mode of ['autonomous-life','memory-foundation'])test('ordinary retaine
   const restRow=restStore.retainedThoughts(tag)[0]
   round=makePlanner(p=>{assert.ok(p.includes(restRow.id));return {action:'skip',intention_updates:[{op:'revise',id:restRow.id,text:revised}]}})
   const revisedRest=await round.planner.tick();assert.equal(revisedRest.result,'voluntary-rest');assert.equal(revisedRest.thoughtReceipt.status,'saved');assert.equal(restStore.retainedThoughts(tag)[0].text,revised)
+  const revisedEvent=round.traces.list().runs.flatMap(r=>r.thoughtFlow.events).find(e=>e.kind==='retained-thought-lifecycle'&&e.code==='revised');assert.match(revisedEvent?.retainedRef||'',/^[a-f0-9]{16}$/);
   advance();round=makePlanner(p=>{assert.ok(p.includes(revised));return {action:'skip',intention_updates:[{op:'release',id:restRow.id}]}})
   const releasedRest=await round.planner.tick();assert.equal(releasedRest.result,'voluntary-rest');assert.equal(releasedRest.thoughtReceipt.status,'saved');assert.deepEqual(restStore.retainedThoughts(tag),[])
+  const releasedEvent=round.traces.list().runs.flatMap(r=>r.thoughtFlow.events).find(e=>e.kind==='retained-thought-lifecycle'&&e.code==='released'&&e.retainedRef===revisedEvent.retainedRef);assert.ok(releasedEvent);assert.ok(!JSON.stringify(releasedEvent).includes(restRow.id));assert.ok(!JSON.stringify(releasedEvent).includes(revised));
  }finally{restartedSource?.stop();restartedBridge?.stop();x.close()}
 })
 

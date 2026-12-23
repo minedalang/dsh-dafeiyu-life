@@ -96,6 +96,19 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  chart.listeners.click({target:{closest:()=>link}});blur();assert.equal(link.attrs.visibility,'visible');assert.equal(link.attrs['aria-pressed'],'true');
  chart.listeners.click({target:{closest:()=>link}});assert.equal(link.attrs.visibility,'hidden');ui.setFlow([]);assert.equal(find(flowKey),undefined);
 
+ const retainedRef='d'.repeat(16),releasedRef='e'.repeat(16);
+ ui.setThoughts([{...retained[0],ref:retainedRef}],{...instant,restartSaved:true});
+ ui.setFlow([{thoughtFlow:{events:[
+ {type:'context-evidence',kind:'retained-thought-lifecycle',code:'retained',retainedRef,at:at(110)},
+ {type:'context-evidence',kind:'retained-thought-lifecycle',code:'revised',retainedRef,at:at(30)},
+ {type:'model-choice',action:'observe_video',thoughtLink:'retained',retainedRef,at:at(9)},
+ {type:'action-result',action:'observe_video',result:'verified',at:at(8)},
+ {type:'context-evidence',kind:'retained-thought-lifecycle',code:'released',retainedRef:releasedRef,at:at(6),text:'FORGOTTEN'}]}}]);
+ assert.match(ids['life-panorama-instant-status'].textContent,/已保存重启检查点/);
+ hover('retained-r');const retainedLink=find('flow-'+retainedRef+'-'+at(8)+'-observe_video');assert.ok(retainedLink);assert.equal(retainedLink.attrs.visibility,'visible');
+ chart.listeners.click({target:{closest:()=>find('retained-r')}});assert.match(ids['life-panorama-detail-content'].textContent,/关联活动时间线/);assert.match(ids['life-panorama-detail-content'].textContent,/保留想法生命周期/);ids['life-panorama-detail-dialog'].close();
+ const released=find('retained-history-'+releasedRef+'-'+at(6)+'-released');assert.ok(released);chart.listeners.click({target:{closest:()=>released}});assert.match(ids['life-panorama-detail-content'].textContent,/正文不还原/);assert.doesNotMatch(ids['life-panorama-detail-content'].textContent,/FORGOTTEN/);ids['life-panorama-detail-dialog'].close();
+ ui.setFlow([]);ui.setThoughts(retained,instant);ids['life-panorama-now'].listeners.click();
  hover('created-r');assert.match(tip.textContent,/修订前正文未保留/);assert.doesNotMatch(tip.textContent,/当前版本/)
  hover('revised-r');assert.match(tip.textContent,/当前版本/)
  const currentVersion=hover('retained-r');assert.match(tip.textContent,/当前版本/);assert.ok(currentVersion.children.some(e=>e.tagName==='rect'&&e.attrs['pointer-events']==='all'))
@@ -160,4 +173,39 @@ test('instant replacement is explicit evidence, not inferred from adjacent times
  const result=projection.flow([{steps:[event(a,at(9)),event(b,at(8),a),event(c,at(7),'private prose')]}]);
  assert.deepEqual(clone(result.transitions),[{from:a,to:b,at:at(8)}]);
  assert.doesNotMatch(JSON.stringify(result),/private prose/);
+});
+
+test('owner reconsideration associates the actual newly offered instant thought, not an invented cause',()=>{
+ const a='a'.repeat(16),b='b'.repeat(16);
+ const events=[{at:at(9),type:'context-evidence',kind:'instant-thought',code:'accepted',instantRef:a},
+ {at:at(8),type:'context-evidence',kind:'instant-thought',code:'accepted',instantRef:b,previousInstantRef:a},
+ {at:at(7),type:'model-choice',action:'talk_to_owner',instantRef:a,thoughtLink:'instant'},
+ {at:at(6),type:'context-evidence',kind:'instant-thought',code:'offered-for-owner-contact',instantRef:b,text:'PRIVATE'},
+ {at:at(5),type:'execution-result',action:'talk_to_owner',result:'owner-chat-skipped'}];
+ const result=projection.flow([{thoughtFlow:{events}}]);
+ assert.equal(result.links.length,2);assert.equal(result.links.find(x=>x.ref===b).reconsideration,true);assert.equal(result.links.find(x=>x.ref===b).explicit,false);assert.equal(result.links.find(x=>x.ref===a).explicit,true);assert.doesNotMatch(JSON.stringify(result),/PRIVATE/);
+ assert.equal(projection.flow([{thoughtFlow:{events,incomplete:true}}]).links.length,0);
+ assert.equal(projection.flow([{thoughtFlow:{events:events.slice(0,-1)}}]).links.length,0);
+ const unrelated=[...events.slice(0,-1),{at:at(5),type:'model-choice',action:'skip'},events.at(-1)];
+ assert.equal(projection.flow([{thoughtFlow:{events:unrelated}}]).links.length,0);
+ const noPrevious=[...events.slice(0,2),{at:at(7),type:'model-choice',action:'talk_to_owner'},...events.slice(3)];
+ assert.equal(projection.flow([{thoughtFlow:{events:noPrevious}}]).links[0].ref,b);
+});
+
+test('retained lifecycle and exact voluntary action links remain anonymous, including delayed public observation',()=>{
+ const a='a'.repeat(16),b='b'.repeat(16),actionRef='c'.repeat(16);
+ const events=[
+  {type:'context-evidence',kind:'retained-thought-lifecycle',code:'retained',retainedRef:b,at:at(9),text:'PRIVATE'},
+  {type:'context-evidence',kind:'retained-thought-lifecycle',code:'revised',retainedRef:b,at:at(8)},
+  {type:'model-choice',action:'participate_discussion',instantRef:a,retainedRef:b,thoughtLink:'retained',at:at(7)},
+  {type:'action-result',action:'participate_discussion',result:'discussion-choice-delegated',actionRef,at:at(6)},
+  {type:'context-evidence',kind:'retained-thought-lifecycle',code:'released',retainedRef:b,at:at(5)}];
+ const confirmation={type:'execution-result',action:'participate_discussion',delivery:'public-observed',actionRef,at:at(4)};
+ const result=projection.flow([{thoughtFlow:{events:[confirmation]}},{thoughtFlow:{events}}]);
+ assert.deepEqual(clone(result.retained.map(r=>r.code)),['retained','revised','released']);
+ assert.equal(result.links.length,4);assert.equal(result.links.filter(r=>r.ref===b&&r.explicit).length,2);
+ assert.equal(result.links.filter(r=>r.ref===a&&!r.explicit).length,2);
+ assert.doesNotMatch(JSON.stringify(result),/PRIVATE/);
+ assert.equal(projection.flow([{thoughtFlow:{events,incomplete:true}}]).links.length,0);
+ assert.equal(projection.flow([{steps:[{...events[2],thoughtLink:'not-proposed'},events[3]]}]).links.some(r=>r.ref===b),false);
 });

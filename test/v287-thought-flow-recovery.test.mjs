@@ -61,3 +61,78 @@ test('replacement evidence survives trace compaction without private text',t=>{
  run.step('context-evidence',{kind:'instant-thought',code:'accepted',phase:'choice',instantRef,previousInstantRef,text:'private prose'});run.finish({state:'finished'});
  const row=traces.list().runs[0];assert.ok(row.thoughtFlow.events.some(e=>e.instantRef===instantRef&&e.previousInstantRef===previousInstantRef));assert.doesNotMatch(JSON.stringify(row),/private prose/);
 });
+
+test('committed retained lifecycle evidence survives the bounded tail without ledger identifiers or prose',t=>{
+ const traces=createLifeDecisionTrace({dataDir:fixture(t),getAccountTag:()=> 'a'.repeat(16),now:()=>Date.now()});
+ const run=traces.begin({mode:'active'});for(let i=0;i<96;i++)run.step('candidate-scan',{provided:i});
+ const retainedRef='3'.repeat(16);
+ for(const code of ['retained','revised','released'])run.step('context-evidence',{kind:'retained-thought-lifecycle',code,retainedRef,text:'private prose',id:'private ledger id'});
+ run.finish({state:'finished'});const row=traces.list().runs[0];
+ assert.deepEqual(row.thoughtFlow.events.filter(e=>e.retainedRef===retainedRef).map(e=>e.code),['retained','revised','released']);
+ assert.doesNotMatch(JSON.stringify(row),/private prose|private ledger id/);
+});
+
+test('real planner accepts, restores across new Node processes, carries into model, then releases the checkpoint',async t=>{
+ const {spawnSync}=await import('node:child_process')
+ const dataDir=fixture(t),path=join(dataDir,'instant-thought-recovery','current.json')
+ const now=Date.now(),scope='a'.repeat(16),identity='b'.repeat(64),text='想安静看看不同的作品'
+ const program=`
+ import assert from 'node:assert/strict'
+ import {createAutonomousPlanner} from './lib/autonomous-planner.mjs'
+ import {createLifeOpportunities} from './lib/life-opportunities.mjs'
+ const [dataDir,stage,stamp,scope,identity,text]=process.argv.slice(1),now=()=>Number(stamp)
+ const ledger=createLifeOpportunities({stateDir:dataDir,getAccountTag:()=>scope,getThoughtScope:()=>scope,getCredential:()=>null,now})
+ if(stage==='create')assert.ok(ledger.updateThoughts({accountTag:scope,offered:[],updates:[{op:'retain',text:'以后想了解不同的作品'}],isCurrent:()=>true}).ok)
+ let calls=0;
+ const cfg={masterEnabled:true,lifeAgentMode:'active',autonomousPlannerEnabled:true,autonomousPlannerDailyLimit:12,autonomousPlannerMinutes:5,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24,mainSessionMemoryEnabled:true,mainSessionMemorySemanticEnabled:true}
+ const planner=createAutonomousPlanner({dataDir,now,getConfig:()=>cfg,getLifeAccountTag:()=>scope,getLifeAccountGeneration:()=>1,getInstantThoughtRecoveryScope:()=>identity,
+ getLifeVoice:()=> '同一角色',getRetainedThoughts:ledger.retainedThoughts,hasRetainedThoughts:ledger.hasRetainedThoughts,updateRetainedThoughts:ledger.updateThoughts,getLifeEvents:()=>[],getLifeEventStatus:()=>({}),getTodos:()=>[],
+ reflectionStatus:()=>({canAutoReflect:false,pending:0}),executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false}),
+ invokeModel:async p=>{calls++;assert.match(p,/current_thought/);if(['carry','repeat','release'].includes(stage))assert.ok(p.includes(text));return JSON.stringify({action:'consider_inner_life',...(stage==='carry'?{}:{current_thought:stage==='release'?null:text})})}})
+ const before=planner.inspectInstantThought({includeReference:true})
+ if(stage==='inspect'||stage==='after-release'){console.log(JSON.stringify(before));process.exit(0)}
+ const result=await planner.tick({force:true});assert.equal(result.result,'inner-life-considered',JSON.stringify(result));assert.equal(calls,1);
+ console.log(JSON.stringify(planner.inspectInstantThought({includeReference:true})))
+ `
+ const run=(stage,at=now,key=identity)=>{const r=spawnSync(process.execPath,['--input-type=module','-e',program,dataDir,stage,String(at),scope,key,text],{cwd:new URL('..',import.meta.url),encoding:'utf8'});assert.equal(r.status,0,r.stderr+'\n'+r.stdout);return JSON.parse(r.stdout.trim().split('\n').at(-1))}
+ const created=run('create');assert.equal(created.state,'current');assert.equal(created.text,text);assert.equal(created.restartSaved,true);assert.ok(existsSync(path))
+ const restored=run('inspect',now+60000);assert.equal(restored.receipt,'restored');assert.equal(restored.ref,created.ref);assert.equal(restored.at,created.at);assert.equal(restored.restartSaved,true)
+ const carried=run('carry',now+360000);assert.equal(carried.ref,created.ref);assert.equal(carried.at,created.at);assert.equal(carried.receipt,'not-proposed-carried')
+ const repeated=run('repeat',now+720000);assert.equal(repeated.ref,created.ref);assert.equal(repeated.at,created.at);assert.equal(repeated.restartSaved,true)
+ assert.equal(run('release',now+1080000).state,'released');assert.equal(existsSync(path),false)
+ assert.equal(run('after-release',now+1140000).state,'none')
+})
+
+test('failed checkpoint removal cannot restore a released thought in the current process',async t=>{
+ const {mkdirSync,renameSync}=await import('node:fs')
+ const dataDir=fixture(t),path=join(dataDir,'instant-thought-recovery','current.json')
+ const key='a'.repeat(64),at=Date.now(),recovery=createInstantThoughtRecovery({dataDir,getIdentity:()=>key,now:()=>at})
+ assert.equal(recovery.save({text:'想看看树叶',at,ref:'1'.repeat(16),phase:'choice'}),true)
+ // Simulate a temporarily unavailable path without chmod/root assumptions.
+ renameSync(path,path+'.held');mkdirSync(path)
+ assert.equal(recovery.remove(),false);assert.equal(recovery.clearPending(),true);assert.equal(recovery.read(),null)
+ rmSync(path,{recursive:true});renameSync(path+'.held',path)
+ assert.equal(recovery.read(),null);assert.equal(recovery.clearPending(),false);assert.equal(existsSync(path),false)
+})
+
+test('production recovery identity is stable for the verified native Session, and changes at account or mode cutover',async()=>{
+ const {createHash}=await import('node:crypto')
+ const host=readFileSync(new URL('../index.js',import.meta.url),'utf8'),start=host.indexOf('    getInstantThoughtRecoveryScope:()=>{'),end=host.indexOf('    isLocalOwnerMode:',start)
+ assert.ok(start>=0&&end>start)
+ const cfg={masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active',mainSessionId:'home'}
+ let tag='a'.repeat(16),generation=1,target='native:home',integration={mode:'autonomous-life',revision:2},ready=true,blocked=false
+ const adapter=new Function('refreshCfg','getSessionIntegration','cfg','platformReady','accountBinding','trustedLifeAccountTag','mainSessionBridge','createHash','return ({'+host.slice(start,end)+'})')(
+  ()=>{},()=>integration,cfg,()=>ready,{generation:()=>generation,status:()=>({blocked})},()=>tag,{instantThoughtRecoveryTarget:()=>target},createHash)
+ const identity=adapter.getInstantThoughtRecoveryScope
+ const first=identity();assert.match(first,/^[a-f0-9]{64}$/);assert.equal(identity(),first)
+ ready=false;assert.equal(identity(),null);ready=true;assert.equal(identity(),first)
+ blocked=true;assert.equal(identity(),null);blocked=false
+ target=null;assert.equal(identity(),null);target=false;assert.equal(identity(),false);target='native:home';assert.equal(identity(),first)
+ generation++;assert.notEqual(identity(),first);generation--
+ tag='b'.repeat(16);assert.notEqual(identity(),first);tag='a'.repeat(16)
+ target='native:other';assert.notEqual(identity(),first);target='native:home'
+ integration={mode:'autonomous-life',revision:3};assert.notEqual(identity(),first)
+ integration={mode:'memory-foundation',revision:4};assert.equal(identity(),false)
+ integration={mode:'unavailable',revision:-1};assert.equal(identity(),null)
+ integration={mode:'autonomous-life',revision:2};cfg.autonomousPlannerEnabled=false;assert.equal(identity(),false)
+})

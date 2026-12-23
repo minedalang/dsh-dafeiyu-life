@@ -5,6 +5,8 @@
 ## 一、系统全景
 
 ```mermaid
+%% 收口：原单条即时恢复检查点原子保存、同作用域读回核验，删除失败不在当前进程复活；保留想法主动引用与已提交生命周期共用稳定匿名摘要，生活流不恢复历史正文。
+%% 本轮诊断接续：本地选择记录实际提供的即时想法引用；主人重新考虑语境关联真实结果；长期想法成功提交后记录同作用域匿名生命周期，不保存旧正文，不回流模型。
 %% 已选可信主人普通交流：同作用域即时想法随原重新考虑调用提供；原权限、预算及私人正文留存不变。
 %% 维护者批准：原私域普通独处、已选深入独处和本地独处以当前即时想法及原已提供的自愿保留想法作为本地相关性线索。Planner 只传给原私域经历适配器；平台沿 Gateway 原相关性检索替换原四条共享预算中的经历位置；维护者进一步批准：若有合格经历，保留其中最新一条，必要时替换最后一条认识或相关旧经历，其余保持原排序与精确复验；本地仅对原精确同源且不超过四条的完整集合排序，临时复用原混合检索算法，无命中保留原顺序。已选材料按原来源及 ID 活体复核，不因排序改变失效；不扩大来源、公开搜索、对外措辞、持久字段、模型调用或唤醒。
 %% 本轮语境顺序：主选择兴趣与历史、本地即时及保留想法、续章低敏主人经历先于方向；已选进一步独处及续章按实际携带即时想法记录匿名提供事件。权限、工具、模型预算与原事实源不变。
@@ -1481,7 +1483,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   ownerContinuity178["普通 Life 主人交流连续性：有效即时想法本地排序｜最多两条低敏摘要｜活体复核"]
   gateway -.->|原主 Session 记忆开关 + 可信账号 + 活体来源| ownerContinuity178
   ownerContinuity178 -.->|本轮模型可见；公开目标及措辞隔离| planner
-  thoughtContinuity178["进程内想法接续：读取不消费｜模型失败保留｜替换/null/代际变化/重启"]
+  thoughtContinuity178["当前想法接续：读取不消费｜模型失败保留｜替换/null/代际失效｜核验同一 Session 可恢复"]
   instantThought171 -.-> thoughtContinuity178 -.-> planner
 %% @code ownerContinuity178 | index.js | getLifeOwnerContinuityContext:({accountTag,query=''})=>
 %% @code ownerContinuity178 | lib/autonomous-planner.mjs | const context=getLifeOwnerContinuityContext({accountTag:diagnosticScope,query})
@@ -1510,12 +1512,14 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 
 %% §7.182：既有公开 Episode 的 BV/已核验历史讨论标记；原 action/id，重新读取具体候选；仅自愿保留跨重启。
   socialContext182["公开社交候选：同一 BV｜以前读过的事实｜新读新 ref｜不自动发"]
-  thoughtRetention182["即时念头与主动留存分别可选｜同账号及核验 Session 本地单条恢复｜非长期记忆"]
+  thoughtRetention182["即时念头与主动留存分别可选｜同账号及核验 Session 本地单条恢复｜实际读回确认｜非长期记忆"]
   thoughtContract181 -.-> thoughtRetention182
   thoughtContract181 -.-> socialContext182
 %% @code socialContext182 | lib/autonomous-planner.mjs | discussionPreviouslyRead:
 %% @code thoughtRetention182 | lib/life-continuation.mjs | current_thought（可选顶层字段）
 %% @code thoughtRetention182 | lib/life-continuation.mjs | intention_updates（可选顶层字段）
+%% @code thoughtRetention182 | lib/autonomous-planner.mjs | restartSaved:saved?.ref
+%% @code thoughtRetention182 | lib/instant-thought-recovery.mjs | clearPending
 
 
 %% §7.183：复用 LifeMemoryGateway 的低敏主人摘要；普通 Life Episode 续章刷新；已认证主人 DM 首轮接续；主 Session 来源仍受原跨渠道开关与当前 Session ID 约束。
@@ -1571,12 +1575,14 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 
 %% 自愿声明已提供的念头与生活选择有联系：匿名引用仅当轮有效，不参与执行权限。
   thoughtChoiceRef["普通主选择 / Episode / 本地：本轮匿名 thought_ref，可省略；经当前性核验"]
-  thoughtLinkEvidence["有效选择的匿名联系类别；回执另核验，不证明因果"]
+  thoughtLinkEvidence["有效选择的匿名联系类别 + 保留想法稳定摘要；原生命周期及行动回执另核验，不证明因果"]
   thoughtContract181 -.-> thoughtChoiceRef
   thoughtChoiceRef -.-> thoughtLinkEvidence
 %% @code thoughtChoiceRef | lib/autonomous-planner.mjs | const thoughtChoiceOffer=
 %% @code thoughtChoiceRef | lib/autonomous-planner.mjs | const choiceThoughtLink=
 %% @code thoughtLinkEvidence | lib/life-decision-trace.mjs | out.thoughtLink=fields.thoughtLink
+%% @code thoughtLinkEvidence | lib/life-opportunities.mjs | export const retainedThoughtReference=
+%% @code thoughtLinkEvidence | lib/management-console.js | retained-thought-lifecycle
 
 %% 意愿优先与生活流正式开发交付：普通平台及纯本地混合入口共用原额度内独立意愿；完全核验组合回执接续；既有 SSE 独立刷新。
   voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；未给菜单；候选导向回忆仅后续选择｜可空、延续、放下或自然发起"]
@@ -1615,6 +1621,8 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 ## 二、八类候选细目
 
 ```mermaid
+%% 收口：原单条即时恢复检查点原子保存、同作用域读回核验，删除失败不在当前进程复活；保留想法主动引用与已提交生命周期共用稳定匿名摘要，生活流不恢复历史正文。
+%% 本轮诊断接续：本地选择记录实际提供的即时想法引用；主人重新考虑语境关联真实结果；长期想法成功提交后记录同作用域匿名生命周期，不保存旧正文，不回流模型。
 %% 已选可信主人普通交流：同作用域即时想法随原重新考虑调用提供；原权限、预算及私人正文留存不变。
 %% 维护者批准：原私域普通独处、已选深入独处和本地独处以当前即时想法及原已提供的自愿保留想法作为本地相关性线索。Planner 只传给原私域经历适配器；平台沿 Gateway 原相关性检索替换原四条共享预算中的经历位置；维护者进一步批准：若有合格经历，保留其中最新一条，必要时替换最后一条认识或相关旧经历，其余保持原排序与精确复验；本地仅对原精确同源且不超过四条的完整集合排序，临时复用原混合检索算法，无命中保留原顺序。已选材料按原来源及 ID 活体复核，不因排序改变失效；不扩大来源、公开搜索、对外措辞、持久字段、模型调用或唤醒。
 %% 本轮语境顺序：主选择兴趣与历史、本地即时及保留想法、续章低敏主人经历先于方向；已选进一步独处及续章按实际携带即时想法记录匿名提供事件。权限、工具、模型预算与原事实源不变。
@@ -2672,12 +2680,14 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 
 %% §7.182：既有公开 Episode 的 BV/已核验历史讨论标记；原 action/id，重新读取具体候选；仅自愿保留跨重启。
   socialContext182["公开社交候选：同一 BV｜以前读过的事实｜新读新 ref｜不自动发"]
-  thoughtRetention182["即时念头与主动留存分别可选｜同账号及核验 Session 本地单条恢复｜非长期记忆"]
+  thoughtRetention182["即时念头与主动留存分别可选｜同账号及核验 Session 本地单条恢复｜实际读回确认｜非长期记忆"]
   thoughtContract181 -.-> thoughtRetention182
   thoughtContract181 -.-> socialContext182
 %% @code socialContext182 | lib/autonomous-planner.mjs | discussionPreviouslyRead:
 %% @code thoughtRetention182 | lib/life-continuation.mjs | current_thought（可选顶层字段）
 %% @code thoughtRetention182 | lib/life-continuation.mjs | intention_updates（可选顶层字段）
+%% @code thoughtRetention182 | lib/autonomous-planner.mjs | restartSaved:saved?.ref
+%% @code thoughtRetention182 | lib/instant-thought-recovery.mjs | clearPending
 
 
 %% §7.183：复用 LifeMemoryGateway 的低敏主人摘要；普通 Life Episode 续章刷新；已认证主人 DM 首轮接续；主 Session 来源仍受原跨渠道开关与当前 Session ID 约束。
@@ -2733,12 +2743,14 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 
 %% 自愿声明已提供的念头与生活选择有联系：匿名引用仅当轮有效，不参与执行权限。
   thoughtChoiceRef["普通主选择 / Episode / 本地：本轮匿名 thought_ref，可省略；经当前性核验"]
-  thoughtLinkEvidence["有效选择的匿名联系类别；回执另核验，不证明因果"]
+  thoughtLinkEvidence["有效选择的匿名联系类别 + 保留想法稳定摘要；原生命周期及行动回执另核验，不证明因果"]
   thoughtContract181 -.-> thoughtChoiceRef
   thoughtChoiceRef -.-> thoughtLinkEvidence
 %% @code thoughtChoiceRef | lib/autonomous-planner.mjs | const thoughtChoiceOffer=
 %% @code thoughtChoiceRef | lib/autonomous-planner.mjs | const choiceThoughtLink=
 %% @code thoughtLinkEvidence | lib/life-decision-trace.mjs | out.thoughtLink=fields.thoughtLink
+%% @code thoughtLinkEvidence | lib/life-opportunities.mjs | export const retainedThoughtReference=
+%% @code thoughtLinkEvidence | lib/management-console.js | retained-thought-lifecycle
 
 %% 意愿优先与生活流正式开发交付：普通平台及纯本地混合入口共用原额度内独立意愿；完全核验组合回执接续；既有 SSE 独立刷新。
   voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；未给菜单；候选导向回忆仅后续选择｜可空、延续、放下或自然发起"]
@@ -2777,6 +2789,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% 收口：原单条即时恢复检查点原子保存、同作用域读回核验，删除失败不在当前进程复活；保留想法主动引用与已提交生命周期共用稳定匿名摘要，生活流不恢复历史正文。
+%% 本轮诊断接续：本地选择记录实际提供的即时想法引用；主人重新考虑语境关联真实结果；长期想法成功提交后记录同作用域匿名生命周期，不保存旧正文，不回流模型。
 %% 已选可信主人普通交流：同作用域即时想法随原重新考虑调用提供；原权限、预算及私人正文留存不变。
 %% 维护者批准：原私域普通独处、已选深入独处和本地独处以当前即时想法及原已提供的自愿保留想法作为本地相关性线索。Planner 只传给原私域经历适配器；平台沿 Gateway 原相关性检索替换原四条共享预算中的经历位置；维护者进一步批准：若有合格经历，保留其中最新一条，必要时替换最后一条认识或相关旧经历，其余保持原排序与精确复验；本地仅对原精确同源且不超过四条的完整集合排序，临时复用原混合检索算法，无命中保留原顺序。已选材料按原来源及 ID 活体复核，不因排序改变失效；不扩大来源、公开搜索、对外措辞、持久字段、模型调用或唤醒。
 %% 本轮语境顺序：主选择兴趣与历史、本地即时及保留想法、续章低敏主人经历先于方向；已选进一步独处及续章按实际携带即时想法记录匿名提供事件。权限、工具、模型预算与原事实源不变。
@@ -3975,7 +3989,7 @@ scopedWatch134 --> outbox
   ownerContinuity178["普通 Life 主人交流连续性：有效即时想法本地排序｜最多两条低敏摘要｜活体复核"]
   gateway -.->|原主 Session 记忆开关 + 可信账号 + 活体来源| ownerContinuity178
   ownerContinuity178 -.->|本轮模型可见；公开目标及措辞隔离| planner
-  thoughtContinuity178["进程内想法接续：读取不消费｜模型失败保留｜替换/null/代际变化/重启"]
+  thoughtContinuity178["当前想法接续：读取不消费｜模型失败保留｜替换/null/代际失效｜核验同一 Session 可恢复"]
   instantThought171 -.-> thoughtContinuity178 -.-> planner
 %% @code ownerContinuity178 | index.js | getLifeOwnerContinuityContext:({accountTag,query=''})=>
 %% @code ownerContinuity178 | lib/autonomous-planner.mjs | const context=getLifeOwnerContinuityContext({accountTag:diagnosticScope,query})
@@ -4004,12 +4018,14 @@ scopedWatch134 --> outbox
 
 %% §7.182：既有公开 Episode 的 BV/已核验历史讨论标记；原 action/id，重新读取具体候选；仅自愿保留跨重启。
   socialContext182["公开社交候选：同一 BV｜以前读过的事实｜新读新 ref｜不自动发"]
-  thoughtRetention182["即时念头与主动留存分别可选｜同账号及核验 Session 本地单条恢复｜非长期记忆"]
+  thoughtRetention182["即时念头与主动留存分别可选｜同账号及核验 Session 本地单条恢复｜实际读回确认｜非长期记忆"]
   thoughtContract181 -.-> thoughtRetention182
   thoughtContract181 -.-> socialContext182
 %% @code socialContext182 | lib/autonomous-planner.mjs | discussionPreviouslyRead:
 %% @code thoughtRetention182 | lib/life-continuation.mjs | current_thought（可选顶层字段）
 %% @code thoughtRetention182 | lib/life-continuation.mjs | intention_updates（可选顶层字段）
+%% @code thoughtRetention182 | lib/autonomous-planner.mjs | restartSaved:saved?.ref
+%% @code thoughtRetention182 | lib/instant-thought-recovery.mjs | clearPending
 
 
 %% §7.183：复用 LifeMemoryGateway 的低敏主人摘要；普通 Life Episode 续章刷新；已认证主人 DM 首轮接续；主 Session 来源仍受原跨渠道开关与当前 Session ID 约束。
@@ -4065,12 +4081,14 @@ scopedWatch134 --> outbox
 
 %% 自愿声明已提供的念头与生活选择有联系：匿名引用仅当轮有效，不参与执行权限。
   thoughtChoiceRef["普通主选择 / Episode / 本地：本轮匿名 thought_ref，可省略；经当前性核验"]
-  thoughtLinkEvidence["有效选择的匿名联系类别；回执另核验，不证明因果"]
+  thoughtLinkEvidence["有效选择的匿名联系类别 + 保留想法稳定摘要；原生命周期及行动回执另核验，不证明因果"]
   thoughtContract181 -.-> thoughtChoiceRef
   thoughtChoiceRef -.-> thoughtLinkEvidence
 %% @code thoughtChoiceRef | lib/autonomous-planner.mjs | const thoughtChoiceOffer=
 %% @code thoughtChoiceRef | lib/autonomous-planner.mjs | const choiceThoughtLink=
 %% @code thoughtLinkEvidence | lib/life-decision-trace.mjs | out.thoughtLink=fields.thoughtLink
+%% @code thoughtLinkEvidence | lib/life-opportunities.mjs | export const retainedThoughtReference=
+%% @code thoughtLinkEvidence | lib/management-console.js | retained-thought-lifecycle
 
 %% 意愿优先与生活流正式开发交付：普通平台及纯本地混合入口共用原额度内独立意愿；完全核验组合回执接续；既有 SSE 独立刷新。
   voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；未给菜单；候选导向回忆仅后续选择｜可空、延续、放下或自然发起"]
@@ -4109,6 +4127,8 @@ scopedWatch134 --> outbox
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% 收口：原单条即时恢复检查点原子保存、同作用域读回核验，删除失败不在当前进程复活；保留想法主动引用与已提交生命周期共用稳定匿名摘要，生活流不恢复历史正文。
+%% 本轮诊断接续：本地选择记录实际提供的即时想法引用；主人重新考虑语境关联真实结果；长期想法成功提交后记录同作用域匿名生命周期，不保存旧正文，不回流模型。
 %% 已选可信主人普通交流：同作用域即时想法随原重新考虑调用提供；原权限、预算及私人正文留存不变。
 %% 维护者批准：原私域普通独处、已选深入独处和本地独处以当前即时想法及原已提供的自愿保留想法作为本地相关性线索。Planner 只传给原私域经历适配器；平台沿 Gateway 原相关性检索替换原四条共享预算中的经历位置；维护者进一步批准：若有合格经历，保留其中最新一条，必要时替换最后一条认识或相关旧经历，其余保持原排序与精确复验；本地仅对原精确同源且不超过四条的完整集合排序，临时复用原混合检索算法，无命中保留原顺序。已选材料按原来源及 ID 活体复核，不因排序改变失效；不扩大来源、公开搜索、对外措辞、持久字段、模型调用或唤醒。
 %% 本轮语境顺序：主选择兴趣与历史、本地即时及保留想法、续章低敏主人经历先于方向；已选进一步独处及续章按实际携带即时想法记录匿名提供事件。权限、工具、模型预算与原事实源不变。
@@ -5180,12 +5200,14 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 
 %% §7.182：既有公开 Episode 的 BV/已核验历史讨论标记；原 action/id，重新读取具体候选；仅自愿保留跨重启。
   socialContext182["公开社交候选：同一 BV｜以前读过的事实｜新读新 ref｜不自动发"]
-  thoughtRetention182["即时念头与主动留存分别可选｜同账号及核验 Session 本地单条恢复｜非长期记忆"]
+  thoughtRetention182["即时念头与主动留存分别可选｜同账号及核验 Session 本地单条恢复｜实际读回确认｜非长期记忆"]
   thoughtContract181 -.-> thoughtRetention182
   thoughtContract181 -.-> socialContext182
 %% @code socialContext182 | lib/autonomous-planner.mjs | discussionPreviouslyRead:
 %% @code thoughtRetention182 | lib/life-continuation.mjs | current_thought（可选顶层字段）
 %% @code thoughtRetention182 | lib/life-continuation.mjs | intention_updates（可选顶层字段）
+%% @code thoughtRetention182 | lib/autonomous-planner.mjs | restartSaved:saved?.ref
+%% @code thoughtRetention182 | lib/instant-thought-recovery.mjs | clearPending
 
 
 %% §7.183：复用 LifeMemoryGateway 的低敏主人摘要；普通 Life Episode 续章刷新；已认证主人 DM 首轮接续；主 Session 来源仍受原跨渠道开关与当前 Session ID 约束。
@@ -5241,12 +5263,14 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 
 %% 自愿声明已提供的念头与生活选择有联系：匿名引用仅当轮有效，不参与执行权限。
   thoughtChoiceRef["普通主选择 / Episode / 本地：本轮匿名 thought_ref，可省略；经当前性核验"]
-  thoughtLinkEvidence["有效选择的匿名联系类别；回执另核验，不证明因果"]
+  thoughtLinkEvidence["有效选择的匿名联系类别 + 保留想法稳定摘要；原生命周期及行动回执另核验，不证明因果"]
   thoughtContract181 -.-> thoughtChoiceRef
   thoughtChoiceRef -.-> thoughtLinkEvidence
 %% @code thoughtChoiceRef | lib/autonomous-planner.mjs | const thoughtChoiceOffer=
 %% @code thoughtChoiceRef | lib/autonomous-planner.mjs | const choiceThoughtLink=
 %% @code thoughtLinkEvidence | lib/life-decision-trace.mjs | out.thoughtLink=fields.thoughtLink
+%% @code thoughtLinkEvidence | lib/life-opportunities.mjs | export const retainedThoughtReference=
+%% @code thoughtLinkEvidence | lib/management-console.js | retained-thought-lifecycle
 
 %% 意愿优先与生活流正式开发交付：普通平台及纯本地混合入口共用原额度内独立意愿；完全核验组合回执接续；既有 SSE 独立刷新。
   voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；未给菜单；候选导向回忆仅后续选择｜可空、延续、放下或自然发起"]
