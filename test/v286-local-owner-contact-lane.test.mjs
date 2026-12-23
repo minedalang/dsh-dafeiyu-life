@@ -665,3 +665,24 @@ for(const variant of ['quiet','after-motivation','stale-admission','stale-provid
  else assert.equal(status.lastAt,NOW)
  if(variant==='after-motivation'){x.advance();assert.equal((await x.planner.tick()).result,'voluntary-rest');assert.equal(selectionCalls,2)}
 })
+
+
+test('local menu-free long-only motivation is committed, carried privately, and released before the next menu',async t=>{
+ const idea='想记住以后还愿意感受雨声',revised='想慢慢留意不同地方的雨声'
+ let x,round=0,choice=0,id
+ x=plannerFixture(t,{extra:{invokeMotivation:async p=>{
+  if(round++===0)return JSON.stringify({intention_updates:[{op:'retain',text:idea}]})
+  assert.ok(p.includes(choice===1?idea:revised))
+  return JSON.stringify({intention_updates:[choice===1?{op:'revise',id,text:revised}:{op:'release',id}]})
+ }},answer:p=>{
+  const rows=x.ledger.retainedThoughts(SCOPE)
+  if(choice===0){id=rows[0].id;assert.ok(p.includes(idea))}
+  if(choice===1){assert.ok(p.includes(revised)&&!p.includes(idea))}
+  if(choice===2){assert.ok(!p.includes(revised)&&!p.includes(idea));assert.equal(rows.length,0)}
+  choice++;return '{"action":"skip"}'
+ }})
+ for(let i=0;i<3;i++){const r=await x.planner.tick({force:true});assert.equal(r.result,'voluntary-rest');assert.equal(r.thoughtReceipt.status,'saved');x.advance()}
+ assert.equal(x.ownerCalls,0);assert.equal(x.modelCalls,3);assert.equal(round,3)
+ assert.deepEqual(x.ledger.retainedThoughts(SCOPE),[])
+ assert.doesNotMatch(JSON.stringify(x.traces),new RegExp(idea+'|'+revised+'|'+id))
+})

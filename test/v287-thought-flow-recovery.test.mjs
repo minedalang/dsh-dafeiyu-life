@@ -187,3 +187,16 @@ test('bounded earlier focus restores only inside the exact checkpoint, expires s
  assert.ok(create().remove());assert.equal(create().read(),null)
  assert.equal(existsSync(join(dataDir,'instant-thought-recovery','current.json')),false)
 })
+
+
+test('committed retained origin survives compact trace without storing ledger IDs or thought prose',t=>{
+ const traces=createLifeDecisionTrace({dataDir:fixture(t),getAccountTag:()=> 'a'.repeat(16),now:()=>Date.now()}),run=traces.begin({mode:'active'})
+ for(let i=0;i<96;i++)run.step('candidate-scan',{provided:i})
+ const instantRef='a'.repeat(16),retainedRef='b'.repeat(16)
+ run.step('context-evidence',{kind:'instant-thought',code:'accepted',instantRef})
+ run.step('context-evidence',{kind:'retained-thought-lifecycle',code:'retained',instantRef,retainedRef,text:'PRIVATE',id:'LEDGER_ID'})
+ run.finish({state:'finished'})
+ const events=traces.list().runs[0].thoughtFlow.events
+ assert.ok(events.some(e=>e.kind==='retained-thought-lifecycle'&&e.instantRef===instantRef&&e.retainedRef===retainedRef))
+ assert.doesNotMatch(JSON.stringify(events),/PRIVATE|LEDGER_ID/)
+})

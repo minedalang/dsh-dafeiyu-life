@@ -24,7 +24,7 @@ test('native homepage never falls back to keyword search when candidates are emp
  assert.deepEqual(await openLifeHomeEpisode({...opts,read:async()=>{calls++;return {ok:false}}}),{started:false,reason:'adapter-error'})
  assert.equal(calls,2);assert.equal(begins,0)
  assert.match(index,/openLifeHomeEpisode\(\{isCurrent:current,read:\(\)=>readLifeHome\(scopeBefore,current\)/)
- assert.match(index,/begin:\(id,proof\)=>lifeOpportunities.beginHomeDiscovery\(id,proof,scopeBefore\)/)
+ assert.match(index,/begin:\(id,proof\)=>lifeOpportunities.beginHomeDiscovery\(id,proof,scopeBefore,\{actionRef\}\)/)
 })
 
 test('会话页不注册大肥鱼足迹；主 Session 已接入的多气泡能力在管理中心明确说明',()=>{

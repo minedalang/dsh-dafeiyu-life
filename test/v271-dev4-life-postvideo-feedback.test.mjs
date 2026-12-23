@@ -229,7 +229,7 @@ test('a native read cannot issue a canonical receipt when Episode persistence fa
   assert.deepEqual(await openLifeHomeEpisode({...args,begin:()=>({ok:false})}),{started:false,reason:'adapter-error',diagnosticCode:'episode-admission-failed'})
   const ok=await openLifeHomeEpisode({...args,begin:()=>({ok:true,id:'b'.repeat(24)})})
   assert.equal(ok.canonicalReceiptId,'home-read:'+args.readId)
-  assert.match(index,/begin:\(id,proof\)=>lifeOpportunities.beginHomeDiscovery\(id,proof,scopeBefore\)/)
+  assert.match(index,/begin:\(id,proof\)=>lifeOpportunities.beginHomeDiscovery\(id,proof,scopeBefore,\{actionRef\}\)/)
 })
 
 test('read-only feedback availability is independent of video launch cooldown, adapter and video quota',async()=>{

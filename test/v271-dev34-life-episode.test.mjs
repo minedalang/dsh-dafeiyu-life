@@ -152,7 +152,7 @@ test('native homepage seeds an Episode only from verified current candidate rece
  assert.equal((await openLifeHomeEpisode({...opts,read:async()=>proof})).lifeIntentionId,result.lifeIntentionId)
  assert.equal(life.continuations().length,1)
  const idx=readFileSync(new URL('../index.js',import.meta.url),'utf8')
- assert.match(idx,/begin:\(id,proof\)=>lifeOpportunities.beginHomeDiscovery\(id,proof,scopeBefore\)/)
+ assert.match(idx,/begin:\(id,proof\)=>lifeOpportunities.beginHomeDiscovery\(id,proof,scopeBefore,\{actionRef\}\)/)
 }))
 
 test('technical comment blocks are not misclassified as voluntary refusal',()=>{

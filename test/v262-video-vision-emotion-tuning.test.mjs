@@ -59,7 +59,7 @@ test('历史已贴顶状态在新事件后自然回落，旧快照不重写或�
 test('视频 Agent 单次选片、入选后自主观看；其他 Life 入口仍按显式视觉深度选择',()=>{
  const idx=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  const charter=readFileSync(new URL('../prompts/duty.md',import.meta.url),'utf8')
- assert.match(idx,/begin:\(id,proof\)=>lifeOpportunities.beginHomeDiscovery\(id,proof,scopeBefore\)/)
+ assert.match(idx,/begin:\(id,proof\)=>lifeOpportunities.beginHomeDiscovery\(id,proof,scopeBefore,\{actionRef\}\)/)
  const episode=readFileSync(new URL('../lib/autonomous-planner.mjs',import.meta.url),'utf8')
  assert.match(episode,/recordLifeVideoSelection/);assert.match(episode,/executeLifeVideoObservation/)
  assert.doesNotMatch(idx,/没有可用字幕\/转写文本.*必须优先调用一次 bili_preview_vision/)

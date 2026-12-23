@@ -1747,10 +1747,17 @@ input[type="file"]:focus-visible{outline:2px solid currentColor;outline-offset:2
 /* Thought continuity uses the panorama's existing theme, with a wrapping
    chronological flow rather than animation or invented causal arrows. */
 [data-flow-ref]{outline:none;cursor:pointer}
-#life-panorama-chart{--pan-action-link:#197b78}
-@media(prefers-color-scheme:dark){#life-panorama-chart{--pan-action-link:#5cc0b5}}
+#life-panorama-chart{--pan-action-link:#197b78;--pan-instant-link:#8367aa;--pan-retained-link:#a66d28}
+@media(prefers-color-scheme:dark){#life-panorama-chart{--pan-action-link:#5cc0b5;--pan-instant-link:#beaae6;--pan-retained-link:#e9b568}}
 .pan-thought-link{opacity:.32}
-[data-flow-active="true"] .pan-thought-link,[data-flow-ref]:focus-visible .pan-thought-link{opacity:.58;stroke-width:2}
+#life-panorama-chart [data-flow-muted="true"] path[aria-hidden]{opacity:.09}
+#life-panorama-chart [data-flow-active="true"] path[aria-hidden],#life-panorama-chart [data-flow-ref]:focus-visible path[aria-hidden]{opacity:.9;stroke-width:2}
+.life-panorama-relations{display:flex;flex-wrap:wrap;column-gap:14px;row-gap:6px}
+.life-panorama-relations span{display:inline-flex;align-items:center;gap:5px}
+.life-panorama-relations i{display:inline-block;width:26px;height:0;border-top:2px dashed currentColor}
+.life-panorama-relations .instant{color:#8367aa}.life-panorama-relations .retained{color:#a66d28}.life-panorama-relations .action{color:#197b78}
+.life-panorama-relations .context{color:#197b78;border-top-style:dotted}
+@media(prefers-color-scheme:dark){.life-panorama-relations .instant{color:#beaae6}.life-panorama-relations .retained{color:#e9b568}.life-panorama-relations .action,.life-panorama-relations .context{color:#5cc0b5}}
 
 </style>
 <script defer src="/api/bili-duty/manage.js"></script>
@@ -3312,7 +3319,7 @@ dialog[open]::backdrop{opacity:1}
   <div class="life-panorama-chart-meta"><div class="life-panorama-window"><strong id="life-panorama-range-label" aria-live="polite">等待真实时间记录</strong><button type="button" id="life-panorama-now">回到现在</button></div><div class="life-panorama-legend"><span style="--track-color:#338f83">探索与观察</span><span style="--track-color:#c67a9e">交流与关系</span><span style="--track-color:#967bbd">自主反思</span><span style="--track-color:#8197a7">生活安排</span></div></div>
   <div class="life-panorama-viewport" tabindex="0" role="group" aria-label="生活流时间轴，左右拖动或按方向键移动"><svg id="life-panorama-chart" viewBox="0 0 1040 340" role="group" aria-label="生活记录时间轴，悬浮或键盘聚焦查看气泡，点击节点查看详情并定位"></svg></div>
   <div class="life-panorama-scrub"><output id="life-panorama-cursor-label" for="life-panorama-cursor">此刻</output><input id="life-panorama-cursor" type="range" min="0" max="120" step="1" value="120" data-view-only aria-label="选择当前时段内的生活时间"></div>
-  <div class="life-panorama-caption"><span id="life-panorama-instant-status" role="status" aria-live="polite">即时想法暂不可读</span><span>✦ 当前即时想法　◇ 历史即时想法（点击查看）　紫色虚线表示念头接续　青色虚线连接想法与行为　悬停或聚焦想法查看间接关联　● 保留　◇ 最近修订 · 悬浮查看气泡，点击查看详情 · 仅有日期的记录可在 24 小时或 7 天手账查看，情绪连线不代表中间状态</span><button type="button" id="life-panorama-expand" aria-expanded="false" hidden>展开全部想法</button></div>
+  <div class="life-panorama-caption"><span id="life-panorama-instant-status" role="status" aria-live="polite">即时想法暂不可读</span><div class="life-panorama-relations" aria-label="生活流关系图例"><span><i class="instant" aria-hidden="true"></i>即时接续 →</span><span><i class="retained" aria-hidden="true"></i>即时与长期来源 →</span><span><i class="action" aria-hidden="true"></i>行为关联</span><span><i class="context" aria-hidden="true"></i>仅提供过上下文（非因果）</span></div><span>✦ 当前　◇ 历史即时 / 修订　● 保留　× 放下 · 悬停或键盘聚焦任一端点突出关系，点线固定分支，再点或 Esc 取消；点节点看详情；辅助关系可手动显示。仅有日期的记录见 24 小时或 7 天手账；情绪连线不代表中间状态。</span><button type="button" id="life-panorama-context" aria-pressed="false">显示辅助关系</button><button type="button" id="life-panorama-expand" aria-expanded="false" hidden>展开全部想法</button></div>
 <div class="life-now-timeline life-behavior-timeline" aria-label="生活流中的生活手账">
 <div id="life-timeline-section" class="settings-section life-section"><div class="toolbar life-timeline-controls"><select id="life-timeline-days" data-view-only hidden style="display:none" aria-label="内部读取范围"><option value="7" selected>7</option></select><div class="journal-filter-row"><label for="life-journal-filter">事件类型</label><select id="life-journal-filter" data-view-only><option value="all">全部</option><option value="explore">探索与观察</option><option value="social">社交与关系</option><option value="emotion">心情变化</option><option value="reflection">自主反思</option><option value="choice">生活安排</option></select><span id="life-journal-filter-empty" class="muted" hidden>当前筛选没有记录</span></div></div>
 <p id="life-timeline-summary" class="muted" role="status" hidden></p>
@@ -4959,6 +4966,7 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 #panel-life-agent .life-panorama-caption button{font-size:12px;padding:6px 10px;flex:none}
 #panel-life-agent .life-panorama-caption{font-size:11px;color:var(--muted);margin-top:8px}
 #panel-life-agent .life-panorama-caption button{border:0;background:transparent;color:var(--pan-accent);box-shadow:none}
+#panel-life-agent .life-panorama-caption button[aria-pressed=true]{background:var(--pan-soft);outline:1px solid var(--pan-accent);font-weight:700}
 #panel-life-agent .life-panorama-snapshot-head{margin:18px 0 10px}
 #panel-life-agent .life-panorama-snapshot-time{background:var(--pan-soft);color:var(--pan-accent);font-size:12px;padding:4px 10px;border-radius:6px}
 #panel-life-agent .life-panorama-snapshot{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.25fr);gap:10px}
@@ -5047,7 +5055,9 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
   position:sticky;top:0;z-index:1;padding:16px 22px;margin:0;background:var(--panel);border-bottom:1px solid var(--stroke)
 }
 #life-panorama-detail-dialog[data-story="true"] .life-panorama-detail-content{padding:14px 22px 22px}
-.pan-instant-transition{fill:none;stroke:#8367aa;stroke-width:1.5;stroke-linecap:round;stroke-dasharray:4 5;opacity:.36}
+.pan-instant-transition{fill:none;stroke:var(--pan-instant-link);stroke-width:1.5;stroke-linecap:round;stroke-dasharray:4 5;opacity:.36}
+[data-flow-kind=retained] .pan-instant-transition{stroke:var(--pan-retained-link);stroke-dasharray:7 3 2 3}
+[data-flow-kind=context] .pan-thought-link{stroke-dasharray:1 5;stroke-linecap:round}
 .life-panorama-story{
   --story-gap:16px;--story-line:color-mix(in srgb,#8268ab 64%,var(--stroke));
   display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-flow:row dense;gap:var(--story-gap);list-style:none;margin:0;padding:0

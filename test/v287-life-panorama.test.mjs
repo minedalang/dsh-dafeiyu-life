@@ -150,14 +150,99 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  ui.setThoughts([{...retained[0],ref:retainedRef}],{...instant,restartSaved:true});
  ui.setFlow([{thoughtFlow:{events:[
  {type:'context-evidence',kind:'retained-thought-lifecycle',code:'retained',retainedRef,at:at(110)},
- {type:'context-evidence',kind:'retained-thought-lifecycle',code:'revised',retainedRef,at:at(30)},
+ {type:'context-evidence',kind:'instant-thought',code:'accepted',instantRef:ref,at:at(35)},
+ {type:'context-evidence',kind:'retained-thought-lifecycle',code:'revised',retainedRef,at:at(30),instantRef:ref},
  {type:'model-choice',action:'observe_video',thoughtLink:'retained',retainedRef,at:at(9),actionRef},
  {type:'action-result',action:'observe_video',result:'verified',at:at(8),actionRef},
  {type:'context-evidence',kind:'retained-thought-lifecycle',code:'released',retainedRef:releasedRef,at:at(6),text:'FORGOTTEN'}]}}]);
  assert.match(ids['life-panorama-instant-status'].textContent,/已保存重启检查点/);
  hover('retained-r');const retainedLink=find('flow-'+retainedRef+'-'+actionRef);assert.ok(retainedLink);assert.equal(retainedLink.attrs.visibility,'visible');
- chart.listeners.click({target:{closest:()=>find('retained-r')}});assert.match(ids['life-panorama-detail-content'].textContent,/精确的观察/);assert.match(ids['life-panorama-detail-content'].textContent,/修订想法/);ids['life-panorama-detail-dialog'].close();
+ chart.listeners.click({target:{closest:()=>find('retained-r')}});assert.match(ids['life-panorama-detail-content'].textContent,/精确的观察/);assert.match(ids['life-panorama-detail-content'].textContent,/从即时想法修订长期想法/);assert.equal(allNodes(chart).filter(el=>el.attrs.class==='pan-instant-transition').length,1);ids['life-panorama-detail-dialog'].close();
  const released=find('retained-history-'+releasedRef+'-'+at(6)+'-released');assert.ok(released);chart.listeners.click({target:{closest:()=>released}});assert.match(ids['life-panorama-detail-content'].textContent,/正文不还原/);assert.doesNotMatch(ids['life-panorama-detail-content'].textContent,/FORGOTTEN/);ids['life-panorama-detail-dialog'].close();
+
+ // Actual production DOM: intermediate retained revision, separate
+ // branches, explicit incoming/outgoing focus, and exact diary endpoints.
+ const [root,childA,childB,unrelated,actualRef,contextRef,missingRef]=['1','2','3','4','5','6','7'].map(x=>x.repeat(16));
+ const t0=at(25),t1=t0+1000,t2=t0+2000;
+ const lifecycle=(code,when,instantRef)=>({type:'context-evidence',kind:'retained-thought-lifecycle',code,at:when,retainedRef,...(instantRef?{instantRef}:{})});
+ const accepted=(instantRef,when,extra={})=>({type:'context-evidence',kind:'instant-thought',code:'accepted',instantRef,at:when,...extra});
+ const choose=(instantRef,actionRef,when,extra={})=>[
+   {type:'model-choice',action:'observe_video',instantRef,actionRef,at:when,...extra},
+   {type:'action-result',action:'observe_video',actionRef,result:'visual-read-verified',at:when+500}
+ ];
+ ui.setThoughts([{...retained[0],ref:retainedRef,updatedAt:at(19)}],instant);
+ const fixture=[
+   lifecycle('retained',at(110)),accepted(root,at(40)),lifecycle('revised',at(35),root),
+   accepted(childA,t0,{semanticRetainedRef:retainedRef}),
+   accepted(childB,t1,{previousInstantRef:childA,semanticInstantRef:childA}),
+   accepted(unrelated,t2,{previousInstantRef:childB,semanticEarlierRef:childA}),
+   ...choose(childA,actualRef,at(22),{thoughtLink:'retained',retainedRef}),
+   lifecycle('revised',at(19)),...choose(childB,contextRef,at(18)),
+   ...choose(childB,missingRef,at(17),{thoughtLink:'instant'})
+ ];
+ ui.setDiary([
+   {id:'exact',at:at(22)+500,type:'life-visual',title:'准确执行',actionRef:actualRef},
+   {id:'context',at:at(18)+500,type:'life-visual',title:'曾提供上下文',actionRef:contextRef},
+   {id:'nearby',at:at(17)+500,type:'life-visual',title:'不能凭时间补线'}
+ ]);
+ ui.setFlow([{steps:fixture}]);
+ const intermediate=find('retained-history-'+retainedRef+'-'+at(35)+'-revised');
+ assert.ok(intermediate,'an intermediate committed revision is a visible real endpoint');
+ assert.ok(find('revised-r'),'latest revision remains on the active row');
+ const retainedOrigin=find('retained-origin-'+retainedRef+'-'+at(35)+'-revised');
+ const retainedSource=find('retained-source-'+retainedRef+'-'+childA);
+ const priorChoice=find('flow-'+retainedRef+'-'+actualRef),contextLink=find('flow-'+childB+'-'+contextRef);
+ const branchA=find('transition-'+childA+'-'+childB),branchB=find('transition-'+childA+'-'+unrelated);
+ const visiblePath=g=>g.children[1],pathStart=g=>visiblePath(g).attrs.d.split(' ').slice(1,3).map(Number),pathEnd=g=>visiblePath(g).attrs.d.split(' ').slice(-2).map(Number);
+ const revisionX=Number(intermediate.children.at(-1).attrs.x)+4;
+ assert.equal(pathEnd(retainedOrigin)[0],revisionX,'reverse provenance ends at the exact intermediate revision');
+ assert.equal(pathStart(retainedSource)[0],revisionX,'long-to-instant sources its latest known version at the time');
+ assert.equal(pathStart(priorChoice)[0],revisionX,'execution link anchors to version offered at choice, not later revision');
+ assert.ok(visiblePath(retainedOrigin).attrs['marker-end'].includes('retained'));
+ assert.ok(visiblePath(branchA).attrs['marker-end'].includes('instant'));
+ assert.notEqual(visiblePath(branchA).attrs.d,visiblePath(branchB).attrs.d,'nearby branches use different curves');
+ assert.equal(visiblePath(contextLink).attrs['stroke-dasharray'],'1 5');
+ assert.equal(contextLink.attrs.visibility,'hidden');
+ assert.equal(find('flow-'+childB+'-'+missingRef),undefined,'never invent a relationship from an adjacent diary time');
+ const layer=chart.children.find(el=>el.attrs['data-relation-layer']==='true');
+ assert.ok(layer.contains(priorChoice));
+ assert.ok(chart.children.indexOf(layer)<chart.children.indexOf(intermediate),'relationship hit areas render behind every thought marker');
+ assert.equal(priorChoice.children[0].attrs.d,visiblePath(priorChoice).attrs.d,'visible geometry and hit geometry agree');
+ assert.equal(priorChoice.children[0].attrs['pointer-events'],'stroke');
+ hover('instant-history-'+childB);
+ assert.equal(branchA.attrs['data-flow-active'],'true','incoming edge is highlighted from destination');
+ assert.equal(branchB.attrs['data-flow-muted'],'true','different sibling is subdued');
+ assert.equal(contextLink.attrs.visibility,'visible');
+ blur();
+ // Action endpoint focus exposes even context-only edges (not a causal statement).
+ const contextAction=chart.querySelectorAll('[data-pan-key]').find(el=>el.dataset.panKey.startsWith('action-')&&el.attrs['aria-label'].includes('曾提供上下文'));
+ chart.listeners.focusin({target:{closest:()=>contextAction}});
+ assert.equal(contextLink.attrs['data-flow-active'],'true');
+ assert.equal(contextLink.attrs.visibility,'visible');
+ chart.listeners.focusout();assert.equal(contextLink.attrs.visibility,'hidden');
+ // Optional all-auxiliary-edges switch is reachable without hover, including on touch devices.
+ ids['life-panorama-context'].listeners.click();assert.equal(contextLink.attrs.visibility,'visible');
+ assert.equal(ids['life-panorama-context'].attrs['aria-pressed'],'true');
+ ids['life-panorama-context'].listeners.click();assert.equal(contextLink.attrs.visibility,'hidden');
+ chart.listeners.click({target:{closest:()=>branchA}});blur();
+ assert.equal(branchA.attrs['aria-pressed'],'true');assert.equal(branchB.attrs['data-flow-active'],'true');
+ chart.listeners.keydown({key:'Escape'});assert.equal(branchA.attrs['aria-pressed'],'false');
+ const originalBounds=chart.getBoundingClientRect;chart.getBoundingClientRect=()=>({...originalBounds(),width:390});ui.render();
+ const narrow=find('transition-'+childA+'-'+childB),narrowPath=visiblePath(narrow).attrs.d;
+ const xs=narrowPath.match(/-?\d+(?:\.\d+)?/g).filter((_,i)=>i%2===0).map(Number);
+ assert.ok(xs.every(x=>x>=126&&x<=368),'narrow chart curves stay within the plot');
+ chart.getBoundingClientRect=originalBounds;ui.render();
+ // Four exact receipts with the same timestamp share only three action lanes;
+ // every receipt remains represented and duplicated geometry is fanned.
+ const sharedRefs=['8','9','a','b'].map(x=>x.repeat(16)),sharedAt=at(15);
+ ui.setDiary(sharedRefs.map((actionRef,i)=>({id:'shared-'+i,at:sharedAt+500,type:'life-visual',title:'密集真实记录 '+i,actionRef})));
+ ui.setFlow([{steps:[...fixture,...sharedRefs.flatMap(actionRef=>choose(childB,actionRef,sharedAt,{thoughtLink:'instant'}))]}]);
+ const sharedPaths=sharedRefs.map(actionRef=>visiblePath(find('flow-'+childB+'-'+actionRef)).attrs.d);
+ assert.equal(new Set(sharedPaths).size,sharedRefs.length,'same grouped glyphs still have distinct exact relationship strokes');
+ // Duplicate exact rows are still ambiguous: no edge even with the aid switched on.
+ ui.setDiary([{id:'one',at:at(18),type:'life-visual',title:'同一引用',actionRef:contextRef},
+   {id:'two',at:at(18)+1,type:'life-visual',title:'重复引用',actionRef:contextRef}]);
+ assert.equal(find('flow-'+childB+'-'+contextRef),undefined);
  ui.setFlow([]);ui.setDiary([{id:'video-a',at:at(10),type:'life-visual',label:'视频观察',title:'精确的观察'},{id:'video-b',at:at(20),type:'life-visual',label:'视频观察',title:'别的观察'},{at:at(60),type:'life-consider',label:'主动交流',title:'主 Session 已受理',detail:'未确认送达'},{at:at(90),type:'life-read',title:'公开资料'},{at:at(45),type:'video',dateOnly:true,title:'不绘制'}]);ui.setThoughts(retained,instant);ids['life-panorama-now'].listeners.click();
  hover('created-r');assert.match(tip.textContent,/修订前正文未保留/);assert.doesNotMatch(tip.textContent,/当前版本/)
  hover('revised-r');assert.match(tip.textContent,/当前版本/)
@@ -536,4 +621,20 @@ test('retained origin, earlier branch and explicit release form an evidence-only
  const f=projection.flow([{steps:rows}]);assert.deepEqual(clone(f.transitions),[{from:a,to:b,at:at(10)},{from:a,to:c,at:at(9)}]);assert.equal(f.retainedTransitions.length,2)
  const branch=projection.story(f,{kind:'instant-history',ref:b,at:at(10)},[],{});assert.deepEqual(clone(branch.filter(x=>x.kind==='instant').map(x=>x.ref)),[a,b,c]);assert.ok(branch.some(x=>x.kind==='instant-release'&&x.ref===c));assert.ok(!branch.some(x=>x.ref===other));assert.ok(branch.some(x=>x.code==='released'))
  const whole=projection.story(f,{kind:'retained-history',ref:root,at:at(6)},[],{});assert.ok(whole.some(x=>x.ref===other));assert.equal(whole.filter(x=>x.kind==='action').length,0)
+})
+
+
+test('committed reverse provenance links only an actual prior instant to exact retain/revise events',()=>{
+ const [a,b,r,other,missing]='abcde'.split('').map(x=>x.repeat(16))
+ const instant=(instantRef,at)=>({type:'context-evidence',kind:'instant-thought',code:'accepted',instantRef,at})
+ const lifecycle=(retainedRef,at,code,instantRef)=>({type:'context-evidence',kind:'retained-thought-lifecycle',code,retainedRef,instantRef,at})
+ const f=projection.flow([{thoughtFlow:{incomplete:false,events:[instant(a,at(10)),instant(b,at(9)),lifecycle(r,at(8),'retained',a),lifecycle(r,at(7),'revised',b),lifecycle(r,at(6),'released',b),lifecycle(other,at(5),'retained',missing)]}}])
+ assert.deepEqual(clone(f.retainedOrigins.map(({from,to,code})=>({from,to,code}))),[{from:a,to:r,code:'retained'},{from:b,to:r,code:'revised'}])
+ const long=projection.story(f,{kind:'retained-history',ref:r,at:at(8)},[],{})
+ assert.deepEqual(clone(long.filter(x=>x.kind==='instant').map(x=>x.ref)),[a,b])
+ assert.equal(long.filter(x=>x.instantOrigin===true).length,2)
+ const branch=projection.story(f,{kind:'instant-history',ref:a,at:at(10)},[],{})
+ assert.ok(branch.some(x=>x.instantOrigin&&x.code==='retained'));assert.ok(!branch.some(x=>x.ref===b));assert.ok(!branch.some(x=>x.instantOrigin&&x.code==='revised'))
+ const incomplete=projection.flow([{thoughtFlow:{incomplete:true,events:[instant(a,at(10)),lifecycle(r,at(8),'retained',a)]}}])
+ assert.equal(incomplete.retainedOrigins.length,0)
 })

@@ -1309,7 +1309,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 
 %% 恢复审计：有自主行动不等于已保存想法；直接措辞菜单仍不开放侧车，旧想法只在私域展开。
 %% §7.160：有界保留想法回流普通选择；其他私人经历仍在独处后展开，外部自由参数独立准备，原预算、权限、遗忘不变。
-  retainOnly149["普通 Life 私域动机：同 scope 有界保留想法；自愿新增；修正或放下只在独处；无外部自由文字交接"]
+  retainOnly149["普通 Life 私域动机：同 scope 有界保留想法；按本轮准确 ID 自愿保留、修订或放下；无外部自由文字交接"]
   planner -.->|合格普通选择、续章及本地；未隔离直接措辞菜单例外| retainOnly149
   thoughtLedger135 -.->|当前 scope 快照及遗忘核验| retainOnly149
   retainOnly149 -.->|内部动机，仅结构化选择交接| planner
@@ -1589,10 +1589,12 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code thoughtLinkEvidence | lib/management-console.js | retained-thought-lifecycle
 
 %% 意愿优先与生活流正式开发交付：普通平台及纯本地混合入口共用原额度内独立意愿；完全核验组合回执接续；既有 SSE 独立刷新。
-  voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；未给菜单；候选导向回忆仅后续选择｜可空、延续、放下或自然发起"]
+  voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；未给菜单；仅私域｜即时与长期均可独立去留；结算后刷新实际选择快照"]
   postExperienceMotivationNow["核验新经历 / 主选择进入 Episode / 非 Episode / 完整组合 / 真实结束：原执行回执独立于记忆入队，新证据优先，不强制下一步"]
   liveInstantOwnerViewNow["授权主人本机只读生活流：长期来源/明确子想法/主动放下；槽位替换不连线，原执行编号定位独立手账"]
   voluntaryMotivationNow --> instantThought171
+  voluntaryMotivationNow -->|同一原账本自愿更新，非任务| thoughtRetention182
+  instantThought171 -.->|当轮已提供即时或先前 ref，模型自报保留或修订来源| thoughtRetention182
   postExperienceMotivationNow --> voluntaryMotivationNow
   branchExperienceNow["普通 Episode 独立分支：新公开搜索／评论者作品／已核验反思／确认动态／确认主人交流（非排队、草稿或未知）"]
   branchExperienceNow --> postExperienceMotivationNow
@@ -2500,7 +2502,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 
 %% 恢复审计：有自主行动不等于已保存想法；直接措辞菜单仍不开放侧车，旧想法只在私域展开。
 %% §7.160：有界保留想法回流普通选择；其他私人经历仍在独处后展开，外部自由参数独立准备，原预算、权限、遗忘不变。
-  retainOnly149["普通 Life 私域动机：同 scope 有界保留想法；自愿新增；修正或放下只在独处；无外部自由文字交接"]
+  retainOnly149["普通 Life 私域动机：同 scope 有界保留想法；按本轮准确 ID 自愿保留、修订或放下；无外部自由文字交接"]
   planner -.->|合格普通选择、续章及本地；未隔离直接措辞菜单例外| retainOnly149
   thoughtLedger135 -.->|当前 scope 快照及遗忘核验| retainOnly149
   retainOnly149 -.->|内部动机，仅结构化选择交接| planner
@@ -2771,10 +2773,12 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code thoughtLinkEvidence | lib/management-console.js | retained-thought-lifecycle
 
 %% 意愿优先与生活流正式开发交付：普通平台及纯本地混合入口共用原额度内独立意愿；完全核验组合回执接续；既有 SSE 独立刷新。
-  voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；未给菜单；候选导向回忆仅后续选择｜可空、延续、放下或自然发起"]
+  voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；未给菜单；仅私域｜即时与长期均可独立去留；结算后刷新实际选择快照"]
   postExperienceMotivationNow["核验新经历 / 主选择进入 Episode / 非 Episode / 完整组合 / 真实结束：原执行回执独立于记忆入队，新证据优先，不强制下一步"]
   liveInstantOwnerViewNow["授权主人本机只读生活流：长期来源/明确子想法/主动放下；槽位替换不连线，原执行编号定位独立手账"]
   voluntaryMotivationNow --> instantThought171
+  voluntaryMotivationNow -->|同一原账本自愿更新，非任务| thoughtRetention182
+  instantThought171 -.->|当轮已提供即时或先前 ref，模型自报保留或修订来源| thoughtRetention182
   postExperienceMotivationNow --> voluntaryMotivationNow
   branchExperienceNow["普通 Episode 独立分支：新公开搜索／评论者作品／已核验反思／确认动态／确认主人交流（非排队、草稿或未知）"]
   branchExperienceNow --> postExperienceMotivationNow
@@ -3841,7 +3845,7 @@ scopedWatch134 --> outbox
 
 %% 恢复审计：有自主行动不等于已保存想法；直接措辞菜单仍不开放侧车，旧想法只在私域展开。
 %% §7.160：有界保留想法回流普通选择；其他私人经历仍在独处后展开，外部自由参数独立准备，原预算、权限、遗忘不变。
-  retainOnly149["普通 Life 私域动机：同 scope 有界保留想法；自愿新增；修正或放下只在独处；无外部自由文字交接"]
+  retainOnly149["普通 Life 私域动机：同 scope 有界保留想法；按本轮准确 ID 自愿保留、修订或放下；无外部自由文字交接"]
   planner -.->|合格普通选择、续章及本地；未隔离直接措辞菜单例外| retainOnly149
   thoughtLedger135 -.->|当前 scope 快照及遗忘核验| retainOnly149
   retainOnly149 -.->|内部动机，仅结构化选择交接| planner
@@ -4123,10 +4127,12 @@ scopedWatch134 --> outbox
 %% @code thoughtLinkEvidence | lib/management-console.js | retained-thought-lifecycle
 
 %% 意愿优先与生活流正式开发交付：普通平台及纯本地混合入口共用原额度内独立意愿；完全核验组合回执接续；既有 SSE 独立刷新。
-  voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；未给菜单；候选导向回忆仅后续选择｜可空、延续、放下或自然发起"]
+  voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；未给菜单；仅私域｜即时与长期均可独立去留；结算后刷新实际选择快照"]
   postExperienceMotivationNow["核验新经历 / 主选择进入 Episode / 非 Episode / 完整组合 / 真实结束：原执行回执独立于记忆入队，新证据优先，不强制下一步"]
   liveInstantOwnerViewNow["授权主人本机只读生活流：长期来源/明确子想法/主动放下；槽位替换不连线，原执行编号定位独立手账"]
   voluntaryMotivationNow --> instantThought171
+  voluntaryMotivationNow -->|同一原账本自愿更新，非任务| thoughtRetention182
+  instantThought171 -.->|当轮已提供即时或先前 ref，模型自报保留或修订来源| thoughtRetention182
   postExperienceMotivationNow --> voluntaryMotivationNow
   branchExperienceNow["普通 Episode 独立分支：新公开搜索／评论者作品／已核验反思／确认动态／确认主人交流（非排队、草稿或未知）"]
   branchExperienceNow --> postExperienceMotivationNow
@@ -5049,7 +5055,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 
 %% 恢复审计：有自主行动不等于已保存想法；直接措辞菜单仍不开放侧车，旧想法只在私域展开。
 %% §7.160：有界保留想法回流普通选择；其他私人经历仍在独处后展开，外部自由参数独立准备，原预算、权限、遗忘不变。
-  retainOnly149["普通 Life 私域动机：同 scope 有界保留想法；自愿新增；修正或放下只在独处；无外部自由文字交接"]
+  retainOnly149["普通 Life 私域动机：同 scope 有界保留想法；按本轮准确 ID 自愿保留、修订或放下；无外部自由文字交接"]
   menu -.->|合格普通选择、续章及本地；未隔离直接措辞菜单例外| retainOnly149
   thoughtLedger135 -.->|当前 scope 快照及遗忘核验| retainOnly149
   retainOnly149 -.->|内部动机，仅结构化选择交接| menu
@@ -5319,10 +5325,12 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code thoughtLinkEvidence | lib/management-console.js | retained-thought-lifecycle
 
 %% 意愿优先与生活流正式开发交付：普通平台及纯本地混合入口共用原额度内独立意愿；完全核验组合回执接续；既有 SSE 独立刷新。
-  voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；未给菜单；候选导向回忆仅后续选择｜可空、延续、放下或自然发起"]
+  voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；未给菜单；仅私域｜即时与长期均可独立去留；结算后刷新实际选择快照"]
   postExperienceMotivationNow["核验新经历 / 主选择进入 Episode / 非 Episode / 完整组合 / 真实结束：原执行回执独立于记忆入队，新证据优先，不强制下一步"]
   liveInstantOwnerViewNow["授权主人本机只读生活流：长期来源/明确子想法/主动放下；槽位替换不连线，原执行编号定位独立手账"]
   voluntaryMotivationNow --> instantThought171
+  voluntaryMotivationNow -->|同一原账本自愿更新，非任务| thoughtRetention182
+  instantThought171 -.->|当轮已提供即时或先前 ref，模型自报保留或修订来源| thoughtRetention182
   postExperienceMotivationNow --> voluntaryMotivationNow
   branchExperienceNow["普通 Episode 独立分支：新公开搜索／评论者作品／已核验反思／确认动态／确认主人交流（非排队、草稿或未知）"]
   branchExperienceNow --> postExperienceMotivationNow
