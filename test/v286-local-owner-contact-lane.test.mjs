@@ -514,7 +514,10 @@ for(const mode of ['omit','replace','release'])test('local deepening carries ins
  const x=plannerFixture(t,{answer:p=>{
   if(++round===1)return JSON.stringify({action:'consider_inner_life',deepen_inner_life:true,current_thought:first})
   if(round===2){assert.ok(p.includes(first));return JSON.stringify({action:'consider_inner_life',...(mode==='replace'?{current_thought:second}:mode==='release'?{current_thought:null}:{})})}
-  assert.equal(p.includes(first),mode==='omit');assert.equal(p.includes(second),mode==='replace');return '{"action":"skip"}'
+  const currentLine=p.split('\n').find(line=>line.includes('【当前即时想法，仅供内部生活理解】'))||''
+  assert.equal(currentLine.includes(first),mode==='omit');assert.equal(currentLine.includes(second),mode==='replace')
+  assert.equal(p.includes(first),mode!=='release');if(mode==='replace')assert.ok(p.split('\n').some(line=>line.includes('先前曾关注')&&line.includes(first)))
+  return '{"action":"skip"}'
  }})
  assert.equal((await x.planner.tick()).result,'inner-life-considered');assert.equal(x.modelCalls,2)
  x.advance();assert.equal((await x.planner.tick()).result,'voluntary-rest');assert.equal(x.modelCalls,3)

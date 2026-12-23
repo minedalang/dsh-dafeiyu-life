@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
+import {mkdtempSync,rmSync,readFileSync,writeFileSync,existsSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createHash} from 'node:crypto'
@@ -990,7 +990,8 @@ test('Episode thought contract is early-context and one optional complete answer
  const scoped=continuationPrompt(menu,'',{...evidence,retainThoughtPrompt:'当前可接续的私域念头：FIXTURE_THOUGHT'})
  assert.ok(scoped.indexOf('FIXTURE_THOUGHT')<scoped.indexOf('publicInterests'))
  assert.doesNotMatch(plain,/FIXTURE_THOUGHT|本轮完整回答：生活选择与自己的想法/)
- assert.match(scoped,/两个可选字段可以独立使用或全部省略/)
+ assert.match(scoped,/想法与去留字段可以独立使用或全部省略/)
+ assert.match(scoped,/thought_ref/)
  assert.match(scoped,/FIXTURE_THOUGHT[\s\S]*【此刻的生活方向】/)
  const contract=scoped.split('【本轮完整回答：生活选择与自己的想法】')[1].split('当前合法行动菜单：')[0]
  assert.match(contract,/current_thought（可选顶层字段）.*字符串.*省略沿用.*null.*不会自动存档/)
@@ -3720,7 +3721,7 @@ for(const mode of ['verified','failed','revoked-after-receipt'])test('commenter 
 }))
 
 
-test('exact current predecessor is optional: continue, move on, reject stale, release, and start anew without a forced gap',()=>temp(async dir=>{
+test('exact current predecessor is optional: continue, move on, resume offered earlier thought, release, and start anew without a forced gap',()=>temp(async dir=>{
  let r,n=0,firstRef,secondRef
  const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>r?.clock||T})
  const refFrom=p=>p.match(/current_thought_from:"([a-f0-9]{16})"/)?.[1]
@@ -3729,7 +3730,7 @@ test('exact current predecessor is optional: continue, move on, reject stale, re
    if(stage===0){assert.equal(reference,undefined);return {action:'consider_inner_life',current_thought:'想研究声音怎样形成'}}
    if(stage===1){firstRef=reference;assert.match(firstRef,/^[a-f0-9]{16}$/);return {action:'consider_inner_life',current_thought:'振膜怎样推动空气呢',current_thought_from:reference}}
    if(stage===2){secondRef=reference;assert.notEqual(secondRef,firstRef);return {action:'consider_inner_life',current_thought:'去逛首页看看新鲜的东西'}}
-   if(stage===3){assert.notEqual(reference,secondRef);return {action:'consider_inner_life',current_thought:'想了解这个 AI 视频',current_thought_from:firstRef}}
+   if(stage===3){assert.notEqual(reference,secondRef);return {action:'consider_inner_life',current_thought:'话筒如何把空气的振动变成电信号',current_thought_from:firstRef}}
    if(stage===4)return {action:'consider_inner_life',current_thought:null,current_thought_from:reference}
    assert.equal(reference,undefined);return {action:'consider_inner_life',current_thought:'想安静看看窗外'}
  }})
@@ -3737,9 +3738,9 @@ test('exact current predecessor is optional: continue, move on, reject stale, re
  const accepted=trace.list().runs.flatMap(x=>x.thoughtFlow.events).filter(x=>x.kind==='instant-thought'&&x.code==='accepted').sort((a,b)=>a.at-b.at)
  assert.equal(accepted.length,5);assert.equal(accepted[1].previousInstantRef,firstRef);assert.equal(accepted[1].semanticInstantRef,firstRef)
  assert.equal(accepted[2].previousInstantRef,secondRef);assert.equal(accepted[2].semanticInstantRef,undefined)
- assert.equal(accepted[3].semanticInstantRef,undefined);assert.equal(accepted[4].previousInstantRef,undefined)
+ assert.equal(accepted[3].semanticInstantRef,undefined);assert.equal(accepted[3].semanticEarlierRef,firstRef);assert.equal(accepted[4].previousInstantRef,undefined)
  assert.equal(r.calls,6);assert.equal(r.external,0);assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),[r.marker])
- assert.doesNotMatch(JSON.stringify(trace.list()),/声音怎样形成|逛首页看看|想了解这个 AI 视频/)
+ assert.doesNotMatch(JSON.stringify(trace.list()),/声音怎样形成|逛首页看看|话筒如何把空气的振动变成电信号/)
 }))
 
 test('successful home and metadata receipts remain independently linkable after a later model failure',()=>temp(async dir=>{
@@ -3774,4 +3775,63 @@ test('each exact original candidate read survives reload, failure and absent mod
  }
  assert.equal(rows.some(x=>x.type==='video'||x.label==='观察视频画面'),false)
  assert.ok(reloaded.timelineEvidence().every(x=>!x.actionRef&&!x.traceEpisodeRef))
+}))
+
+test('actual planner links a retained motivation to a new instant, branches, links same-choice action, and releases both independently',()=>temp(async dir=>{
+ let r,n=0,rootRef,childRef,retainedRef,retainedId
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>r?.clock||T})
+ const root='好奇声音能否在水中传播',child='水中振膜如何振动',sibling='耳朵在水下怎样听见',newText='想安静看看窗外'
+ r=innerLifeRig(dir,{extra:{beginDecisionTrace:o=>trace.begin(o),getInstantThoughtRecoveryScope:()=> 'a'.repeat(64)},reply:({p,store})=>{
+  const current=p.match(/current_thought_from:"([a-f0-9]{16})"/)?.[1]
+  const line=p.split('\n').find(l=>l.includes('thought_ref（仅本轮编号'))
+  const aliases=JSON.parse(line.slice(line.indexOf('：[')+1,line.indexOf(']。')+1));const newAlias=aliases.find(row=>row.label.includes('本回答中新形成')).ref
+  const row=store.retainedThoughts(scope)[0]
+  switch(n++){
+   case 0: retainedId=row.id;retainedRef=retainedThoughtReference(scope,row.id);assert.ok(p.includes(retainedRef));return {action:'consider_inner_life',current_thought:root,current_thought_from:retainedRef,thought_ref:newAlias}
+   case 1: rootRef=current;assert.ok(p.includes(root));return {action:'consider_inner_life',current_thought:child,current_thought_from:rootRef}
+   case 2: childRef=current;assert.ok(p.includes(rootRef));assert.ok(p.includes(root));return {action:'consider_inner_life',current_thought:sibling,current_thought_from:rootRef}
+   case 3: assert.notEqual(current,rootRef);return {action:'consider_inner_life',current_thought:null,intention_updates:[{op:'release',id:retainedId}]}
+   default: assert.equal(current,undefined);assert.ok(!p.includes(root)&&!p.includes(child)&&!p.includes(sibling)&&!p.includes(r.marker));return {action:'consider_inner_life',current_thought:newText,current_thought_from:retainedRef,thought_ref:newAlias}
+  }
+ }})
+ for(let i=0;i<5;i++){
+  const result=await r.planner.tick({force:true});assert.equal(result.result,'inner-life-considered',JSON.stringify({i,result,n}))
+  if(i===3){assert.equal(r.planner.inspectInstantThought().state,'released');assert.deepEqual(r.store.retainedThoughts(scope),[]);assert.equal(existsSync(join(dir,'instant-thought-recovery','current.json')),false)
+   r.advance();assert.equal((await r.planner.tick({force:true})).skipped,'nothing-to-do');assert.equal(n,4)
+   // Simulate a later independently admitted private context, never create a wake from the released thought.
+   assert.ok(r.store.updateThoughts({accountTag:scope,offered:[],updates:[{op:'retain',text:'后来形成的其他兴趣'}],isCurrent:()=>true}).ok)
+  }
+  r.advance()
+ }
+ const all=trace.list().runs.flatMap(row=>row.thoughtFlow.events).sort((a,b)=>a.at-b.at)
+ const accepted=all.filter(e=>e.kind==='instant-thought'&&e.code==='accepted')
+ assert.equal(accepted.length,4);assert.equal(accepted[0].semanticRetainedRef,retainedRef);assert.equal(accepted[1].semanticInstantRef,rootRef);assert.equal(accepted[2].semanticEarlierRef,rootRef);assert.equal(accepted[2].previousInstantRef,childRef)
+ assert.equal(accepted[3].semanticRetainedRef,undefined);assert.equal(accepted[3].semanticEarlierRef,undefined)
+ assert.ok(all.some(e=>e.kind==='instant-thought-relation'&&e.code==='reference-rejected'))
+ assert.ok(all.some(e=>e.kind==='retained-thought-lifecycle'&&e.code==='released'&&e.retainedRef===retainedRef))
+ const choices=all.filter(e=>e.type==='model-choice');assert.equal(choices[0].thoughtLink,'instant');assert.equal(choices[0].instantRef,accepted[0].instantRef)
+ assert.equal(choices[4].thoughtLink,'instant');assert.equal(choices[4].instantRef,accepted[3].instantRef)
+ assert.equal(r.planner.inspectInstantThought().text,newText);assert.equal(r.external,0);assert.equal(r.calls,5)
+ assert.doesNotMatch(JSON.stringify(all),new RegExp([root,child,sibling,newText,retainedId].join('|')))
+}))
+
+
+test('real free motivation derives an immediate thought from retained interest, then drives a separately verified home read',()=>temp(async dir=>{
+ let r,retainedRef,motivationCalls=0
+ const long='想慢慢了解纸飞机与气流',instant='想看看最近有没有纸飞机气流视频'
+ const traces=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ r=rig(dir,{native:true,thoughtSupport:true,seedThoughts:[long],searchMemory:{beginDecisionTrace:o=>traces.begin(o),invokeMotivation:async p=>{
+  if(motivationCalls++>0)return '{}'
+  assert.ok(p.includes(long));assert.ok(p.includes(retainedRef));assert.doesNotMatch(p,/当前唯一候选菜单/)
+  return JSON.stringify({current_thought:instant,current_thought_from:retainedRef})
+ }},hostReply:(p,_max,n)=>{
+  if(n>0)return JSON.stringify({action:'stop',stopReasonCode:'rest'})
+  assert.ok(p.includes(instant));const line=p.split('\n').find(x=>x.includes('thought_ref（仅本轮编号'))
+  const aliases=JSON.parse(line.slice(line.indexOf('：[')+1,line.indexOf(']。')+1));return JSON.stringify({action:'browse_home',thought_ref:aliases.find(x=>x.label.includes('仍在延续')).ref})
+ }})
+ retainedRef=retainedThoughtReference(scope,r.store.retainedThoughts(scope)[0].id)
+ const result=await r.planner.tick({force:true});assert.equal(result.action,'browse_home',JSON.stringify(result));assert.ok(r.calls.includes('home'))
+ const events=traces.list().runs[0].thoughtFlow.events,formed=events.find(e=>e.kind==='instant-thought'&&e.semanticRetainedRef===retainedRef)
+ assert.ok(formed);const choice=events.find(e=>e.type==='model-choice'&&e.action==='browse_home');assert.equal(choice.instantRef,formed.instantRef);assert.equal(choice.thoughtLink,'instant')
+ assert.ok(events.some(e=>['execution-result','action-result'].includes(e.type)&&e.action==='browse_home'&&e.actionRef===choice.actionRef));assert.doesNotMatch(JSON.stringify(events),new RegExp(long+'|'+instant))
 }))

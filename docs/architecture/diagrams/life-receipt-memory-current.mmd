@@ -2,7 +2,7 @@
 %% 生活流只连接独立手账回执中的同次执行；公开评论按原提交回执合并。历史即时正文只读本机七天，不回流模型、备份或诊断。 行动树按最近选择与执行引用识别回执；已打开的历史正文到期清除。
 %% 2.8.7-dev.5 维护者批准：原公开评论日额度 SQLite 同一原子占用按顶层/回复独立最短间隔（各默认及最低5分钟，可调高）；跨重启/跨日，失败/未知尝试保留，原判重/回执不变；冷却拒绝为未派发并释放准确占位，不新增调度、公开权限或模型调用。旧时间未知不补造。
 %% 收口：原单条即时恢复检查点原子保存、同作用域读回核验，删除失败不在当前进程复活；保留想法主动引用与已提交生命周期共用稳定匿名摘要，生活流不恢复历史正文。
-%% 本轮诊断接续：本地选择记录实际提供的即时想法引用；主人重新考虑语境关联真实结果；长期想法成功提交后记录同作用域匿名生命周期，不保存旧正文，不回流模型。
+%% 本轮认知接续：实际私域输入提供当前/有界先前焦点及长期想法引用，原模型自报分支、行动关联和放下；管理历史不回流模型，长期释放不复造正文。
 %% 已选可信主人普通交流：同作用域即时想法随原重新考虑调用提供；原权限、预算及私人正文留存不变。
 %% 维护者批准：原私域普通独处、已选深入独处和本地独处以当前即时想法及原已提供的自愿保留想法作为本地相关性线索。Planner 只传给原私域经历适配器；平台沿 Gateway 原相关性检索替换原四条共享预算中的经历位置；维护者进一步批准：若有合格经历，保留其中最新一条，必要时替换最后一条认识或相关旧经历，其余保持原排序与精确复验；本地仅对原精确同源且不超过四条的完整集合排序，临时复用原混合检索算法，无命中保留原顺序。已选材料按原来源及 ID 活体复核，不因排序改变失效；不扩大来源、公开搜索、对外措辞、持久字段、模型调用或唤醒。
 %% 本轮语境顺序：主选择兴趣与历史、本地即时及保留想法、续章低敏主人经历先于方向；已选进一步独处及续章按实际携带即时想法记录匿名提供事件。权限、工具、模型预算与原事实源不变。
@@ -1109,7 +1109,7 @@ scopedWatch134 --> outbox
 %% §7.170 仅自主公开交流可复访原有效期内已读讨论，复用原预算、临时引用及发送链。已有可信基线的 DM 在全量列表限流期可按原增量提示发现合法联系人；全量缺口及完整游标不结算。
 %% §7.171 原普通 Life 主决策与 Episode / 已选独处可选即时念头（不保存，同作用域跨普通决策接续，原语境）；公开搜索无念头沿旧路，有念头仅用独立公开候选 + 私域准确自选/停止，原预算、证据、权限不变。
 
-  instantThought171["即时自主想法：同作用域跨普通决策持续｜新想法替换/null放下｜账号与Session作用域隔离"]
+  instantThought171["即时自主想法：同作用域持续｜本轮已提供当前/先前/长期来源，自愿分支或转向｜null放下且清候选"]
   retainOnly149 -.->|普通主选择及续章可选 current_thought| instantThought171
   privateInner101 -.->|原独处模型也可自愿产生或修订| instantThought171
   instantThought171 -.->|仅原私域兼容的生活选择语境，不强制续写| retainOnly149
@@ -1231,7 +1231,7 @@ scopedWatch134 --> outbox
 
 %% §7.182：既有公开 Episode 的 BV/已核验历史讨论标记；原 action/id，重新读取具体候选；仅自愿保留跨重启。
   socialContext182["公开社交候选：同一 BV｜以前读过的事实｜新读新 ref｜不自动发"]
-  thoughtRetention182["即时念头与主动留存分别可选｜同账号及核验 Session 本地单条恢复｜实际读回确认｜非长期记忆"]
+  thoughtRetention182["即时与长期去留独立｜原同身份当前检查点及有界七日候选｜放下清当前，长期按原账本 release｜非长期记忆"]
   thoughtContract181 -.-> thoughtRetention182
   thoughtContract181 -.-> socialContext182
 %% @code socialContext182 | lib/autonomous-planner.mjs | discussionPreviouslyRead:
@@ -1293,8 +1293,8 @@ scopedWatch134 --> outbox
 
 
 %% 自愿声明已提供的念头与生活选择有联系：匿名引用仅当轮有效，不参与执行权限。
-  thoughtChoiceRef["普通主选择 / Episode / 本地：本轮匿名 thought_ref，可省略；经当前性核验"]
-  thoughtLinkEvidence["有效选择的匿名联系类别 + 保留想法稳定摘要；原生命周期及行动回执另核验，不证明因果"]
+  thoughtChoiceRef["普通主选择 / Episode / 本地：本轮匿名 thought_ref（含同答已接纳新念头），可省略；经当前性核验"]
+  thoughtLinkEvidence["有效选择匿名联系 + 当前/先前/长期来源摘要｜原主动放下和真实行动回执另核验，不证明因果"]
   thoughtContract181 -.-> thoughtChoiceRef
   thoughtChoiceRef -.-> thoughtLinkEvidence
 %% @code thoughtChoiceRef | lib/autonomous-planner.mjs | const thoughtChoiceOffer=
@@ -1306,12 +1306,19 @@ scopedWatch134 --> outbox
 %% 意愿优先与生活流正式开发交付：普通平台及纯本地混合入口共用原额度内独立意愿；完全核验组合回执接续；既有 SSE 独立刷新。
   voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；未给菜单；候选导向回忆仅后续选择｜可空、延续、放下或自然发起"]
   postExperienceMotivationNow["核验新经历 / 主选择进入 Episode / 非 Episode / 完整组合 / 真实结束：原执行回执独立于记忆入队，新证据优先，不强制下一步"]
-  liveInstantOwnerViewNow["授权主人本机只读生活流：显式语义接续与槽位替换分开；原入选/读取/实际主人表达执行编号定位独立手账；清晰公开经历与同次图库"]
+  liveInstantOwnerViewNow["授权主人本机只读生活流：长期来源/明确子想法/主动放下；槽位替换不连线，原执行编号定位独立手账"]
   voluntaryMotivationNow --> instantThought171
   postExperienceMotivationNow --> voluntaryMotivationNow
   branchExperienceNow["普通 Episode 独立分支：新公开搜索／评论者作品／已核验反思／确认动态／确认主人交流（非排队、草稿或未知）"]
   branchExperienceNow --> postExperienceMotivationNow
-  instantThought171 -.->|重新交付给原动作选择| thoughtChoiceRef
+  instantThought171 -.->|本轮已提供来源、同答新念头| thoughtChoiceRef
+  thoughtRetention182 -.->|同作用域先前焦点及有效长期想法| instantThought171
+  thoughtLinkEvidence -.->|明确分支及放下回执| liveInstantOwnerViewNow
+%% @code instantThought171 | lib/autonomous-planner.mjs | const instantSourceOffer=
+%% @code thoughtRetention182 | lib/instant-thought-recovery.mjs | export function boundedInstantContext(
+%% @code thoughtChoiceRef | lib/autonomous-planner.mjs | const settledChoiceThought=
+%% @code thoughtLinkEvidence | lib/life-decision-trace.mjs | semanticRetainedRef
+%% @code liveInstantOwnerViewNow | lib/management-console.js | semanticEarlierRef
   instantThought171 -.->|同账号代际与 Session| liveInstantOwnerViewNow
   ownerExpression136 -.->|同原生绑定原表达与唯一执行引用| liveInstantOwnerViewNow
 %% @code ownerExpression136 | lib/main-session-bridge.mjs | const ownerExpressionEvidence=

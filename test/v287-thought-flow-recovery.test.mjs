@@ -173,3 +173,17 @@ test('production recovery identity is stable for the verified native Session, an
  integration={mode:'unavailable',revision:-1};assert.equal(identity(),null)
  integration={mode:'autonomous-life',revision:2};cfg.autonomousPlannerEnabled=false;assert.equal(identity(),false)
 })
+
+test('bounded earlier focus restores only inside the exact checkpoint, expires separately, and is never copied into history',t=>{
+ const dataDir=fixture(t),formed=Date.now();let now=formed,key='a'.repeat(64)
+ const create=()=>createInstantThoughtRecovery({dataDir,getIdentity:()=>key,now:()=>now})
+ const earlier={ref:'1'.repeat(16),text:'之前想了解声音',at:formed,phase:'choice'}
+ assert.ok(create().save(earlier,{historyEligible:true}))
+ now+=1000;const current={ref:'2'.repeat(16),text:'现在想弄懂振膜',at:now,phase:'choice',context:[earlier]}
+ assert.ok(create().save(current,{archivePrevious:true}));assert.deepEqual(create().read().context,[earlier])
+ const archived=JSON.parse(readFileSync(join(dataDir,'instant-thought-recovery','history-'+earlier.ref+'.json'),'utf8'));assert.equal(archived.context,undefined)
+ key=null;assert.equal(create().read(),null);key='a'.repeat(64)
+ now=formed+7*86400000;assert.equal(create().read().context,undefined);assert.ok(create().read().ref===current.ref)
+ assert.ok(create().remove());assert.equal(create().read(),null)
+ assert.equal(existsSync(join(dataDir,'instant-thought-recovery','current.json')),false)
+})

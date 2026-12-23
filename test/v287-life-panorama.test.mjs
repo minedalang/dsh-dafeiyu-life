@@ -528,3 +528,12 @@ test('original host expression is the thought story endpoint for both queued and
   assert.equal(projection.actionEvidence(flow.links,legacy).size,0);
  }
 });
+
+test('retained origin, earlier branch and explicit release form an evidence-only story without unrelated sibling leakage',()=>{
+ const [root,a,b,c,other]='abcde'.split('').map(x=>x.repeat(16))
+ const e=(ref,minutes,extra={})=>({type:'context-evidence',kind:'instant-thought',code:'accepted',instantRef:ref,at:at(minutes),...extra})
+ const rows=[{type:'context-evidence',kind:'retained-thought-lifecycle',code:'retained',retainedRef:root,at:at(12)},e(a,11,{semanticRetainedRef:root}),e(b,10,{previousInstantRef:a,semanticInstantRef:a}),e(c,9,{previousInstantRef:b,semanticEarlierRef:a}),e(other,8,{semanticRetainedRef:root}),{type:'context-evidence',kind:'instant-thought',code:'released',instantRef:c,at:at(7)},{type:'context-evidence',kind:'retained-thought-lifecycle',code:'released',retainedRef:root,at:at(6)}]
+ const f=projection.flow([{steps:rows}]);assert.deepEqual(clone(f.transitions),[{from:a,to:b,at:at(10)},{from:a,to:c,at:at(9)}]);assert.equal(f.retainedTransitions.length,2)
+ const branch=projection.story(f,{kind:'instant-history',ref:b,at:at(10)},[],{});assert.deepEqual(clone(branch.filter(x=>x.kind==='instant').map(x=>x.ref)),[a,b,c]);assert.ok(branch.some(x=>x.kind==='instant-release'&&x.ref===c));assert.ok(!branch.some(x=>x.ref===other));assert.ok(branch.some(x=>x.code==='released'))
+ const whole=projection.story(f,{kind:'retained-history',ref:root,at:at(6)},[],{});assert.ok(whole.some(x=>x.ref===other));assert.equal(whole.filter(x=>x.kind==='action').length,0)
+})
