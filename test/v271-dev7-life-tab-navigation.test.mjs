@@ -52,7 +52,7 @@ test('clicking real Life tab runs the production switchTab path and reveals its 
     'const loadRuntimeControls=()=>{loads.push("runtime-controls");return Promise.resolve()}',
     'const syncSharedLifeBanner=()=>{liveUpdates.push("banner")}',
     'let lifeInnerRead=0;const renderLifeInnerThoughts=()=>{};const renderLifeInnerReceipt=()=>{};const renderLifeChoiceCoverage=v=>{coverageResets.push(v)}',
-    'const lifePanorama={clear:()=>panoramaResets.push(true)};const renderLifeOwnerIntent=(rows,loading)=>intentResets.push(rows.length,loading)',
+    'const lifePanorama={clear:()=>panoramaResets.push(true)};const renderLifeThoughtFlow=rows=>{assert.equal(rows.length,0)};const renderLifeOwnerIntent=(rows,loading)=>intentResets.push(rows.length,loading)',
     'const reconcileVisibleLife=()=>{liveUpdates.push("live-sync");return Promise.resolve()}',
     'const restoreWizardControls=()=>{loads.push("restore-wizard")}',
     'const message=()=>{}',
@@ -63,7 +63,7 @@ test('clicking real Life tab runs the production switchTab path and reveals its 
     'const run=fn=>fn()',
     switchTabSource,"onboarding={ok:true,welcomeCompleted:true,requiredReady:true,localMemoryReady:true,capabilities:{ok:true,available:true,active:{platform:true,autonomous:true,persona:true,automaticMemory:true,bridge:true},requested:{platform:true,autonomous:true,persona:true,automaticMemory:true,bridge:true},revision:0,restartRequired:false}}",registration[0]
   ].join('\n'),{
-    panels,document,loads,liveUpdates,coverageResets,panoramaResets,intentResets,URL,AbortController,setTimeout,
+    panels,document,loads,liveUpdates,coverageResets,panoramaResets,intentResets,URL,AbortController,setTimeout,assert,
     location:{href:'http://localhost/manage?tab=home'},
     history:{state:null,replaceState(_state,_title,url){urls.push(String(url))}}
   })

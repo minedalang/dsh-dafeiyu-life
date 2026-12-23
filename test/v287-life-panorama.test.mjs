@@ -17,6 +17,12 @@ test('panorama shares original production surface; no duplicate behavior, emotio
  assert.match(panel,/<details id="life-panorama-snapshot-panel" class=/)
  assert.doesNotMatch(panel,/<details[^>]*id="life-panorama-snapshot-panel"[^>]*\bopen\b/)
  assert.match(panel,/data-panorama-span="120" aria-pressed="true"/)
+ assert.match(panel,/life-panorama-viewport[^>]+tabindex="0"/)
+ assert.doesNotMatch(panel,/life-panorama-(?:earlier|later)|生活流时间翻页/)
+ assert.match(panel,/在图上左右拖动/)
+ assert.match(html,/#life-panorama-chart\{[^}]+touch-action:pan-y pinch-zoom/)
+ assert.match(html,/\.pan-thought-link\{opacity:\.32\}/)
+ assert.match(html,/\.pan-instant-transition\{[^}]+stroke-dasharray:4 5/)
  assert.match(src,/request\(scope\?'\/emotion-state':'\/emotion-state\?view=current'/)
  assert.match(src,/if\(!Array\.isArray\(data\?\.rows\)\)\{\s*if\(active==='life-agent'\)lifePanorama\.setDiary\(null\)/)
  assert.match(src,/const cards=data\.rows;\s*if\(active==='life-agent'\)lifePanorama\.setDiary\(cards\)/)
@@ -69,9 +75,12 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  const buttons=[30,120,1440,10080].map(n=>{const el=new Element('button');el.dataset.panoramaSpan=String(n);return el})
  const node=(tag,value='',cls='')=>{const el=new Element(tag);el.className=cls;el.textContent=value;return el}
  let filters=0;let message='';let opened=[];let matching=true;let historyResolve,expireHistory
- class Clock extends Date{static now(){return NOW}}
+ let now=NOW,animationFrame=null
+ const flushPan=()=>{const fn=animationFrame;animationFrame=null;fn?.()}
+ const viewport=new Element('div');ids['life-panorama-chart'].parentElement=viewport;
+ class Clock extends Date{static now(){return now}}
  const body=new Element('body');let hovered=null,hitTestAfterRedraw=false
- const ctx={document:{body,querySelector:sel=>body.querySelector(sel),createElementNS:(_,tag)=>new Element(tag),createDocumentFragment:()=>new Element('fragment'),querySelectorAll:()=>buttons,elementFromPoint:()=>hitTestAfterRedraw?ids['life-panorama-chart'].querySelectorAll('[data-pan-key]').find(el=>el.dataset.panKey===hovered?.dataset.panKey):hovered,activeElement:null},$:(id)=>ids[id],Date:Clock,node,add:(el,...child)=>{el.append(...child);return el},info:v=>node('p',v),window:{innerWidth:400,innerHeight:400,matchMedia:()=>({matches:true})},applyJournalFilter:()=>{filters++},loadPanoramaHistoryThought:()=>new Promise(resolve=>{historyResolve=resolve}),setTimeout:fn=>{expireHistory=fn;return 1},clearTimeout:()=>{expireHistory=null},message:s=>message=s,galleryForTimelineButton:b=>matching&&b.dataset.galleryId==='a'.repeat(32)?{id:b.dataset.galleryId,images:[{file:'fixture.jpg'}]}:null,openLifeGallery:r=>opened.push(r.id),closeLifeGallery:()=>opened.push('close')}
+ const ctx={document:{body,querySelector:sel=>body.querySelector(sel),createElementNS:(_,tag)=>new Element(tag),createDocumentFragment:()=>new Element('fragment'),querySelectorAll:()=>buttons,elementFromPoint:()=>hitTestAfterRedraw?ids['life-panorama-chart'].querySelectorAll('[data-pan-key]').find(el=>el.dataset.panKey===hovered?.dataset.panKey):hovered,activeElement:null},$:(id)=>ids[id],Date:Clock,requestAnimationFrame:fn=>{animationFrame=fn;return 1},node,add:(el,...child)=>{el.append(...child);return el},info:v=>node('p',v),window:{innerWidth:400,innerHeight:400,matchMedia:()=>({matches:true})},applyJournalFilter:()=>{filters++},loadPanoramaHistoryThought:()=>new Promise(resolve=>{historyResolve=resolve}),setTimeout:fn=>{expireHistory=fn;return 1},clearTimeout:()=>{expireHistory=null},message:s=>message=s,galleryForTimelineButton:b=>matching&&b.dataset.galleryId==='a'.repeat(32)?{id:b.dataset.galleryId,images:[{file:'fixture.jpg'}]}:null,openLifeGallery:r=>opened.push(r.id),closeLifeGallery:()=>opened.push('close')}
  const ui=vm.runInNewContext(src.slice(start,end)+'\nlifePanorama',ctx)
  const chart=ids['life-panorama-chart'],history=ids['life-panorama-thought-history']
  const journalRows=[{id:'video-a',at:at(10),type:'life-visual',label:'视频观察',title:'精确的观察'},{id:'video-b',at:at(20),type:'life-visual',label:'视频观察',title:'别的观察'},{at:at(60),type:'life-consider',label:'主动交流',title:'主 Session 已受理',detail:'未确认送达'},{at:at(90),type:'life-read',title:'公开资料'},{at:at(45),type:'video',dateOnly:true,title:'不绘制'}];
@@ -99,12 +108,15 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
   {type:'action-result',at:at(6),action:'observe_video',result:'visual-read-verified',actionRef}]}}]);
  const tracePoint=find('trace-receipt-'+actionRef),traceLink=find(flowKey);
  assert.ok(tracePoint);assert.equal(traceLink.attrs.visibility,'visible');
- assert.match(traceLink.attrs['aria-label'],/决策回执.*主动关联/);
+ assert.match(traceLink.attrs['aria-label'],/观察视频画面.*主动关联/);
+ assert.doesNotMatch(chart.textContent,/决策回执/);
+ assert.equal(tracePoint.children.find(el=>el.tagName==='circle').attrs.fill,'#338f83');
+ assert.equal(traceLink.children.find(el=>el.attrs.class==='pan-thought-link').attrs['stroke-dasharray'],'4 5');
  chart.listeners.click({target:{closest:()=>tracePoint}});
- assert.match(ids['life-panorama-detail-title'].textContent,/决策回执/);
- assert.match(ids['life-panorama-detail-content'].textContent,/采样画面/);
+ assert.equal(ids['life-panorama-detail-title'].textContent,'行为详情');
+ assert.match(ids['life-panorama-detail-content'].textContent,/来源为决策轨迹.*采样画面/);
  assert.equal(ids['life-panorama-detail-content'].querySelector('.life-panorama-detail-journal'),null);
- assert.match(ids['life-panorama-snapshot-action'].textContent,/观察视频画面.*决策回执/);
+ assert.match(ids['life-panorama-snapshot-action'].textContent,/观察视频画面.*来源为决策轨迹/);
  ui.setFlow([]);
  assert.equal(ids['life-panorama-detail-dialog'].open,false,'an open receipt is cleared when its source disappears');
  assert.doesNotMatch(ids['life-panorama-snapshot-action'].textContent,/观察视频画面/);
@@ -161,7 +173,7 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  const currentVersion=hover('retained-r');assert.match(tip.textContent,/当前版本/);assert.ok(currentVersion.children.some(e=>e.tagName==='rect'&&e.attrs['pointer-events']==='all'))
  blur();const keyboardTarget=find('instant-current');chart.listeners.focusin({target:{closest:()=>keyboardTarget}});assert.match(tip.textContent,/即时念头/)
  chart.listeners.keydown({key:'Escape'});assert.equal(tip.hidden,true);assert.equal(tip.textContent,'')
- assert.match(chart.textContent,/行为与回执/);assert.doesNotMatch(chart.textContent,/不绘制/);assert.match(ids['life-panorama-status'].textContent,/已读取/)
+ assert.match(chart.textContent,/行为/);assert.doesNotMatch(chart.textContent,/不绘制/);assert.match(ids['life-panorama-status'].textContent,/已读取/)
  assert.equal(history.hidden,true)
  const modal=ids['life-panorama-detail-dialog'],content=ids['life-panorama-detail-content']
  const videoCard=new Element('article');videoCard.dataset.lifeRowKey='video-a';const videoButton=new Element('button');videoButton.className='life-timeline-gallery-open';videoButton.dataset.galleryId='a'.repeat(32);videoButton.dataset.replayState='ready';videoButton.disabled=false;videoCard.append(videoButton);ids['life-timeline-list'].append(videoCard)
@@ -212,6 +224,7 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  assert.equal(ui.journalVisible(NaN,'2026-01-01'),false);assert.equal(ui.journalVisible(NaN,'broken'),false);
  buttons[0].listeners.click();assert.equal(ids['life-panorama-cursor'].max,'30');assert.equal(ui.journalVisible(at(90)),false);
  assert.equal(ui.journalVisible(NaN,localDay),false,'a record with no time cannot be placed in a 30-minute window');
+ ids['life-panorama-now'].listeners.click();
  const oldThought='3'.repeat(16),newThought='4'.repeat(16),oldAction='5'.repeat(16);
  const oldRow={id:'old-action',at:at(380),type:'life-read',title:'超过当前窗口的原始手账',actionRef:oldAction};
  const oldCard=new Element('article'),oldButton=new Element('button');let journalFocused=false;
@@ -222,10 +235,88 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  const newMarker=find('instant-history-'+newThought);
  chart.listeners.click({target:{closest:()=>newMarker}});
  content.querySelector('.life-panorama-detail-journal').listeners.click();
- assert.equal(ids['life-panorama-cursor'].max,'1440');assert.equal(ui.isSelected(oldRow.at),true);assert.equal(journalFocused,true);
+ assert.equal(ids['life-panorama-cursor'].max,'30');assert.equal(ui.isSelected(oldRow.at),true);assert.equal(journalFocused,true);
  assert.equal(modal.open,false);
+ const scrub=ids['life-panorama-cursor'],nowButton=ids['life-panorama-now'];
+ const range=()=>ids['life-panorama-range-label'].textContent;
+ let historicalRange=range();
+ assert.equal(ui.journalVisible(oldRow.at),true);
+ assert.equal(ui.journalVisible(at(10)),false);
+ scrub.value=String(scrub.max);scrub.listeners.input();
+ assert.equal(range(),historicalRange,'the right edge of a historical window stays historical');
+ assert.match(ids['life-panorama-snapshot-time'].textContent,/历史游标/);
+ buttons[1].listeners.click();
+ assert.equal(scrub.max,'120');
+ assert.equal(ui.journalVisible(oldRow.at),true,'zoom keeps the selected portion of history in view');
+ historicalRange=range();
+ now+=5*60000;
+ ui.setDiary([...journalRows,oldRow]);
+ assert.equal(range(),historicalRange,'background refresh does not move a historical window');
+ nowButton.listeners.click();
+ assert.match(ids['life-panorama-snapshot-time'].textContent,/此刻/);
+ const latestRange=range();
+ assert.equal(ui.journalVisible(at(10)),true);
+
+ const recentAction=()=>chart.querySelectorAll('[data-pan-key]').find(el=>el.dataset.panKey.startsWith('action-'+at(20)+'-'));
+ const recentX=()=>Number(recentAction().children.find(el=>el.tagName==='circle').attrs.cx);
+ const point=(x,y=90,pointerType='mouse')=>({pointerId:1,isPrimary:true,button:0,clientX:x,clientY:y,pointerType,target:{closest:()=>recentAction()}});
+ let capture;
+ chart.setPointerCapture=id=>{capture=id};
+ const xBefore=recentX();
+ chart.listeners.pointerdown(point(300));
+ chart.listeners.pointermove(point(330));flushPan();
+ assert.notEqual(range(),latestRange,'the range moves before the pointer is released');
+ assert.ok(Math.abs(recentX()-xBefore-30)<.01,'drag moves chart content by the pointer displacement');
+ assert.equal(capture,1);
+ chart.listeners.pointermove(point(360));flushPan();
+ assert.ok(Math.abs(recentX()-xBefore-60)<.01,'a second move continues within the same span');
+ chart.listeners.pointermove(point(300));flushPan();
+ assert.equal(range(),latestRange,'dragging back to the right-hand limit returns to the live view');
+ chart.listeners.pointerup(point(300));
+ assert.equal(chart.attrs['data-dragging'],undefined);
+ chart.listeners.click({...point(300),detail:1});
+ assert.equal(modal.open,false,'releasing a drag over a marker does not open it');
+ chart.listeners.pointerdown(point(300));
+ chart.listeners.pointerup(point(300));
+ chart.listeners.click({...point(300),detail:1});
+ assert.equal(modal.open,true,'a normal click still opens the marker');modal.close();
+
+ const wheel=(deltaX,deltaY=0)=>{let handled=false;chart.listeners.wheel({deltaX,deltaY,deltaMode:0,preventDefault(){handled=true}});flushPan();return handled};
+ assert.equal(wheel(0,100),false,'vertical wheel scrolling stays with the page');
+ assert.equal(wheel(-80),true);assert.notEqual(range(),latestRange);
+ assert.equal(wheel(80),true);assert.equal(range(),latestRange);
+ const press=key=>{viewport.listeners.keydown({key,target:viewport,preventDefault(){}});flushPan()};
+ press('ArrowLeft');assert.notEqual(range(),latestRange);
+ press('ArrowRight');assert.equal(range(),latestRange);
+
+ const desktopBounds=chart.getBoundingClientRect.bind(chart);
+ chart.getBoundingClientRect=()=>({...desktopBounds(),width:360,right:360});
+ ui.render();
+ assert.match(chart.attrs.viewBox,/^0 0 360 /,'the full time axis fits the narrow viewport');
+ chart.listeners.pointerdown(point(130,90,'touch'));
+ chart.listeners.pointermove(point(133,120,'touch'));
+ chart.listeners.pointercancel(point(133,120,'touch'));flushPan();
+ assert.equal(range(),latestRange,'a vertical touch gesture does not move the range');
+ chart.listeners.pointerdown(point(130,90,'touch'));
+ chart.listeners.pointermove(point(170,94,'touch'));flushPan();
+ assert.notEqual(range(),latestRange,'a horizontal touch swipe moves the time window');
+ chart.listeners.pointerup(point(170,94,'touch'));
+ nowButton.listeners.click();assert.equal(range(),latestRange);
+ chart.getBoundingClientRect=desktopBounds;ui.render();
+
+ buttons[0].listeners.click();
+ wheel(-10000000);
+ const oldest=now-7*24*60*60000;
+ assert.equal(scrub.max,'30');
+ assert.equal(ui.journalVisible(oldest),true);
+ assert.equal(ui.journalVisible(oldest-1),false);
+ historicalRange=range();wheel(-10000000);
+ assert.equal(range(),historicalRange,'the time window stops at the oldest supported time');
+ ui.jump(at(15000));assert.match(message,/超出了/);
+ assert.equal(range(),historicalRange);
  ui.setFlow([]);ui.setDiary(journalRows);
- ui.jump(at(10000));assert.equal(ids['life-panorama-cursor'].max,'10080');ui.jump(at(15000));assert.match(message,/超出了/)
+ now=NOW;
+ nowButton.listeners.click();
  // A current thought formed before the selected range remains identifiable,
  // but is never displayed as a newly generated historical event.
  buttons[0].listeners.click();ui.setThoughts(retained,{...instant,at:at(50)})
