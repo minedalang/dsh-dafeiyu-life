@@ -955,7 +955,7 @@ patterns={'video-agent-stop-or-off':'总开关关闭.*视频|视频.*启动.*暂
           'dm-dns-error':r'(?i)(私信|DM poll).*ENOTFOUND',
           'dm-lock':'DM poll skipped: lock exists'}
 counts=collections.Counter();comment_counts=collections.Counter()
-dm_list_validation=collections.Counter();mcp_integrity_counts=collections.Counter()
+dm_list_validation=collections.Counter();dm_system_session_lines=0;mcp_integrity_counts=collections.Counter()
 for f in [root/'duty.log',root/'duty.log.1']:
     if not f.is_file():continue
     log_stats['coveredFiles'].append(f.name)
@@ -987,6 +987,9 @@ for f in [root/'duty.log',root/'duty.log.1']:
                             key,sep,value=pair.partition(':')
                             if sep and value in allowed.get(key,()):
                                 dm_list_validation['zero-context/'+key+'/'+value]+=1
+                # Exact host diagnostic: count observations, not unique sessions or completed discovery.
+                if re.search(r'私信会话列表已识别非联系人客服会话：[1-9][0-9]* 行，不进入联系人详情',line):
+                    dm_system_session_lines+=1
                 if '安全保护：家目录 Python MCP 与当前安装包的已审脚本不同' in line:
                     mcp_integrity_counts['gate-refused']+=1
                     if ':matches-recorded-shipped' in line:mcp_integrity_counts['recorded-shipped-mismatch']+=1
@@ -1006,6 +1009,7 @@ log_stats['mcpIntegrityObservations']=dict(mcp_integrity_counts)
 if not exclude_private:
     log_stats['dmNetworkErrors']={k:v for k,v in counts.items() if k.startswith('dm-')}
     log_stats['dmListValidationFailures']=dict(dm_list_validation)
+    log_stats['dmListSystemSessionObservations']={'customerServiceLines':dm_system_session_lines}
 dump('log-observation-counts.json',log_stats)
 
 # Actual per-turn model generation stages are not persisted in dev16.

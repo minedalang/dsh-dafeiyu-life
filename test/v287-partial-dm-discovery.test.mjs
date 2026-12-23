@@ -13,6 +13,10 @@ import {createBiliReadBudget} from '../lib/bili-read-budget.mjs'
 
 const scope={tag:'0123456789abcdef',generation:1},own='999',stamp=Date.now()
 const row=(id,ts=stamp,unread=1)=>({talker_id:id,unread_count:unread,session_ts:ts*1000,last_msg:{timestamp:Math.floor(ts/1000),content:'PRIVATE_BODY'}})
+// Minimal synthetic wire fixture reconstructed from the maintainer's reported
+// get_sessions customer-service row. No account names or actual message body.
+const customer=(ts=stamp)=>({...row(0,ts,0),session_type:1,system_msg_type:8,can_fold:0,
+ last_msg:{sender_uid:0,msg_type:10009,timestamp:Math.floor(ts/1000),content:'PRIVATE_SYSTEM_BODY'}})
 const credential={sessdata:'PRIVATE_COOKIE',dedeuserid:own}
 const root=t=>{const d=mkdtempSync(join(tmpdir(),'partial-dm-list-'));t.after(()=>rmSync(d,{recursive:true,force:true}));return d}
 const quiet={warn(){},error(){}}
@@ -59,6 +63,62 @@ test('partial list isolates malformed/unsafe and both duplicate UIDs; legacy str
  data={session_list:null,has_more:0}
  assert.deepEqual(await listSessions(credential,{...options,onListCoverage:c=>coverage=c}),[])
  assert.equal(coverage.complete,true);assert.equal(success,2)
+})
+
+
+test('exact customer-service session does not become a contact, a rejected row or a discovery cursor',async t=>{
+ let data,coverage,evidence,success=0,cursor=null
+ endpoint(t,()=>data)
+ const options={onListCoverage:c=>coverage=c,onPageEvidence:p=>evidence=p,onSessionCursor:ts=>cursor=ts,
+  readBudget:{acquire(kind){assert.equal(kind,'dm-list')},noteSuccess(){success++}}}
+ // System row newer than positive UID; another system type with a real UID
+ // continues the existing positive-contact path, rather than a blanket filter.
+ const community={...row(47,stamp-2000),system_msg_type:7}
+ data={session_list:[customer(stamp+1000),row(43),community],has_more:0}
+ const rows=await listSessions(credential,options)
+ assert.deepEqual(rows.map(r=>r.uid),[43,47])
+ assert.equal(coverage.complete,true);assert.equal(coverage.rejectedRows,0)
+ assert.equal(coverage.ignoredSystemRows,1);assert.equal(cursor,stamp*1000);assert.equal(success,1)
+ assert.equal(evidence.valid,true);assert.deepEqual(evidence.rows.map(r=>r.uid),['43','47'])
+ assert.doesNotMatch(JSON.stringify({rows,coverage,evidence}),/PRIVATE_SYSTEM_BODY/)
+ assert.deepEqual((await listSessions(credential)).map(r=>r.uid),[43,47],'strict caller may also skip the verified non-contact')
+ cursor=null;data={session_list:[customer()],has_more:0}
+ assert.deepEqual(await listSessions(credential,options),[])
+ assert.equal(coverage.complete,true);assert.equal(cursor,null);assert.equal(evidence.valid,false)
+ assert.equal(success,2)
+ data={session_list:[row(43),customer(stamp+1000)],has_more:1}
+ await listSessions(credential,options)
+ assert.equal(coverage.complete,false);assert.equal(evidence.valid,false,'preserve system-row wire order for paging')
+ data={session_list:[{...customer(),session_ts:undefined},row(43)],has_more:1}
+ await listSessions(credential,options)
+ assert.equal(coverage.complete,false);assert.equal(evidence.valid,false,'missing wire cursor cannot certify a page')
+ data={session_list:[customer()],has_more:1}
+ await listSessions(credential,options)
+ assert.equal(coverage.complete,false);assert.equal(evidence.valid,false);assert.equal(success,2)
+})
+
+test('nearby but unproven zero-UID shapes and actual bad rows retain the gap',async t=>{
+ let data,coverage,evidence,success=0
+ endpoint(t,()=>data)
+ const options={onListCoverage:c=>coverage=c,onPageEvidence:p=>evidence=p,
+  readBudget:{acquire(){},noteSuccess(){success++}}}
+ const known=customer()
+ const mutations=[{talker_id:'0'},{session_type:2},{system_msg_type:7},{can_fold:1},{unread_count:1},
+  {last_msg:{...known.last_msg,sender_uid:43}},{last_msg:{...known.last_msg,msg_type:1}},
+  {last_msg:{...known.last_msg,timestamp:-1}},{last_msg:null}]
+ for(const mutation of mutations){
+  data={session_list:[{...known,...mutation},row(43)],has_more:0}
+  assert.deepEqual((await listSessions(credential,options)).map(r=>r.uid),[43])
+  assert.equal(coverage.complete,false);assert.equal(coverage.rejectedRows,1)
+  assert.equal(evidence.valid,false)
+  await assert.rejects(listSessions(credential),/校验失败/)
+ }
+ data={session_list:[known,row(43),row('43'),row(0),row(47)],has_more:0}
+ assert.deepEqual((await listSessions(credential,options)).map(r=>r.uid),[47])
+ assert.equal(coverage.rejectedRows,3);assert.equal(coverage.ignoredSystemRows,1)
+ assert.deepEqual(coverage.excludedUids,['43']);assert.equal(coverage.complete,false)
+ assert.equal(success,0)
+ assert.doesNotMatch(JSON.stringify(coverage),/PRIVATE_SYSTEM_BODY/)
 })
 
 test('account revocation during a partial response prevents coverage callback and any success',async t=>{
@@ -188,7 +248,7 @@ test('production host discovery + original queue, cursor, Life reply and schedul
   assert.deepEqual(sent,['47','49'])
   assert.equal(q.hasFullDiscoveryGap(scope),true)
   assert.ok(logs.some(msg=>msg.includes('私信扫描结果')&&msg.includes('"incrementalDiscovery":true')&&msg.includes('"listIncomplete":true')),'delta detail log must not suggest full coverage')
-  clock+=61*60_000;wire=[row(47,freshAt),row(48,freshAt-1000),row(43,stamp)]
+  clock+=61*60_000;wire=[customer(freshAt+1000),row(47,freshAt),row(48,freshAt-1000),row(43,stamp)]
   const listCount=lists
   await scheduler.tick()
   for(let i=0;i<3&&q.hasFullDiscoveryGap(scope);i++){clock+=10*60_000+1;await scheduler.tick()}
@@ -197,6 +257,8 @@ test('production host discovery + original queue, cursor, Life reply and schedul
   assert.ok(q.readDiscoveryCursor(scope)>baselineCursor);assert.equal(models,2);assert.deepEqual(sent,['47','49'])
   assert.equal(scheduler.status().sentinels.private.pending,false)
   assert.ok(logs.some(x=>x.includes('私信会话列表部分覆盖')))
+  assert.ok(logs.some(x=>x.includes('已识别非联系人客服会话：1 行')))
+  assert.doesNotMatch(logs.join('\n'),/PRIVATE_SYSTEM_BODY/)
   assert.doesNotMatch(logs.filter(x=>x.includes('私信会话列表部分覆盖')).join('\n'),/PRIVATE_BODY|PRIVATE_COOKIE/)
  }finally{await scheduler?.closeAndWait()}
 })
@@ -591,6 +653,39 @@ test('production complete-list paging persists the exact overlapping boundary, r
  assert.equal(f.queue().hasFullDiscoveryGap(scope),false)
  assert.deepEqual(new Set(f.details),new Set(['43','44','45','46','47']))
  assert.doesNotMatch(readFileSync(join(f.d,'dm-detail-queue.json'),'utf8'),/PRIVATE_BODY|BASELINE_PRIVATE/)
+})
+
+
+test('mixed customer-service rows preserve real overlapping contact pages and original durable settlement',async t=>{
+ const f=pagedListFixture(t),firstBoundary=f.first[1].session_ts
+ f.pages.set(null,{session_list:[customer(f.now()),...f.first],has_more:1})
+ f.pages.set(firstBoundary+1,{session_list:[f.second[0],customer((firstBoundary-1000)/1000),f.second[1]],has_more:1})
+ f.pages.set(f.second[1].session_ts+1,{session_list:[...f.third,customer(f.now()-6000)],has_more:0})
+ await f.scan();assert.equal(f.queue().readFullListPage(scope).nextEndTs,firstBoundary+1)
+ f.advance();f.open();await f.scan()
+ assert.equal(f.queue().readFullListPage(scope).pages,2)
+ f.advance();f.open();await f.scan()
+ assert.equal(f.queue().readFullListPage(scope).terminal,true)
+ f.open();await f.scan()
+ for(let i=0;i<4&&f.progress().remaining;i++){f.step();await f.scan()}
+ assert.equal(f.requests.length,3,'bounded details drain without another list request')
+ const p=f.progress()
+ assert.equal(p.remaining,0);assert.equal(p.listIncomplete,false)
+ assert.equal(f.queue().finishFullDiscovery(scope,p.discoveryRevision,p.snapshotVersion),true)
+ assert.equal(f.queue().readDiscoveryCursor(scope),f.first[0].session_ts)
+ assert.equal(f.queue().hasFullDiscoveryGap(scope),false)
+ assert.deepEqual(new Set(f.details),new Set(['43','44','45','46','47']))
+ assert.doesNotMatch(readFileSync(join(f.d,'dm-detail-queue.json'),'utf8'),/PRIVATE_SYSTEM_BODY|"uid":"0"/)
+})
+
+test('recognized non-contact does not hide invalid page order or a missing real overlap',async t=>{
+ const f=pagedListFixture(t)
+ await f.scan();f.advance()
+ f.setWire({session_list:[customer(f.now()),f.second[1]],has_more:0})
+ await f.scan()
+ assert.equal(f.queue().readFullListPage(scope),null)
+ assert.equal(f.queue().hasFullDiscoveryGap(scope),true)
+ assert.equal(f.queue().readDiscoveryCursor(scope),null)
 })
 
 test('continuation adapter cannot record adaptive success or full cursor from an isolated terminal page',async t=>{

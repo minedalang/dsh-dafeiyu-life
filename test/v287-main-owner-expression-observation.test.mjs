@@ -483,6 +483,9 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
     'DM poll failed: 私信会话列表结构不完整，保留上次发现位置; talker_id类型=number, 格式有效=true, 安全整数=true, UID形态=zero-number; 零UID结构=session_type:1,system_msg_type:positive,can_fold:one,unread_count:zero,last_msg:object,PRIVATE_ID:private,system_msg_type:PRIVATE_ID；校验失败=talker_id [scanSource=discovery]',
     'DM poll failed: 私信会话列表结构不完整，保留上次发现位置；校验失败=talker_id,unread_count,PRIVATE_ID',
     '私信会话列表部分覆盖：隔离 2 行，保留全量发现缺口；私信会话列表结构不完整，保留上次发现位置；校验失败=duplicate_talker_id',
+    '私信会话列表已识别非联系人客服会话：1 行，不进入联系人详情',
+    '私信会话列表已识别非联系人客服会话：2 行，不进入联系人详情',
+    '私信会话列表已识别非联系人客服会话：PRIVATE_UID 行，不进入联系人详情',
     '安全保护：家目录 Python MCP 与当前安装包的已审脚本不同 [mcp_server.py:matches-recorded-shipped]',
     '评论互动错误：评论监听失败：Python MCP 不符合安全版本要求',
   ].join('\n'))
@@ -529,7 +532,8 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
    const observations=JSON.parse(readFileSync(join(out,'_diagnostics','log-observation-counts.json'),'utf8'))
    assert.deepEqual(observations.mcpIntegrityObservations,{'gate-refused':1,'recorded-shipped-mismatch':1,'comment-listener-blocked':1})
    const file=join(out,'_diagnostics','life-continuity-diagnostics.json')
-   if(privateExcluded){assert.equal(existsSync(file),false);assert.equal(observations.dmListValidationFailures,undefined);continue}
+   if(privateExcluded){assert.equal(existsSync(file),false);assert.equal(observations.dmListValidationFailures,undefined);assert.equal(observations.dmListSystemSessionObservations,undefined);continue}
+   assert.deepEqual(observations.dmListSystemSessionObservations,{customerServiceLines:2})
    assert.deepEqual(observations.dmListValidationFailures,{total:4,partial:1,talker_id:2,unread_count:1,duplicate_talker_id:1,'talker_id/zero-number':1,'zero-context/session_type/1':1,'zero-context/system_msg_type/positive':1,'zero-context/can_fold/one':1,'zero-context/unread_count/zero':1,'zero-context/last_msg/object':1})
    assert.doesNotMatch(JSON.stringify(observations),/PRIVATE_ID|talker_id类型/)
    const summary=JSON.parse(readFileSync(file,'utf8'))

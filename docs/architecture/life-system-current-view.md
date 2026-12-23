@@ -1632,6 +1632,8 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   instantThought171 -.-> commentPublicCheckCurrent
 %% @code commentPublicCheckCurrent | lib/verify.mjs | classifyCommentVisibility
 %% @code commentPublicCheckCurrent | lib/management-console.js | commentVisibilityText
+
+%% 当前客服会话修复：get_sessions 精确已证实的零 UID 客服结构不是普通联系人或拒绝行；不进入详情/FIFO/模型/游标；其他异常零 UID 原缺口不变，真实正 UID 重叠、原终页与持久结算和共享预算不变；匿名日志仅计观察；同一只读适配器成功必须 HTTP 200 + 业务码 0，否则不投影/结算，原退避不变；待实机。
 ```
 
 ## 二、八类候选细目
@@ -2816,6 +2818,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   instantThought171 -.-> commentPublicCheckCurrent
 %% @code commentPublicCheckCurrent | lib/verify.mjs | classifyCommentVisibility
 %% @code commentPublicCheckCurrent | lib/management-console.js | commentVisibilityText
+
+%% 当前客服会话修复：get_sessions 精确已证实的零 UID 客服结构不是普通联系人或拒绝行；不进入详情/FIFO/模型/游标；其他异常零 UID 原缺口不变，真实正 UID 重叠、原终页与持久结算和共享预算不变；匿名日志仅计观察；同一只读适配器成功必须 HTTP 200 + 业务码 0，否则不投影/结算，原退避不变；待实机。
 ```
 
 ## 三、可信回执与记忆闭环
@@ -4170,6 +4174,8 @@ scopedWatch134 --> outbox
   verified -.-> commentPublicCheckCurrent
 %% @code commentPublicCheckCurrent | lib/verify.mjs | classifyCommentVisibility
 %% @code commentPublicCheckCurrent | lib/management-console.js | commentVisibilityText
+
+%% 当前客服会话修复：get_sessions 精确已证实的零 UID 客服结构不是普通联系人或拒绝行；不进入详情/FIFO/模型/游标；其他异常零 UID 原缺口不变，真实正 UID 重叠、原终页与持久结算和共享预算不变；匿名日志仅计观察；同一只读适配器成功必须 HTTP 200 + 业务码 0，否则不投影/结算，原退避不变；待实机。
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -5368,4 +5374,6 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   instantThought171 -.-> commentPublicCheckCurrent
 %% @code commentPublicCheckCurrent | lib/verify.mjs | classifyCommentVisibility
 %% @code commentPublicCheckCurrent | lib/management-console.js | commentVisibilityText
+
+%% 当前客服会话修复：get_sessions 精确已证实的零 UID 客服结构不是普通联系人或拒绝行；不进入详情/FIFO/模型/游标；其他异常零 UID 原缺口不变，真实正 UID 重叠、原终页与持久结算和共享预算不变；匿名日志仅计观察；同一只读适配器成功必须 HTTP 200 + 业务码 0，否则不投影/结算，原退避不变；待实机。
 ```

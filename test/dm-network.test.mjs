@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { listSessions, fetchMsgs, readOwnerConversation } from '../lib/dm.mjs';
+import { listSessions, fetchMsgs, fetchMsgsPage, readNewSessions, readPrivateUnreadCounts, readInteractionUnreadCounts, readOwnerConversation } from '../lib/dm.mjs';
 import {executeMainSessionPrivateRead,executeMainSessionOwnerWrite,projectPrivateReadForRole,projectBoundPrivateReadForRole} from '../lib/life-agent-read-runtime.mjs';
 import {createLifeWillingness} from '../lib/life-willingness.mjs';
 import {resolveSessionDmTarget} from '../lib/manual-dm-contact.mjs';
@@ -470,4 +470,37 @@ test('私信消息身份优先使用稳定 msg_seqno，并与旧 msg_key 命名�
   assert.equal(rows.find(r=>r.text==='seq').key,'seq:2686738485997569')
   assert.equal(rows.find(r=>r.text==='key').key,'key:legacy-string-key')
  }finally{globalThis.fetch=original}
+})
+
+
+test('all shared authenticated DM/count reads require HTTP 200 and business code zero before reporting success', async t=>{
+ const previous=globalThis.fetch
+ t.after(()=>{globalThis.fetch=previous})
+ const credential={sessdata:'PRIVATE_COOKIE',dedeuserid:7}
+ const row={talker_id:42,session_type:1,unread_count:1,session_ts:2000,
+  last_msg:{sender_uid:42,receiver_id:7,timestamp:1,content:'PRIVATE_BODY'}}
+ const msg={sender_uid:42,msg_seqno:3,msg_type:1,timestamp:1,content:'{"content":"PRIVATE_BODY"}'}
+ const cases=[
+  ['dm-list',{session_list:[row],has_more:0},opts=>listSessions(credential,opts)],
+  ['dm-delta',{session_list:[row],has_more:0},opts=>readNewSessions(credential,1000,opts)],
+  ['dm-messages',{messages:[msg],has_more:0},opts=>fetchMsgs(credential,42,50,opts)],
+  ['dm-messages',{messages:[msg],has_more:0},opts=>fetchMsgsPage(credential,42,50,opts)],
+  ['dm-unread',{follow_unread:1,unfollow_unread:0,dustbin_unread:0},opts=>readPrivateUnreadCounts(credential,opts)],
+  ['social-unread',{reply:1,at:0,recv_like:0},opts=>readInteractionUnreadCounts(credential,opts)]
+ ]
+ for(const [kind,data,read] of cases){
+  let success=0,coverage=0,cursor=0,calls=0,errors=[],observations=[]
+  const options={readBudget:{acquire:k=>assert.equal(k,kind),noteSuccess:()=>success++,noteError:e=>errors.push(e.message),
+   beginHttpObservation:()=>o=>observations.push(o)},onListCoverage:()=>coverage++,onSessionCursor:()=>cursor++}
+  for(const status of [201,403,429,503]){
+   globalThis.fetch=async()=>{calls++;return {status,json:async()=>({code:0,data})}}
+   await assert.rejects(read(options),e=>e.platformStatus===status&&e.platformCode===0&&!/PRIVATE/.test(e.message))
+   assert.equal(success,0);assert.equal(coverage,0);assert.equal(cursor,0)
+  }
+  assert.deepEqual(observations.map(o=>o.status),[201,403,429,503]);assert.equal(calls,4)
+  assert.ok(errors.some(e=>e.includes('HTTP 403')));assert.ok(errors.some(e=>e.includes('HTTP 429')))
+  globalThis.fetch=async()=>({status:200,json:async()=>({code:0,data})})
+  await read(options);assert.equal(success,1)
+  assert.equal(cursor,kind==='dm-list'?1:0);assert.equal(coverage,kind==='dm-list'?1:0)
+ }
 })

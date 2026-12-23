@@ -5442,6 +5442,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       snapshot=detailQueue.setSnapshot(discoveryScope,fullPage.revision,sessions)
       snapshot.listCursor=fullPage.headTs;sessions=snapshot.sessions
     }
+    if(listCoverage?.ignoredSystemRows)log('私信会话列表已识别非联系人客服会话：'+listCoverage.ignoredSystemRows+' 行，不进入联系人详情')
     if(listCoverage?.complete===false)log('私信会话列表部分覆盖：隔离 '+listCoverage.rejectedRows+' 行，保留全量发现缺口；'+listCoverage.diagnostic)
 
     const whitelist = [...dmConfig().whitelist]
