@@ -47,7 +47,7 @@ for(const mode of ['autonomous-life','memory-foundation'])test('exact live host 
   assert.equal(x.messages.length,1)
  }finally{x.close()}
 })
-for(const variant of ['no-text','wrong-notification','human-mixed','two-notices','gap','interruption','replacement','aborted','account-change','legacy','unrelated'])test('observation is conservative, leaves original no-retry classification: '+variant,async()=>{
+for(const variant of ['no-text','wrong-notification','human-mixed','two-notices','mixed-short-pause','gap','interruption','replacement','aborted','account-change','legacy','unrelated'])test('observation is conservative, leaves original no-retry classification: '+variant,async()=>{
  const x=make({legacy:variant==='legacy'})
  try{
   const r=await x.request();assert.equal(r.queued,true,JSON.stringify(r))
@@ -55,6 +55,7 @@ for(const variant of ['no-text','wrong-notification','human-mixed','two-notices'
   begin(e,variant==='wrong-notification'?{...msg,id:'other'}:variant==='unrelated'?{...msg,source:{kind:'user'}}:msg)
   if(variant==='human-mixed')e('user/message',{id:'human',role:'user',source:{kind:'user'},content:[{type:'text',text:'owner'}]},'append')
   if(variant==='two-notices')e('user/message',{...msg,id:'other'},'append')
+  if(variant==='mixed-short-pause')e('user/message',{...msg,id:'other',source:{kind:'dafeiyu-main-short-pause'}},'append')
   if(variant==='gap')x.session.seq++
   if(variant==='replacement')e('user/message',msg,{op:'replace',startSeq:0,endSeq:1})
   if(variant==='account-change')x.change()
@@ -62,7 +63,24 @@ for(const variant of ['no-text','wrong-notification','human-mixed','two-notices'
   if(variant==='aborted')e('turn/end',{turn:4,reason:{kind:'aborted'}});else end(e)
   const row=x.ledger().ownerChatAttempts[0];assert.equal(row.status,'queued')
   assert.equal(row.expression?.status,variant==='no-text'?'no-text-observed':undefined)
+  assert.equal(row.processing?.status,['human-mixed','two-notices','mixed-short-pause'].includes(variant)?'processed':undefined)
+  if(row.processing){x.advance(31*60000);assert.equal(x.bridge.idleContactCandidate().eligible,true);assert.equal((await readExpression(x)).ok,false)}
   assert.equal(x.messages.length,1)
+ }finally{x.close()}
+})
+test('owner never needs to reply: completed text or silent host turns allow new independent idle opportunities',async()=>{
+ const x=make({followup:(msg,emit)=>{begin(emit,msg);if(msg.id===x.messages[0].id)assistant(emit);end(emit)}})
+ try{
+  const first=await x.request();assert.equal(first.queued,true)
+  const original=x.ledger().ownerChatAttempts[0];assert.equal(original.expression.status,'text-observed')
+  x.advance(31*60_000)
+  const next=x.bridge.idleContactCandidate();assert.equal(next.eligible,true);assert.notEqual(next.sourceKey,original.sourceKey)
+  assert.equal((await x.request()).queued,true)
+  const rows=x.ledger().ownerChatAttempts;assert.equal(rows[1].expression.status,'no-text-observed')
+  x.advance(31*60_000);assert.equal(x.bridge.idleContactCandidate().eligible,true)
+  assert.equal(x.bridge.mainSilenceCandidate().eligible,false)
+  assert.equal(x.messages.length,2)
+  assert.equal(x.source.nextPendingTurn()?.sources.some(s=>s.kind==='user')??false,false)
  }finally{x.close()}
 })
 test('unknown transport after a proven live model expression never upgrades delivery or repeats',async()=>{
@@ -80,19 +98,19 @@ test('legacy accepted rows have no inferred expression or mutation',async()=>{
  }finally{x.close()}
 })
 
-for(const variant of ['text','no-text','tool-only','mixed','interrupted','gap','incomplete','wrong-id','duplicate-id','replacement','revoked','advanced','unsupported','legacy'])test('exact missed host receipt recovery is read-only until proven: '+variant,async()=>{
+for(const variant of ['text','no-text','tool-only','mixed','mixed-interrupted','mixed-duplicate-id','mixed-replacement','mixed-delegated','mixed-unknown-source','interrupted','gap','incomplete','wrong-id','duplicate-id','replacement','revoked','advanced','unsupported','legacy'])test('exact missed host receipt recovery is read-only until proven: '+variant,async()=>{
  const valid=['text','no-text','tool-only'].includes(variant)
  const x=make({history:variant!=='unsupported',legacy:variant==='legacy',historyChange:({session,change})=>{if(variant==='revoked')change();if(variant==='advanced')session.seq++}})
  try{
   assert.equal((await x.request()).queued,true);x.mute()
   const msg=x.messages[0];begin(x.emit,variant==='wrong-id'?{...msg,id:'wrong'}:msg)
-  if(variant==='mixed')x.emit('user/message',{id:'human',role:'user',source:{kind:'user'},content:[{type:'text',text:'owner'}]},'append')
+  if(variant.startsWith('mixed'))x.emit('user/message',{id:'human',role:'user',source:{kind:variant==='mixed-unknown-source'?'unknown':'user',...(variant==='mixed-delegated'?{principal:'delegated'}:{})},content:[{type:'text',text:'owner'}]},'append')
   if(variant==='tool-only')x.emit('tool/call',{turn:4,step:2,callId:'t',name:'tool'})
-  else assistant(x.emit,variant==='no-text'?'   ':'RECOVERED PRIVATE EXPRESSION',variant==='interrupted')
+  else assistant(x.emit,variant==='no-text'?'   ':'RECOVERED PRIVATE EXPRESSION',['interrupted','mixed-interrupted'].includes(variant))
   if(variant==='gap')x.session.seq++
   if(variant!=='incomplete')end(x.emit)
-  if(variant==='duplicate-id'){begin(x.emit,msg);end(x.emit)}
-  if(variant==='replacement')x.emit('user/message',{...msg,id:'replacement'},{op:'replace',startSeq:x.events[1].seq,endSeq:x.events[3].seq})
+  if(['duplicate-id','mixed-duplicate-id'].includes(variant)){begin(x.emit,msg);end(x.emit)}
+  if(['replacement','mixed-replacement'].includes(variant))x.emit('user/message',{...msg,id:'replacement'},{op:'replace',startSeq:x.events[1].seq,endSeq:x.events[3].seq})
   const before=x.ledger();assert.equal(before.ownerChatAttempts[0].expression,undefined)
   x.advance(31*60000)
   if(variant!=='legacy')assert.equal(x.bridge.idleContactCandidate().reason,'owner-contact-notification-pending')
@@ -106,6 +124,14 @@ for(const variant of ['text','no-text','tool-only','mixed','interrupted','gap','
    assert.equal(row.expression.at,x.events.at(-1).time);assert.equal(x.bridge.idleContactCandidate().eligible,true)
    assert.doesNotMatch(JSON.stringify(x.ledger()),/RECOVERED PRIVATE EXPRESSION/)
    if(variant==='text')assert.deepEqual(await readExpression(x),{ok:true,messages:['RECOVERED PRIVATE EXPRESSION']})
+   const reads=x.historyReads();assert.equal((await x.bridge.recoverOwnerContactExpressions()).recovered,0);assert.equal(x.historyReads(),reads)
+  }else if(variant==='mixed'){
+   assert.equal(result.processed,1);assert.equal(result.recovered,0)
+   assert.equal(row.processing.status,'processed');assert.equal(row.expression,undefined)
+   assert.equal(x.bridge.idleContactCandidate().eligible,true)
+   assert.equal((await readExpression(x)).ok,false)
+   assert.equal(x.bridge.status().ownerChat.contactEvidence.processedUnverified,1)
+   assert.doesNotMatch(JSON.stringify(x.ledger()),/RECOVERED PRIVATE EXPRESSION/)
    const reads=x.historyReads();assert.equal((await x.bridge.recoverOwnerContactExpressions()).recovered,0);assert.equal(x.historyReads(),reads)
   }else assert.deepEqual(x.ledger(),before)
  }finally{x.close()}
@@ -127,6 +153,24 @@ test('multiple pending claims share one exact history scan; a retained unknown d
   assert.deepEqual(result,{ok:true,recovered:2,checked:3})
   assert.deepEqual(x.ledger().ownerChatAttempts.map(r=>r.expression?.status),['text-observed','no-text-observed',undefined])
   assert.equal(x.bridge.idleContactCandidate().reason,'owner-contact-notification-pending');assert.equal(x.messages.length,1)
+ }finally{x.close()}
+})
+test('two exact mixed notifications settle independently without consuming an unseen third or inventing expression',async()=>{
+ const x=make({history:true})
+ try{
+  await x.request();x.mute()
+  const first=x.messages[0],st=x.ledger(),prior=st.ownerChatAttempts[0]
+  for(const [suffix,id] of [['second','next-notice'],['third','unseen-notice']])st.ownerChatAttempts.push({...prior,sourceKey:prior.sourceKey+':'+suffix,notificationId:id})
+  writeFileSync(join(x.dir,'main-session-memory.json'),JSON.stringify(st))
+  begin(x.emit,first);x.emit('user/message',{...first,id:'next-notice'},'append');assistant(x.emit,'UNATTRIBUTED PRIVATE EXPRESSION');end(x.emit)
+  x.advance(31*60000)
+  assert.deepEqual(await x.bridge.recoverOwnerContactExpressions(),{ok:true,recovered:0,checked:3,processed:2})
+  const rows=x.ledger().ownerChatAttempts
+  assert.deepEqual(rows.map(r=>r.processing?.status),['processed','processed',undefined])
+  assert.ok(rows.every(r=>r.expression===undefined&&r.status==='queued'))
+  assert.equal(x.bridge.idleContactCandidate().reason,'owner-contact-notification-pending')
+  assert.equal((await x.bridge.recoverOwnerContactExpressions()).checked,1)
+  assert.equal(x.messages.length,1);assert.equal(x.bridge.ownerExpressionEvidence({scope}).length,0)
  }finally{x.close()}
 })
 test('verified native compaction preserves historical observation but cannot replace private expression text',async()=>{
@@ -497,6 +541,7 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
    {type:'context-evidence',kind:'owner-expression-recall',code:'offered-after-choice',text:'PRIVATE EXPRESSION'},
    {type:'context-evidence',kind:'owner-expression-history',code:'recovered',provided:2,text:'PRIVATE EXPRESSION'},
    {type:'context-evidence',kind:'owner-expression-history',code:'unavailable'},
+   {type:'context-evidence',kind:'owner-expression-history',code:'processed-without-expression',provided:3,wanted:4,text:'PRIVATE EXPRESSION'},
    {type:'context-evidence',kind:'inner-life-persistence',code:'saved',observations:1},
    {type:'context-evidence',kind:'owner-self-thoughts',code:'offered-after-choice',text:'PRIVATE THOUGHT'},
    {type:'context-evidence',kind:'thought-draft',code:'prepared',text:'PRIVATE DRAFT'},
@@ -544,7 +589,7 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
    assert.deepEqual(summary.choiceSummaryCoverage,{'retained-detail':1,summarized:1,'possibly-truncated':1})
    assert.deepEqual(summary.summarizedLatestInnerReceiptOccurrences,{'considered/saved':1})
    assert.deepEqual(summary.ownerContactGateOccurrences,{'idle/cooldown':1,'idle/owner-contact-notification-pending':1,'dm-idle/eligible':1})
-   assert.deepEqual(summary.ownerExpressionHistoryOccurrences,{recovered:1,unavailable:1})
+   assert.deepEqual(summary.ownerExpressionHistoryOccurrences,{recovered:1,unavailable:1,'processed-without-expression':1});assert.equal(summary.ownerNotificationProcessedObservations,3)
    assert.equal(summary.ownerExpressionRecoveredObservations,2)
    assert.equal(summary.privateEvidenceOccurrences['inner-life-persistence/saved'],1)
    assert.equal(summary.privateEvidenceOccurrences['owner-self-thoughts/offered-after-choice'],1)

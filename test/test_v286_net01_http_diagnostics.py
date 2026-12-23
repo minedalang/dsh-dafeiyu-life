@@ -18,7 +18,7 @@ class Net01HttpDiagnostics(unittest.TestCase):
         funcs=[f for f in tree.body if isinstance(f,(ast.FunctionDef,ast.AsyncFunctionDef)) and f.name in {'_gate_read','bili_home_recommendations'}]
         for f in funcs:
             if f.name=='bili_home_recommendations': f.decorator_list=f.decorator_list[1:]
-        state={'proof':True,'current':True}; calls=[]
+        state={'proof':True,'current':True,'credential':True,'fail':False}; calls=[]
         class Deferred(Exception):
             def __init__(self,reason): self.reason=reason
         @contextmanager
@@ -29,23 +29,36 @@ class Net01HttpDiagnostics(unittest.TestCase):
                  _guard=lambda name:None,_host_session_current=lambda path:state['current'],
                  public_read_reservation=reservation,shared_read_budget=lambda *a:nullcontext(lambda r:None),
                  sdk_read_http_observation=nullcontext,ReadBudgetDeferred=Deferred,ReadReservationHeld=Deferred,
-                 load_credential=lambda:SimpleNamespace(sessdata='test'))
+                 load_credential=lambda:SimpleNamespace(sessdata='test') if state['credential'] else None)
         exec(compile(ast.Module(body=funcs,type_ignores=[]),'home-adapter','exec'),env)
-        def read(cookie): calls.append(cookie);return {'ok':True,'videos':[]}
+        def read(cookie):
+            calls.append(cookie)
+            if state['fail']: raise TimeoutError('PRIVATE')
+            return {'ok':True,'videos':[]}
         invoke=lambda:json.loads(asyncio.run(env['bili_home_recommendations']()))
         with patch.object(hr,'get_home_recommendations',read),patch.dict(os.environ,{'BILI_JS_MCP_ADAPTER':'1','BILI_DUTY_HOME':'fixture'}):
+            # Same long-lived native process: a missing credential and
+            # a real provider exception cannot consume its lifetime opportunity.
+            state['credential']=False
+            self.assertEqual(invoke()['status'],'login_required')
+            self.assertEqual(calls,[])
+            state['credential']=True;state['fail']=True
+            failure=invoke()
+            self.assertEqual(failure['status'],'unavailable')
+            self.assertNotIn('PRIVATE',json.dumps(failure))
+            state['fail']=False
             self.assertTrue(invoke()['ok']);self.assertTrue(invoke()['ok'])
             state['proof']=False;self.assertTrue(invoke()['blocked'])
             state['proof']=True;state['current']=False;self.assertTrue(invoke()['blocked'])
-            self.assertEqual(len(calls),2)
+            self.assertEqual(len(calls),3)
             state['current']=True
             env['_ALLOWED']={'bili_home_recommendations'}
             self.assertTrue(invoke()['ok']);self.assertEqual(invoke()['status'],'round_limit')
-            self.assertEqual(len(calls),3)
+            self.assertEqual(len(calls),4)
             env['_HOME_RECOMMEND_REQUESTED']=False
             os.environ['BILI_JS_MCP_ADAPTER']='0'
             self.assertTrue(invoke()['ok']);self.assertEqual(invoke()['status'],'round_limit')
-            self.assertEqual(len(calls),4)
+            self.assertEqual(len(calls),5)
 
     def test_home_requests_and_fallback_have_numeric_outcomes_only(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {'BILI_DUTY_HOME':tmp}):

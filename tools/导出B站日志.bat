@@ -651,6 +651,7 @@ life_prompt_sizes=collections.defaultdict(list)
 owner_contact_gates=collections.Counter()
 owner_expression_history=collections.Counter()
 owner_expression_recovered=0
+owner_notification_processed=0
 owner_gate_codes=('eligible','not-checked','unknown','integration-paused','not-authorized','quiet-hours','cooldown','idle-considered-recently','daily-limit','source-used','disabled-or-offline','no-confirmed-chat-turn','owner-not-silent-long-enough','owner-contact-notification-pending')
 recall_trace=collections.Counter()
 recall_totals=collections.Counter()
@@ -768,10 +769,12 @@ if trace_root.is_dir():
                     coverage['notCompleteRows']+=source-provided
                     coverage['partialRecords']+=int(provided<source)
                 else:coverage['unknownCoverageRecords']+=1
-            if s.get('type')=='context-evidence' and s.get('kind')=='owner-expression-history' and s.get('code') in ('recovered','unavailable','no-exact-proof'):
+            if s.get('type')=='context-evidence' and s.get('kind')=='owner-expression-history' and s.get('code') in ('recovered','unavailable','no-exact-proof','processed-without-expression'):
                 owner_expression_history[s['code']]+=1
                 count=s.get('provided')
-                if s['code']=='recovered' and isinstance(count,int) and not isinstance(count,bool) and 0<=count<=9007199254740991:owner_expression_recovered+=count
+                if isinstance(count,int) and not isinstance(count,bool) and 0<=count<=9007199254740991:
+                    if s['code']=='recovered':owner_expression_recovered+=count
+                    elif s['code']=='processed-without-expression':owner_notification_processed+=count
             if s.get('type')=='context-evidence' and s.get('kind')=='private-inner-experiences' and s.get('code')=='format-rejected':
                 selection=s.get('selection')
                 if selection in ('empty-or-response-limit','model-json-invalid','model-response-shape','missing-action','unexpected-action','unexpected-fields'):
@@ -1295,7 +1298,7 @@ dump('life-continuity-diagnostics.json',{
     'privateEvidenceOccurrences':dict(inner_evidence),'ownerContactGateOccurrences':dict(owner_contact_gates),'retainedThoughtLedgerCoverage':dict(thought_coverage),
     'retainedThoughtRows':thought_count,'hostClaimLedgerAvailable':isinstance(bridge_ledger,dict) and bridge_ledger.get('version')==1,
     'hostClaims':dict(host_claims),'hostExpressionCoverage':dict(host_expression),
-    'ownerExpressionHistoryOccurrences':dict(owner_expression_history),'ownerExpressionRecoveredObservations':owner_expression_recovered,
+    'ownerExpressionHistoryOccurrences':dict(owner_expression_history),'ownerExpressionRecoveredObservations':owner_expression_recovered,'ownerNotificationProcessedObservations':owner_notification_processed,
     'note':'Bounded recorded occurrences, not decision rates or lifetime totals. Inner/owner menu and choice totals include valid long-run summaries; other step counts may be prefix-only. Older capped traces may be incomplete. Queued is host acceptance, not delivery. No text observed is not evidence of voluntary silence. Older or unbound rows remain unproven. Context row coverage counts complete rows in actual recorded input; clipped and omitted rows are both not complete. Missing historical counts are unknown, not zero. Thought links describe voluntary model declarations with verified references, not causation. Exact repetition is identical re-proposed immediate text, not semantic similarity. Same-action receipts within the same choice boundary are recorded results, not necessarily successful execution. Trigger statistics are visible details only; reselection matched via exact same-account source trace reference, not time.'})
 
 # Model usage counts and polling can be influenced by rest, budgets, network and backoff.

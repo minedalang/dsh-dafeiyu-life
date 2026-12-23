@@ -62,11 +62,26 @@ test('homepage failure receipt preserves only a closed diagnostic category',asyn
  const {openLifeHomeEpisode}=await import('../lib/life-home-feed-evidence.mjs')
  const args={isCurrent:()=>true,readId:'a'.repeat(24)}
  assert.deepEqual(await openLifeHomeEpisode({...args,read:async()=>({ok:false,diagnosticCode:'home-round-limit',error:'private UID 123'})}),
-  {started:false,reason:'adapter-error',diagnosticCode:'home-round-limit'})
+  {started:false,reason:'home-round-limit',diagnosticCode:'home-round-limit'})
  assert.deepEqual(await openLifeHomeEpisode({...args,read:async()=>({ok:false,diagnosticCode:'private UID 123'})}),
   {started:false,reason:'adapter-error'})
  assert.deepEqual(await openLifeHomeEpisode({...args,read:async()=>({ok:true,verified:true,videos:[{bvid:'BV1234567890'}]}),
   begin:()=>({ok:false})}),{started:false,reason:'adapter-error',diagnosticCode:'episode-admission-failed'})
  assert.match(planner,/safe\.has\(launched\?\.diagnosticCode\)\?launched\.diagnosticCode/)
  assert.match(ui,/episode-admission-failed/)
+})
+
+test('local homepage round limit is not adapter backoff; real adapter faults still cool down',async()=>{
+ const {openLifeHomeEpisode}=await import('../lib/life-home-feed-evidence.mjs')
+ const {createLifeCapabilities}=await import('../lib/life-capabilities.mjs')
+ let reads=0,diagnosticCode='home-round-limit'
+ const id='bilibili.home',registry=createLifeCapabilities([{id,risk:'read',available:()=>({ok:true}),execute:()=>openLifeHomeEpisode({
+  isCurrent:()=>true,readId:'a'.repeat(24),read:async()=>{reads++;return {ok:false,diagnosticCode}}})}])
+ assert.equal((await registry.run(id)).reason,'home-round-limit')
+ assert.equal(registry.inspect().available.length,1)
+ diagnosticCode='transport-or-adapter-error'
+ assert.equal((await registry.run(id)).reason,'adapter-error')
+ assert.equal(registry.inspect().blocked[0].reason,'video-technical-backoff')
+ assert.equal((await registry.run(id)).reason,'video-technical-backoff')
+ assert.equal(reads,2)
 })
