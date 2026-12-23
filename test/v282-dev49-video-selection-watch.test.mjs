@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {summarizeVideoFunnel} from '../lib/video-round-funnel.mjs'
+import {videoSelectionReceiptRef} from '../lib/video-owned-ledger.mjs'
+import {buildLifeTimeline} from '../lib/life-timeline.mjs'
 const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8')
 const BV='BV1234567890'
 
@@ -29,6 +31,38 @@ test('only scoped observation actions are visible for native Episode; raw tools 
   assert.match(py,/await asyncio\.gather\(read_speech\(\), read_visual\(\)\)/)
   assert.doesNotMatch(source,/\+ `👀[^`]*先读 bili_subtitle/)
 })
+test('host attributes only the actual newly committed selection to this thought',async()=>{
+  const src=read('index.js'),start=src.indexOf('  const markLifeEpisodeSelected='),
+    end=src.indexOf('  const lifeContinuationWrite=',start);
+  assert.ok(start>=0&&end>start);
+  const now=new Date(2026,11,23,16,25).getTime(),selectedAt=now+10;
+  const day=new Date(now).toLocaleDateString('sv-SE');
+  for(const mode of ['new','already-picked','older','later','duplicate','changed','unavailable','writer-without-ref']){
+    let time=now,generation=1,reads=0;
+    const row={bvid:BV,picked:true,day,observedAt:selectedAt,
+      selectedAt:mode==='older'?now-1:mode==='later'?now+30:selectedAt,title:'录音机拆解'};
+    class Clock extends Date{static now(){return time}}
+    const mark=new Function('automaticSession','accountBinding','trustedLifeAccountTag','call','parseMaybeJson',
+      'readOwnedVideoLedgerAsync','stateDir','cfg','videoSelectionReceiptRef','recordSelectedMemeTitle',
+      'recordSelectedCreatorEncounter','Date',src.slice(start,end)+'\nreturn markLifeEpisodeSelected')(
+      {current:()=>true},{generation:()=>generation,status:()=>({blocked:false,activeUid:'1234567'})},()=>'scope',
+      async(_name,_args,guard)=>{assert.equal(guard.isCurrent(),true);time+=20;return {ok:true,recorded_selection:mode!=='already-picked'}},
+      value=>value,async({uid})=>{reads++;assert.equal(uid,'1234567');if(mode==='changed')generation++;
+        return {ok:mode!=='unavailable',rows:mode==='duplicate'?[row,row]:[row]}},
+      '/state',{},videoSelectionReceiptRef,async()=>{},async()=>null,Clock);
+    const result=await mark({bvid:BV,title:row.title,scope:'scope',includeSelectionRef:mode!=='writer-without-ref'});
+    assert.equal(result.ok,mode!=='changed');
+    assert.equal(reads,['already-picked','writer-without-ref'].includes(mode)?0:1);
+    if(mode==='new'){
+      const diary=buildLifeTimeline({now:now+21,watched:[row]});
+      assert.equal(diary[0].label,'入选视频');
+      assert.equal(diary[0].selectionRef,result.selectionRef);
+      assert.match(result.selectionRef,/^[a-f0-9]{16}$/);
+      assert.notEqual(result.selectionRef,videoSelectionReceiptRef({...row,selectedAt:selectedAt+1}));
+    }else assert.equal(result.selectionRef,undefined,mode);
+  }
+})
+
 test('one bundled tool receipt projects actual visual, subtitle and failures without claiming watching',()=>{
   const items=[
     {tool:'bili_video_info',ok:true,bvid:BV,stat:{view:10000,like:100,reply:30}},

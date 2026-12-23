@@ -19,7 +19,7 @@ test('panorama shares original production surface; no duplicate behavior, emotio
  assert.match(panel,/data-panorama-span="120" aria-pressed="true"/)
  assert.match(panel,/life-panorama-viewport[^>]+tabindex="0"/)
  assert.doesNotMatch(panel,/life-panorama-(?:earlier|later)|生活流时间翻页/)
- assert.match(panel,/在图上左右拖动/)
+ assert.ok(panel.includes("左右拖动图表，或聚焦后按 ← / →"))
  assert.match(html,/#life-panorama-chart\{[^}]+touch-action:pan-y pinch-zoom/)
  assert.match(html,/\.pan-thought-link\{opacity:\.32\}/)
  assert.match(html,/\.pan-instant-transition\{[^}]+stroke-dasharray:4 5/)
@@ -106,26 +106,16 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  ui.setFlow([{thoughtFlow:{events:[{type:'context-evidence',kind:'instant-thought',code:'accepted',at:at(8),instantRef:ref},
   {type:'model-choice',at:at(7),action:'observe_video',instantRef:ref,thoughtLink:'instant',actionRef},
   {type:'action-result',at:at(6),action:'observe_video',result:'visual-read-verified',actionRef}]}}]);
- const tracePoint=find('trace-receipt-'+actionRef),traceLink=find(flowKey);
- assert.ok(tracePoint);assert.equal(traceLink.attrs.visibility,'visible');
- assert.match(traceLink.attrs['aria-label'],/观察视频画面.*主动关联/);
- assert.doesNotMatch(chart.textContent,/决策回执/);
- assert.equal(tracePoint.children.find(el=>el.tagName==='circle').attrs.fill,'#338f83');
- assert.equal(traceLink.children.find(el=>el.attrs.class==='pan-thought-link').attrs['stroke-dasharray'],'4 5');
- chart.listeners.click({target:{closest:()=>tracePoint}});
- assert.equal(ids['life-panorama-detail-title'].textContent,'行为详情');
- assert.match(ids['life-panorama-detail-content'].textContent,/来源为决策轨迹.*采样画面/);
- assert.equal(ids['life-panorama-detail-content'].querySelector('.life-panorama-detail-journal'),null);
- assert.match(ids['life-panorama-snapshot-action'].textContent,/观察视频画面.*来源为决策轨迹/);
- ui.setFlow([]);
- assert.equal(ids['life-panorama-detail-dialog'].open,false,'an open receipt is cleared when its source disappears');
- assert.doesNotMatch(ids['life-panorama-snapshot-action'].textContent,/观察视频画面/);
+ assert.equal(find('trace-receipt-'+actionRef),undefined,'a verified trace without a matching diary row cannot add a marker');
+ assert.equal(find(flowKey),undefined,'the observation cannot link to a nearby different diary item');
+ assert.doesNotMatch(ids['life-panorama-snapshot-action'].textContent,/观察视频画面.*来源为决策轨迹/);
  ui.setFlow([{steps:[{type:'context-evidence',kind:'instant-thought',code:'accepted',at:at(8),instantRef:ref},
   {type:'model-choice',at:at(7),action:'observe_video',instantRef:ref,thoughtLink:'instant',actionRef},
   {type:'action-result',at:at(6),action:'observe_video',result:'visual-read-verified',actionRef}]}]);
  ui.setDiary([{id:'actual',at:at(10),type:'life-visual',title:'精确的观察',label:'视频观察',actionRef}]);
- assert.equal(find('trace-receipt-'+actionRef),undefined,'the unique journal endpoint takes over when it becomes available');
+ assert.equal(find('trace-receipt-'+actionRef),undefined);
  const historyMarker=find('instant-history-'+ref),link=find(flowKey);assert.ok(historyMarker);assert.equal(link.attrs.visibility,'visible');
+ assert.equal(link.children.find(el=>el.attrs.class==='pan-thought-link').attrs['stroke-dasharray'],'4 5');
  chart.listeners.pointermove({target:{closest:sel=>sel==='[data-pan-key]'?historyMarker:null},clientX:20,clientY:20});assert.equal(link.attrs.visibility,'visible');
  chart.listeners.pointermove({target:{closest:()=>link},clientX:20,clientY:20});assert.equal(link.attrs.visibility,'visible');
  chart.listeners.click({target:{closest:()=>link}});blur();assert.equal(link.attrs.visibility,'visible');assert.equal(link.attrs['aria-pressed'],'true');
@@ -178,6 +168,37 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  const modal=ids['life-panorama-detail-dialog'],content=ids['life-panorama-detail-content']
  const videoCard=new Element('article');videoCard.dataset.lifeRowKey='video-a';const videoButton=new Element('button');videoButton.className='life-timeline-gallery-open';videoButton.dataset.galleryId='a'.repeat(32);videoButton.dataset.replayState='ready';videoButton.disabled=false;videoCard.append(videoButton);ids['life-timeline-list'].append(videoCard)
  const secondCard=new Element('article');secondCard.dataset.lifeRowKey='video-b';const secondButton=new Element('button');secondButton.className='life-timeline-gallery-open';secondButton.disabled=true;secondButton.dataset.replayState='expired';secondButton.textContent='已超过保留期';secondCard.append(secondButton);ids['life-timeline-list'].append(secondCard)
+ const note='演示者用螺丝刀拆开录音机外壳。';
+ const selectionRef='a'.repeat(16),metadataRef='b'.repeat(16),bvid='BV1234567890';
+ const storyFlow=[{steps:[thoughtMarker(ref,at(14)),
+  {type:'model-choice',action:'inspect_exploration',actionRef:metadataRef,instantRef:ref,thoughtLink:'instant',at:at(13)},
+  {type:'action-result',action:'inspect_exploration',actionRef:metadataRef,result:'verified-metadata',at:at(12)},
+  {type:'model-choice',action:'observe_video',actionRef,instantRef:ref,thoughtLink:'instant',at:at(11)},
+  {type:'context-evidence',kind:'video-selection',code:'selection-recorded',action:'observe_video',actionRef,selectionRef,at:at(11)},
+  {type:'action-result',action:'observe_video',actionRef,result:'visual-read-verified',at:at(10)}]}];
+ ui.setFlow(storyFlow);
+ const authoritatives=[...journalRows.map(row=>row.id==='video-a'?{...row,actionRef,bvid,title:'录音机拆解',sceneNotes:[note],detail:'只用于手账的采样计数'}:row),
+  {id:'picked-video',label:'入选视频',type:'video',at:at(11),bvid,title:'录音机拆解',selectionRef},
+  {id:'verified-metadata',label:'核验视频资料',type:'life-read',at:at(12),bvid,title:'录音机拆解',actionRef:metadataRef,storySummary:'核对了视频的公开资料。'}];
+ ui.setDiary(authoritatives);
+ assert.ok(find(flowKey));
+ assert.ok(find('flow-'+ref+'-selection-'+selectionRef));
+ assert.ok(find('flow-'+ref+'-'+metadataRef));
+ const clickStory=()=>chart.listeners.click({target:{closest:()=>find('instant-history-'+ref)}});
+ clickStory();
+ assert.match(content.textContent,/核验视频资料.*核对了视频的公开资料.*入选视频.*采样画面描述.*螺丝刀拆开录音机外壳/);
+ assert.equal(allNodes(content).filter(el=>el.tagName==='a'&&el.href==='https://www.bilibili.com/video/'+bvid).length,3);
+ assert.doesNotMatch(content.textContent,/只用于手账的采样计数|来源为决策轨迹/);
+ assert.equal(allNodes(content).find(el=>el.tagName==='a')?.href,'https://www.bilibili.com/video/BV1234567890');
+ content.querySelector('.life-panorama-detail-gallery').listeners.click();
+ assert.deepEqual(opened,['a'.repeat(32)]);assert.equal(modal.open,false);
+ opened=[];ui.setDiary(journalRows);clickStory();
+ assert.doesNotMatch(content.textContent,/录音机拆解|螺丝刀|别的观察|来源为决策轨迹|这条记录未关联到具体视频/);
+ assert.equal(find(flowKey),undefined);
+ assert.equal(find('flow-'+ref+'-selection-'+selectionRef),undefined);
+ assert.equal(find('flow-'+ref+'-'+metadataRef),undefined);
+ assert.equal(content.querySelector('.life-panorama-detail-gallery'),null);
+ modal.close();ui.setFlow([]);
  const clickAt=at=>{const n=chart.querySelectorAll('[data-pan-key]').find(el=>el.dataset.panKey.startsWith('action-'+at+'-'));assert.ok(n);chart.listeners.click({target:{closest:()=>n}})}
  clickAt(at(10));assert.equal(modal.open,true);assert.equal(opened.length,0);content.querySelector('.life-panorama-detail-gallery').listeners.click();assert.deepEqual(opened,['a'.repeat(32)]);assert.notEqual(modal.open,true)
  clickAt(at(20));assert.equal(modal.open,true);assert.match(content.textContent,/别的观察/);assert.match(content.textContent,/已超过保留期/);assert.equal(opened.length,1);
@@ -285,9 +306,27 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  assert.equal(wheel(0,100),false,'vertical wheel scrolling stays with the page');
  assert.equal(wheel(-80),true);assert.notEqual(range(),latestRange);
  assert.equal(wheel(80),true);assert.equal(range(),latestRange);
- const press=key=>{viewport.listeners.keydown({key,target:viewport,preventDefault(){}});flushPan()};
- press('ArrowLeft');assert.notEqual(range(),latestRange);
- press('ArrowRight');assert.equal(range(),latestRange);
+ viewport.focus=options=>{assert.equal(options?.preventScroll,true);ctx.document.activeElement=viewport};
+ chart.getScreenCTM=()=>null;
+ chart.listeners.click({target:{closest:()=>null}});
+ assert.equal(ctx.document.activeElement,viewport,'clicking chart background gives it keyboard focus');
+ const press=(key,target=viewport,extra={})=>{
+  let handled=false;
+  viewport.listeners.keydown({key,target,preventDefault(){handled=true},...extra});
+  flushPan();return handled;
+ };
+ assert.equal(press('ArrowLeft',viewport,{altKey:true}),false,'browser navigation shortcuts are untouched');
+ const focusedThought=find('instant-current');assert.ok(focusedThought);
+ ctx.document.activeElement=focusedThought;
+ assert.equal(press('ArrowLeft',focusedThought),true);
+ assert.notEqual(range(),latestRange);
+ assert.equal(find('instant-current'),undefined);
+ assert.equal(ctx.document.activeElement,viewport,'focus returns to the chart when the focused node slides out');
+ assert.equal(press('ArrowLeft'),true);
+ assert.equal(press('ArrowRight'),true);
+ assert.notEqual(range(),latestRange,'holding or repeating an arrow can continue after focus moves');
+ assert.equal(press('ArrowRight'),true);
+ assert.equal(range(),latestRange);
 
  const desktopBounds=chart.getBoundingClientRect.bind(chart);
  chart.getBoundingClientRect=()=>({...desktopBounds(),width:360,right:360});
@@ -351,6 +390,31 @@ test('flow projects historical nodes and explicit linked receipts without privat
  assert.doesNotMatch(html,/id="life-thought-flow"/);
 });
 
+test('a recorded pick and an observation are independent original endpoints of one choice',()=>{
+ const [ref,actionRef,selectionRef]=['1','2','3'].map(x=>x.repeat(16));
+ const choice={type:'model-choice',action:'observe_video',actionRef,instantRef:ref,thoughtLink:'instant',at:at(10)};
+ const picked={type:'context-evidence',kind:'video-selection',code:'selection-recorded',action:choice.action,actionRef,selectionRef,at:at(9)};
+ const seen={type:'action-result',action:choice.action,actionRef,result:'visual-read-verified',at:at(8)};
+ const diary=[{title:'入选',selectionRef,at:at(9)},{title:'原观察',actionRef,at:at(8)},{title:'近邻',at:at(8)}];
+ const project=(events,fields={})=>projection.flow([{thoughtFlow:{events,...fields}}]).links;
+ const exact=project([choice,picked,seen]),evidence=projection.actionEvidence(exact,diary);
+ assert.deepEqual(clone([...evidence.values()].map(row=>row.title)),['入选','原观察']);
+ assert.deepEqual(clone([...projection.actionEvidence(project([choice,picked]),diary).values()].map(row=>row.title)),['入选']);
+ assert.equal(projection.actionEvidence(project([choice,picked],{incomplete:true}),diary).size,0);
+ assert.equal(projection.actionEvidence(project([choice,{...picked,actionRef:ref}]),diary).size,0);
+ assert.equal(projection.actionEvidence(project([choice,picked]),[...diary,{...diary[0]}]).size,0);
+});
+
+test('a focus batch links each verified window to its own receipt via the exact parent choice',()=>{
+ const [ref,parent,a,b,other]=['1','2','3','4','5'].map(x=>x.repeat(16));
+ const choice={type:'model-choice',action:'focus_video',actionRef:parent,instantRef:ref,thoughtLink:'instant',at:at(10)};
+ const focused=actionRef=>({type:'action-result',action:'focus_video',actionRef,parentActionRef:parent,result:'focused-visual-read-verified',at:at(9)});
+ const result=projection.flow([{steps:[choice,focused(a),focused(b),{...focused(other),parentActionRef:other}]}]);
+ assert.deepEqual(clone(result.links.map(link=>[link.actionRef,link.exactExecution])),[[a,true],[b,true]]);
+ const older=projection.flow([{steps:[choice,{...focused(a),parentActionRef:null}]}]);
+ assert.equal(older.links.length,0);
+});
+
 test('instant replacement is explicit evidence, not inferred from adjacent timestamps',()=>{
  const a='a'.repeat(16),b='b'.repeat(16),c='c'.repeat(16);
  const event=(ref,time,previousInstantRef)=>({type:'context-evidence',kind:'instant-thought',code:'accepted',instantRef:ref,at:time,previousInstantRef});
@@ -375,24 +439,23 @@ test('one story interleaves real journal records and explicit thought transition
  const diary=[{actionRef,at:at(9),title:'同次观察'},{at:at(1),title:'只有时间相同'}];
  const detail={kind:'instant-history',ref:c,at:at(4)};
  const rows=clone(projection.story(flow,detail,diary,{state:'unavailable'}));
- assert.deepEqual(rows.map(r=>[r.kind,r.at]),[['instant',at(10)],['action',at(9)],['instant',at(8)],['instant',at(4)],['receipt',at(2)]]);
+ assert.deepEqual(rows.map(r=>[r.kind,r.at]),[['instant',at(10)],['action',at(9)],['instant',at(8)],['instant',at(4)]]);
  assert.deepEqual(rows.filter(r=>r.selected).map(r=>r.ref),[c]);
  assert.equal(rows[1].row.title,'同次观察');
  assert.equal(projection.story(flow,detail,[...diary,{...diary[0]}],{}).some(r=>r.kind==='action'),false);
- assert.equal(projection.story(flow,detail,[...diary,{actionRef:solitude,at:at(2),title:'独处手账'}],{}).some(r=>r.kind==='receipt'),false);
+ assert.equal(projection.story(flow,detail,[...diary,{actionRef:solitude,at:at(2),title:'独处手账'}],{}).at(-1).row.title,'独处手账');
  assert.equal(projection.story(flow,detail,[],{}).some(r=>r.kind==='action'),false);
 });
 
-test('only a matching, known trace outcome provides a receipt when the journal cannot identify the action',()=>{
+test('only a unique original row supplies a thought relationship endpoint',()=>{
  const [thoughtRef,actionRef,otherRef]=['1','2','3'].map(x=>x.repeat(16));
  const choice={type:'model-choice',at:at(9),instantRef:thoughtRef,action:'inspect_video_discussion',thoughtLink:'instant',actionRef};
  const result={type:'action-result',at:at(8),action:choice.action,actionRef,result:'verified-discussion-read'};
  const project=(steps,fields={})=>projection.flow([{thoughtFlow:{events:steps,...fields}}]).links;
  const diary=[{at:at(8),title:'时间相同的其他行为',actionRef:otherRef}];
  const exact=project([choice,result]);
- assert.deepEqual(clone(projection.actionEvidence(exact,diary).get(actionRef)),{
-  source:'trace',key:'trace-receipt-'+actionRef,actionRef,at:at(8),group:'explore',label:'读取视频讨论',title:'读取视频讨论',detail:'已取得公开讨论读取回执。'
- });
+ assert.equal(projection.actionEvidence(exact,diary).size,0);
+ assert.equal(projection.actionEvidence(exact,null).size,0);
  const matching={at:at(7),title:'同一执行的手账条目',actionRef};
  assert.equal(projection.actionEvidence(exact,[matching]).get(actionRef),matching);
  assert.equal(projection.actionEvidence(exact,[matching,{...matching}]).size,0);

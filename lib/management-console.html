@@ -3308,7 +3308,7 @@ dialog[open]::backdrop{opacity:1}
 
 </section>
 <section class="life-panorama-flow" aria-labelledby="life-panorama-flow-title">
-  <div class="life-panorama-flow-head"><div><h3 id="life-panorama-flow-title">生活流</h3><p class="muted">在图上左右拖动，查看不同时间</p></div><div class="life-panorama-range" role="group" aria-label="生活全景时间范围"><button type="button" data-panorama-span="30" aria-pressed="false">30 分钟</button><button type="button" data-panorama-span="120" aria-pressed="true">2 小时</button><button type="button" data-panorama-span="1440" aria-pressed="false">24 小时</button><button type="button" data-panorama-span="10080" aria-pressed="false">7 天</button></div></div>
+  <div class="life-panorama-flow-head"><div><h3 id="life-panorama-flow-title">生活流</h3><p class="muted">左右拖动图表，或聚焦后按 ← / →</p></div><div class="life-panorama-range" role="group" aria-label="生活全景时间范围"><button type="button" data-panorama-span="30" aria-pressed="false">30 分钟</button><button type="button" data-panorama-span="120" aria-pressed="true">2 小时</button><button type="button" data-panorama-span="1440" aria-pressed="false">24 小时</button><button type="button" data-panorama-span="10080" aria-pressed="false">7 天</button></div></div>
   <div class="life-panorama-chart-meta"><div class="life-panorama-window"><strong id="life-panorama-range-label" aria-live="polite">等待真实时间记录</strong><button type="button" id="life-panorama-now">回到现在</button></div><div class="life-panorama-legend"><span style="--track-color:#338f83">探索与观察</span><span style="--track-color:#c67a9e">交流与关系</span><span style="--track-color:#967bbd">自主反思</span><span style="--track-color:#8197a7">生活安排</span></div></div>
   <div class="life-panorama-viewport" tabindex="0" role="group" aria-label="生活流时间轴，左右拖动或按方向键移动"><svg id="life-panorama-chart" viewBox="0 0 1040 340" role="group" aria-label="生活记录时间轴，悬浮或键盘聚焦查看气泡，点击节点查看详情并定位"></svg></div>
   <div class="life-panorama-scrub"><output id="life-panorama-cursor-label" for="life-panorama-cursor">此刻</output><input id="life-panorama-cursor" type="range" min="0" max="120" step="1" value="120" data-view-only aria-label="选择当前时段内的生活时间"></div>
@@ -4945,6 +4945,7 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 #panel-life-agent .life-panorama-legend span{display:flex;align-items:center;gap:5px}
 #panel-life-agent .life-panorama-legend span::before,.life-panorama-dot{content:"";display:inline-block;width:8px;height:8px;border-radius:3px;background:var(--track-color);flex:none}
 #panel-life-agent .life-panorama-viewport{border:1px solid var(--pan-line);border-radius:12px;background:var(--pan-chart);min-width:0}
+#panel-life-agent .life-panorama-viewport:focus-visible{outline:2px solid var(--pan-accent);outline-offset:2px}
 #panel-life-agent #life-panorama-chart{width:100%;height:auto;display:block;cursor:grab;touch-action:pan-y pinch-zoom;user-select:none}
 #panel-life-agent #life-panorama-chart[data-dragging] *{cursor:grabbing}
 #panel-life-agent #life-panorama-chart text{fill:var(--muted);font:11px system-ui,sans-serif;pointer-events:none}
@@ -5052,7 +5053,7 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
   display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-flow:row dense;gap:var(--story-gap);list-style:none;margin:0;padding:0
 }
 .life-panorama-story-step{position:relative;min-width:0;padding-top:24px;--step-color:#7856a8;--line-left:50%;--line-right:auto;--arrow:45deg}
-.life-panorama-story-step[data-kind="action"],.life-panorama-story-step[data-kind="receipt"]{--step-color:#277d74}
+.life-panorama-story-step[data-kind="action"]{--step-color:#277d74}
 .life-panorama-story-step::before{
   content:"";position:absolute;z-index:1;top:6px;left:calc(50% - 5px);width:10px;height:10px;
   border-radius:50%;background:var(--step-color);box-shadow:0 0 0 3px var(--panel)
@@ -5071,6 +5072,8 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 .life-panorama-story-card p{font-size:14px;line-height:1.55;margin:0;white-space:pre-wrap}
 .life-panorama-story-card p.muted{font-size:12px}
 .life-panorama-story-card button{justify-self:start;margin:3px 0 0}
+.life-panorama-story-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:4px;font-size:12px}
+.life-panorama-story-actions button{font-size:12px;margin:0}
 .life-panorama-story-step:not(:last-child) .life-panorama-story-card::before{
   content:"";position:absolute;top:-18px;left:var(--line-left);right:var(--line-right);
   margin-left:calc(50% + 4px);margin-right:calc(50% + 4px);width:6px;height:6px;

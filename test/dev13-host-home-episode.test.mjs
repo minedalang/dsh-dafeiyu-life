@@ -37,7 +37,7 @@ const validVisual={ok:true,action:'watch',bvid:BV,viewDepth:'standard',info:{bvi
  {kind:'preview_visual_analysis',status:'analyzed',timePointsMs:[5000,10000]}]},
  perceptionHandoff:{video:{source:'low-resolution-preview',frameCount:2,frameTimesMs:[5000,10000],modelDescription:'真实场景变化'}}}
 const temp=async run=>{const dir=mkdtempSync(join(tmpdir(),'life-host-home-'));try{await run(dir)}finally{rmSync(dir,{recursive:true,force:true})}}
-function rig(dir,{choices=['inspect_exploration','observe_video','stop'],proof=candidates,changeDuringRead=false,visual=validVisual,selectionMode='ok',native=false,homeEnabled=true,primary='browse_home',searchChoice='search',capabilityUnavailable=false,now=()=>T,primaryChoice=null,seedThoughts=[],hostReply=null,encounter=null,searchMemory={},onSearchPrompt=null,onPrivateSearchChoice=null,onContinuationPrompt=null,thoughtSupport=false,onVisualCommitted=null,personEvidence=()=>[]}={}){
+function rig(dir,{choices=['inspect_exploration','observe_video','stop'],proof=candidates,changeDuringRead=false,visual=validVisual,selectionMode='ok',selectionRef='',native=false,homeEnabled=true,primary='browse_home',searchChoice='search',capabilityUnavailable=false,now=()=>T,primaryChoice=null,seedThoughts=[],hostReply=null,encounter=null,searchMemory={},onSearchPrompt=null,onPrivateSearchChoice=null,onContinuationPrompt=null,thoughtSupport=false,onVisualCommitted=null,personEvidence=()=>[]}={}){
  const cfg={...config(),homeRecommendationsEnabled:homeEnabled,agentFollowEnabled:Boolean(encounter)},calls=[],prompts=[];let current=true,modelCalls=0,accountGeneration=0
  const store=createLifeOpportunities({stateDir:dir,getCredential:()=>cred,now,getPublicPersonEvidence:personEvidence})
  if(seedThoughts.length)assert.ok(store.updateThoughts({accountTag:scope,offered:[],updates:seedThoughts.map(text=>({op:'retain',text})),isCurrent:()=>true}).ok)
@@ -55,7 +55,7 @@ function rig(dir,{choices=['inspect_exploration','observe_video','stop'],proof=c
   completeLifeExploration:(...a)=>store.completeExploration(...a),failLifeExploration:(...a)=>store.failExplorationRead(...a),pauseLifeExploration:(...a)=>store.pauseExploration(...a),abandonLifeExploration:(...a)=>store.abandonExploration(...a),
   inspectLifeCreatorSpace:(...a)=>store.inspectCreatorSpace(...a),executeCreatorSpace:async bvid=>{calls.push('creator');return {ok:true,bvid,creatorUid:'333',accountUid:cred.dedeuserid,videos:[{bvid:'BV1abcde1259',title:'新的公开作品'}]}},
   executeOpportunityRead:async bvid=>{calls.push('metadata');return {ok:true,bvid,title:'实际核验标题'}},canLifeObserveVideo:()=>true,
-  recordLifeVideoSelection:async args=>{calls.push('selection');assert.equal(args.bvid,BV);assert.equal(args.title,'实际核验标题');assert.equal(args.scope,scope);assert.equal(args.isCurrent(),true);if(selectionMode==='revoked')accountGeneration++;if(selectionMode==='error')throw Error('ledger unavailable');return {ok:selectionMode==='ok',...(encounter?{creatorEncounter:encounter}:{})}},
+  recordLifeVideoSelection:async args=>{calls.push('selection');assert.equal(args.bvid,BV);assert.equal(args.title,'实际核验标题');assert.equal(args.scope,scope);assert.equal(args.isCurrent(),true);if(selectionMode==='revoked')accountGeneration++;if(selectionMode==='error')throw Error('ledger unavailable');if(selectionRef)assert.equal(args.includeSelectionRef,true);return {ok:selectionMode==='ok',...(selectionRef?{recorded:true,selectionRef}:{}),...(encounter?{creatorEncounter:encounter}:{})}},
   getLifeWriteEvidence:async bvid=>({ok:true,bvid,title:'实际核验标题'}),
   executeLifeVideoObservation:async args=>{calls.push('visual');assert.equal(args.bvid,BV);assert.equal(args.isCurrent(),true);return typeof visual==='function'?visual():visual},
   recordLifeVideoVisual:(...a)=>{const result=store.recordVideoVisual(...a);if(result?.ok===true)onVisualCommitted?.(a[0]);return result},hasVerifiedLifeVideoVisual:(...a)=>store.hasVerifiedVideoVisual(...a),
@@ -2521,10 +2521,11 @@ for(const mode of ['expire','release','renew','invalid','invalid-second','revoke
 
 test('instant thought crosses primary choice into verified viewing and genuine discussion with no extra thought call',()=>temp(async dir=>{
  let r,stage=0,discussionReads=0
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
  const note='画面中纸飞机越过木桌后落下'
- const thought='想看看刚刚推荐的作品',revised='看过这个画面后有点好奇其他人不同的见解'
- r=rig(dir,{native:true,primaryChoice:()=>({action:'browse_home',current_thought:thought}),choices:['stop'],visual:{...validVisual,perceptionHandoff:{video:{...validVisual.perceptionHandoff.video,modelDescription:note}}},
-  searchMemory:{getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req),
+ const thought='想看看刚刚推荐的作品',revised='看过这个画面后有点好奇其他人不同的见解',selectionRef='e'.repeat(16)
+ r=rig(dir,{native:true,selectionRef,primaryChoice:()=>({action:'browse_home',current_thought:thought}),choices:['stop'],visual:{...validVisual,perceptionHandoff:{video:{...validVisual.perceptionHandoff.video,modelDescription:note}}},
+  searchMemory:{beginDecisionTrace:trace.begin,getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req),
    executeVideoDiscussion:async(bvid,tag,current)=>{assert.equal(bvid,BV);assert.equal(tag,scope);assert.equal(current(),true);discussionReads++;return {ok:true,verified:true,bvid,count:1,comments:[{text:'这两帧的变化很有趣'}]}},
    inspectLifeVideoDiscussion:(...args)=>r.store.inspectVideoDiscussion(...args)},
   onContinuationPrompt:(p,action,id)=>{
@@ -2538,6 +2539,24 @@ test('instant thought crosses primary choice into verified viewing and genuine d
  assert.equal(stage,4,JSON.stringify(result));assert.equal(r.modelCalls,5)
  assert.equal(discussionReads,1);assert.equal(r.store.hasVerifiedVideoVisual(BV,scope),true)
  assert.ok(r.store.intentions({includeClosed:true})[0].discussionReadBvids.includes(BV))
+ const evidence=r.store.timelineEvidence({includeObservationRefs:true}),plain=r.store.timelineEvidence();
+ const rows=buildLifeTimeline({now:T,explorationEvidence:evidence});
+ const events=trace.list().runs.flatMap(run=>run.thoughtFlow.events);
+ for(const action of ['inspect_exploration','observe_video','inspect_video_discussion']){
+  const receipt=events.find(item=>item.type==='action-result'&&item.action===action);
+  assert.match(receipt?.actionRef||'',/^[a-f0-9]{16}$/);
+  const matches=rows.filter(row=>row.actionRef===receipt.actionRef);
+  assert.equal(matches.length,1,action);
+  assert.equal(matches[0].bvid,BV);
+  assert.notEqual(matches[0].title,matches[0].label);
+ }
+ const pick=events.find(item=>item.kind==='video-selection');
+ const observation=events.find(item=>item.action==='observe_video'&&item.result==='visual-read-verified');
+ assert.equal(pick?.selectionRef,selectionRef);
+ assert.equal(pick?.actionRef,observation.actionRef);
+ assert.ok(rows.some(row=>row.storySummary==='读到了 1 条公开评论。'));
+ assert.ok(plain.every(row=>!row.actionRef),'report callers do not receive the owner diary join key');
+ assert.doesNotMatch(JSON.stringify(rows),/这两帧的变化很有趣/);
  assert.deepEqual(r.store.retainedThoughts(scope),[]);assert.ok(!JSON.stringify(r.planner.status()).includes(thought))
 }))
 

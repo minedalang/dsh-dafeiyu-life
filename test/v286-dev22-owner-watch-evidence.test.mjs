@@ -41,6 +41,30 @@ test('same-operation evidence survives restart without gallery, never borrowing 
   assert.equal(f.g.ownerWatchEvidence({accountTag:B,ownerWatches}).length,1)
  }finally{f.close()}
 })
+test('thought story uses only live public notes from the exact verified observation',()=>{
+ const f=fixture();try{
+  const note='演示者用螺丝刀拆开录音机外壳。';
+  const different='画面切换到一辆停着的自行车。';
+  const privateNote='私有观察里提到一盒彩色磁带。';
+  const scene=description=>({...full,description:'视觉记忆摘要：'+description});
+  assert.equal(f.g.recordEvents([event(1,{visual:scene(note),source:'bili-life'}),
+   event(2,{visual:scene(different),source:'bili-life'}),event(3,{visual:scene(privateNote)})]).added,3);
+  f.reopen();
+  const ownerWatches=[watch(1),watch(3)];
+  assert.equal(f.g.ownerWatchEvidence({accountTag:A,ownerWatches})[0].visual.sceneNotes,undefined);
+  let evidence=f.g.ownerWatchEvidence({accountTag:A,ownerWatches,includePublicSceneNotes:true});
+  assert.deepEqual(evidence[0].visual.sceneNotes,[note]);
+  assert.equal(evidence[1].visual.sceneNotes,undefined);
+  const actionRef='f'.repeat(16),observation={at:T,action:'observe-video',title:'录音机拆解',bvid:BV,observationId:id(1),visualSource:'low-resolution-preview',frameCount:3,actionRef};
+  const build=(patch={})=>buildLifeTimeline({now:T+1000,explorationEvidence:[{...observation,...patch}],ownerWatchEvidence:evidence})[0];
+  assert.deepEqual(build().sceneNotes,[note]);assert.equal(build().actionRef,actionRef);
+  for(const patch of [{observationId:id(2)},{observationId:id(3)},{frameCount:2},{bvid:OTHER}])assert.equal(build(patch).sceneNotes,undefined);
+  f.time(T+14*86400000);
+  evidence=f.g.ownerWatchEvidence({accountTag:A,ownerWatches,includePublicSceneNotes:true});
+  assert.equal(build().sceneNotes,undefined);assert.equal(build().title,'录音机拆解');
+ }finally{f.close()}
+})
+
 test('partial sampling stays partial and fading cannot be repaired from archive or same-BV gallery',()=>{
  const f=fixture();try{
   const partial=event(7);partial.visualObservationState='fresh';partial.experience.partialVisualReceipt={source:'low-resolution-preview',sampledTimesMs:[2000,8000,15000],describedTimesMs:[2000,15000],notes:['不公开的模型观察'],interpretation:'partial-model-observation-not-semantic-proof'}
@@ -72,7 +96,7 @@ test('actual owner timeline route reads exact evidence once, fails soft and supp
    recentComments:()=>({rows:[]}),commentVisibilityForManagement:()=>()=>null,stateDir:'/unused',accountRuntimeDir:'/unused',cfg:{},videoCommentReadiness:()=>({}),lifeAgentEvents:{status:()=>({})},lifeWillingness:{status:()=>({})},listFriendRelationships:()=>[],emotionalState:{snapshot:()=>({history:[]})},
    trustedLifeAccountTag:()=>A,accountBinding:{generation:()=>generation,status:()=>({blocked:false,activeUid:'1234567'})},commentInteract:{diaryDiscussionRefs:async()=>new Map()},ownedSelectionSnapshot:()=>({ok:true,rows:[],ownerWatches}),lifeDiagnosticFailures:new Map(),
    lifeSharedBiliLinks:{diaryVideoEvidence:()=>[]},universalLifeEpisodes:{list:()=>[]},lifeOpportunities:{timelineEvidence:()=>[]},
-   readLifeDiagnostic:(_key,read,fallback)=>{try{return read()}catch{return fallback}},lifeMemory:{ownerWatchEvidence:args=>{calls++;assert.equal(args.accountTag,A);assert.equal(args.ownerWatches,ownerWatches);if(mode==='failure')throw Error('busy');if(mode==='changed')generation++;return [{observationId:id(1),bvid:BV,visual:{source:'decoded-public-video',frameCount:2}}]}},
+   readLifeDiagnostic:(_key,read,fallback)=>{try{return read()}catch{return fallback}},lifeMemory:{ownerWatchEvidence:args=>{calls++;assert.equal(args.accountTag,A);assert.equal(args.ownerWatches,ownerWatches);assert.equal(args.includePublicSceneNotes,true);if(mode==='failure')throw Error('busy');if(mode==='changed')generation++;return [{observationId:id(1),bvid:BV,visual:{source:'decoded-public-video',frameCount:2}}]}},
    buildLifeTimeline:args=>{assert.equal(args.ownerWatchEvidence?.length,mode==='normal'?1:0);return []},groupLifeTimeline:()=>[],sendJson:(_res,status,body)=>({status,body})}
   const result=await runInNewContext('(async function(){'+host.slice(a,b)+'})()',ctx);assert.equal(result.status,mode==='changed'?409:200,result.body?.error);assert.equal(calls,1)
  }

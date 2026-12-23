@@ -61,7 +61,7 @@ const z = hostDeps.z
 const defineTool = hostDeps.defineTool
 const createUserMessage = hostDeps.createUserMessage
 import { spawn as spawnProcess, spawnSync, execFile } from 'node:child_process'
-import {readOwnedVideoLedger,readOwnedVideoLedgerAsync,readOwnedVideoLedgerForComment,settleRecoveredCommentReview,explainCommentSelection,recoverableCommentCandidates} from './lib/video-owned-ledger.mjs'
+import {readOwnedVideoLedger,readOwnedVideoLedgerAsync,readOwnedVideoLedgerForComment,settleRecoveredCommentReview,explainCommentSelection,recoverableCommentCandidates,videoSelectionReceiptRef} from './lib/video-owned-ledger.mjs'
 import {resolveExistingDmContact,resolveSessionDmTarget} from './lib/manual-dm-contact.mjs'
 import { makeSafeDshLaunch, findCurrentDesktopDshCli } from './lib/dsh-launcher.mjs'
 import { randomUUID, createHash, randomBytes } from 'node:crypto'
@@ -8618,14 +8618,24 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   // Both an explicit Life watch choice and an approved Episode write use
   // the original Python selection ledger, not a new interest/selection store.
   // This local operation has no round auto-comment review or platform send.
-  const markLifeEpisodeSelected=async({bvid,title,scope,isCurrent=()=>true})=>{
+  const markLifeEpisodeSelected=async({bvid,title,scope,isCurrent=()=>true,includeSelectionRef=false})=>{
     const generation=accountBinding.generation()
     const current=()=>automaticSession.current()&&isCurrent()===true&&trustedLifeAccountTag()===scope&&
       accountBinding.generation()===generation&&!accountBinding.status().blocked
     if(!current())return {ok:false}
+    const startedAt=Date.now()
     const result=parseMaybeJson(await call('bili_ledger_mark',{bvid,title,up:'',status:'挑中'},
       {isCurrent:current,beforeDispatch:current}))
-    let creatorEncounter=null
+    const finishedAt=Date.now()
+    let creatorEncounter=null,selectionRef=''
+    // Only a newly committed pick can be attributed to this Life choice.
+    if(includeSelectionRef&&current()&&result?.ok===true&&result.recorded_selection===true){
+      const uid=String(accountBinding.status().activeUid||'')
+      const snapshot=await readOwnedVideoLedgerAsync({home:stateDir,uid,python:cfg.pythonPath||'python'})
+      const matches=snapshot.ok===true?snapshot.rows.filter(row=>row.bvid===bvid&&row.picked===true):[]
+      if(current()&&String(accountBinding.status().activeUid||'')===uid&&matches.length===1&&
+        matches[0].selectedAt>=startedAt&&matches[0].selectedAt<=finishedAt)selectionRef=videoSelectionReceiptRef(matches[0])
+    }
     if(current()&&result?.ok===true){
       try{await recordSelectedMemeTitle({receipt:result,bvid,title,isCurrent:current,getConfig:()=>{refreshCfg();return cfg},observe:data=>memeLearningScript('observe',data,current)})}
       catch{log('梗标题线索未记录；不影响已确认视频入选')}
@@ -8637,7 +8647,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         getConfig:()=>{refreshCfg();return cfg},record:(bv,guard)=>readActionContext.run({source:'life-planner'},async()=>
           parseMaybeJson(await call('bili_creator_encounter',{bvid:bv},{isCurrent:guard,beforeDispatch:guard})))})
     }
-    return current()&&result?.ok===true?{ok:true,recorded:result.recorded_selection===true,...(creatorEncounter?{creatorEncounter}:{})}:{ok:false}
+    return current()&&result?.ok===true?{ok:true,recorded:result.recorded_selection===true,...(selectionRef?{selectionRef}:{}),...(creatorEncounter?{creatorEncounter}:{})}:{ok:false}
   }
   const lifeContinuationWrite=createLifeContinuationWriteExecutor({
     canStart:automaticSession.current,
@@ -9313,7 +9323,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     beginInspectedOpportunity:(...args)=>lifeOpportunities.beginInspectedOpportunity(...args),
     beginCompletedVideoTodo:(...args)=>lifeOpportunities.beginCompletedVideoTodo(...args),
     recordExplorationCueFailure:(id,code,tag)=>lifeOpportunities.failExplorationCueRead(id,code,tag),
-    completeLifeExploration:(id,bvid,receipt,tag)=>lifeOpportunities.completeExploration(id,bvid,receipt,tag),
+    completeLifeExploration:(id,bvid,receipt,tag,options)=>lifeOpportunities.completeExploration(id,bvid,receipt,tag,options),
     failLifeExploration:(id,bvid,tag,code)=>lifeOpportunities.failExplorationRead(id,bvid,tag,code),
     inspectLifeCreatorSpace:(id,proof,tag)=>lifeOpportunities.inspectCreatorSpace(id,proof,tag),
     failLifeCreatorRead:(id,tag)=>lifeOpportunities.failCreatorRead(id,tag),
@@ -13164,7 +13174,7 @@ logger:{warn:m=>log('社交意图：'+m)}
             if(shares.length===1)observationRefs.push({observationId:decision.observationId,bvid:shares[0].bvid})
           }
           const ownerWatches=watchSnapshot.ownerWatches||[]
-          ownerWatchEvidence=readLifeDiagnostic('主人观察经历',()=>lifeMemory?.ownerWatchEvidence({accountTag:timelineScope,ownerWatches:observationRefs.length?[...ownerWatches,...observationRefs]:ownerWatches})||[],[])
+          ownerWatchEvidence=readLifeDiagnostic('主人观察经历',()=>lifeMemory?.ownerWatchEvidence({accountTag:timelineScope,ownerWatches:observationRefs.length?[...ownerWatches,...observationRefs]:ownerWatches,includePublicSceneNotes:true})||[],[])
           if(timelineScope!==trustedLifeAccountTag()||timelineGeneration!==accountBinding.generation())ownerWatchEvidence=[]
         }else lifeDiagnosticFailures.clear()
         const timelineCurrent=()=>timelineScope===trustedLifeAccountTag()&&timelineGeneration===accountBinding.generation()&&(!timelineScope||!accountBinding.status().blocked)

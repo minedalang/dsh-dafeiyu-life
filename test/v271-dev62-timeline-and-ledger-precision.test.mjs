@@ -58,6 +58,22 @@ test('same-episode successive metadata reads keep the latest *preceding* verifie
    {at:at-200,action:'inspect-video',episodeRef:ref,bvid:BV,title:'第二条'}]})
  assert.equal(ambiguous.find(x=>x.type==='life-read'),undefined,'same-millisecond ambiguity must not fabricate association')
 })
+test('keyed primary metadata keeps its original time and target without duplicating or consuming other reads',()=>{
+ const first='1'.repeat(16),second='2'.repeat(16),observation='3'.repeat(16),episodeRef='a'.repeat(16);
+ const metadata={at:t+70,action:'inspect-video',actionRef:first,episodeRef,bvid:BV,title:'本次核验作品'};
+ const rows=buildLifeTimeline({now:t+1000,lifeDecisions:[
+  {at:t+300,mode:'active',action:'inspect_exploration',result:'verified-metadata',verifiedReadKind:'video-metadata',
+   actionRef:first,continuation:episodeRef,continuationResultCode:'fish-chose-rest'}],
+  explorationEvidence:[metadata,
+   {...metadata,at:t+200,actionRef:second,title:'另次核验作品'},
+   {...metadata,at:t+400,action:'observe-video',actionRef:observation,frameCount:4,visualSource:'low-resolution-preview'}]});
+ const exact=rows.filter(row=>row.actionRef===first);
+ assert.equal(exact.length,1);assert.equal(Date.parse(exact[0].at),metadata.at);assert.equal(exact[0].title,metadata.title);
+ assert.match(exact[0].detail,/选择暂时结束探索/);
+ assert.equal(rows.find(row=>row.actionRef===second).title,'另次核验作品');
+ assert.equal(rows.find(row=>row.actionRef===observation).label,'观察视频画面');
+});
+
 test('only exact same-episode metadata and verified vision merge into one public diary event',()=>{
  const ref='e'.repeat(16),rows=buildLifeTimeline({now:t+20000,days:3,
   lifeDecisions:[{at:t+100,mode:'active',action:'inspect_exploration',result:'verified-metadata',
