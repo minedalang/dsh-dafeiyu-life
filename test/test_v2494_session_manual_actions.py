@@ -171,14 +171,14 @@ class ExactManualCommentTests(unittest.IsolatedAsyncioTestCase):
         from contextvars import ContextVar
         from types import SimpleNamespace
         tree=ast.parse(SOURCE)
-        nodes=[n for n in tree.body if isinstance(n,(ast.AsyncFunctionDef,ast.FunctionDef)) and n.name in {'bili_reply','bili_reply_manual','_native_exact_detail'}]
+        nodes=[n for n in tree.body if isinstance(n,(ast.AsyncFunctionDef,ast.FunctionDef)) and n.name in {'bili_reply','bili_reply_manual','_native_exact_detail','_is_unposted_comment_quota_result'}]
         for node in nodes:node.decorator_list=[]
         exact=ContextVar('exact',default=None);effects=[];settled=[]
         class Video:
             def __init__(self,**kwargs):pass
             async def get_info(self):return {'aid':123}
-        def quota():effects.append('quota');raise AssertionError('rewritten text must never enter quota/send')
-        scope={'_EXACT_VIDEO_WRITE':ContextVar('native',default=None),'os':os,'json':json,'_MANUAL_COMMENT_EXACT':exact,'_guard':lambda _: '',
+        def quota(*args):effects.append('quota');raise AssertionError('rewritten text must never enter quota/send')
+        scope={'_EXACT_VIDEO_WRITE':ContextVar('native',default=None),'os':os,'json':json,'re':re,'_MANUAL_COMMENT_EXACT':exact,'_guard':lambda _: '',
                '_valid_bv':lambda v:v,'get_cred':lambda:SimpleNamespace(dedeuserid='123'),
                'video':SimpleNamespace(Video=Video),'_mention_settings':lambda *_:('off',[{'name':'朋友','uid':'42'}]),
                '_decorate_comment':lambda text,*_:(text.replace('@朋友','').strip(),False),

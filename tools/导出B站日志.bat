@@ -466,7 +466,7 @@ config_keys = ['masterEnabled', 'autonomousPlannerEnabled', 'lifeAgentMode',
     'autonomousPlannerEndHour', 'videoAgentMinIntervalMinutes',
     'videoAgentReadTargetPerRound', 'videoAgentPickTargetPerRound',
     'homeRecommendationsEnabled', 'autoVideoLike', 'autoVideoCollect',
-    'autoComment', 'commentPerRound', 'commentDailyLimit', 'agentFollowEnabled',
+    'autoComment', 'commentPerRound', 'commentDailyLimit', 'commentTopCooldownMinutes', 'commentReplyCooldownMinutes', 'agentFollowEnabled',
     'commentWatchReplies', 'socialAutoSend', 'dmWatch', 'dmWatchMinutes',
     'dmActivePollEnabled', 'dmActivePollSeconds', 'dmActiveWindowSeconds',
     'dmP6Enabled', 'dmP6MaxBubbles', 'ownerDmAgentEnabled', 'ownerSpontaneousChatEnabled']
@@ -1846,7 +1846,7 @@ sys.exit(0)
       $rawConfig=LoadExportJson (Join-Path $root 'config.json')
       $whitelist=@('masterEnabled','autonomousPlannerEnabled','autonomousPlannerDailyLimit',
         'videoAgentMinIntervalMinutes','homeRecommendationsEnabled','autoComment',
-        'commentPerRound','commentDailyLimit')
+        'commentPerRound','commentDailyLimit','commentTopCooldownMinutes','commentReplyCooldownMinutes')
       if ($env:BILI_EXPORT_EXCLUDE_PRIVATE -ne '1') { $whitelist+=@('dmWatch','dmWatchMinutes','dmActivePollEnabled','dmActivePollSeconds','dmActiveWindowSeconds') }
       $safeConfig=PickExportProps $rawConfig $whitelist
       if ($rawConfig -and $rawConfig.lifeAgentMode -in @('active','shadow','off')) {$safeConfig.lifeAgentMode=$rawConfig.lifeAgentMode}

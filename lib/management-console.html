@@ -3577,6 +3577,8 @@ dialog[open]::backdrop{opacity:1}
 <div class="settings-stack">
 <div class="settings-section"><h4>公开评论与动态 · 自然日</h4><div class="fields" id="quota-fields-public">
 <div><label for="quota-comment-daily">公开评论总量：每日发布尝试硬上限（主评与回复共用，0–1000）</label><input id="quota-comment-daily" type="number" min="0" max="1000"><small class="setting-note">这是整个插件所有公开评论的最终硬限制（0 表示关闭外发）。后台评论的滚动 24 小时上限是额外限制，并非同一个控件；自然生活推荐 500 次，这是硬上限而非目标数量。</small></div>
+<div><label for="quota-comment-top-cooldown">主评论最短间隔（分钟）</label><input id="quota-comment-top-cooldown" type="number" min="5" max="525600" step="1"><small class="setting-note">视频、动态等顶层评论共用；默认 5 分钟，可调高。</small></div>
+<div><label for="quota-comment-reply-cooldown">评论回复最短间隔（分钟）</label><input id="quota-comment-reply-cooldown" type="number" min="5" max="525600" step="1"><small class="setting-note">所有评论回复共用，独立于主评。按发送尝试计时，重启不清零；不保证平台解除风控。</small></div>
 <div><label for="quota-comment-round">跑一轮最多发顶层评论（0–20）</label><input id="quota-comment-round" type="number" min="0" max="20"></div>
 <div><label for="quota-dynamic-daily">每天最多分享评论为动态（0–30）</label><input id="quota-dynamic-daily" type="number" min="0" max="100"></div>
 <div><label for="quota-like-daily">每天最多点赞（自动与 Session 手动共用，0–100）</label><input id="quota-like-daily" type="number" min="0" max="100"></div>

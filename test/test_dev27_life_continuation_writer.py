@@ -56,10 +56,10 @@ class LifeContinuationWriter(unittest.TestCase):
     def test_real_read_only_quota_preflight_precedes_tool_entry(self):
         vendor=SCRIPT.parents[1]/'vendor'/'bilibili-mcp'/'mcp_server.py'
         source=vendor.read_text(encoding='utf8')
-        helper=next(node for node in ast.parse(source).body if isinstance(node,ast.FunctionDef) and node.name=='_comment_quota_preflight')
+        helpers=[node for node in ast.parse(source).body if isinstance(node,ast.FunctionDef) and node.name in {'_comment_quota_cooldown','_comment_quota_check','_reserve_comment_quota','_comment_quota_preflight'}]
         marker=self.home/'called'
         with (self.home/'mcp_server.py').open('a',encoding='utf8') as f:
-            f.write("\nimport sqlite3, os\nfrom datetime import datetime\nfrom contextlib import closing\nfrom pathlib import Path\n_DUTY_HOME=Path(os.environ['BILI_DUTY_HOME'])\n"+ast.get_source_segment(source,helper)+"\n_original_reply=bili_reply\nasync def bili_reply(*args,**kwargs):\n (_DUTY_HOME/'called').write_text('called')\n return await _original_reply(*args,**kwargs)\n")
+            f.write("\nimport sqlite3, os, json\nfrom datetime import datetime\nfrom contextlib import closing\nfrom pathlib import Path\n_DUTY_HOME=Path(os.environ['BILI_DUTY_HOME'])\n"+"\n\n".join(ast.get_source_segment(source,helper) for helper in helpers)+"\n_original_reply=bili_reply\nasync def bili_reply(*args,**kwargs):\n (_DUTY_HOME/'called').write_text('called')\n return await _original_reply(*args,**kwargs)\n")
         with sqlite3.connect(self.home/'public-comment-quota.sqlite3') as conn:
             conn.execute('CREATE TABLE public_comment_attempt(day TEXT NOT NULL, nonce TEXT PRIMARY KEY)')
             conn.execute('INSERT INTO public_comment_attempt VALUES(?,?)',(datetime.now().strftime('%Y-%m-%d'),'first'))

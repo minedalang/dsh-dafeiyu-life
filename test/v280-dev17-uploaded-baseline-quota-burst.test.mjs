@@ -16,6 +16,10 @@ test('额度卡片是持久且可审计的模式，不能仅填写数值却谎�
   assert.throws(()=>resolveQuotaPresetPatch({}, {quotaPreset:'active',dmReplyPerDay:200}),/真实数值不一致/)
   assert.equal(resolveQuotaPresetPatch({...natural,quotaPreset:'natural'},{dmReplyPerDay:201}).quotaPreset,'custom')
   assert.equal(resolveQuotaPresetPatch({...natural,quotaPreset:'natural'},{visionFrames:48}).quotaPreset,'custom')
+  for(const key of ['commentTopCooldownMinutes','commentReplyCooldownMinutes']){
+    assert.equal(resolveQuotaPresetPatch({...natural,[key]:5},{[key]:30}).quotaPreset,'custom')
+    assert.throws(()=>resolveQuotaPresetPatch({...natural,[key]:5},{...natural,quotaPreset:'natural',[key]:30}),/自定义方案/)
+  }
   assert.throws(()=>resolveQuotaPresetPatch({...natural,visionFrames:24},{...natural,quotaPreset:'natural',visionFrames:48}),/自定义方案/)
   assert.equal(resolveQuotaPresetPatch({...natural,quotaPreset:'natural'},{dmWatchMinutes:5}).quotaPreset,undefined)
   assert.throws(()=>resolveQuotaPresetPatch({}, {quotaPreset:'invented'}),/不合法/)
@@ -30,6 +34,14 @@ test('管理页选中方案、改参数切自定义、读回旧方案并随配�
   assert.match(server,/resolveQuotaPresetPatch\(cfg,mergedPatch\)/)
   assert.match(server,/quotaPreset: z\.string\(\)\.default\('custom'\)/)
   assert.match(html,/data-quota-preset="custom" aria-pressed="true"/)
+  for(const [lane,key,env] of [['top','commentTopCooldownMinutes','BILI_COMMENT_TOP_COOLDOWN_MINUTES'],['reply','commentReplyCooldownMinutes','BILI_COMMENT_REPLY_COOLDOWN_MINUTES']]){
+    assert.match(html,new RegExp('id="quota-comment-'+lane+'-cooldown" type="number" min="5"'))
+    assert.ok(js.includes("'quota-comment-"+lane+"-cooldown','"+key+"',5,525600,5"))
+    assert.ok(server.includes(key+": z.natural().default(5)"))
+    assert.equal(server.split(env+':String(cfg.'+key+')').length-1,3) // persistent MCP, Life video bridge, shared dynamic bridge
+    assert.ok(server.includes("'"+key+"'"))
+    assert.ok(source('lib/data-backup.mjs').includes("'"+key+"'"))
+  }
 })
 
 test('普通私信回复额度不阻断主人；主人气泡不占其他人的每日预算',async()=>{

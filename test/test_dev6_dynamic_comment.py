@@ -59,7 +59,7 @@ def make_env(info=None, rows=None, response=None):
                  send_comment=send_comment,OrderType=types.SimpleNamespace(TIME='time'),
                  CommentResourceType=types.SimpleNamespace(DYNAMIC='dynamic',DYNAMIC_DRAW='draw')),
         '_gate_read':lambda name:(lambda fn:fn),
-        '_guard':lambda name:'','_reserve_comment_quota':lambda:(True,''),'_claim_session_manual_action':claim,'_finish_session_manual_action':finish}
+        '_guard':lambda name:'','_reserve_comment_quota':lambda lane:(True,''),'_claim_session_manual_action':claim,'_finish_session_manual_action':finish}
     root=ast.parse(SERVER.read_text(encoding='utf8'))
     nodes=[n for n in root.body if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and n.name in FUNC]
     code=compile(ast.fix_missing_locations(ast.Module(body=nodes,type_ignores=[])),str(SERVER),'exec')
@@ -112,14 +112,14 @@ class DynamicTests(unittest.TestCase):
         info={'item':{'id_str':did,'type':'DYNAMIC_TYPE_WORD','basic':{'comment_type':17,'comment_id_str':'1264976926524000000'},'modules':{'module_author':{'mid':'12345'}}}}
         env,writes,*_=make_env(info=info)
         with tempfile.TemporaryDirectory() as home, patch.dict(os.environ,{'BILI_DYNAMIC_INBOX_REPLY_ENABLED':'1','BILI_COMMENT_DAILY_LIMIT':'1'}):
-            env.update(_DUTY_HOME=Path(home),_ACTION_DB_NAME='video-actions.sqlite3',sqlite3=sqlite3,datetime=datetime,hashlib=hashlib,uuid=uuid,closing=closing)
-            names={'_action_conn','_claim_session_manual_action','_finish_session_manual_action','_release_unposted_comment_claim','_reserve_comment_quota','_comment_quota_preflight'}
+            env.update(_DUTY_HOME=Path(home),_ACTION_DB_NAME='video-actions.sqlite3',sqlite3=sqlite3,datetime=datetime,hashlib=hashlib,uuid=uuid,closing=closing,json=json)
+            names={'_action_conn','_claim_session_manual_action','_finish_session_manual_action','_release_unposted_comment_claim','_comment_quota_cooldown','_comment_quota_check','_reserve_comment_quota','_comment_quota_preflight'}
             nodes=[n for n in ast.parse(SERVER.read_text('utf8')).body if isinstance(n,ast.FunctionDef) and n.name in names]
             exec(compile(ast.Module(body=nodes,type_ignores=[]),str(SERVER),'exec'),env)
             reserve=env['_reserve_comment_quota']
-            def race():
-                self.assertTrue(reserve()[0]) # another writer wins after preflight
-                return reserve()
+            def race(lane):
+                self.assertTrue(reserve("top")[0]) # another writer wins after preflight
+                return reserve(lane)
             env['_reserve_comment_quota']=race
             def send():return json.loads(asyncio.run(env['bili_dynamic_reply_inbox'](did,rid,text='合成回复',expected_uid='900')))
             first=send();self.assertEqual(first.get('reason'),'comment-quota-not-reserved',first);self.assertIs(first['platformAttempted'],False);self.assertEqual(writes,[])
@@ -127,7 +127,33 @@ class DynamicTests(unittest.TestCase):
             env['_reserve_comment_quota']=reserve;os.environ['BILI_COMMENT_DAILY_LIMIT']='2'
             self.assertTrue(send()['ok']);self.assertEqual(len(writes),1)
             os.environ['BILI_COMMENT_DAILY_LIMIT']='3'
+            # After the cooldown, the original exact-action duplicate guard still applies.
+            with sqlite3.connect(Path(home)/'public-comment-quota.sqlite3') as db:db.execute("UPDATE public_comment_attempt SET attempt_at_ms=attempt_at_ms-300001 WHERE lane='reply'")
             self.assertTrue(send()['already']);self.assertEqual(len(writes),1)
+
+    def test_inbox_cooldown_race_releases_claim_without_platform_call(self):
+        did='1264976926524571648';rid='1234567890123456789'
+        info={'item':{'id_str':did,'type':'DYNAMIC_TYPE_WORD','basic':{'comment_type':17,'comment_id_str':'1264976926524000000'},'modules':{'module_author':{'mid':'12345'}}}}
+        env,writes,*_=make_env(info=info)
+        with tempfile.TemporaryDirectory() as home, patch.dict(os.environ,{'BILI_DYNAMIC_INBOX_REPLY_ENABLED':'1','BILI_COMMENT_DAILY_LIMIT':'1000','BILI_COMMENT_REPLY_COOLDOWN_MINUTES':'5'}):
+            env.update(_DUTY_HOME=Path(home),_ACTION_DB_NAME='video-actions.sqlite3',sqlite3=sqlite3,datetime=datetime,hashlib=hashlib,uuid=uuid,closing=closing,json=json)
+            names={'_action_conn','_claim_session_manual_action','_finish_session_manual_action','_release_unposted_comment_claim','_comment_quota_cooldown','_comment_quota_check','_reserve_comment_quota','_comment_quota_preflight'}
+            nodes=[n for n in ast.parse(SERVER.read_text('utf8')).body if isinstance(n,ast.FunctionDef) and n.name in names]
+            exec(compile(ast.Module(body=nodes,type_ignores=[]),str(SERVER),'exec'),env)
+            reserve=env['_reserve_comment_quota']
+            def race(lane):
+                self.assertTrue(reserve('reply')[0])
+                return reserve(lane)
+            env['_reserve_comment_quota']=race
+            def send():return json.loads(asyncio.run(env['bili_dynamic_reply_inbox'](did,rid,text='合成回复',expected_uid='900')))
+            result=send()
+            self.assertEqual(result.get('reason'),'comment-quota-not-reserved',result)
+            self.assertIn('冷却中',result['error']);self.assertIs(result['platformAttempted'],False)
+            self.assertEqual(writes,[])
+            with closing(env['_action_conn']()) as db:self.assertEqual(db.execute('SELECT COUNT(*) FROM session_manual_actions').fetchone()[0],0)
+            env['_reserve_comment_quota']=reserve
+            with sqlite3.connect(Path(home)/'public-comment-quota.sqlite3') as db:db.execute("UPDATE public_comment_attempt SET attempt_at_ms=attempt_at_ms-300001 WHERE lane='reply'")
+            self.assertTrue(send()['ok']);self.assertEqual(len(writes),1)
 
     def test_nested_dynamic_target_on_later_page_keeps_exact_parent_author(self):
         env,*_=make_env()

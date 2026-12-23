@@ -82,7 +82,7 @@ _LIFE_WRITE_LAST_STATUS=''
 mcp=SimpleNamespace(tool=lambda:lambda f:f)
 def _guard(name):return ''
 def get_cred():return SimpleNamespace(dedeuserid='${U}')
-names={'_native_exact_detail','_check_native_exact_write','tool','_life_video_request','_life_video_authorize','_life_video_result','_settle_native_comment_review','_action_conn','_current_account_uid','_record_owned_selection','_set_comment_review_state','_comment_review_state','_is_unposted_comment_quota_result','_reserve_comment_quota','_comment_quota_preflight'}
+names={'_native_exact_detail','_check_native_exact_write','tool','_life_video_request','_life_video_authorize','_life_video_result','_settle_native_comment_review','_action_conn','_current_account_uid','_record_owned_selection','_set_comment_review_state','_comment_review_state','_is_unposted_comment_quota_result','_comment_quota_cooldown','_comment_quota_check','_reserve_comment_quota','_comment_quota_preflight'}
 functions=[n for n in ast.parse(Path(os.environ['FIXTURE_MCP_SOURCE']).read_text(encoding='utf8')).body if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and n.name in names]
 exec(compile(ast.Module(body=functions,type_ignores=[]),'<production-wrapper>','exec'),globals())
 if _record_owned_selection('${BV}'):_set_comment_review_state('${BV}','pending')

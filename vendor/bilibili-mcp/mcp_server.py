@@ -3654,11 +3654,11 @@ async def bili_dynamic_comment_life(dynamic_id: str, expected_author_uid: str, t
         target='dynamic:'+did+':'+area['oid']+':0'
         claim=_claim_session_manual_action(uid,'comment',target,body,limit)
         if not claim.get('ok'): return json.dumps({'ok':False,'attempted':False,'status':'not-sent','already':claim.get('already') is True,'limit':claim.get('limit') is True},ensure_ascii=False)
-        quota_ok,quota_error=_reserve_comment_quota()
+        quota_ok,quota_error=_reserve_comment_quota("top")
         if not quota_ok:
             if not _release_unposted_comment_claim(uid,'comment',target,claim):
                 raise ValueError('本次未发送的占位未能释放')
-            return json.dumps({'ok':False,'attempted':False,'status':'not-sent','limit':True},ensure_ascii=False)
+            return json.dumps({'ok':False,'attempted':False,'status':'not-sent','limit':True,'blocked':True,'notAttempted':True,'platformAttempted':False,'reason':'comment-quota-not-reserved','error':quota_error},ensure_ascii=False)
         attempted=True
         response=await _coordinated_send('dynamic-comment',target,body,
             lambda: comment.send_comment(text=body,oid=int(area['oid']),type_=area['resource_type'],
@@ -3730,13 +3730,13 @@ async def bili_dynamic_reply_inbox(dynamic_id: str, target_rpid: str, root: str 
             raise ValueError('通知发件人与已核验的动态评论作者不匹配')
         if str(expected_uid)==uid:raise ValueError('禁止后台回复自己')
         if (e:=_guard('bili_dynamic_reply_inbox')):return e
-        ready,reason=_comment_quota_preflight()
+        ready,reason=_comment_quota_preflight("reply")
         if not ready:return json.dumps({'ok':False,'error':reason,'blocked':True,'notAttempted':True,'platformAttempted':False,'reason':'comment-quota-not-reserved'},ensure_ascii=False)
         target_key='dynamic-notice:'+did+':'+area['oid']+':'+rid
         claim=_claim_session_manual_action(uid,'auto-dynamic-reply',target_key,'once',1000000)
         if not claim.get('ok'):return json.dumps(claim,ensure_ascii=False)
         try:
-            ok,reason=_reserve_comment_quota()
+            ok,reason=_reserve_comment_quota("reply")
             if not ok:
                 if not _release_unposted_comment_claim(uid,'auto-dynamic-reply',target_key,claim):
                     raise ValueError('本次未发送的占位未能释放')
@@ -3781,11 +3781,11 @@ async def bili_dynamic_comment_manual(dynamic_id: str, text: str, target_rpid: s
         claim=_claim_session_manual_action(uid,'comment',target_key,body,
                 max(0,min(1000,int(os.environ.get('BILI_COMMENT_DAILY_LIMIT','1000')))))
         if not claim.get('ok'):return json.dumps(claim,ensure_ascii=False)
-        quota_ok, quota_error = _reserve_comment_quota()
+        quota_ok, quota_error = _reserve_comment_quota("reply" if target else "top")
         if not quota_ok:
             if not _release_unposted_comment_claim(uid,'comment',target_key,claim):
                 raise ValueError('本次未发送的占位未能释放')
-            return json.dumps({'ok':False,'limit':True,'error':quota_error},ensure_ascii=False)
+            return json.dumps({'ok':False,'limit':True,'error':quota_error,'blocked':True,'notAttempted':True,'platformAttempted':False,'reason':'comment-quota-not-reserved'},ensure_ascii=False)
         try:
             response=await _coordinated_send('dynamic-comment', target_key, body,
                 lambda: comment.send_comment(text=body,oid=int(area['oid']),type_=area['resource_type'],
@@ -4464,11 +4464,36 @@ async def bili_transcribe_safe(bvid: str) -> str:
 
 
 
-def _reserve_comment_quota() -> tuple[bool, str]:
-    """所有 MCP 进程/发送路径共享同一份 SQLite 日额度，原子占用名额。
+def _comment_quota_cooldown(lane):
+    """Only host settings; the public tools cannot pick a lane or interval."""
+    key, env_key = {
+        "top": ("commentTopCooldownMinutes", "BILI_COMMENT_TOP_COOLDOWN_MINUTES"),
+        "reply": ("commentReplyCooldownMinutes", "BILI_COMMENT_REPLY_COOLDOWN_MINUTES"),
+    }[lane]
 
-    限制基于尝试次数；网络异常也不自动返还额度，以防超时导致重复发布。
-    """
+    def bounded(value):
+        try:
+            return max(5, min(525600, int(value)))
+        except (TypeError, ValueError, OverflowError):
+            return 5
+
+    minutes = bounded(os.environ.get(env_key, "5"))
+    # A previously launched child must also respect a newly saved longer
+    # interval. Keep the launch interval as a floor for in-flight work;
+    # fresh children use the current effective config via the host MCP key.
+    config_path = _DUTY_HOME / "config.json"
+    if config_path.is_file():
+        config = json.loads(config_path.read_text(encoding="utf-8-sig"))
+        if not isinstance(config, dict):
+            raise ValueError("评论频控配置不可读")
+        minutes = max(minutes, bounded(config.get(key, 5)))
+    return minutes
+
+
+def _comment_quota_check(lane, reserve):
+    """Single instance-wide SQLite ledger: daily cap AND per-lane cooldown."""
+    if lane not in ("top", "reply"):
+        return False, "评论类别无效，拒绝发送"
     try:
         limit = max(0, min(1000, int(os.environ.get("BILI_COMMENT_DAILY_LIMIT", "1000"))))
     except (ValueError, TypeError):
@@ -4477,44 +4502,66 @@ def _reserve_comment_quota() -> tuple[bool, str]:
         return False, "公开评论已被每日硬上限禁用"
     db = _DUTY_HOME / "public-comment-quota.sqlite3"
     try:
-        with closing(sqlite3.connect(str(db), timeout=8)) as conn:
-            conn.execute("CREATE TABLE IF NOT EXISTS public_comment_attempt(day TEXT NOT NULL, nonce TEXT PRIMARY KEY)")
-            conn.execute("BEGIN IMMEDIATE")
-            day = datetime.now().strftime("%Y-%m-%d")
-            count = conn.execute("SELECT COUNT(*) FROM public_comment_attempt WHERE day=?", (day,)).fetchone()[0]
-            if count >= limit:
-                conn.rollback()
-                return False, f"本日公开评论/回复已达到硬上限 {limit}"
-            conn.execute("INSERT INTO public_comment_attempt(day, nonce) VALUES(?,?)", (day, uuid.uuid4().hex))
-            conn.commit()
+        minutes = _comment_quota_cooldown(lane)
+        if not reserve and not db.is_file():
             return True, ""
-    except sqlite3.Error as error:
-        return False, "评论配额记录不可用，安全起见拒绝发送：" + str(error)[:150]
-
-
-def _comment_quota_preflight() -> tuple[bool, str]:
-    """只读预检全局额度；不占位。最终仍须在真实发布 API 前调用原子 reserve。"""
-    try:
-        limit = max(0, min(1000, int(os.environ.get("BILI_COMMENT_DAILY_LIMIT", "1000"))))
-    except (ValueError, TypeError):
-        limit = 10
-    if limit == 0:
-        return False, "公开评论已被每日硬上限禁用"
-    db = _DUTY_HOME / "public-comment-quota.sqlite3"
-    if not db.is_file():
-        return True, ""
-    try:
-        with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=3)) as conn:
-            exists = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='public_comment_attempt'").fetchone()
-            if not exists:
+        connection = (sqlite3.connect(str(db), timeout=8) if reserve else
+                      sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=3))
+        with closing(connection) as conn:
+            # The reservation serializes migration, daily count, last lane
+            # attempt and insertion across all MCP processes. Read-only
+            # preflight uses one snapshot and never creates/migrates a file.
+            conn.execute("BEGIN IMMEDIATE" if reserve else "BEGIN")
+            if reserve:
+                conn.execute("CREATE TABLE IF NOT EXISTS public_comment_attempt(day TEXT NOT NULL, nonce TEXT PRIMARY KEY)")
+            elif not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='public_comment_attempt'").fetchone():
                 return True, ""
-            day = datetime.now().strftime("%Y-%m-%d")
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(public_comment_attempt)")}
+            if reserve:
+                if "lane" not in columns:
+                    conn.execute("ALTER TABLE public_comment_attempt ADD COLUMN lane TEXT")
+                if "attempt_at_ms" not in columns:
+                    conn.execute("ALTER TABLE public_comment_attempt ADD COLUMN attempt_at_ms INTEGER")
+                conn.execute("CREATE INDEX IF NOT EXISTS public_comment_lane_time ON public_comment_attempt(lane, attempt_at_ms)")
+                columns.update(("lane", "attempt_at_ms"))
+            if ("lane" in columns) != ("attempt_at_ms" in columns):
+                return False, "评论频控账本结构不可读，拒绝发送"
+            now = datetime.now()
+            day = now.strftime("%Y-%m-%d")
+            now_ms = int(now.timestamp() * 1000)
             count = conn.execute("SELECT COUNT(*) FROM public_comment_attempt WHERE day=?", (day,)).fetchone()[0]
             if count >= limit:
-                return False, f"本日公开评论/回复已达到硬上限 {limit}；本次未发起发布，请勿重试直到额度重置或设置变更"
+                return False, f"本日公开评论/回复已达到硬上限 {limit}；本次未发起发布"
+            # Old rows have no category/time; preserve the daily count but
+            # never fabricate history. New attempts also survive midnight,
+            # restarts, account switches and unknown platform receipts.
+            if "lane" in columns:
+                last = conn.execute("SELECT MAX(attempt_at_ms) FROM public_comment_attempt WHERE lane=?", (lane,)).fetchone()[0]
+                if last is not None:
+                    if type(last) is not int or last < 0:
+                        return False, "评论频控账本时间不可读，拒绝发送"
+                    remaining = last + minutes * 60_000 - now_ms
+                    if remaining > 0:
+                        seconds = (remaining + 999) // 1000
+                        label = "主评论" if lane == "top" else "评论回复"
+                        return False, f"{label}冷却中（{minutes} 分钟），至少等待 {seconds} 秒；本次未发起发布"
+            if reserve:
+                conn.execute("INSERT INTO public_comment_attempt(day, nonce, lane, attempt_at_ms) VALUES(?,?,?,?)",
+                             (day, uuid.uuid4().hex, lane, now_ms))
+                conn.commit()
             return True, ""
-    except sqlite3.Error as error:
-        return False, "评论配额记录不可用，安全起见拒绝发送：" + str(error)[:150]
+    except (sqlite3.Error, OSError, ValueError, TypeError):
+        return False, "评论配额/频控记录不可用，安全起见拒绝发送"
+
+
+def _reserve_comment_quota(lane="top") -> tuple[bool, str]:
+    """Atomic final attempt reservation; unknown/failed receipts never refund."""
+    return _comment_quota_check(lane, True)
+
+
+def _comment_quota_preflight(lane="top") -> tuple[bool, str]:
+    """Read-only early check; final atomic reservation remains mandatory."""
+    return _comment_quota_check(lane, False)
 
 
 def _public_no_mention_reason(value):
@@ -5174,7 +5221,8 @@ async def bili_reply(bvid: str, text: str, rpid: int = 0, root: int = 0, aid: in
         if pause_deny: return pause_deny
         # 只读预检先挡住已满额度，避免继续上传梗图或占用梗图配额。
         # 这不是名额预留；真正的原子占位仍在每条发布 API 调用前执行。
-        quota_ready, quota_error = _comment_quota_preflight()
+        comment_lane = "top" if rpid == 0 else "reply"
+        quota_ready, quota_error = _comment_quota_preflight(comment_lane)
         if not quota_ready:
             return _result({"success": False, "blocked": True, "error": quota_error, "notAttempted": True, "platformAttempted": False, "reason": "comment-quota-not-reserved"}, bvid, rpid, mention_diagnostic)
         # 全局公开评论额度在每条真实发布 API 调用前原子占位。
@@ -5206,7 +5254,7 @@ async def bili_reply(bvid: str, text: str, rpid: int = 0, root: int = 0, aid: in
                 await _check_native_exact_write('bili_reply')
                 uploaded = await asyncio.to_thread(upload_image, meme_img, cred)
                 # 上传图片只是准备动作，不是公开评论发布；到真正发布前才占用全局额度。
-                quota_ok, quota_error = _reserve_comment_quota()
+                quota_ok, quota_error = _reserve_comment_quota(comment_lane)
                 if not quota_ok:
                     return _result({'success':False,'blocked':True,'error':quota_error,'notAttempted':True,'platformAttempted':False,'reason':'comment-quota-not-reserved',
                                     'meme_image':{'status':'not_posted_quota_blocked'}},bvid,rpid,mention_diagnostic)
@@ -5242,7 +5290,7 @@ async def bili_reply(bvid: str, text: str, rpid: int = 0, root: int = 0, aid: in
         # 全部 UID 都由用户显式提供时，才尝试带映射的评论接口。
         # 没有 UID 时会正常发送文字 @，但不会将它称为“真实通知成功”。
         if rpid == 0 and mentioned and all(item["uid"] for item in mentioned):
-            quota_ok, quota_error = _reserve_comment_quota()
+            quota_ok, quota_error = _reserve_comment_quota(comment_lane)
             if not quota_ok:
                 return _result({"success": False, "blocked": True, "error": quota_error, "notAttempted": True, "platformAttempted": False, "reason": "comment-quota-not-reserved"}, bvid, rpid, mention_diagnostic)
             raw = await _coordinated_send('comment', f'{bvid}:{rpid}:{root}', text,
@@ -5261,7 +5309,7 @@ async def bili_reply(bvid: str, text: str, rpid: int = 0, root: int = 0, aid: in
                     if data.get(key): out[key] = data[key]
             out["dynamic_sync"] = await _dynamic_after_comment(bvid, text, cred, requested=sync_to_dynamic, daily_limit=dynamic_daily_limit)
             return _result(out, bvid, rpid, mention_diagnostic)
-        quota_ok, quota_error = _reserve_comment_quota()
+        quota_ok, quota_error = _reserve_comment_quota(comment_lane)
         if not quota_ok:
             return _result({"success": False, "blocked": True, "error": quota_error, "notAttempted": True, "platformAttempted": False, "reason": "comment-quota-not-reserved"}, bvid, rpid, mention_diagnostic)
         async def send_plain_comment():

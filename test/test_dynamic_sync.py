@@ -83,14 +83,14 @@ def test_public_comment_quota_is_shared_atomic_file():
     import sqlite3
     import uuid
     from datetime import datetime
-    fn=next(n for n in _ast.body if isinstance(n,ast.FunctionDef) and n.name=='_reserve_comment_quota')
-    mini=ast.Module(body=[fn],type_ignores=[])
-    scope={'os':os, 'sqlite3':sqlite3,'datetime':datetime,'uuid':uuid,'closing':closing,'_DUTY_HOME':None}
+    names={'_comment_quota_cooldown','_comment_quota_check','_reserve_comment_quota','_comment_quota_preflight'}
+    mini=ast.Module(body=[n for n in _ast.body if isinstance(n,ast.FunctionDef) and n.name in names],type_ignores=[])
+    scope={'os':os, 'sqlite3':sqlite3,'datetime':datetime,'uuid':uuid,'closing':closing,'json':json,'_DUTY_HOME':None}
     exec(compile(ast.fix_missing_locations(mini),'<quota>', 'exec'),scope)
     with tempfile.TemporaryDirectory() as td,patch.dict(os.environ,{'BILI_COMMENT_DAILY_LIMIT':'2'}):
         scope['_DUTY_HOME']=Path(td)
-        assert scope['_reserve_comment_quota']()[0] is True
-        assert scope['_reserve_comment_quota']()[0] is True
+        assert scope['_reserve_comment_quota']('top')[0] is True
+        assert scope['_reserve_comment_quota']('reply')[0] is True
         allowed,reason=scope['_reserve_comment_quota']()
         assert allowed is False and '2' in reason
     with tempfile.TemporaryDirectory() as td,patch.dict(os.environ,{'BILI_COMMENT_DAILY_LIMIT':'0'}):
@@ -103,14 +103,14 @@ def test_public_comment_quota_is_reserved_only_immediately_before_publish_paths(
     start=SRC.index('async def bili_reply(')
     end=SRC.index('# ========== Tool 7:',start)
     body=SRC[start:end]
-    assert body.count('_reserve_comment_quota()')==3
-    assert body.index('uploaded = await asyncio.to_thread(upload_image') < body.index('_reserve_comment_quota()',body.index('uploaded = await asyncio.to_thread(upload_image'))
-    image_reserve=body.index('_reserve_comment_quota()',body.index('uploaded = await asyncio.to_thread(upload_image'))
+    assert body.count('_reserve_comment_quota(comment_lane)')==3
+    assert body.index('uploaded = await asyncio.to_thread(upload_image') < body.index('_reserve_comment_quota(comment_lane)',body.index('uploaded = await asyncio.to_thread(upload_image'))
+    image_reserve=body.index('_reserve_comment_quota(comment_lane)',body.index('uploaded = await asyncio.to_thread(upload_image'))
     assert image_reserve < body.index('send_with_image,bvid,aid,text,cred,uploaded',image_reserve)
     mention_branch=body.index('if rpid == 0 and mentioned and all(item["uid"] for item in mentioned):')
-    mention_reserve=body.index('_reserve_comment_quota()',mention_branch)
+    mention_reserve=body.index('_reserve_comment_quota(comment_lane)',mention_branch)
     assert mention_reserve < body.index('_send_video_comment_with_mentions(bvid, aid, text, cred, mentioned)',mention_reserve)
-    regular_branch=body.index('quota_ok, quota_error = _reserve_comment_quota()',mention_reserve+1)
+    regular_branch=body.index('quota_ok, quota_error = _reserve_comment_quota(comment_lane)',mention_reserve+1)
     # The modern production path wraps actual sends in the coordinated write
     # gate. The reservation must precede both nested send paths AND the gate.
     plain_helper=body.index('async def send_plain_comment():',regular_branch)
@@ -124,15 +124,15 @@ def test_public_comment_quota_preflight_is_read_only_and_blocks_when_full():
     import sqlite3
     import uuid
     from datetime import datetime
-    names={'_reserve_comment_quota','_comment_quota_preflight'}
+    names={'_comment_quota_cooldown','_comment_quota_check','_reserve_comment_quota','_comment_quota_preflight'}
     subset=ast.Module(body=[n for n in _ast.body if isinstance(n,ast.FunctionDef) and n.name in names],type_ignores=[])
-    scope={'os':os,'sqlite3':sqlite3,'datetime':datetime,'uuid':uuid,'Path':Path,'closing':closing,'_DUTY_HOME':None}
+    scope={'os':os,'sqlite3':sqlite3,'datetime':datetime,'uuid':uuid,'Path':Path,'closing':closing,'json':json,'_DUTY_HOME':None}
     exec(compile(ast.fix_missing_locations(subset),'<quota-preflight>','exec'),scope)
     with tempfile.TemporaryDirectory() as td,patch.dict(os.environ,{'BILI_COMMENT_DAILY_LIMIT':'2'}):
         scope['_DUTY_HOME']=Path(td)
         assert scope['_comment_quota_preflight']()[0] is True
-        assert scope['_reserve_comment_quota']()[0] is True
-        assert scope['_reserve_comment_quota']()[0] is True
+        assert scope['_reserve_comment_quota']('top')[0] is True
+        assert scope['_reserve_comment_quota']('reply')[0] is True
         ok,reason=scope['_comment_quota_preflight']()
         assert ok is False and '2' in reason
         with sqlite3.connect(Path(td,'public-comment-quota.sqlite3')) as conn:

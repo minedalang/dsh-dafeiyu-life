@@ -61,6 +61,12 @@ test('公开评论、附图、独立识图计数只读 SQLite，不把读不到�
   pr=spawnSync('python',['lib/comment-quota-count.py',dir],{cwd:fileURLToPath(new URL('..',import.meta.url)),encoding:'utf8'});
   assert.equal(pr.status,0,pr.stderr);const stats=JSON.parse(pr.stdout.trim());
   assert.equal(stats.used,3);assert.equal(stats.memeUsed,2);assert.equal(stats.visionUsed,4);
+  assert.deepEqual(stats.cooldownLastAttemptMs,{top:null,reply:null});assert.equal(stats.cooldownError,null);
+  const migrate=`import sqlite3,sys,pathlib\nc=sqlite3.connect(pathlib.Path(sys.argv[1])/'public-comment-quota.sqlite3');c.execute("ALTER TABLE public_comment_attempt ADD COLUMN lane TEXT");c.execute("ALTER TABLE public_comment_attempt ADD COLUMN attempt_at_ms INTEGER");c.execute("UPDATE public_comment_attempt SET lane='top',attempt_at_ms=1720000000000 WHERE rowid=1");c.execute("UPDATE public_comment_attempt SET lane='reply',attempt_at_ms=1720000001000 WHERE rowid=2");c.commit();c.close()`;
+  pr=spawnSync('python',['-c',migrate,dir],{encoding:'utf8'});assert.equal(pr.status,0,pr.stderr);
+  pr=spawnSync('python',['lib/comment-quota-count.py',dir],{cwd:fileURLToPath(new URL('..',import.meta.url)),encoding:'utf8'});
+  assert.equal(pr.status,0,pr.stderr);
+  assert.deepEqual(JSON.parse(pr.stdout).cooldownLastAttemptMs,{top:1720000000000,reply:1720000001000});
  }finally{rmSync(dir,{recursive:true,force:true})}
 });
 
