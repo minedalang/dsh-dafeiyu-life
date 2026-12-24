@@ -6,7 +6,7 @@ import {join} from 'node:path'
 import {execFileSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
 import {createLifeAgentEvents} from '../lib/life-agent-events.mjs'
-import {readOwnedVideoLedger} from '../lib/video-owned-ledger.mjs'
+import {readOwnedVideoLedger,videoSelectionReceiptRef} from '../lib/video-owned-ledger.mjs'
 import {buildLifeTimeline,groupLifeTimeline} from '../lib/life-timeline.mjs'
 const A='abcdefabcdef',R=A+'1234567890ab',BV='BV1abcde1234',t=Date.parse('2026-11-11T09:00:00Z')
 test('same-second metadata and verified visual receipts retain true millisecond reverse chronology',()=>{
@@ -342,4 +342,32 @@ test('legacy exact target and unique execution interval recover only actual orig
  ])assert.equal(build(evidence,variant).some(x=>x.actionRef===actionRef),false)
  // Original data are never rewritten by the repair.
  assert.equal(step.actionRef,undefined);assert.equal(meta.actionRef,undefined)
+})
+
+test('owner panorama preloads exact original trace endpoints omitted by ordinary journal cap without widening time or inferring an association',()=>{
+ const old='a'.repeat(16),unrelated='b'.repeat(16),expired='c'.repeat(16),missing='d'.repeat(16)
+ const row=(at,actionRef)=>({at,mode:'active',action:'execute_read',verifiedReadKind:'todo-read',result:'done',actionRef})
+ const lifeDecisions=[row(t,old),{at:t+10,mode:'active',action:'reflect',result:'completed',actionRef:old},row(t+20,unrelated),row(t-8*86400000,expired),
+  ...Array.from({length:160},(_,i)=>row(t+1000+i,(100+i).toString(16).padStart(16,'0')))]
+ const events=[old,expired,missing].map(actionRef=>({type:'action-result',actionRef,at:t}))
+ const opts={now:t+2000,days:7,limit:160,lifeDecisions,lifeTraceRuns:[{thoughtFlow:{events}}]}
+ const ordinary=buildLifeTimeline(opts)
+ assert.equal(ordinary.length,160);assert.ok(!ordinary.some(r=>r.actionRef===old))
+ const preloaded=buildLifeTimeline({...opts,preloadTraceEndpoints:true})
+ assert.equal(preloaded.length,162)
+ assert.equal(preloaded.filter(r=>r.actionRef===old).length,2,'both real rows survive so an ambiguous reference cannot become unique')
+ assert.ok(!preloaded.some(r=>[unrelated,expired,missing].includes(r.actionRef)))
+ assert.deepEqual(preloaded.filter(r=>ordinary.some(x=>x.id===r.id)),ordinary)
+})
+test('owner panorama preloads exact selection receipt outside ordinary cap but leaves unrelated selections excluded',()=>{
+ const day=new Date(t).toLocaleDateString('sv-SE')
+ const entry=(bvid,at)=>({bvid,day,observedAt:at,selectedAt:at,picked:true,roundId:R,title:bvid})
+ const old=entry(BV,t),other=entry('BV2abcde1234',t+10),newest=entry('BV3abcde1234',t+20)
+ const selectionRef=videoSelectionReceiptRef(old)
+ assert.ok(selectionRef)
+ const opts={now:t+5000,days:7,limit:1,watched:[old,other,newest],lifeTraceRuns:[{thoughtFlow:{events:[{type:'context-evidence',kind:'video-selection',selectionRef,at:t}]}}]}
+ assert.deepEqual(buildLifeTimeline(opts).map(r=>r.bvid),[newest.bvid])
+ const result=buildLifeTimeline({...opts,preloadTraceEndpoints:true})
+ assert.deepEqual(result.map(r=>r.bvid),[newest.bvid,old.bvid])
+ assert.equal(result[1].selectionRef,selectionRef)
 })

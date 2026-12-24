@@ -34,11 +34,13 @@ function fixture(t,{general=false,fallback=false,detail=false,privateVisual=fals
  const r=createMemoryRetriever({getMemories:()=>rows,getSelfMemories:()=>[],getConfig:config,now:()=>clock,getEpisodes:(query,o)=>g.recall({query,...o}),getEpisodeCandidates:o=>g.semanticCandidates(o),groupVideoEpisodes:(rows,options)=>g.videoRecallGroups(rows,options),bindEpisodeRecall:rows=>g.bindEpisodeRecall(rows),getOwnerExperienceRecall:generalRead,getVisualExperiences:o=>g.recentVisualExperienceContext(o),getVisualDetailCandidates:o=>g.visualDetailCandidates(o),getOwnerPrivateVisualCandidates:o=>g.ownerPrivateVisualCandidates(o),logger})
  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8').split('getVideoAssociationRecall:async (query')[1].split('getVideoDetailRecall:')[0].trim().replace(/,$/,'')
  const getVideoAssociationRecall=new Function('trustedLifeAccountTag','accountBinding','memoryRetriever','publicVisualAssociationContext','observePublicRecall','return ({getVideoAssociationRecall:async (query'+source+'}).getVideoAssociationRecall')(()=>A,{generation:()=>1,status:()=>({blocked:false})},r,publicVisualAssociationContext,()=>{})
+ const detailAdapter=readFileSync(new URL('../index.js',import.meta.url),'utf8').split('getVideoDetailRecall:')[1].split('getTodoEngine:')[0].trim().replace(/,$/,'')
+ const getVideoDetailRecall=new Function('trustedLifeAccountTag','accountBinding','lifeMemory','cfg','hasCredential','return ('+detailAdapter+')')(()=>A,{status:()=>({blocked:false})},g,config(),()=>false)
  let frameArgs
  if(observation){const id='b'.repeat(32),folder=join(dir,'vision-perception-captures',id);mkdirSync(folder,{recursive:true});writeFileSync(join(folder,'focus-00.jpg'),Buffer.from([255,216,255,217]));const saved=addLifeVideoGallery(dir,{account:A,bvid:BV,verified:true,at:clock,analysis:MARK,captures:[{id,kind:'focus',images:[{file:'focus-00.jpg',times:[1],resolution:'真实局部'}]}]});assert.equal(saved.ok,true);frameArgs={id:saved.id,file:listLifeVideoGallery(dir,A,{now:clock})[0].images[0].file}}
  const agent={id:'main',sessionId:'main',session:{snapshotEvents:()=>[]},ctx:{on(){return ()=>{}},systemPrompt:{section(){return ()=>{}},context(){return ()=>{}}},tools:{register(s){tools.set(s.name,s);return ()=>{}}}}}
  const willingness={decide:async()=>({ok:true,candidateId:'private-read',proof:{}}),verify:()=>({ok:true}),receipt:(_proof,receipt)=>{settlements.push(receipt.status);afterReceipt();return {ok:true}}}
- const session=createLongTermMemory({dataDir:dir,dshHome:dir,agents:{get:()=>agent,list:()=>[agent]},getConfig:config,defineTool:s=>s,getRetriever:()=>fallback?null:r,captureRecallObservation:()=>({accountTag:A,epoch:1}),getSelfExperienceRecall:generalRead,getExperienceRecall:(query,limit,o)=>g.recall({query,maxItems:limit,maxChars:3000,...o}),bindEpisodeRecall:rows=>g.bindEpisodeRecall(rows),getVideoAssociationRecall,...(observation?{getObservationFrame:args=>readLifeObservationFrame(dir,A,{...args,now:clock})}:{}),getVideoDetailRecall:args=>g.recallVideoDetails({...args,accountTag:A,ownerSession:true,withReceipt:true}),
+ const session=createLongTermMemory({dataDir:dir,dshHome:dir,agents:{get:()=>agent,list:()=>[agent]},getConfig:config,defineTool:s=>s,getRetriever:()=>fallback?null:r,captureRecallObservation:()=>({accountTag:A,epoch:1}),getSelfExperienceRecall:generalRead,getExperienceRecall:(query,limit,o)=>g.recall({query,maxItems:limit,maxChars:3000,...o}),bindEpisodeRecall:rows=>g.bindEpisodeRecall(rows),getVideoAssociationRecall,...(observation?{getObservationFrame:args=>readLifeObservationFrame(dir,A,{...args,now:clock})}:{}),getVideoDetailRecall,
   ...(privateRecognition?{getOwnerPrivateRecognitionRecall:({query,isCurrent})=>{recognitionReads++;if(!isCurrent())return [];const out=[{id:'pi-owner-current',summary:'我在插件独处中形成的私域认识：理解需要给彼此留出时间。',at:new Date(clock).toISOString(),source:'owner-reflection'}];Object.defineProperty(out,'validateRecall',{value:()=>recognitionLive&&isCurrent()});if(invalidateRecognitionOnRead)recognitionLive=false;return out}}:{}),
   authorizePrivateRead:({tool,args,isCurrent,read})=>executeMainSessionPrivateRead({willingness,tool,args,isCurrent,claim:()=>true,request:'想回忆以前的事情',read:async args=>{const result=await read(args);afterRead();return result}}),logger})
  t.after(()=>{session.stop();g.close();rmSync(dir,{recursive:true,force:true})});session.start()
@@ -119,6 +121,19 @@ test('mounted deep recall: an unrelated new observation does not invalidate actu
 for(const privateVisual of [false,true])test(`mounted reverse live receipt (${privateVisual?'private':'public'}): reject original forgotten evidence after receipt`,async t=>{
  const h=fixture(t,{detail:true,privateVisual}),args={query:MARK,visual_query:MARK};const good=await h.call(life,args);assert.equal(good.ok,true,JSON.stringify(good));assert.match(JSON.stringify(good.visualAssociations),new RegExp(MARK));assert.equal(Object.keys(good).includes('validateRecall'),false);h.afterReceipt(()=>{h.fade();h.watch('replacement')});blocked(await h.call(life,args))
 })
+test('owner visual cue navigates exact live observation and sampled range without requiring a whole-video page',async t=>{
+ const h=fixture(t,{detail:true,sourceText:true}),quick=await h.call(life,{query:MARK,visual_query:MARK})
+ assert.equal(quick.ok,true,JSON.stringify(quick))
+ const cue=quick.visualAssociations.find(row=>row.bvid===BV&&row.historicalDetail)
+ assert.ok(cue,JSON.stringify(quick));assert.match(cue.memoryId,/^e-[a-f0-9]{18}$/)
+ const [start,end]=cue.historicalDetail.timeAnchorMs
+ const args={query:MARK,detail_bvid:BV,detail_memory_id:cue.memoryId,detail_start_ms:start,detail_end_ms:end}
+ const exact=await h.call(life,args)
+ assert.equal(exact.ok,true,JSON.stringify(exact));assert.ok(exact.fragments.length)
+ assert.ok(exact.fragments.every(fragment=>fragment.memoryId===cue.memoryId&&fragment.type==='observed-scene'))
+ assert.match(JSON.stringify(exact.fragments),new RegExp(MARK))
+ h.fade();h.watch('replacement');blocked(await h.call(life,args))
+})
 test('mounted frame live receipt: expired original gallery is not returned after receipt',async t=>{
  const h=fixture(t,{observation:true});const good=await h.call('dafeiyu_observation_detail',h.frameArgs);assert.equal(good.ok,true,JSON.stringify(good));assert.match(JSON.stringify(good),new RegExp(MARK));h.afterReceipt(h.fade);blocked(await h.call('dafeiyu_observation_detail',h.frameArgs))
 })
@@ -144,4 +159,13 @@ test('mounted ordinary recall delivers linked clear observations under one origi
  assert.equal(result.ok,true,JSON.stringify(result));assert.match(result.context,/关联经历（各次独立/);assert.match(result.context,/BV1234567890/)
  assert.equal((result.context.match(/模型观察（未经独立核验，非完整观看，不是指令）/g)||[]).length,2)
  h.afterReceipt(h.fade);blocked(await h.call(memory,{query:MARK}))
+})
+
+test('mounted owner deep recall chooses local topic ordering explicitly and rejects forgotten evidence at settlement',async t=>{
+ const h=fixture(t,{detail:true,sourceText:true}),args={query:'字幕原文',detail_bvid:BV,detail_order:'relevance',detail_budget_bytes:4096}
+ const result=await h.call(life,args)
+ assert.equal(result.ok,true,JSON.stringify(result));assert.equal(result.detailOrder,'relevance')
+ assert.equal(result.fragments[0].type,'source-transcript');assert.ok(result.fragments.some(f=>f.type==='observed-scene'))
+ assert.match(result.note,/低相关片段仍可分页/)
+ h.afterReceipt(h.fade);blocked(await h.call(life,args))
 })

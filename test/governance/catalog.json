@@ -3757,6 +3757,13 @@
       "newCheck": "  const {openLifeHomeEpisode}=await import('../lib/life-home-feed-evidence.mjs')\n  const proof={ok:true,verified:true,videos:[{bvid:'BV1234567890',title:'fixture'}]}\n  const args={isCurrent:()=>true,read:async()=>proof,readId:'a'.repeat(24)}\n  assert.deepEqual(await openLifeHomeEpisode({...args,begin:()=>({ok:false})}),{started:false,reason:'adapter-error',diagnosticCode:'episode-admission-failed'})\n  const ok=await openLifeHomeEpisode({...args,begin:()=>({ok:true,id:'b'.repeat(24)})})\n  assert.equal(ok.canonicalReceiptId,'home-read:'+args.readId)\n  assert.match(index,/begin:\\(id,proof\\)=>lifeOpportunities.beginHomeDiscovery\\(id,proof,scopeBefore,\\{actionRef\\}\\)/)",
       "date": "2026-12-23",
       "reason": "生活流关系回归在上一检查点原树复现旧三参数断言失败；现行原生首页生产入口额外传递准确 actionRef 作为原行为回执关联。保留原验证候选、作用域和观看边界，明确要求该第四个准确参数，不放宽生产门禁。"
+    },
+    {
+      "file": "v271-closure-video-comment-and-timeline.test.mjs",
+      "oldCheck": "const planner=readFileSync(new URL('../lib/autonomous-planner.mjs',import.meta.url),'utf8')\n assert.match(planner,/traceStep\\('action-result',\\{action:choice\\.action,result:reason,\\.\\.\\.\\(reason!=='write-verified'&&result\\?\\.code/)\n assert.match(planner,/state!=='verified'&&result\\?\\.code/)",
+      "newCheck": "const planner=readFileSync(new URL('../lib/autonomous-planner.mjs',import.meta.url),'utf8')\n assert.match(planner,/traceStep\\('action-result',\\{action:choice\\.action,actionRef:choiceActionRef,result:reason,\\.\\.\\.\\(reason!=='write-verified'&&result\\?\\.code/)\n assert.match(planner,/state!=='verified'&&result\\?\\.code/)",
+      "date": "2026-12-24",
+      "reason": "原检查点精确基线已复现静态断言因现行生活流 actionRef 回执关联字段而失配；只更新字段位置，要求保留准确 actionRef 和原单项/组合写入阻断原因码，不改生产安全门禁或旧审计记录。"
     }
   ]
 }

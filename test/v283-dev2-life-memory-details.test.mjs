@@ -135,6 +135,8 @@ test('owner recall retains bounded subtitle and five public-comment excerpts as 
  assert.doesNotMatch(episodic,/字幕原文|第1条公开评论原文/,'raw source text must not be copied into the shallow episode ledger')
  const publicRecall=gateway.recallVideoDetails({bvid:BV,accountTag:A,ownerSession:false})
  assert.equal(publicRecall.reason,'no-detail','public Life recall must not receive source text')
+ const publicTopic=gateway.recallVideoDetails({bvid:BV,accountTag:A,ownerSession:false,visibility:'public-event',query:'字幕原文',order:'relevance'})
+ assert.equal(publicTopic.reason,'no-detail','public topic sorting cannot widen source text access')
  const ownerRecall=gateway.recallVideoDetails({bvid:BV,accountTag:A,ownerSession:true})
  assert.equal(ownerRecall.ok,true,JSON.stringify(ownerRecall))
  assert.equal(ownerRecall.fragments.length,6)
@@ -972,3 +974,46 @@ test('known different CID cannot revise a live observation even with admitted fo
  account=B;assert.equal(g.recallVideoDetails({...base,sourceMemoryId:a}).ok,false);account=A;now=NOW+14*DAY;assert.equal(g.recallVideoDetails({...base,sourceMemoryId:a}).ok,false);
  }finally{g?.close();rmSync(dir,{recursive:true,force:true})}
  });
+
+test('owner-selected relevance ranks actual fragments across observations, retains zero matches and binds cursor to topic',()=>setup(({gateway,memoryId,setAccount,setTime})=>{
+ const proof={internalToken:'test-only'}
+ const old=[{...fragments[0],fragmentId:'old-0',content:'红色石墙。',timeAnchorMs:[1000,1000]},
+  {...fragments[0],fragmentId:'old-1',content:'蓝色陶瓷杯',timeAnchorMs:[6000,6000]}]
+ assert.equal(gateway.attachMemoryDetails({memoryId,accountTag:A,fragments:old,sourceProof:proof}).ok,true)
+ gateway.recordEvents([{...event,key:'video-explore:relevance-new',at:NOW+1000}])
+ const newer=gateway.videoEvidenceTrace({accountTag:A,bvid:BV}).find(e=>e.memoryId!==memoryId).memoryId
+ const extra=[{...fragments[0],fragmentId:'new-0',content:'绿色树木。',timeAnchorMs:[2000,2000]},
+  {...fragments[0],fragmentId:'new-1',content:'陶瓷杯放在桌上。',timeAnchorMs:[8000,8000]}]
+ assert.equal(gateway.attachMemoryDetails({memoryId:newer,accountTag:A,fragments:extra,sourceProof:proof}).ok,true)
+ const opts={bvid:BV,accountTag:A,ownerSession:true,order:'relevance',query:'蓝色陶瓷杯',maxBytes:1024,maxFragments:1,withReceipt:true}
+ const first=gateway.recallVideoDetails(opts)
+ assert.equal(first.ok,true,JSON.stringify(first));assert.equal(first.detailOrder,'relevance');assert.equal(first.fragments[0].fragmentId,'old-1')
+ assert.equal(first.totalFragments,4);assert.equal(first.validateRecall(),true);assert.ok(first.nextCursor)
+ assert.equal(gateway.recallVideoDetails({...opts,query:'绿色树木',cursor:first.nextCursor}).reason,'invalid-detail-cursor')
+ assert.equal(gateway.recallVideoDetails({...opts,order:'earliest',cursor:first.nextCursor}).reason,'invalid-detail-cursor')
+ assert.equal(gateway.recallVideoDetails({...opts,query:'  '}).reason,'invalid-detail-selector')
+ assert.equal(gateway.recallVideoDetails({...opts,ownerSession:false}).reason,'invalid-detail-selector')
+ let page=first,ids=[first.fragments[0].fragmentId]
+ while(page.hasMore&&ids.length<5){page=gateway.recallVideoDetails({...opts,cursor:page.nextCursor,maxBytes:8192});assert.equal(page.ok,true,JSON.stringify(page));assert.equal(page.validateRecall(),true);ids.push(page.fragments[0].fragmentId)}
+ assert.deepEqual(ids,['old-1','new-1','new-0','old-0']);assert.equal(page.hasMore,false)
+ const all={...opts,maxBytes:4096,maxFragments:null}
+ assert.deepEqual(gateway.recallVideoDetails({...all,order:'earliest'}).fragments.map(f=>f.fragmentId),['old-0','old-1','new-0','new-1'])
+ assert.deepEqual(gateway.recallVideoDetails({...all,order:'recent'}).fragments.map(f=>f.fragmentId),['new-0','new-1','old-0','old-1'])
+ assert.deepEqual(gateway.recallVideoDetails({...all,query:'unmatched'}).fragments.map(f=>f.fragmentId),['new-0','new-1','old-0','old-1'])
+ assert.deepEqual(gateway.recallVideoDetails({...all,startMs:0,endMs:2500}).fragments.map(f=>f.fragmentId),['old-0','new-0'])
+ assert.deepEqual(gateway.recallVideoDetails({...all,firstObservation:true}).fragments.map(f=>f.fragmentId),['old-1','old-0'])
+ setAccount(B);assert.equal(first.validateRecall(),false);assert.equal(gateway.recallVideoDetails({...opts,cursor:first.nextCursor}).ok,false);setAccount(A)
+ assert.equal(gateway.attachMemoryDetails({memoryId:newer,accountTag:A,fragments:[{...extra[1],fragmentId:'new-2',content:'新增真实观察。'}],sourceProof:proof}).ok,true)
+ assert.equal(first.validateRecall(),true);assert.equal(gateway.recallVideoDetails({...opts,cursor:first.nextCursor}).reason,'detail-cursor-stale')
+ setTime(NOW+14*DAY);assert.equal(first.validateRecall(),false);assert.equal(gateway.recallVideoDetails({...opts,cursor:first.nextCursor}).ok,false)
+}))
+
+test('relevance continues an oversized original fragment in Unicode-safe chunks before later zero-match evidence',()=>setup(({gateway,memoryId})=>{
+ const content='陶瓷杯𠮷🌧️描述'.repeat(800),part={...fragments[0],fragmentId:'long-topic',content}
+ const other={...fragments[0],fragmentId:'other',content:'独立树木观察。'}
+ assert.equal(gateway.attachMemoryDetails({memoryId,accountTag:A,fragments:[other,part],sourceProof:{internalToken:'test-only'}}).ok,true)
+ const opts={bvid:BV,accountTag:A,ownerSession:true,order:'relevance',query:'陶瓷杯',maxBytes:4096,maxFragments:1}
+ let page=gateway.recallVideoDetails(opts),text='',offset=0,calls=0,ids=[]
+ do{assert.equal(page.ok,true,JSON.stringify(page));assert.ok(page.bytes<=4096);const f=page.fragments[0];ids.push(f.fragmentId);if(f.fragmentId==='long-topic'){assert.equal(f.contentCharRange[0],offset);offset=f.contentCharRange[1];text+=f.content}assert.ok(++calls<30);if(!page.hasMore)break;page=gateway.recallVideoDetails({...opts,cursor:page.nextCursor})}while(true)
+ assert.equal(text,content);assert.equal(ids.at(-1),'other');assert.ok(ids.slice(0,-1).every(id=>id==='long-topic'))
+}))

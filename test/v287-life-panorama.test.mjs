@@ -340,7 +340,26 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  ui.setFlow([{steps:[thoughtMarker(oldThought,at(400)),{type:'model-choice',at:at(390),action:'observe_video',instantRef:oldThought,actionRef:oldAction,thoughtLink:'instant'},
   {type:'action-result',at:at(380),action:'observe_video',actionRef:oldAction,result:'visual-read-verified'},thoughtMarker(newThought,at(5),oldThought)]}]);
  const newMarker=find('instant-history-'+newThought);
- chart.listeners.click({target:{closest:()=>newMarker}});
+ assert.ok(newMarker);
+ const priorMarker=find('instant-history-'+oldThought);
+ assert.equal(priorMarker?.attrs['data-pan-boundary'],'before','preloaded prior thought remains an actual boundary endpoint');
+ assert.equal(find('transition-'+oldThought+'-'+newThought)?.attrs.visibility,'visible');
+ const priorAction=chart.querySelectorAll('[data-pan-key]').find(e=>e.dataset.panKey.startsWith('action-'+oldRow.at+'-'));
+ assert.equal(priorAction?.attrs['data-pan-boundary'],'before');
+ assert.equal(find('flow-'+oldThought+'-'+oldAction)?.attrs.visibility,'visible','preloaded unique prior diary row retains exact receipt link');
+ assert.match(ids['life-panorama-action-overview'].textContent,/范围前.*超过当前窗口的原始手账/);
+ assert.match(ids['life-panorama-action-overview'].textContent,/精确的观察/);
+ // Invalidating exact endpoints cannot be replaced by adjacent rows.
+ ui.setDiary([...journalRows,oldRow,{...oldRow,id:'ambiguous'}]);
+ assert.equal(find('flow-'+oldThought+'-'+oldAction),undefined);
+ assert.doesNotMatch(ids['life-panorama-action-overview'].textContent,/超过当前窗口的原始手账/);
+ ui.setDiary([...journalRows,oldRow]);
+ const overview=ids['life-panorama-action-overview'];
+ const priorButton=overview.children.find(e=>e.dataset.overviewKey===oldRow.id);
+ assert.ok(priorButton);priorButton.listeners.click();assert.equal(ui.isSelected(oldRow.at),true);
+ assert.match(ids['life-panorama-detail-content'].textContent,/超过当前窗口的原始手账/);
+ ids['life-panorama-detail-dialog'].close();ids['life-panorama-now'].listeners.click();
+ chart.listeners.click({target:{closest:()=>find('instant-history-'+newThought)}});
  content.querySelector('.life-panorama-detail-journal').listeners.click();
  assert.equal(ids['life-panorama-cursor'].max,'30');assert.equal(ui.isSelected(oldRow.at),true);assert.equal(journalFocused,true);
  assert.equal(modal.open,false);

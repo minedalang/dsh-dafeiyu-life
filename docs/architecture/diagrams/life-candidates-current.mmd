@@ -1218,3 +1218,27 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code ownerVideoClusterNow | lib/life-memory-gateway.mjs | function ownerVideoRecallClusters(
 %% @code ownerVideoDeliveryNow | lib/memory-retriever.mjs | const packRecall=
 %% @code ownerVideoDeliveryNow | lib/life-memory-gateway.mjs | function bindEpisodeRecall(
+
+%% 主人视觉回忆沿原真实采样导航；手账原读取内补齐轨迹端点，非新增持久关系。
+  ownerVisualCueNow["主人已授权视觉反向召回｜真实匹配观察 ID 与 timeAnchorMs｜其他通道不提供 ID"]
+  ownerVisualDeepNow["原 detail_bvid / detail_memory_id / 时间窗｜自主选择原时间顺序或 relevance 主题分页｜原遗忘与回执"]
+  ownerVisualCueNow --> ownerVisualDeepNow
+  panoramaPreloadNow["原 7 天手账及保留轨迹｜普通列表预算之外补原 actionRef / selectionRef 端点候选"]
+  panoramaPreloadNow --> liveInstantOwnerViewNow
+%% @code ownerVisualCueNow | index.js | const projected=publicVisualAssociationContext(rows).map
+%% @code ownerVisualDeepNow | lib/long-term-memory.mjs | historicalDetail.timeAnchorMs
+%% @code ownerVisualDeepNow | lib/life-memory-gateway.mjs | ranked.sort((a,b)=>b.score-a.score||a.pos-b.pos)
+%% @code panoramaPreloadNow | lib/life-timeline.mjs | if(preloadTraceEndpoints===true)
+%% @code liveInstantOwnerViewNow | lib/management-console.js | const actionContext=new Set()
+
+%% Life 自主回忆：旧真实边进入原容量竞争；独处原额度读取公开视觉，不扩大权限。
+  lifeVisualAssociationCompetitionNow["原 Life 公共视觉候选｜现有路径分值对原直接分值竞争｜实际种子及端点原回执"]
+  lifeVoluntaryDetailNow["普通 Life / 原合法独处｜自愿选已交付观察 BV、时间锚或本地 recallQuery｜原一次深读额度"]
+  lifeScopedDetailReceiptNow["原 Gateway public-event 视觉片段｜原精确观察、遗忘与后继复核｜独处只独处/休息"]
+  lifeVisualAssociationCompetitionNow --> lifeVoluntaryDetailNow --> lifeScopedDetailReceiptNow
+%% @code lifeVisualAssociationCompetitionNow | index.js | modelAssociation:true,competeAssociations:true
+%% @code lifeVisualAssociationCompetitionNow | lib/memory-retriever.mjs | const winsSlot=competeAssociations===true
+%% @code lifeVoluntaryDetailNow | lib/autonomous-planner.mjs | const sourceBound=bindSource
+%% @code lifeVoluntaryDetailNow | lib/autonomous-planner.mjs | const topicSelected=Object.hasOwn(recallRequest,'recallQuery')
+%% @code lifeScopedDetailReceiptNow | lib/life-memory-gateway.mjs | if(relevance&&ownerSession!==true)matching=matching.filter
+%% @code lifeScopedDetailReceiptNow | lib/autonomous-planner.mjs | if(innerOnly||typeof revisitVideo!=='function'

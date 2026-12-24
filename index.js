@@ -7634,7 +7634,15 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const scope=trustedLifeAccountTag(),epoch=accountBinding.generation();if(!scope||accountBinding.status().blocked||!memoryRetriever||!isCurrent())return []
       const rows=await memoryRetriever.contextualVisualRecall({accountTag:scope,queries:[query],limit:2,associate:true,recentFallback:false,modelAssociation:true})
       if(!isCurrent()||epoch!==accountBinding.generation()||scope!==trustedLifeAccountTag()||accountBinding.status().blocked||!memoryRetriever.validateContextualVisualRecall({accountTag:scope,rows}))return []
-      const projected=publicVisualAssociationContext(rows)
+      // The public projection deliberately omits internal memory IDs. Only
+      // this already-authorized owner recall may navigate to the exact live
+      // observation that supplied the matched visual fragment.
+      const projected=publicVisualAssociationContext(rows).map(row=>{
+        const matches=rows.filter(r=>r.detailCue&&JSON.stringify(publicVisualAssociationContext([r])[0])===JSON.stringify(row))
+        const source=matches.length===1?matches[0]:null
+        return row.historicalDetail&&/^e-[a-f0-9]{18}$/.test(String(source?.memoryId||''))
+          ?{...row,memoryId:source.memoryId}:row
+      })
       const current=()=>isCurrent()&&epoch===accountBinding.generation()&&scope===trustedLifeAccountTag()&&!accountBinding.status().blocked
       const privateRows=memoryRetriever.ownerPrivateVisualRecall({accountTag:scope,query,isCurrent:current,limit:2})
       if(!current()||!memoryRetriever.validateContextualVisualRecall({accountTag:scope,rows}))return []
@@ -7659,10 +7667,10 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       }
       return deliver(projected)
     },
-    getVideoDetailRecall:({bvid,memoryId,startMs,endMs,firstObservation,order,maxBytes,cursor})=>{
+    getVideoDetailRecall:({bvid,memoryId,startMs,endMs,firstObservation,order,maxBytes,cursor,query})=>{
       const accountTag=trustedLifeAccountTag();
       if(!accountTag||accountBinding.status().blocked||!lifeMemory)return {ok:false,reason:'memory-not-ready'}
-      const result=lifeMemory.recallVideoDetails({bvid,memoryId,startMs,endMs,firstObservation,order,maxBytes,cursor,accountTag,ownerSession:true,withReceipt:true});
+      const result=lifeMemory.recallVideoDetails({bvid,memoryId,startMs,endMs,firstObservation,order,maxBytes,cursor,query,accountTag,ownerSession:true,withReceipt:true});
       if(result.ok!==false||!['no-detail','no-detail-in-time-range'].includes(result.reason)||firstObservation||cursor||!Number.isSafeInteger(startMs)||!Number.isSafeInteger(endMs)||endMs-startMs>12000||cfg.masterEnabled!==true||cfg.visionEnabled!==true||!hasCredential())return result;
       const trace=[...lifeMemory.videoEvidenceTrace({bvid,memoryId,accountTag,visualOnly:true,limit:1,ownerSession:false}),
         ...lifeMemory.partialVideoGapTrace({bvid,memoryId,accountTag,startMs,endMs})];
@@ -9247,7 +9255,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     getRecentLifeVideoMemory:async opts=>{
       const epoch=accountBinding.generation()
       if(!memoryRetriever||!cfg.mainSessionMemoryEnabled||accountBinding.status().blocked)return null
-      const rows=await memoryRetriever.contextualVisualRecall({...opts,associate:true,modelAssociation:true})
+      const rows=await memoryRetriever.contextualVisualRecall({...opts,associate:true,modelAssociation:true,competeAssociations:true})
       if(epoch!==accountBinding.generation()||opts?.accountTag!==trustedLifeAccountTag()||accountBinding.status().blocked||!cfg.mainSessionMemoryEnabled)return null
       // Retrieval alone is not delivery. The planner reports the actual model input.
       for(const row of rows)lifeRecallGenerations.set(row,epoch)
@@ -13189,7 +13197,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         if(ownerScope&&ownerScope===lifeWillingnessScope()&&(!timelineScope||ownerScope===timelineScope))ownerExpressionEvidence=readLifeDiagnostic('主人自主表达',()=>mainSessionBridge?.ownerExpressionEvidence({scope:ownerScope})||[],[])
         const diaryComments=comments.map(row=>({...row,commentReceiptRef:lifeEpisodeCommentReceiptRef(timelineScope,row.rpid),
           actionRef:discussionRefs.get(row.bvid+':'+row.rpid)}))
-        const rows=buildLifeTimeline({watched,ownerWatches:watchSnapshot.ownerWatches||[],videoRounds,lifeDecisions,comments:diaryComments,emotionHistory:emotion.history,relationshipRows:relationships,episodes:episodeRows,explorationEvidence,sharedVideoEvidence,ownerWatchEvidence,lifeTraceRuns,ownerExpressionEvidence,days,limit:160})
+        const rows=buildLifeTimeline({watched,ownerWatches:watchSnapshot.ownerWatches||[],videoRounds,lifeDecisions,comments:diaryComments,emotionHistory:emotion.history,relationshipRows:relationships,episodes:episodeRows,explorationEvidence,sharedVideoEvidence,ownerWatchEvidence,lifeTraceRuns,ownerExpressionEvidence,days,limit:160,preloadTraceEndpoints:true})
         const continuity=groupLifeTimeline(rows)
         const counts=Object.fromEntries(['video','video-round','life-read','life-write','life-reflection','life-rest','life-action','comment','life-idle','life-consider','emotion','relationship'].map(k=>[k,rows.filter(row=>row.type===k).length]))
         return sendJson(res,200,{ok:true,days,rows,continuity,counts,commentReadiness,privacy:'展示公开经历、情绪类别和当前核验主 Session 的匿名表达状态；不展示私信正文、主 Session 原话或私人画像内容。未出现的动作不能据此推断发生过。'})

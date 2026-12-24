@@ -530,3 +530,61 @@ for(const scenario of ['detail','revisit','forget','host-forget','rest','detail-
   if(retain&&mode!=='forget')assert.equal(result.thoughtReceipt.status,'saved')
  }finally{gateway.close()}
 }))
+
+// Real Gateway and Retriever, exact production detail adapter, model choice only
+// is simulated. Both ordinary and quiet windows use the original recall budget.
+for(const mode of ['ordinary-topic','quiet-topic','quiet-time','quiet-rest','quiet-revisit','quiet-forget','quiet-budget','invalid-topic','foreign-topic','ordinary-anchor'])test('Life voluntary exact-source topic recall: '+mode,()=>tmp(async dir=>{
+ let clock=T+2000,external=0,revisits=0;const prompts=[],reads=[],steps=[]
+ const quiet=mode.startsWith('quiet')
+ const cfg={masterEnabled:true,lifeAgentMode:'active',autonomousPlannerEnabled:true,autonomousPlannerDailyLimit:mode==='quiet-budget'?1:12,autonomousPlannerMinutes:1,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24,mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:15,mainSessionMemoryEmbeddingEnabled:false}
+ const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>A,now:()=>clock,getConfig:()=>cfg,admitMemoryDetails:()=>true})
+ try{
+  assert.equal(gateway.recordEvents([vid()]).added,1)
+  const id=gateway.videoEvidenceTrace({accountTag:A,bvid:BV})[0].memoryId
+  const part=(n,content,at)=>({fragmentId:'topic-'+n,type:'observed-scene',content,certainty:'model-observation',sourceRef:'verified:observation:topic1',timeAnchorMs:[at,at],uncertainties:[]})
+  const parts=[part('one','桌面摆着红色耳机。',2000),part('two','墙上挂着一幅绿色风景画。',8000),part('three','桌角摆着一只陶瓷茶杯。',15000)]
+  assert.equal(gateway.attachMemoryDetails({memoryId:id,accountTag:A,sourceProof:{},fragments:parts}).ok,true)
+  const privateEvent=vid('只有主人看过的私人画面标记',{source:'main-session',operationId:'private-other-observation',at:T+1000})
+  assert.equal(gateway.recordEvents([privateEvent]).added,1)
+  const privateParent=gateway.videoEvidenceTrace({accountTag:A,bvid:BV,ownerSession:true}).find(row=>row.memoryId!==id)?.memoryId
+  assert.ok(privateParent);const privateAttach=gateway.attachMemoryDetails({memoryId:privateParent,accountTag:A,ownerSession:true,sourceProof:{},fragments:[part('private','陶瓷茶杯私密标记',15000)]});assert.equal(privateAttach.ok,true,JSON.stringify(privateAttach))
+  const retriever=createMemoryRetriever({getMemories:()=>[],getConfig:()=>cfg,getEpisodeCandidates:o=>gateway.semanticCandidates(o),getEpisodes:(query,o)=>gateway.recall({query,...o}),getVisualExperiences:o=>gateway.recentVisualExperienceContext(o),getVisualDetailCandidates:o=>gateway.visualDetailCandidates(o)})
+  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8').split('getLifeVideoDetailRecall:')[1].split('revisitVideo:')[0].trim().replace(/,$/,'')
+  const adapter=new Function('lifeMemory','return ('+source+')')(gateway)
+  const forbidden=()=>{external++;return {ok:false}}
+  const planner=createAutonomousPlanner({dataDir:dir,now:()=>clock,getConfig:()=>cfg,getLifeAccountTag:()=>A,getTodos:()=>[],getLifeOpportunities:()=>quiet?[]:[{id:'op-1',source:'interest-milestone',bvid:BV,eligible:true,...(mode==='ordinary-anchor'?{topic:'陶瓷茶杯'}:{})}],
+   getRecentLifeVideoMemory:opts=>retriever.contextualVisualRecall({...opts,associate:true,modelAssociation:true,competeAssociations:true}),
+   validateLifeVideoMemory:opts=>retriever.validateContextualVisualRecall(opts),
+   getLifeVideoDetailRecall:opts=>{if(opts.withReceipt)reads.push(opts);return adapter(opts)},
+   revisitVideo:async()=>{revisits++;return {ok:false}},
+   executeRead:forbidden,updateTodo:forbidden,reflect:forbidden,runOwnerChat:forbidden,executeLifeVideoObservation:forbidden,
+   beginDecisionTrace:()=>({step:(type,fields)=>steps.push({type,...fields}),finish(){}}),
+   invokeModel:async p=>{
+    prompts.push(p)
+    assert.ok(!p.includes('私密标记')&&!p.includes(id)&&!p.includes(privateParent))
+    if(prompts.length===1){
+     if(quiet)assert.match(p,/本次独处只读取已有公开记忆|consider_inner_life/)
+     if(mode==='quiet-rest')return '{"action":"skip"}'
+     if(mode==='ordinary-anchor'){assert.match(p,/"historicalDetail"/);return JSON.stringify({recallVideoBvid:BV,startMs:15000,endMs:15000})}
+     if(mode==='quiet-time')return JSON.stringify({recallVideoBvid:BV,startMs:8000,endMs:8000})
+     return JSON.stringify({recallVideoBvid:mode==='foreign-topic'?'BV0987654321':BV,recallQuery:mode==='invalid-topic'?'https://example.com':'陶瓷茶杯'})
+    }
+    assert.match(p,/"recalledVideoMemory"/)
+    if(mode==='quiet-time'){assert.match(p,/"timeAnchorMs":\[8000,8000\]/);assert.doesNotMatch(p,/红色耳机|陶瓷茶杯/)}
+    else if(mode==='ordinary-anchor')assert.match(p,/"timeAnchorMs":\[15000,15000\]/)
+    else{assert.match(p,/"detailOrder":"relevance"/);const relevant=p.indexOf('"timeAnchorMs":[15000,15000]'),other=p.indexOf('"timeAnchorMs":[2000,2000]');assert.ok(relevant>=0&&other>relevant)}
+    if(quiet)assert.doesNotMatch(p,/若确实还想理解这个已回忆的公开视频当前画面/)
+    if(mode==='quiet-revisit')return JSON.stringify({videoRevisit:{bvid:BV,startMs:12000,endMs:14000}})
+    if(mode==='quiet-forget')clock+=14*86400000
+    return quiet?'{"action":"consider_inner_life"}':'{"action":"skip"}'
+   }})
+  const result=await planner.tick()
+  const noRead=['quiet-rest','quiet-budget','invalid-topic','foreign-topic'].includes(mode)
+  assert.equal(prompts.length,noRead?1:2,JSON.stringify(result));assert.equal(reads.length,noRead?0:1)
+  if(!noRead){assert.equal(reads[0].memoryId,id);assert.equal(reads[0].accountTag,A);assert.ok(steps.some(s=>s.type==='quota-reserved'&&s.kind==='video-memory-recall'&&s.charged===1))}
+  assert.equal(external,0);assert.equal(revisits,0)
+  if(['quiet-topic','quiet-time'].includes(mode))assert.equal(result.result,'inner-life-considered',JSON.stringify(result))
+  if(['ordinary-topic','ordinary-anchor','quiet-rest'].includes(mode))assert.equal(result.result,'voluntary-rest',JSON.stringify(result))
+  if(['quiet-revisit','quiet-forget','quiet-budget','invalid-topic','foreign-topic'].includes(mode))assert.notEqual(result.result,'inner-life-considered')
+ }finally{gateway.close()}
+}))
