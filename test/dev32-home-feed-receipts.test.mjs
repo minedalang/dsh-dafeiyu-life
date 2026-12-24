@@ -118,7 +118,7 @@ test('现行原生首页从真实读取生成同次候选凭据，历史轮次�
  const ui=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
  assert.match(idx,/recordHomeFeedRead\(round,summarizeHomeFeedResult\(response,\{includeCandidateBvids:true\}\)\)/)
  assert.match(idx,/openLifeHomeEpisode\(\{isCurrent:current,read:\(\)=>readLifeHome\(scopeBefore,current\)/)
- assert.match(idx,/begin:\(id,proof\)=>lifeOpportunities\.beginHomeDiscovery\(id,proof,scopeBefore\)/)
+ assert.match(idx,/begin:\(id,proof\)=>lifeOpportunities\.beginHomeDiscovery\(id,proof,scopeBefore,\{actionRef\}\)/)
  assert.match(home,/proof\?\.ok!==true\|\|proof\?\.verified!==true/)
  assert.match(home,/canonicalReceiptId:'home-read:'\+readId/)
  assert.match(planner,/outcome\.canonicalReceiptId=launched\.canonicalReceiptId/)

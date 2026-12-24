@@ -89,7 +89,7 @@ test('production guards Life Episode and independently Life-elected full view, l
  const planner=readFileSync(new URL('../lib/autonomous-planner.mjs',import.meta.url),'utf8')
  assert.match(index,/withLifeVisualObservationLease:\(target,run\)=>withLifeVideoVisualLease\(stateDir,target,run\)/)
  assert.match(index,/return withLifeVideoVisualLease\(stateDir,\{accountTag:account,bvid\}/)
- assert.match(planner,/const observeSelectedVideo=async\(live,depth,runRead\)=>withLifeVisualObservationLease\(/)
+ assert.match(planner,/const observeSelectedVideo=async\(live,depth,runRead,actionRef\)=>withLifeVisualObservationLease\(/)
  assert.match(planner,/runRead\(async isCurrent=>\{[\s\S]*?recordLifeVideoSelection[\s\S]*?return executeLifeVideoObservation\(\{/)
  assert.match(index,/lifeGalleryGroupId:galleryGroupId,onVisualDiagnosticRaw,readCurrent:isCurrent,releaseVisionCapacity/)
  assert.match(index,/name:'bili_video_revisit_moment'/)

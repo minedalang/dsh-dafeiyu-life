@@ -503,7 +503,7 @@ for(const mode of ['accept','rewrite','stop','model-generation','read-generation
  const final=mode==='rewrite'?rewritten:proposal
  const x=topicRig(dir,{thoughts:true,daily:mode==='budget'?1:12,scenario:mode==='model-generation'?'model-generation':mode,
   rows:mode==='accepted'?[{id:'todo-promise',type:'search_videos',topic:proposal,status:'deferred',title:'已接受待办',createdAt:NOW-1000,nextAt:NOW+3600000}]:[],answers:[
-  (life,p)=>{assert.ok(p.includes(thought));assert.ok(p.includes(life.retainedThoughts(TAG)[0].id));if(mode==='budget'){assert.doesNotMatch(p,/public_topic_proposal|\"action\":\"search_public_topic\"/);assert.match(p,/\"action\":\"consider_inner_life\"/);return {action:'consider_inner_life'}}assert.doesNotMatch(p,/public_topic_proposal/);return {...entryChoice,public_topic_proposal:'合成私人展览代号与计划'}},
+  (life,p)=>{assert.ok(p.includes(thought));assert.ok(p.includes(life.retainedThoughts(TAG)[0].id));if(mode==='budget'){assert.doesNotMatch(p,/public_topic_proposal|\"action\":\"search_public_topic\"/);assert.match(p,/\"action\":\"consider_inner_life\"/);return {action:'consider_inner_life'}}assert.match(p,/public_topic_proposal/);return {...entryChoice,public_topic_proposal:'合成私人展览代号与计划'}},
   (life,p)=>{assert.ok(p.startsWith('【Life 公开主题独立上下文】'));assert.ok(!p.includes(thought)&&!p.includes(newThought));assert.doesNotMatch(p,/合成私人展览代号与计划|PRIVATE_|intention_updates/);return mode==='stop'?{action:'stop'}:{action:'search',topics:mode==='rewrite'?[proposal,rewritten]:[proposal]}},
   (life,p)=>{assert.ok(p.startsWith('【Life 私域公开主题选择】'));assert.ok(p.includes(thought));assert.ok(!p.includes(newThought));assert.ok(!p.includes(life.retainedThoughts(TAG)[0].id));assert.doesNotMatch(p,/合成私人展览代号与计划|PRIVATE_|intention_updates/);return mode==='stop'?{action:'stop'}:{action:'search',topic:final}},
   later]})
@@ -539,7 +539,7 @@ for(const mode of ['refine','stop','bad-copy','time-window','invalid-final'])tes
   entryChoice,
   (life,p)=>{assert.ok(!p.includes(thought));return {action:'search',topics:['鸟类翅膀绘画']}},
   (life,p)=>{assert.ok(p.includes(thought));return {action:'search',topic:'鸟类翅膀绘画'}},
-  (life,p)=>{assert.doesNotMatch(p,/public_topic_proposal/);assert.ok(p.includes(thought));return {action:'search_public_topic',id:life.continuations()[0].id,public_topic_proposal:mode==='bad-copy'?thought:proposal}},
+  (life,p)=>{assert.match(p,/public_topic_proposal/);assert.ok(p.includes(thought));return {action:'search_public_topic',id:life.continuations()[0].id,public_topic_proposal:mode==='bad-copy'?thought:proposal}},
   (life,p)=>{assert.ok(!p.includes(thought));return {action:'search',topics:mode==='invalid-final'?['鸟类滑翔的物理原理']:mode==='refine'||mode==='bad-copy'?[proposal,final]:[proposal]}},
   (life,p)=>{assert.ok(p.includes(thought));if(mode==='time-window')x.advance(195001);return mode==='stop'?{action:'stop'}:mode==='invalid-final'?{action:'search',topic:'https://example.test'}:{action:'search',topic:final}},
   later

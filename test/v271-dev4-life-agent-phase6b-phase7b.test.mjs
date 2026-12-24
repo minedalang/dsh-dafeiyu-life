@@ -85,13 +85,13 @@ test('Phase 7b: relationship evidence can change ranking but does not fabricate 
  assert.equal(demo.entry.relationshipTaskDone,false)
  assert.equal(demo.entry.sharedInterestRead,false)
  assert.equal(demo.modelCalls,1)
- assert.equal(JSON.parse(demo.prompt.split('\n').find(line=>line.startsWith('{"lifeState":'))).readOnlyTodos[0].id,'friend-task')
+ assert.equal(JSON.parse(demo.prompt.split('\n').find(line=>line.startsWith('{"recentVerifiedReadEvidence":'))).readOnlyTodos[0].id,'friend-task')
  assert.doesNotMatch(demo.file,/1111111|2222222|friend-task|other-task/)
 })
 test('Phase 7b: no relationship proof produces no counterfactual influence marker',async()=>{
  const demo=await simulateRelationshipRank({relationshipHint:()=>null})
  assert.equal(demo.entry.relationshipRankShift,false)
- assert.equal(JSON.parse(demo.prompt.split('\n').find(line=>line.startsWith('{"lifeState":'))).readOnlyTodos[0].id,'other-task')
+ assert.equal(JSON.parse(demo.prompt.split('\n').find(line=>line.startsWith('{"recentVerifiedReadEvidence":'))).readOnlyTodos[0].id,'other-task')
 })
 test('Phase 7b: old journal entries without the marker remain readable',()=>{
  const dir=mkdtempSync(join(tmpdir(),'life-rank-legacy-'))

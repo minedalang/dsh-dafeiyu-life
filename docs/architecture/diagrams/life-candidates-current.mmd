@@ -958,11 +958,13 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   instantThought171 -.->|同一本地作用域接续| localOwnerDecision286
   publicTopics171["原公开主题独立准备：既有公开语境＋已核验可选通用知识线索；可改写或停止"]
   privateParams160 -.->|不交接私域念头、原文或理由| publicTopics171
-  abstractTopicNow["原普通选择或续章已提供的即时念头：自愿抽象通用主题｜原形状与私域精确复制核验｜非搜索参数"]
+  abstractTopicNow["原普通选择或续章已提供的即时念头或精确引用仍有效长期想法：自愿抽象通用主题｜原形状与私域精确复制核验｜非搜索参数"]
   instantThought171 -.->|自主选择搜索时有效且自愿提出| abstractTopicNow
+  thoughtRetention182 -.->|当轮精确引用且仍有效| abstractTopicNow
   abstractTopicNow -.->|只交接合格抽象线索| publicTopics171
 %% @code abstractTopicNow | lib/autonomous-planner.mjs | const publicTopicHint=
 %% @code abstractTopicNow | lib/autonomous-planner.mjs | const abstractHint=
+%% @code abstractTopicNow | lib/autonomous-planner.mjs | const retainedPublicTopicSource=
   chooseTopic171["有即时或自愿保留想法：同一 Life 按准确公开候选自主选或停止｜原模型额度"]
   publicTopics171 -.->|独立公开候选| chooseTopic171
   instantThought171 -.->|仅内部准确选择；不直接生成公开词| chooseTopic171
@@ -1155,7 +1157,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   branchExperienceNow["普通 Episode 独立分支：新公开搜索／评论者作品／已核验反思／确认动态／确认主人交流（非排队、草稿或未知）"]
   branchExperienceNow --> postExperienceMotivationNow
   instantThought171 -.->|本轮已提供来源、同答新念头| thoughtChoiceRef
-  thoughtRetention182 -.->|同作用域先前焦点及有效长期想法| instantThought171
+  thoughtRetention182 -.->|同作用域有效长期想法与先前焦点；原容量内可按当前念头/核验经历相关性重现| instantThought171
+%% @code thoughtRetention182 | lib/autonomous-planner.mjs | const boundedThoughtRows=
   thoughtLinkEvidence -.->|明确分支及放下回执| liveInstantOwnerViewNow
 %% @code instantThought171 | lib/autonomous-planner.mjs | const instantSourceOffer=
 %% @code thoughtRetention182 | lib/instant-thought-recovery.mjs | export function boundedInstantContext(

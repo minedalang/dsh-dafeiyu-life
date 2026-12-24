@@ -61,7 +61,7 @@ function rig(dir,{choices=['inspect_exploration','observe_video','stop'],proof=c
   recordLifeVideoVisual:(...a)=>{const result=store.recordVideoVisual(...a);if(result?.ok===true)onVisualCommitted?.(a[0]);return result},hasVerifiedLifeVideoVisual:(...a)=>store.hasVerifiedVideoVisual(...a),
   canLifeSearchPublicTopic:()=>native,publicTopicAvailable:(...a)=>store.publicTopicAvailable(...a),beginLifePublicTopic:(...a)=>store.beginPublicTopicExploration(...a),
   executeLifePublicTopicSearch:async(topic,tag,generation,isCurrent)=>{assert.equal(tag,scope);assert.equal(isCurrent(),true);calls.push('search');return {ok:true,topic,videos:candidates.videos}},
-  invokeModel:async (prompt,maxChars)=>{prompts.push(prompt);const n=modelCalls++;if(hostReply)return hostReply(prompt,maxChars,n);if(n===0&&primaryChoice)return JSON.stringify(primaryChoice(store));if(n===0)return JSON.stringify(primary==='search_public_topic'?{action:primary}:{action:primary,reason:'想随便看看',...(primary==='use_capability'?{capability:'bilibili.video-explore'}:{})});
+  invokeModel:async (prompt,maxChars)=>{prompts.push(prompt);const n=modelCalls++;if(hostReply)return hostReply(prompt,maxChars,n);if(n===0&&primaryChoice)return JSON.stringify(primaryChoice(store,prompt));if(n===0)return JSON.stringify(primary==='search_public_topic'?{action:primary}:{action:primary,reason:'想随便看看',...(primary==='use_capability'?{capability:'bilibili.video-explore'}:{})});
     if(prompt.includes('【Life 公开主题独立上下文】'))return JSON.stringify(onSearchPrompt?onSearchPrompt(prompt):searchChoice==='stop'?{action:'stop'}:{action:'search',topic:'天文科普'});
     if(prompt.includes('【Life 私域公开主题选择】')){const data=JSON.parse(prompt.split('\n').at(-1));return JSON.stringify(onPrivateSearchChoice?onPrivateSearchChoice(prompt,data):{action:'search',topic:data.publicTopicCandidates?.[0]})}
     const action=choices[n-(primary==='search_public_topic'?2:1)]||'stop',id=(primary==='browse_home'?store.continuations({limit:20}).find(x=>x.sourceId===READ):store.continuations()[0])?.id
@@ -934,7 +934,7 @@ for(const mode of ['new-activity','rewrite','cancel','invalid','manual','generat
  r=rig(dir,{native:true,now:()=>clock,primaryChoice:()=>({action:'browse_home'}),searchMemory:{getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req)},onContinuationPrompt:(p,action,id,changeGeneration)=>{
    revoke=changeGeneration
    if(selected)return {action:'stop',stopReasonCode:'rest'}
-   selected=true;assert.equal(p.includes('public_topic_proposal'),false);assert.equal(p.includes(thought),mode!=='manual');if(mode==='manual')assert.doesNotMatch(p,/intention_updates/);else assert.match(p,/仅内部生活理解/)
+   selected=true;assert.equal(p.includes('public_topic_proposal'),mode!=='manual');assert.equal(p.includes(thought),mode!=='manual');if(mode==='manual')assert.doesNotMatch(p,/intention_updates/);else assert.match(p,/仅内部生活理解/)
    return {action:'search_public_topic',id,public_topic_proposal:mode==='invalid'?'https://example.test':proposal,reason:'PRIVATE_INTERNAL_REASON'}
  },onPrivateSearchChoice:(p,data)=>{assert.ok(p.includes(thought));assert.ok(!p.includes(r.store.retainedThoughts(scope)[0].id));assert.ok(data.publicTopicCandidates.includes(final));return {action:'search',topic:final}},onSearchPrompt:p=>{searchCalls++;assert.equal(JSON.parse(p.split('\n').at(-1)).publicTopicProposal,undefined);assert.ok(!p.includes(thought)&&!p.includes(r.store.retainedThoughts(scope)[0].id));assert.doesNotMatch(p,/PRIVATE_INTERNAL_REASON|intention_updates/);if(mode==='generation')revoke();if(mode==='time-window')clock+=195001;return ['cancel','invalid','manual'].includes(mode)?{action:'stop'}:{action:'search',topic:final}}})
  assert.equal(r.store.updateThoughts({accountTag:scope,offered:[],updates:[{op:'retain',text:thought}],isCurrent:()=>true}).ok,true)
@@ -4266,4 +4266,83 @@ test('a late motivation response is recorded as discarded instead of voluntary t
  assert.ok(!events.some(e=>e.code==='thinking-choice'||e.type==='model-output'))
  assert.doesNotMatch(JSON.stringify(events),/不应保存的过期想法/)
  assert.deepEqual(r.calls,[])
+}))
+
+for(const choice of ['explore','rest','release'])test('retained long-lived curiosity survives independent wakes without becoming a task: '+choice,()=>temp(async dir=>{
+ const curiosity='想慢慢了解暮色中昆虫的导航方式',topic='夜行昆虫导航机制'
+ let clock=T-4*86400000,first=rig(dir,{native:true,thoughtSupport:true,now:()=>clock,
+   searchMemory:{invokeMotivation:async()=>JSON.stringify({next:'rest',intention_updates:[{op:'retain',text:curiosity}]})}})
+ await first.planner.tick({force:true});assert.deepEqual(first.calls,[])
+ const old=first.store.retainedThoughts(scope)[0];assert.equal(old.text,curiosity)
+ clock=T;let privateSeen=false,publicSeen=false
+ const second=rig(dir,{native:true,thoughtSupport:true,now:()=>clock,searchMemory:{invokeMotivation:async p=>{
+   assert.ok(p.includes(curiosity));assert.match(p,/公开选片倾向和主人设定的兴趣只是生活背景/)
+   if(choice==='rest')return JSON.stringify({next:'rest'})
+   if(choice==='release')return JSON.stringify({next:'rest',intention_updates:[{op:'release',id:old.id}]})
+   return JSON.stringify({next:'choose_life'})
+ }},primaryChoice:()=>({action:'search_public_topic'}),onSearchPrompt:p=>{
+   publicSeen=true;assert.ok(!p.includes(curiosity)&&!p.includes(old.id))
+   assert.match(p,/选片倾向只是过去选择的证据/);return {action:'search',topics:[topic]}
+ },onPrivateSearchChoice:(p,data)=>{
+   privateSeen=true;assert.deepEqual(data.retainedThoughts,[{text:curiosity}])
+   assert.doesNotMatch(p,new RegExp(old.id));return {action:'search',topic}
+ },onContinuationPrompt:()=>({action:'stop',stopReasonCode:'rest'})})
+ await second.planner.tick({force:true})
+ assert.equal(publicSeen,choice==='explore');assert.equal(privateSeen,choice==='explore')
+ assert.deepEqual(second.calls,choice==='explore'?['search']:[])
+ const saved=second.store.retainedThoughts(scope);assert.deepEqual(saved,choice==='release'?[]:[old],'continuing or resting does not renew or consume the original thought')
+ const entries=second.store.intentions({includeClosed:true,limit:20}).filter(x=>x.source==='self-public-search')
+ assert.equal(entries.length,choice==='explore'?1:0)
+ if(entries.length){assert.equal(entries[0].topic,topic);assert.ok(!JSON.stringify(entries).includes(curiosity));assert.ok(!JSON.stringify(entries).includes(old.id))}
+}))
+
+test('a new instant cue resurfaces an older retained curiosity within the original context budget',()=>temp(async dir=>{
+ const older='想长期了解候鸟如何辨认地磁方向',cue='候鸟的地磁导航是怎么工作的'
+ let clock=T-5*86400000
+ const first=rig(dir,{native:true,thoughtSupport:true,now:()=>clock,seedThoughts:[older]})
+ const original=first.store.retainedThoughts(scope)[0]
+ clock=T
+ const newer=Array.from({length:10},(_,i)=>'近期保留其他问题 '+i+' '+('丰富音乐节奏和和弦旋律的想法').repeat(21))
+ let firstPrompt='',menuPrompt=''
+ const second=rig(dir,{native:true,thoughtSupport:true,now:()=>clock,seedThoughts:newer,
+  searchMemory:{invokeMotivation:async p=>{firstPrompt=p;return JSON.stringify({next:'choose_life',current_thought:cue})}},
+  hostReply:p=>{menuPrompt=p;return JSON.stringify({action:'skip'})}})
+ await second.planner.tick({force:true})
+ assert.ok(!firstPrompt.includes(older),'without cue the existing recent bounded order applies')
+ assert.ok(menuPrompt.includes(older),'related old curiosity re-enters the real private model input')
+ const retainedJSON=menuPrompt.split('\n').find(line=>line.includes('【自己选择保留的想法，仅内部生活理解】'))
+ const encoded=retainedJSON.slice(retainedJSON.indexOf('】')+1,retainedJSON.indexOf('。'))
+ assert.ok(encoded.length<=2400);assert.equal(JSON.parse(encoded)[0].id,original.id)
+ assert.deepEqual(second.store.retainedThoughts(scope).find(row=>row.id===original.id),original)
+ assert.deepEqual(second.calls,[])
+}))
+
+for(const lane of ['primary','episode'])for(const mode of ['valid','no-ref','invalid-ref','copy','release','revise','revoked','private-stop'])test('explicit retained curiosity abstract topic stays bounded and independently verified: '+lane+' '+mode,()=>temp(async dir=>{
+ const thought='想了解萤火虫发光机制，也记得私下聊到的青瓷标记',hint='生物发光中的化学反应',topic='昆虫生物发光机制'
+ let r,used=false,publicPrompt='',privateCalls=0,old
+ const pick=(p,id)=>{
+  assert.ok(p.includes(thought));assert.match(p,/public_topic_proposal/)
+  const line=p.split('\n').find(x=>x.includes('thought_ref（仅本轮编号'))
+  const refs=JSON.parse(line.slice(line.indexOf('：[')+1,line.indexOf(']。')+1))
+  const ref=refs.find(x=>x.label.includes('保留想法列表')).ref
+  return {action:'search_public_topic',...(id?{id}:{}),public_topic_proposal:mode==='copy'?'青瓷标记':hint,...(mode==='no-ref'?{}:{thought_ref:mode==='invalid-ref'?'forged-ref':ref}),...(mode==='release'?{intention_updates:[{op:'release',id:old.id}]}:mode==='revise'?{intention_updates:[{op:'revise',id:old.id,text:'改变了关注方向'}]}:{})}
+ }
+ r=rig(dir,{native:true,thoughtSupport:true,seedThoughts:[thought],primary:lane==='primary'?'search_public_topic':'browse_home',
+  primaryChoice:lane==='primary'?(_store,p)=>(used=true,pick(p)):null,
+  onContinuationPrompt:(p,_action,id)=>{if(lane==='episode'&&!used){used=true;return pick(p,id)}return {action:'stop',stopReasonCode:'rest'}},
+  onSearchPrompt:p=>{
+   publicPrompt=p;const data=JSON.parse(p.split('\n').at(-1))
+   assert.equal(data.publicTopicProposal,['valid','revoked','private-stop'].includes(mode)?hint:undefined)
+   assert.ok(!p.includes(thought)&&!p.includes(old.id)&&!p.includes('青瓷标记'))
+   if(mode==='revoked')assert.ok(r.store.updateThoughts({accountTag:scope,offered:[old],updates:[{op:'release',id:old.id}],isCurrent:()=>true}).ok)
+   return mode==='release'?{action:'stop'}:{action:'search',topics:[topic]}
+  },
+  onPrivateSearchChoice:(p,data)=>{privateCalls++;assert.ok(!p.includes(old.id));return mode==='private-stop'?{action:'stop'}:{action:'search',topic}}})
+ old=r.store.retainedThoughts(scope)[0]
+ await r.planner.tick({force:true})
+ assert.ok(publicPrompt);assert.equal(privateCalls,['release','revoked'].includes(mode)?0:1)
+ const actual=r.store.intentions({includeClosed:true,limit:20}).filter(x=>x.source==='self-public-search')
+ const succeeded=!['revoked','private-stop','release'].includes(mode)
+ assert.equal(actual.length,succeeded?1:0)
+ if(actual.length){assert.equal(actual[0].topic,topic);assert.ok(!JSON.stringify(actual).includes(thought))}
 }))

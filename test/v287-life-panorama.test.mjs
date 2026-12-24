@@ -22,7 +22,7 @@ test('panorama shares original production surface; no duplicate behavior, emotio
  assert.doesNotMatch(panel,/life-panorama-(?:earlier|later)|生活流时间翻页/)
  assert.ok(panel.includes("左右拖动图表，或聚焦后按 ← / →"))
  assert.match(html,/#life-panorama-chart\{[^}]+touch-action:pan-y pinch-zoom/)
- assert.match(html,/\.pan-thought-link\{opacity:\.32\}/)
+ assert.match(html,/\.pan-thought-link\{opacity:\.55\}/);assert.match(html,/--pan-context-link:#687582/);assert.match(html,/--pan-context-link:#a5b2c2/);assert.match(html,/\.life-panorama-relations \.context\{color:#a5b2c2\}/);assert.match(html,/\.life-panorama-relations \.action\{[^}]+border-top-style:solid/)
  assert.match(html,/\.pan-instant-transition\{[^}]+stroke-dasharray:4 5/)
  assert.match(src,/request\(scope\?'\/emotion-state':'\/emotion-state\?view=current'/)
  assert.match(src,/if\(!Array\.isArray\(data\?\.rows\)\)\{\s*if\(active==='life-agent'\)lifePanorama\.setDiary\(null\)/)
@@ -116,12 +116,11 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  ui.setDiary([{id:'actual',at:at(10),type:'life-visual',title:'精确的观察',label:'视频观察',actionRef}]);
  assert.equal(find('trace-receipt-'+actionRef),undefined);
  const historyMarker=find('instant-history-'+ref),link=find(flowKey);assert.ok(historyMarker);assert.equal(link.attrs.visibility,'visible');
- assert.equal(link.children.find(el=>el.attrs.class==='pan-thought-link').attrs['stroke-dasharray'],'4 5');
+ assert.equal(link.children.find(el=>el.attrs.class==='pan-thought-link').attrs['stroke-dasharray'],'none');
  chart.listeners.pointermove({target:{closest:sel=>sel==='[data-pan-key]'?historyMarker:null},clientX:20,clientY:20});assert.equal(link.attrs.visibility,'visible');
  chart.listeners.pointermove({target:{closest:()=>link},clientX:20,clientY:20});assert.equal(link.attrs.visibility,'visible');
- chart.listeners.click({target:{closest:()=>link}});blur();assert.equal(link.attrs.visibility,'visible');assert.equal(link.attrs['aria-pressed'],'true');
- chart.listeners.click({target:{closest:()=>link}});blur();
- assert.equal(link.attrs.visibility,'visible');assert.equal(link.attrs['aria-pressed'],'false');
+ chart.listeners.click({target:{closest:()=>link}});blur();assert.equal(link.attrs.visibility,'visible');assert.equal(link.attrs['data-flow-active'],'false');
+ assert.equal(link.attrs['aria-pressed'],undefined);assert.equal(link.attrs.role,'img');
  chart.listeners.click({target:{closest:()=>historyMarker}});assert.match(ids['life-panorama-detail-content'].textContent,/正在读取本机正文/);
  const beforeHistoryY=find('instant-history-'+ref).children[1].attrs.y;
  assert.equal(historyCalls.filter(x=>x===ref).length,1,'chart and modal share a single exact read');
@@ -211,7 +210,8 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  assert.ok(visiblePath(retainedOrigin).attrs['marker-end'].includes('retained'));
  assert.ok(visiblePath(branchA).attrs['marker-end'].includes('instant'));
  assert.notEqual(visiblePath(branchA).attrs.d,visiblePath(branchB).attrs.d,'nearby branches use different curves');
- assert.equal(visiblePath(contextLink).attrs['stroke-dasharray'],'1 5');
+ assert.equal(visiblePath(contextLink).attrs['stroke-dasharray'],'1 6');
+ assert.equal(visiblePath(contextLink).attrs.stroke,'var(--pan-context-link)');assert.equal(visiblePath(priorChoice).attrs.stroke,'var(--pan-action-link)');assert.equal(visiblePath(priorChoice).attrs['stroke-dasharray'],'none');
  assert.equal(contextLink.attrs.visibility,'hidden');
  assert.equal(find('flow-'+childB+'-'+missingRef),undefined,'never invent a relationship from an adjacent diary time');
  const layer=chart.children.find(el=>el.attrs['data-relation-layer']==='true');
@@ -235,8 +235,8 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  assert.equal(ids['life-panorama-context'].attrs['aria-pressed'],'true');
  ids['life-panorama-context'].listeners.click();assert.equal(contextLink.attrs.visibility,'hidden');
  chart.listeners.click({target:{closest:()=>branchA}});blur();
- assert.equal(branchA.attrs['aria-pressed'],'true');assert.equal(branchB.attrs['data-flow-active'],'true');
- chart.listeners.keydown({key:'Escape'});assert.equal(branchA.attrs['aria-pressed'],'false');
+ assert.equal(branchA.attrs['aria-pressed'],undefined);assert.equal(branchA.attrs['data-flow-active'],'false');assert.equal(branchB.attrs['data-flow-active'],'false');
+ chart.listeners.keydown({key:'Enter',target:{closest:()=>branchA},preventDefault(){}});assert.equal(branchA.attrs['data-flow-active'],'false');
  const originalBounds=chart.getBoundingClientRect;chart.getBoundingClientRect=()=>({...originalBounds(),width:390});ui.render();
  const narrow=find('transition-'+childA+'-'+childB),narrowPath=visiblePath(narrow).attrs.d;
  const xs=narrowPath.match(/-?\d+(?:\.\d+)?/g).filter((_,i)=>i%2===0).map(Number);

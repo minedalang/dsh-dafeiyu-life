@@ -72,7 +72,7 @@ async function replay({success=true}={}){return inTemp(async dir=>{
  const first=await planner.tick({force:true});t+=3600_000
  ledger.offer({kind:'manual-wake',platform:'bilibili',sourceKey:'two'})
  const second=await planner.tick({force:true})
- const two=JSON.parse(prompts[1].split('\n').find(line=>line.startsWith('{"lifeState":')))
+ const two=JSON.parse(prompts[1].split('\n').find(line=>line.startsWith('{"recentVerifiedReadEvidence":')))
  return {first,second,two,entries:ledger.status().timeline,calls,done,ledger:readFileSync(join(dir,'life-agent-events',A+'.json'),'utf8')}
 })}
 test('7c: verified first-round read enters next model prompt; no fake watch or social send',async()=>{

@@ -3799,6 +3799,83 @@
       "newCheck": "const priorButton=chart.querySelectorAll('[data-pan-key]').find(e=>e.dataset.panKey.startsWith('action-'+oldRow.at+'-'));",
       "date": "2026-12-24",
       "reason": "速览入口移除后通过真实边界行为标记复验原定位与弹窗，不取消原证据或导航断言。"
+    },
+    {
+      "file": "dev31-life-empty-turn-recovery.test.mjs",
+      "oldCheck": "assert.deepEqual(received,[{entryMode:'home'}])",
+      "newCheck": "assert.deepEqual(received,[{entryMode:'home',actionRef:undefined}])",
+      "date": "2026-12-24",
+      "reason": "历史基线已有兼容可选 actionRef 字段；原无事件首页调度及无凭空事件断言保持。"
+    },
+    {
+      "file": "dev32-home-feed-receipts.test.mjs",
+      "oldCheck": "assert.match(idx,/begin:\\(id,proof\\)=>lifeOpportunities\\.beginHomeDiscovery\\(id,proof,scopeBefore\\)/)",
+      "newCheck": "assert.match(idx,/begin:\\(id,proof\\)=>lifeOpportunities\\.beginHomeDiscovery\\(id,proof,scopeBefore,\\{actionRef\\}\\)/)",
+      "date": "2026-12-24",
+      "reason": "原首页真实回执入口增加已存在的精确 actionRef；增强匹配真实引用，原证据保护保持。"
+    },
+    {
+      "file": "v282-dev7-visual-read-lease.test.mjs",
+      "oldCheck": "assert.match(planner,/const observeSelectedVideo=async\\(live,depth,runRead\\)=>withLifeVisualObservationLease\\(/)",
+      "newCheck": "assert.match(planner,/const observeSelectedVideo=async\\(live,depth,runRead,actionRef\\)=>withLifeVisualObservationLease\\(/)",
+      "date": "2026-12-24",
+      "reason": "现行视图观察额外传原 actionRef，保留视觉租约、先选择及真实读回执安全断言。"
+    },
+    {
+      "file": "v271-dev3-private-life-affinity.test.mjs",
+      "oldCheck": "JSON.parse(prompt.split('\\n').find(line=>line.startsWith('{\"lifeState\"')))",
+      "newCheck": "JSON.parse(prompt.split('\\n').find(line=>line.startsWith('{\"recentVerifiedReadEvidence\"')))",
+      "date": "2026-12-24",
+      "reason": "真实原 Planner 将模拟状态与候选/真实读取证据拆为独立 JSON；改为解析实际证据对象，原所有排名、隐私、失败不作证据、真实回执断言原样保留。"
+    },
+    {
+      "file": "v271-dev4-life-agent-phase6b-phase7b.test.mjs",
+      "oldCheck": "JSON.parse(demo.prompt.split('\\n').find(line=>line.startsWith('{\"lifeState\":')))",
+      "newCheck": "JSON.parse(demo.prompt.split('\\n').find(line=>line.startsWith('{\"recentVerifiedReadEvidence\":')))",
+      "date": "2026-12-24",
+      "reason": "真实原 Planner 将模拟状态与候选/真实读取证据拆为独立 JSON；改为解析实际证据对象，原所有排名、隐私、失败不作证据、真实回执断言原样保留。"
+    },
+    {
+      "file": "v271-dev4-life-agent-phase6c-phase7c.test.mjs",
+      "oldCheck": "JSON.parse(prompts[1].split('\\n').find(line=>line.startsWith('{\"lifeState\":')))",
+      "newCheck": "JSON.parse(prompts[1].split('\\n').find(line=>line.startsWith('{\"recentVerifiedReadEvidence\":')))",
+      "date": "2026-12-24",
+      "reason": "真实原 Planner 将模拟状态与候选/真实读取证据拆为独立 JSON；改为解析实际证据对象，原所有排名、隐私、失败不作证据、真实回执断言原样保留。"
+    },
+    {
+      "file": "dev13-host-home-episode.test.mjs",
+      "oldCheck": "selected=true;assert.equal(p.includes('public_topic_proposal'),false);assert.equal(p.includes(thought),mode!=='manual');if(mode==='manual')assert.doesNotMatch(p,/intention_updates/);else assert.match(p,/仅内部生活理解/)",
+      "newCheck": "selected=true;assert.equal(p.includes('public_topic_proposal'),mode!=='manual');assert.equal(p.includes(thought),mode!=='manual');if(mode==='manual')assert.doesNotMatch(p,/intention_updates/);else assert.match(p,/仅内部生活理解/)",
+      "date": "2026-12-24",
+      "reason": "维护者批准对实际提供的长期想法使用原公开主题抽象协议；手动入口仍不提供，原无明确 thought_ref 的方案不得进入公开准备，原私域断言保持。"
+    },
+    {
+      "file": "v271-dev4-life-planner-action-menu-json-compat.test.mjs",
+      "oldCheck": "assert.doesNotMatch(p,/public_topic_proposal/);return {...entryChoice,public_topic_proposal:",
+      "newCheck": "assert.match(p,/public_topic_proposal/);return {...entryChoice,public_topic_proposal:",
+      "date": "2026-12-24",
+      "reason": "维护者批准提供长期想法抽象入口；该旧夹具仍故意不提供 thought_ref，后续公开/私域禁止泄露及无提示断言不变。"
+    },
+    {
+      "file": "v271-dev4-life-planner-action-menu-json-compat.test.mjs",
+      "oldCheck": "assert.doesNotMatch(p,/public_topic_proposal/);assert.ok(p.includes(thought));return {action:'search_public_topic',id:",
+      "newCheck": "assert.match(p,/public_topic_proposal/);assert.ok(p.includes(thought));return {action:'search_public_topic',id:",
+      "date": "2026-12-24",
+      "reason": "原 Episode 已提供长期想法时允许精确引用；原无引用/复制的提示不得直接进入公开构思。"
+    },
+    {
+      "file": "v287-life-panorama.test.mjs",
+      "oldCheck": "assert.equal(visiblePath(contextLink).attrs['stroke-dasharray'],'1 5');",
+      "newCheck": "assert.equal(visiblePath(contextLink).attrs['stroke-dasharray'],'1 6');",
+      "date": "2026-12-24",
+      "reason": "维护者要求辅助关系视觉区别：独立灰色点线、原证据门禁不变，实际关联使用实线。"
+    },
+    {
+      "file": "v287-life-panorama.test.mjs",
+      "oldCheck": "assert.equal(branchA.attrs['aria-pressed'],'true');assert.equal(branchB.attrs['data-flow-active'],'true');",
+      "newCheck": "assert.equal(branchA.attrs['aria-pressed'],undefined);assert.equal(branchA.attrs['data-flow-active'],'false');assert.equal(branchB.attrs['data-flow-active'],'false');",
+      "date": "2026-12-24",
+      "reason": "维护者明确取消点击锁定，实际渲染验证离开鼠标后分支恢复，保留悬浮/键盘和辅助开关。"
     }
   ]
 }

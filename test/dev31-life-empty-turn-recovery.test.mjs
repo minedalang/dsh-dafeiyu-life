@@ -63,7 +63,7 @@ test('首页闲逛显式独立候选，不新建视频 Agent，原能力执行�
    received.push(opts);return {started:true}}})
  const run=await x.svc.tick({force:true})
  assert.equal(run.action,'browse_home');assert.equal(run.result,'capability-launched')
- assert.deepEqual(received,[{entryMode:'home'}])
+ assert.deepEqual(received,[{entryMode:'home',actionRef:undefined}])
  assert.equal(x.agentEvents.status().videoStartsToday,1)
  const forbidden=plannerActionMenu({videoEligible:true,lifeEvents:[{id:'e'}],lifeSkills:[{id:'bilibili.video-explore'}],homeEnabled:false})
  assert.equal(forbidden.some(x=>x.action==='browse_home'),false)
@@ -83,7 +83,7 @@ test('无匿名生活事件时仍可自主选择首页闲逛',()=>temp(async dir
  const run=await x.svc.tick({force:true})
  assert.equal(run.action,'browse_home')
  assert.equal(run.result,'capability-launched')
- assert.deepEqual(received,[{entryMode:'home'}])
+ assert.deepEqual(received,[{entryMode:'home',actionRef:undefined}])
  assert.equal(x.agentEvents.status().pending,0,'no synthetic event is required')
 }))
 
