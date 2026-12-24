@@ -4014,6 +4014,36 @@ test('continuous menu-free thinking commits actual thought and emotion, follows 
  assert.doesNotMatch(JSON.stringify(traces.list()),/自在地想起|风声为何/)
 }))
 
+for(const [label,reply,expected] of [
+ ['explicit public category',{next:'rest',restReasonCode:'need-rest'},'need-rest'],
+ ['old model omission',{next:'rest'},''],
+ ['untrusted reason text',{next:'rest',restReasonCode:'私密内容 secret 1234567'},'']
+])test('first free rest preserves the existing safe reason without requiring a reason or invoking another model: '+label,()=>temp(async dir=>{
+ const traces=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ let calls=0
+ const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
+  beginDecisionTrace:o=>traces.begin(o),
+  invokeMotivation:async prompt=>{
+   calls++;assert.match(prompt,/restReasonCode/);assert.match(prompt,/不必先有具体想法/)
+   assert.doesNotMatch(prompt,/"action":"browse_home"/)
+   return JSON.stringify(reply)
+  }
+ },hostReply:()=>assert.fail('rest must not require the life menu or a second model')})
+ const result=await r.planner.tick()
+ assert.equal(result.result,'voluntary-rest');assert.equal(result.restReasonCode,expected)
+ assert.equal(calls,1);assert.equal(r.modelCalls,0);assert.deepEqual(r.calls,[])
+ assert.equal(r.planner.status().lifeRuns,1)
+ const ledger=r.events.status().timeline[0]
+ assert.equal(ledger.restReasonCode,expected);assert.equal(ledger.modelReasonProvided,Boolean(expected))
+ const trace=traces.list().runs[0]
+ assert.equal(trace.explanation.restReason,expected||'none')
+ const step=trace.thoughtFlow.events.find(e=>e.code==='thinking-choice'&&e.selection==='rest')
+ assert.equal(step.reasonProvided,Boolean(expected));assert.equal(step.restReasonCode,expected||undefined)
+ const diary=buildLifeTimeline({lifeDecisions:[ledger],now:T+1000})
+ if(expected)assert.match(diary.find(x=>x.label==='自主休息').detail,/想先休息/)
+ assert.doesNotMatch(JSON.stringify({ledger,trace,diary}),/私密内容|secret 1234567/)
+}))
+
 for(const scenario of ['quota','yield','generation','provider','choose-life','deadline','invalid','omitted-next'])test('free-thinking continuation respects original budget and execution boundary: '+scenario,()=>temp(async dir=>{
  let calls=0,choices=0,clock=T,generation=1,allowedYield=false
  const first='思考树叶的形状'
@@ -4072,19 +4102,21 @@ test('quiet-only Life can select deeper thinking and continue autonomously in th
 
 test('verified episode experience can initiate pure continued thinking and stop without next public action',()=>temp(async dir=>{
  let post=0
+ const traces=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
  const r=rig(dir,{native:true,thoughtSupport:true,choices:['inspect_exploration','observe_video','stop'],searchMemory:{
-  invokeMotivation:async p=>{
+  beginDecisionTrace:o=>traces.begin(o),invokeMotivation:async p=>{
    if(!p.includes('verifiedExperience'))return '{}'
    post++
    if(post===1)return JSON.stringify({next:'think',current_thought:'这个经历让我想起童年'})
    assert.ok(p.includes('这个经历让我想起童年'))
-   return JSON.stringify({next:'rest'})
+   return JSON.stringify({next:'rest',restReasonCode:'not-now'})
   }
  }})
  const result=await r.planner.tick()
  assert.equal(result.action,'browse_home',JSON.stringify(result))
  assert.equal(post,2);assert.ok(r.calls.includes('home'));assert.ok(!r.calls.includes('metadata')&&!r.calls.includes('visual'))
  assert.equal(result.continuation.reason,'fish-chose-rest')
+ assert.ok(traces.list().runs[0].thoughtFlow.events.some(e=>e.phase==='experience'&&e.selection==='rest'&&e.restReasonCode==='not-now'))
  assert.equal(r.planner.status().lifeRuns,r.modelCalls+post+1)
 }))
 

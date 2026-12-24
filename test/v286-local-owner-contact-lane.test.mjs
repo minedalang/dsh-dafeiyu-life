@@ -693,10 +693,11 @@ test('local mixed Life free thought continues and rests without calling owner or
  const x=plannerFixture(t,{extra:{invokeMotivation:async p=>{
   n++
   if(n===1)return JSON.stringify({next:'think',current_thought:thought})
-  assert.ok(p.includes(thought));return JSON.stringify({next:'rest'})
+  assert.ok(p.includes(thought));assert.match(p,/restReasonCode/);return JSON.stringify({next:'rest',restReasonCode:'not-now'})
  }},answer:()=>assert.fail('no local menu invocation after explicitly resting')})
  const result=await x.planner.tick()
- assert.equal(result.result,'voluntary-rest',JSON.stringify(result));assert.equal(n,2)
+ assert.equal(result.result,'voluntary-rest',JSON.stringify(result));assert.equal(result.restReasonCode,'not-now');assert.equal(n,2)
+ assert.ok(x.traces.some(x=>x.stage==='model-choice'&&x.restReasonCode==='not-now'))
  assert.equal(x.modelCalls,0);assert.equal(x.ownerCalls,0);assert.equal(x.planner.status().lifeRuns,2)
  assert.ok(x.traces.some(x=>x.kind==='instant-thought'&&x.code==='released'&&x.reason==='focus-not-renewed'))
 })
@@ -706,10 +707,11 @@ test('local quiet Life explicitly enters deeper thought without any platform acc
   n++
   if(n===1)return JSON.stringify({action:'consider_inner_life',deepen_inner_life:true,current_thought:'喜欢听海浪'})
   if(n===2){assert.ok(p.includes('喜欢听海浪'));return JSON.stringify({action:'consider_inner_life',next:'think',current_thought:'想起浪声留在耳边'})}
-  assert.equal(n,3);assert.ok(p.includes('想起浪声留在耳边'));return JSON.stringify({action:'consider_inner_life',next:'rest'})
+  assert.equal(n,3);assert.ok(p.includes('想起浪声留在耳边'));return JSON.stringify({action:'consider_inner_life',next:'rest',restReasonCode:'need-rest'})
  }})
  const result=await x.planner.tick()
  assert.equal(result.result,'inner-life-considered',JSON.stringify(result));assert.equal(n,3)
+ assert.ok(x.traces.some(x=>x.kind==='free-motivation'&&x.phase==='solitude'&&x.selection==='rest'&&x.restReasonCode==='need-rest'))
  assert.equal(x.ownerCalls,0);assert.equal(x.planner.status().lifeRuns,3)
 })
 
