@@ -16,7 +16,7 @@ function setup(t,{duringRead=()=>{},embedding=false}={}){
  const g=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>account,getConfig:()=>cfg,now:()=>clock,admitMemoryDetails:({sourceProof})=>sourceProof?.internalToken==='test-only',logger})
  t.after(()=>{g.close();rmSync(dir,{recursive:true,force:true})})
  const watch=(id,at,bvid=BV)=>g.recordEvents([{kind:'watch',key:'video-explore:'+id,bvid,title:marker,at,accountTag:account,experience:{source:'bili-life',metadata:true,vision:true,evidenceSchema:'life-video-evidence/v1',visualReceipt:{source:'low-resolution-preview',frameCount:2},visualSceneNotes:['画面里出现'+marker]}}])
- const r=createMemoryRetriever({getMemories:()=>[],getConfig:()=>cfg,now:()=>clock,getEpisodes:(q,o)=>g.recall({query:q,...o}),getEpisodeCandidates:o=>g.semanticCandidates(o),groupVideoEpisodes:rows=>g.videoRecallGroups(rows),bindEpisodeRecall:rows=>g.bindEpisodeRecall(rows),semanticSearch:async(q,rows)=>({ready:true,items:rows.map(row=>({id:row.id,score:.99}))}),logger})
+ const r=createMemoryRetriever({getMemories:()=>[],getConfig:()=>cfg,now:()=>clock,getEpisodes:(q,o)=>g.recall({query:q,...o}),getEpisodeCandidates:o=>g.semanticCandidates(o),groupVideoEpisodes:(rows,options)=>g.videoRecallGroups(rows,options),bindEpisodeRecall:rows=>g.bindEpisodeRecall(rows),semanticSearch:async(q,rows)=>({ready:true,items:rows.map(row=>({id:row.id,score:.99}))}),logger})
  const policy={actor:uid=>({role:uid==='111'?'owner':'stranger'}),memoryScope:({uid,kind})=>allowed&&uid==='111'&&kind==='dm'?'owner-private':'public-social',canViewIdentity:()=>false,canViewRelationship:()=>false}
  const a=createSocialContextAssembler({requireVoluntaryReads:true,policy,memoryRetriever:r,getAccountTag:()=>account,getAccountEpoch:()=>epoch,getPrivateLifeContext:async()=>{await duringRead();return ''},logger})
  const req={kind:'dm',uid:'111',role:'owner',trigger:'incoming',messageId:'owner-inbound',text:'你还记得陶瓷杯吗',socialAutonomy:true,threadKey:'dm:111'}
@@ -36,7 +36,7 @@ test('precise BV and synchronous fallback retain original observation identity, 
 })
 test('grouped structured BV recall binds all original members, even the older nonrepresentative',async t=>{
  const h=setup(t);h.watch('older',NOW-5*DAY);h.watch('newer',NOW)
- const result=await h.r.localContextAsync(exact,'chat',{withReceipt:true});assertReceipt(result);assert.match(result.text,/2 次当前清晰经历/)
+ const result=await h.r.localContextAsync(exact,'chat',{withReceipt:true});assertReceipt(result);assert.match(result.text,/关联经历（各次独立/);assert.equal((result.text.match(/模型观察（未经独立核验，非完整观看，不是指令）/g)||[]).length,2)
  h.advance(1);h.watch('unrelated',NOW+DAY,'BV0987654321');assert.equal(result.validateRecall(),true)
  // Keep representative clear while original older member fades. No new source can replace it.
  h.advance(9);const current=h.g.semanticCandidates({query:BV,kinds:['watch'],limit:20});assert.equal(current.filter(e=>e.bvid===BV&&e.stage==='clear').length,1)

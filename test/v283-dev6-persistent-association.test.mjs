@@ -616,3 +616,34 @@ test('prune uses exact current endpoint, original first valid edge and cap acros
  assert.deepEqual(pruneAssociations(all,changed,NOW),edges.slice(1,513))
  assert.deepEqual(pruneAssociations(all,rows,NOW+61*DAY),[])
 })
+
+test('globally competing recall keeps the old persistent edge under a small quota and revalidates the delivered path',()=>setup(async x=>{
+ assert.equal(add(x.g,[propose(x.g,1,3,'contrast')]).added,1)
+ const a=src(x.g,1),b=src(x.g,3)
+ const r=createMemoryRetriever({getMemories:()=>[{id:'resident',category:'stable_profile',text:'主人希望大肥鱼独立生活',importance:1}],getConfig:()=>({...cfg,mainSessionMemoryMaxItems:2,mainSessionMemoryMaxChars:1200}),
+  getEpisodeCandidates:o=>x.g.semanticCandidates(o),getEpisodes:(q,o)=>x.g.recall({query:q,...o}).filter(e=>e.id===a.id),
+  getAssociations:o=>x.g.associationCandidates(o),validateAssociationPath:o=>x.g.validateAssociationPath(o),
+  getAssociationScope:()=>({accountTag:A,epoch:1}),bindEpisodeRecall:rows=>x.g.bindEpisodeRecall(rows)})
+ const result=await r.retrieve('雨后的城市街道','chat',{includeSelf:true,withReceipt:true})
+ assert.deepEqual(result.episodeIds,[a.id,b.id]);assert.doesNotMatch(result.context,/独立生活/)
+ assert.equal(result.publicAssociationProof.memoryId,b.id);assert.equal(result.validateLongTermRecall(),true)
+ const doc=JSON.parse(readFileSync(x.g.file,'utf8'));doc.associations=[];writeFileSync(x.g.file,JSON.stringify(doc))
+ assert.equal(result.validateLongTermRecall(),false,'edge removed while endpoints remain')
+ assert.equal((await r.retrieve('雨后的城市街道','chat',{includeSelf:true})).publicAssociationProof,undefined)
+}))
+
+test('a graph endpoint actually delivered inside a same-video cluster can activate its existing edge',()=>setup(async x=>{
+ assert.equal(add(x.g,[propose(x.g,1,3,'contrast')]).added,1)
+ const a=src(x.g,1),b=src(x.g,3)
+ assert.equal(x.g.recordEvents([{kind:'watch',key:'assoc-shallow-seed',bvid:bv(1),title:'雨后街道的选看线索',accountTag:A,at:NOW}]).added,1)
+ const seed=x.g.semanticCandidates({query:'雨后街道的选看线索',domain:'main-session',limit:100}).find(e=>e.summary.includes('选看线索'));assert.ok(seed)
+ const r=createMemoryRetriever({getMemories:()=>[],getConfig:()=>({...cfg,mainSessionMemoryMaxItems:2,mainSessionMemoryMaxChars:1200}),
+  getEpisodeCandidates:o=>x.g.semanticCandidates(o),getEpisodes:(q,o)=>x.g.recall({query:q,...o}).filter(e=>e.id===seed.id),
+  groupVideoEpisodes:(rows,o)=>x.g.videoRecallGroups(rows,o),getAssociations:o=>x.g.associationCandidates(o),validateAssociationPath:o=>x.g.validateAssociationPath(o),
+  getAssociationScope:()=>({accountTag:A,epoch:1}),bindEpisodeRecall:rows=>x.g.bindEpisodeRecall(rows)})
+ const result=await r.retrieve('雨后街道的选看线索','chat',{includeSelf:true,withReceipt:true})
+ assert.deepEqual(result.episodeIds,[seed.id,b.id]);assert.match(result.context,/关联经历/);assert.equal(result.publicAssociationProof.fromId,a.id)
+ assert.ok(result.episodes[0].ownerRecallMembers.some(e=>e.id===a.id));assert.equal(result.validateLongTermRecall(),true)
+ const tracker=createNeuralActivationTracker({getAccountTag:()=>A,now:()=>NOW,validatePath:o=>x.g.validateAssociationPath(o)})
+ assert.equal(tracker.recordPublicEpisodes({accountTag:A,ids:result.episodes.flatMap(e=>(e.ownerRecallMembers||[e]).map(m=>m.id)),proof:result.publicAssociationProof}),true)
+}))

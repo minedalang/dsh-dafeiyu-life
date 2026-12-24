@@ -23,7 +23,7 @@ test('Claude/Anthropic 可见的长期记忆工具 schema 只有 ASCII 参数名
     const mem=createLongTermMemory({dataDir:dir,dshHome:dsh,agents:{get:()=>f.agent,list:()=>[f.agent]},getConfig:cfg,defineTool,getRetriever:()=>({localContext:()=>"【长期记忆｜统一检索】\n"+mem.activeMemories().map(x=>x.text).join("\n")})})
     mem.start();assert.equal(f.tools.length,7)
     assert.equal(f.tools[1].name,'dafeiyu_memory_recall');
-    assert.deepEqual(f.tools.slice(2).map(x=>x.name),['dafeiyu_life_recall','dafeiyu_todo_list','dafeiyu_todo_add','dafeiyu_todo_update','dafeiyu_todo_execute']);assert.deepEqual(Object.keys(f.tools[1].parameters),['memory_kind','query'])
+    assert.deepEqual(f.tools.slice(2).map(x=>x.name),['dafeiyu_life_recall','dafeiyu_todo_list','dafeiyu_todo_add','dafeiyu_todo_update','dafeiyu_todo_execute']);assert.deepEqual(Object.keys(f.tools[1].parameters),['memory_kind','query','semantic_plan']);assert.notEqual(f.tools[1].parameters.semantic_plan.required,true);assert.equal(f.tools[1].parameters.semantic_plan.type,'boolean')
     const tool=f.tools[0];assert.equal(tool.name,'dafeiyu_remember')
     assert.deepEqual(Object.keys(tool.parameters),['memory_kind','memory_category','text','importance','tags','emotion_imprint','supersedes','fact_key'])
     assert.notEqual(tool.parameters.memory_kind.required,true);assert.notEqual(f.tools[1].parameters.memory_kind.required,true)

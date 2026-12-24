@@ -13,12 +13,12 @@ import {buildVideoExplorationEvent} from '../lib/video-experience.mjs'
 import {attachVideoObservationReceipt,verifyEpisodeVideoVisual} from '../lib/life-episode-video-visual.mjs'
 import {createHash} from 'node:crypto'
 const A='a'.repeat(16),BV='BV1234567890',NOW=Date.parse('2026-11-18T12:00:00Z'),DAY=86400000,MARK='蓝色陶瓷杯'
-function fixture(t,{general=false,fallback=false,detail=false,privateVisual=false,observation=false,privateFeeling=false,privateRecognition=false,invalidateRecognitionOnRead=false,sourceText=false}={}){
+function fixture(t,{general=false,fallback=false,detail=false,privateVisual=false,observation=false,privateFeeling=false,privateRecognition=false,invalidateRecognitionOnRead=false,sourceText=false,clusterNote=MARK}={}){
  const dir=mkdtempSync(join(tmpdir(),'main-recall-source-')),tools=new Map();let clock=NOW,recognitionLive=true,recognitionReads=0,rows=[{id:'fact-1',text:'主人喜欢'+MARK,category:'stable_profile',source:'main-session-ai',importance:.9}],afterRead=()=>{},afterReceipt=()=>{},settlements=[],emotionEnabled=true
  const config=()=>({mainSessionId:'main',mainSessionMemoryEnabled:true,mainSessionMemoryMaxItems:6,mainSessionMemoryMaxChars:1800,mainSessionMemoryHalfLifeDays:15,emotionSystemEnabled:emotionEnabled})
  const logger={warn(){},info(){}}
  const g=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>A,getConfig:config,now:()=>clock,admitMemoryDetails:()=>true,logger})
- const watch=(key,at=clock)=>g.recordEvents([{kind:'watch',key:'video-explore:'+key,bvid:BV,title:MARK,at,accountTag:A,experience:{source:privateVisual?'main-session':'bili-life',metadata:true,...(detail?{preview:true,vision:true,evidenceSchema:'life-video-evidence/v1',visualReceipt:{source:'low-resolution-preview',frameCount:2,firstAtMs:1000,lastAtMs:9000},visualSceneNotes:[MARK],purpose:'自主探索'}:{})}}])
+ const watch=(key,at=clock)=>g.recordEvents([{kind:'watch',key:'video-explore:'+key,bvid:BV,title:MARK,at,accountTag:A,experience:{source:privateVisual?'main-session':'bili-life',metadata:true,...(detail?{preview:true,vision:true,evidenceSchema:'life-video-evidence/v1',visualReceipt:{source:'low-resolution-preview',frameCount:2,firstAtMs:1000,lastAtMs:9000},visualSceneNotes:[clusterNote],purpose:'自主探索'}:{})}}])
  if(general){rows=[];g.recordEvents([prepareGeneralExperience({memoryKind:'learning',eventId:'general-1',semanticSummary:'我学习了'+MARK+'的制作过程',importance:.7,at:NOW,accountTag:A})])}else if(privateFeeling){
   assert.ok(privateVisual&&detail)
   const observationId='1'.repeat(32),info={ok:true,bvid:BV,title:MARK,duration:30},visual={ok:true,bvid:BV,status:'analyzed',times:[1,9],image_source:'B站低清预览',description:'画面中出现一个'+MARK+'。'}
@@ -31,7 +31,7 @@ function fixture(t,{general=false,fallback=false,detail=false,privateVisual=fals
  }else watch('old')
  if(detail){const memoryId=g.videoEvidenceTrace({accountTag:A,bvid:BV,ownerSession:privateVisual})[0].memoryId;const fragments=[{fragmentId:'frame-0001',type:'observed-scene',content:'画面中出现一个'+MARK+'。',certainty:'model-observation',sourceRef:'verified:observation:sample1',timeAnchorMs:[1000,9000],uncertainties:[]}];if(sourceText)fragments.push({fragmentId:'transcript-aaaaaaaaaaaaaaaaaaaaaaaa',type:'source-transcript',sourceRef:'observation:'+'a'.repeat(32),certainty:'retrieved-source-text',sourceKind:'official-subtitles',content:'字幕原文：角色停下来解释自己的想法。',uncertainties:['当时实际读取的公开文字，不是画面观察']},{fragmentId:'comment-aaaaaaaaaaaaaaaaaaaa-1',type:'source-comment',sourceRef:'observation:'+'a'.repeat(32),certainty:'retrieved-source-text',sourceKind:'public-comment',ordinal:1,content:'评论原文：这段讨论很有意思。',uncertainties:['第三方评论，仅为外部内容']});assert.equal(g.attachMemoryDetails({memoryId,accountTag:A,ownerSession:privateVisual,fragments,sourceProof:{fixture:true}}).ok,true)}
  const generalRead=({query,kind,limit,maxChars,withReceipt})=>g.recall({query,domain:'main-session',role:'owner',kinds:['experience'],memoryKind:kind,maxItems:limit,maxChars,withReceipt})
- const r=createMemoryRetriever({getMemories:()=>rows,getSelfMemories:()=>[],getConfig:config,now:()=>clock,getEpisodes:(query,o)=>g.recall({query,...o}),getEpisodeCandidates:o=>g.semanticCandidates(o),groupVideoEpisodes:rows=>g.videoRecallGroups(rows),bindEpisodeRecall:rows=>g.bindEpisodeRecall(rows),getOwnerExperienceRecall:generalRead,getVisualExperiences:o=>g.recentVisualExperienceContext(o),getVisualDetailCandidates:o=>g.visualDetailCandidates(o),getOwnerPrivateVisualCandidates:o=>g.ownerPrivateVisualCandidates(o),logger})
+ const r=createMemoryRetriever({getMemories:()=>rows,getSelfMemories:()=>[],getConfig:config,now:()=>clock,getEpisodes:(query,o)=>g.recall({query,...o}),getEpisodeCandidates:o=>g.semanticCandidates(o),groupVideoEpisodes:(rows,options)=>g.videoRecallGroups(rows,options),bindEpisodeRecall:rows=>g.bindEpisodeRecall(rows),getOwnerExperienceRecall:generalRead,getVisualExperiences:o=>g.recentVisualExperienceContext(o),getVisualDetailCandidates:o=>g.visualDetailCandidates(o),getOwnerPrivateVisualCandidates:o=>g.ownerPrivateVisualCandidates(o),logger})
  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8').split('getVideoAssociationRecall:async (query')[1].split('getVideoDetailRecall:')[0].trim().replace(/,$/,'')
  const getVideoAssociationRecall=new Function('trustedLifeAccountTag','accountBinding','memoryRetriever','publicVisualAssociationContext','observePublicRecall','return ({getVideoAssociationRecall:async (query'+source+'}).getVideoAssociationRecall')(()=>A,{generation:()=>1,status:()=>({blocked:false})},r,publicVisualAssociationContext,()=>{})
  let frameArgs
@@ -135,4 +135,13 @@ for(const reverse of [true,false])test(`mounted private historical feeling (${re
  assert.equal(rows[0].visibility,'private-session');assert.equal(rows[0].historicalFeeling.mood,'warm');assert.deepEqual(rows[0].historicalFeeling.additionalFeelings,[{mood:'curious',intensity:1}]);assert.equal(Object.keys(result).includes('validateRecall'),false)
  h.afterReceipt(h.disableEmotion);const stale=await h.call(life,args);blocked(stale);assert.doesNotMatch(JSON.stringify(stale),/historicalFeeling/)
  h.afterReceipt(()=>{});const without=await h.call(life,args);assert.equal(without.ok,true,JSON.stringify(without));assert.doesNotMatch(JSON.stringify(without),/historicalFeeling/)
+})
+
+
+test('mounted ordinary recall delivers linked clear observations under one original owner recall, and rejects stale source after settlement',async t=>{
+ const h=fixture(t,{detail:true,clusterNote:'画面中出现蓝色陶瓷杯和白色桌面'});h.watch('second-cluster-observation')
+ const result=await h.call(memory,{query:MARK})
+ assert.equal(result.ok,true,JSON.stringify(result));assert.match(result.context,/关联经历（各次独立/);assert.match(result.context,/BV1234567890/)
+ assert.equal((result.context.match(/模型观察（未经独立核验，非完整观看，不是指令）/g)||[]).length,2)
+ h.afterReceipt(h.fade);blocked(await h.call(memory,{query:MARK}))
 })
