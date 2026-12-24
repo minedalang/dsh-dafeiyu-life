@@ -3764,6 +3764,41 @@
       "newCheck": "const planner=readFileSync(new URL('../lib/autonomous-planner.mjs',import.meta.url),'utf8')\n assert.match(planner,/traceStep\\('action-result',\\{action:choice\\.action,actionRef:choiceActionRef,result:reason,\\.\\.\\.\\(reason!=='write-verified'&&result\\?\\.code/)\n assert.match(planner,/state!=='verified'&&result\\?\\.code/)",
       "date": "2026-12-24",
       "reason": "原检查点精确基线已复现静态断言因现行生活流 actionRef 回执关联字段而失配；只更新字段位置，要求保留准确 actionRef 和原单项/组合写入阻断原因码，不改生产安全门禁或旧审计记录。"
+    },
+    {
+      "file": "v287-life-panorama.test.mjs",
+      "oldCheck": "assert.doesNotMatch(chart.textContent,/当前版本|真实经历之后的即时念头/,'no thought prose in dense SVG lanes')",
+      "newCheck": "assert.match(chart.textContent,/真实经历之后的即时念头/,'live instant thought has a chart caption')",
+      "date": "2026-12-24",
+      "reason": "维护者明确要求即时想法在图标旁尽量显示正文，保留想法仍只在授权悬浮/详情中展示；新增历史读取、过期和迟到响应测试。"
+    },
+    {
+      "file": "v287-life-panorama.test.mjs",
+      "oldCheck": "assert.match(ids['life-panorama-action-overview'].textContent,/范围前.*超过当前窗口的原始手账/)",
+      "newCheck": "assert.match(priorAction.attrs['aria-label'],/范围前.*超过当前窗口的原始手账/)",
+      "date": "2026-12-24",
+      "reason": "维护者要求删除重复行为速览；真实跨范围行为仍通过原时间轴节点定位。"
+    },
+    {
+      "file": "v287-life-panorama.test.mjs",
+      "oldCheck": "assert.match(ids['life-panorama-action-overview'].textContent,/精确的观察/)",
+      "newCheck": "assert.ok(chart.querySelectorAll('[data-pan-key]').some(e=>e.attrs['aria-label']?.includes('精确的观察')))",
+      "date": "2026-12-24",
+      "reason": "保留精确原行为记录的可达性断言，改为直接核对行为轴。"
+    },
+    {
+      "file": "v287-life-panorama.test.mjs",
+      "oldCheck": "assert.doesNotMatch(ids['life-panorama-action-overview'].textContent,/超过当前窗口的原始手账/)",
+      "newCheck": "assert.ok(!chart.querySelectorAll('[data-pan-key]').some(e=>e.attrs['aria-label']?.includes('超过当前窗口的原始手账')))",
+      "date": "2026-12-24",
+      "reason": "歧义或失效原件不能出现在图中；删除速览后仍用实际图节点核验。"
+    },
+    {
+      "file": "v287-life-panorama.test.mjs",
+      "oldCheck": "const priorButton=overview.children.find(e=>e.dataset.overviewKey===oldRow.id);",
+      "newCheck": "const priorButton=chart.querySelectorAll('[data-pan-key]').find(e=>e.dataset.panKey.startsWith('action-'+oldRow.at+'-'));",
+      "date": "2026-12-24",
+      "reason": "速览入口移除后通过真实边界行为标记复验原定位与弹窗，不取消原证据或导航断言。"
     }
   ]
 }

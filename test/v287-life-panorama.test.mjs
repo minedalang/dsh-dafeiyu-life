@@ -75,13 +75,13 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  assert.equal(ids['life-panorama-journal-scope'],undefined,'retired range/near control is not part of V8')
  const buttons=[30,120,1440,10080].map(n=>{const el=new Element('button');el.dataset.panoramaSpan=String(n);return el})
  const node=(tag,value='',cls='')=>{const el=new Element(tag);el.className=cls;el.textContent=value;return el}
- let filters=0;let message='';let opened=[];let matching=true;let historyResolve,expireHistory
+ let filters=0;let message='';let opened=[];let matching=true;let expireHistory,historyConcurrent=0,maxHistoryConcurrent=0;const historyResolvers=new Map(),historyCalls=[],deferred=new Set(['c'.repeat(16)]),historyFixtures=new Map(),failedHistory=new Set()
  let now=NOW,animationFrame=null
  const flushPan=()=>{const fn=animationFrame;animationFrame=null;fn?.()}
  const viewport=new Element('div');ids['life-panorama-chart'].parentElement=viewport;
  class Clock extends Date{static now(){return now}}
  const body=new Element('body');let hovered=null,hitTestAfterRedraw=false
- const ctx={document:{body,querySelector:sel=>body.querySelector(sel),createElementNS:(_,tag)=>new Element(tag),createDocumentFragment:()=>new Element('fragment'),querySelectorAll:()=>buttons,elementFromPoint:()=>hitTestAfterRedraw?ids['life-panorama-chart'].querySelectorAll('[data-pan-key]').find(el=>el.dataset.panKey===hovered?.dataset.panKey):hovered,activeElement:null},$:(id)=>ids[id],Date:Clock,requestAnimationFrame:fn=>{animationFrame=fn;return 1},node,add:(el,...child)=>{el.append(...child);return el},info:v=>node('p',v),window:{innerWidth:400,innerHeight:400,matchMedia:()=>({matches:true})},applyJournalFilter:()=>{filters++},loadPanoramaHistoryThought:()=>new Promise(resolve=>{historyResolve=resolve}),setTimeout:fn=>{expireHistory=fn;return 1},clearTimeout:()=>{expireHistory=null},message:s=>message=s,galleryForTimelineButton:b=>matching&&b.dataset.galleryId==='a'.repeat(32)?{id:b.dataset.galleryId,images:[{file:'fixture.jpg'}]}:null,openLifeGallery:r=>opened.push(r.id),closeLifeGallery:()=>opened.push('close')}
+ const ctx={document:{body,querySelector:sel=>body.querySelector(sel),createElementNS:(_,tag)=>new Element(tag),createDocumentFragment:()=>new Element('fragment'),querySelectorAll:()=>buttons,elementFromPoint:()=>hitTestAfterRedraw?ids['life-panorama-chart'].querySelectorAll('[data-pan-key]').find(el=>el.dataset.panKey===hovered?.dataset.panKey):hovered,activeElement:null},$:(id)=>ids[id],Date:Clock,requestAnimationFrame:fn=>{animationFrame=fn;return 1},node,add:(el,...child)=>{el.append(...child);return el},info:v=>node('p',v),window:{innerWidth:400,innerHeight:400,matchMedia:()=>({matches:true})},applyJournalFilter:()=>{filters++},loadPanoramaHistoryThought:ref=>{historyCalls.push(ref);historyConcurrent++;maxHistoryConcurrent=Math.max(maxHistoryConcurrent,historyConcurrent);return (deferred.has(ref)?new Promise(resolve=>historyResolvers.set(ref,resolve)):failedHistory.has(ref)?Promise.reject(Error('fixture failure')):Promise.resolve({thought:historyFixtures.get(ref)||null})).finally(()=>historyConcurrent--)},setTimeout:fn=>{expireHistory=fn;return 1},clearTimeout:()=>{expireHistory=null},message:s=>message=s,galleryForTimelineButton:b=>matching&&b.dataset.galleryId==='a'.repeat(32)?{id:b.dataset.galleryId,images:[{file:'fixture.jpg'}]}:null,openLifeGallery:r=>opened.push(r.id),closeLifeGallery:()=>opened.push('close')}
  const ui=vm.runInNewContext(src.slice(start,end)+'\nlifePanorama',ctx)
  const chart=ids['life-panorama-chart'],history=ids['life-panorama-thought-history']
  const journalRows=[{id:'video-a',at:at(10),type:'life-visual',label:'视频观察',title:'精确的观察'},{id:'video-b',at:at(20),type:'life-visual',label:'视频观察',title:'别的观察'},{at:at(60),type:'life-consider',label:'主动交流',title:'主 Session 已受理',detail:'未确认送达'},{at:at(90),type:'life-read',title:'公开资料'},{at:at(45),type:'video',dateOnly:true,title:'不绘制'}];
@@ -95,7 +95,7 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  const blur=()=>{hovered=null;chart.listeners.pointerleave()}
  assert.equal(tip.hidden,true);assert.equal(tip.textContent,'')
  assert.match(ids['life-panorama-instant-status'].textContent,/当前有效 · 真实经历之后/)
- assert.doesNotMatch(chart.textContent,/当前版本|真实经历之后的即时念头/,'no thought prose in dense SVG lanes')
+ assert.doesNotMatch(chart.textContent,/当前版本/,'retained version remains tooltip-only');assert.match(chart.textContent,/真实经历之后的即时念头/,'live instant thought has a chart caption');assert.equal(ids['life-panorama-action-overview'],undefined,'removed duplicate action overview')
  const allNodes=e=>[e,...e.children.flatMap(allNodes)]
  assert.ok(allNodes(chart).every(e=>e.tagName!=='title'&&!Object.hasOwn(e.attrs,'title')),'no native chart tooltips')
  const instantMarker=hover('instant-current');assert.equal(tip.hidden,false);assert.match(tip.textContent,/<img onerror=alert\(2\)>真实经历之后的即时念头/);assert.match(tip.textContent,/形成于/);assert.equal(instantMarker.attrs['aria-describedby'],tip.id);assert.ok(parseFloat(tip.style.left)+tip.offsetWidth<=392);assert.ok(parseFloat(tip.style.top)+tip.offsetHeight<=392)
@@ -123,13 +123,23 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  chart.listeners.click({target:{closest:()=>link}});blur();
  assert.equal(link.attrs.visibility,'visible');assert.equal(link.attrs['aria-pressed'],'false');
  chart.listeners.click({target:{closest:()=>historyMarker}});assert.match(ids['life-panorama-detail-content'].textContent,/正在读取本机正文/);
- historyResolve({thought:{at:at(8)-1,expiresAt:NOW+10000,text:'<strong>本机正文</strong>'}});await new Promise(setImmediate);
+ const beforeHistoryY=find('instant-history-'+ref).children[1].attrs.y;
+ assert.equal(historyCalls.filter(x=>x===ref).length,1,'chart and modal share a single exact read');
+ historyResolvers.get(ref)({thought:{at:at(8)-1,expiresAt:NOW+10000,text:'<strong>本机正文</strong>'}});await new Promise(setImmediate);
+ assert.equal(find('instant-history-'+ref).children[1].attrs.y,beforeHistoryY,'exact body arrival does not shift the marker');
+ assert.match(find('instant-history-'+ref).textContent,/本机正文/);hover('instant-history-'+ref);assert.match(tip.textContent,/<strong>本机正文<\/strong>/);blur();
+ assert.match(ids['life-panorama-detail-content'].textContent,/当前选中/);assert.match(ids['life-panorama-detail-progress'].textContent,/个节点 · 按时间顺序/);
  assert.match(ids['life-panorama-detail-content'].textContent,/<strong>本机正文<\/strong>/);
- expireHistory();assert.match(ids['life-panorama-detail-content'].textContent,/未留存或已到期/);
+ expireHistory();assert.match(ids['life-panorama-detail-content'].textContent,/未留存或已到期/);assert.doesNotMatch(chart.textContent,/本机正文<\/strong>/);hover('instant-history-'+ref);assert.match(tip.textContent,/未留存或已到期/);blur();
  const dialog=ids['life-panorama-detail-dialog'];dialog.close();
- chart.listeners.click({target:{closest:()=>find('instant-history-'+ref)}});dialog.close();
- historyResolve({thought:{text:'LATE PRIVATE RESPONSE'}});await new Promise(setImmediate);
- assert.equal(ids['life-panorama-detail-content'].textContent,'');
+ const lateRef='1'.repeat(16);deferred.add(lateRef);ui.setFlow([{steps:[{type:'context-evidence',kind:'instant-thought',code:'accepted',at:at(9),instantRef:lateRef}]}]);
+ chart.listeners.click({target:{closest:()=>find('instant-history-'+lateRef)}});dialog.close();ui.setThoughts(null);
+ historyResolvers.get(lateRef)({thought:{at:at(9),expiresAt:NOW+10000,text:'LATE PRIVATE RESPONSE'}});await new Promise(setImmediate);
+ assert.equal(ids['life-panorama-detail-content'].textContent,'');assert.doesNotMatch(chart.textContent,/LATE PRIVATE RESPONSE/);ui.setThoughts(retained,instant);deferred.delete(ref);
+ const failedRef='2'.repeat(16);failedHistory.add(failedRef);ui.setFlow([{steps:[{type:'context-evidence',kind:'instant-thought',code:'accepted',at:at(9),instantRef:failedRef}]}]);await new Promise(setImmediate);
+ hover('instant-history-'+failedRef);assert.match(tip.textContent,/本机正文暂不可读/);blur();
+ const clearRef='7'.repeat(16);historyFixtures.set(clearRef,{at:at(9),expiresAt:NOW+10000,text:'清理失效检查正文'});ui.setFlow([{steps:[{type:'context-evidence',kind:'instant-thought',code:'accepted',at:at(9),instantRef:clearRef}]}]);await new Promise(setImmediate);assert.match(chart.textContent,/清理失效检查正文/);
+ ui.setThoughts(retained,{state:'released',restartClearPending:true});assert.doesNotMatch(chart.textContent,/清理失效检查正文/);hover('instant-history-'+clearRef);assert.match(tip.textContent,/本机正文暂不可读/);blur();ui.setThoughts(retained,instant);
  const closelyRelated='9'.repeat(16);
  const thoughtMarker=(instantRef,at,previousInstantRef)=>({type:'context-evidence',kind:'instant-thought',code:'accepted',instantRef,at,previousInstantRef,semanticInstantRef:previousInstantRef});
  ui.setFlow([{steps:[thoughtMarker(ref,at(8)),thoughtMarker(closelyRelated,at(8)+1200,ref)]}]);
@@ -333,6 +343,7 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  assert.equal(ui.journalVisible(NaN,localDay),false,'a record with no time cannot be placed in a 30-minute window');
  ids['life-panorama-now'].listeners.click();
  const oldThought='3'.repeat(16),newThought='4'.repeat(16),oldAction='5'.repeat(16);
+ historyFixtures.set(oldThought,{at:at(400),expiresAt:NOW+10000,text:'跨范围原始想法正文'});
  const oldRow={id:'old-action',at:at(380),type:'life-read',title:'超过当前窗口的原始手账',actionRef:oldAction};
  const oldCard=new Element('article'),oldButton=new Element('button');let journalFocused=false;
  oldCard.dataset.lifeRowKey=oldRow.id;oldButton.focus=()=>{journalFocused=true};oldCard.append(oldButton);ids['life-timeline-list'].append(oldCard);
@@ -343,20 +354,23 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  assert.ok(newMarker);
  const priorMarker=find('instant-history-'+oldThought);
  assert.equal(priorMarker?.attrs['data-pan-boundary'],'before','preloaded prior thought remains an actual boundary endpoint');
+ await new Promise(setImmediate);hover('instant-history-'+oldThought);assert.match(tip.textContent,/跨范围原始想法正文/);blur();assert.match(find('instant-history-'+oldThought).textContent,/跨范围原始想法正文/);
+ const narrowBounds=chart.getBoundingClientRect;chart.getBoundingClientRect=()=>({...narrowBounds.call(chart),width:320,right:320});ui.render();hover('instant-history-'+oldThought);assert.match(tip.textContent,/跨范围原始想法正文/);blur();
+ for(const n of chart.querySelectorAll('[data-pan-key]').filter(e=>e.dataset.panKey.startsWith('instant-history-'))){const hit=n.children[0];assert.ok(Number(hit.attrs.x)>=126&&Number(hit.attrs.x)+Number(hit.attrs.width)<=298);}
+ chart.getBoundingClientRect=narrowBounds;ui.render();
  assert.equal(find('transition-'+oldThought+'-'+newThought)?.attrs.visibility,'visible');
  const priorAction=chart.querySelectorAll('[data-pan-key]').find(e=>e.dataset.panKey.startsWith('action-'+oldRow.at+'-'));
  assert.equal(priorAction?.attrs['data-pan-boundary'],'before');
  assert.equal(find('flow-'+oldThought+'-'+oldAction)?.attrs.visibility,'visible','preloaded unique prior diary row retains exact receipt link');
- assert.match(ids['life-panorama-action-overview'].textContent,/范围前.*超过当前窗口的原始手账/);
- assert.match(ids['life-panorama-action-overview'].textContent,/精确的观察/);
+ assert.match(priorAction.attrs['aria-label'],/范围前.*超过当前窗口的原始手账/);
+ assert.ok(chart.querySelectorAll('[data-pan-key]').some(e=>e.attrs['aria-label']?.includes('精确的观察')));
  // Invalidating exact endpoints cannot be replaced by adjacent rows.
  ui.setDiary([...journalRows,oldRow,{...oldRow,id:'ambiguous'}]);
  assert.equal(find('flow-'+oldThought+'-'+oldAction),undefined);
- assert.doesNotMatch(ids['life-panorama-action-overview'].textContent,/超过当前窗口的原始手账/);
+ assert.ok(!chart.querySelectorAll('[data-pan-key]').some(e=>e.attrs['aria-label']?.includes('超过当前窗口的原始手账')));
  ui.setDiary([...journalRows,oldRow]);
- const overview=ids['life-panorama-action-overview'];
- const priorButton=overview.children.find(e=>e.dataset.overviewKey===oldRow.id);
- assert.ok(priorButton);priorButton.listeners.click();assert.equal(ui.isSelected(oldRow.at),true);
+ const priorButton=chart.querySelectorAll('[data-pan-key]').find(e=>e.dataset.panKey.startsWith('action-'+oldRow.at+'-'));
+ assert.ok(priorButton);chart.listeners.click({target:{closest:()=>priorButton}});assert.equal(ui.isSelected(oldRow.at),true);
  assert.match(ids['life-panorama-detail-content'].textContent,/超过当前窗口的原始手账/);
  ids['life-panorama-detail-dialog'].close();ids['life-panorama-now'].listeners.click();
  chart.listeners.click({target:{closest:()=>find('instant-history-'+newThought)}});
@@ -478,6 +492,7 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  blur();ids['life-panorama-expand'].listeners.click()
  ui.setThoughts(retained,instant);hover('retained-r');ui.setThoughts([]);assert.equal(tip.hidden,true);assert.equal(tip.textContent,'');assert.doesNotMatch(chart.textContent,/当前版本/);assert.doesNotMatch(history.textContent,/当前版本/)
  ui.setMood(null);ui.setDiary(null);assert.match(ids['life-panorama-snapshot-action'].textContent,/暂不可读/);assert.equal(ui.journalVisible(at(60)),false)
+ assert.ok(maxHistoryConcurrent<=4,'chart and story share bounded in-flight calls');
  ui.clear();assert.match(ids['life-panorama-status'].textContent,/等待真实记录/);assert.equal(history.hidden,true);assert.ok(filters>0)
 })
 
@@ -657,3 +672,21 @@ test('committed reverse provenance links only an actual prior instant to exact r
  const incomplete=projection.flow([{thoughtFlow:{incomplete:true,events:[instant(a,at(10)),lifecycle(r,at(8),'retained',a)]}}])
  assert.equal(incomplete.retainedOrigins.length,0)
 })
+
+test('public discussion direction and attempted handoff remain local intentions; only separate verified receipt is a comment',()=>{
+ const lifeDecisions=[
+  {at:at(9),mode:'active',action:'socialize_public',result:'episode-considered',continuationState:'continued',continuationResultCode:'step-verified'},
+  {at:at(8),mode:'active',action:'socialize_public',result:'episode-considered',continuationResultCode:'discussion-choice-delegated'},
+  {at:at(7),mode:'active',action:'socialize_public',result:'episode-considered',continuationResultCode:'discussion-choice-not-delegated'},
+ ];
+ const rows=buildLifeTimeline({now:NOW,lifeDecisions});
+ assert.equal(rows.length,3);assert.ok(rows.every(row=>row.type==='life-consider'&&row.label==='交流意向'));
+ assert.match(rows.find(row=>Date.parse(row.at)===at(9)).title,/未确认发言/);
+ assert.match(rows.find(row=>Date.parse(row.at)===at(8)).detail,/不代表真实发出或送达/);
+ assert.match(rows.find(row=>Date.parse(row.at)===at(7)).detail,/没有确认发送新评论/);
+ assert.ok(projection.diary(rows).every(row=>row.group==='choice'));
+ const confirmed=buildLifeTimeline({now:NOW,lifeDecisions:[...lifeDecisions,{at:at(6),mode:'active',action:'verified_write',result:'verified-action',verifiedActionKind:'video_comment'}]});
+ assert.equal(confirmed.filter(row=>row.type==='life-write').length,1);
+ assert.equal(confirmed.filter(row=>row.type==='life-consider').length,3);
+ assert.match(confirmed.find(row=>row.type==='life-write').title,/留了言/);
+});

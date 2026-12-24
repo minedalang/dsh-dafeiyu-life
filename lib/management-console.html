@@ -3317,8 +3317,6 @@ dialog[open]::backdrop{opacity:1}
 <section class="life-panorama-flow" aria-labelledby="life-panorama-flow-title">
   <div class="life-panorama-flow-head"><div><h3 id="life-panorama-flow-title">生活流</h3><p class="muted">左右拖动图表，或聚焦后按 ← / →</p></div><div class="life-panorama-range" role="group" aria-label="生活全景时间范围"><button type="button" data-panorama-span="30" aria-pressed="false">30 分钟</button><button type="button" data-panorama-span="120" aria-pressed="true">2 小时</button><button type="button" data-panorama-span="1440" aria-pressed="false">24 小时</button><button type="button" data-panorama-span="10080" aria-pressed="false">7 天</button></div></div>
   <div class="life-panorama-chart-meta"><div class="life-panorama-window"><strong id="life-panorama-range-label" aria-live="polite">等待真实时间记录</strong><button type="button" id="life-panorama-now">回到现在</button></div><div class="life-panorama-legend"><span style="--track-color:#338f83">探索与观察</span><span style="--track-color:#c67a9e">交流与关系</span><span style="--track-color:#967bbd">自主反思</span><span style="--track-color:#8197a7">生活安排</span></div></div>
-  <div class="life-panorama-overview-head"><strong>行为速览</strong><span class="muted">选中一项查看真实记录</span></div>
-  <div id="life-panorama-action-overview" class="life-panorama-action-overview" aria-label="当前时段及跨范围关联行为"><p class="muted">等待真实行为记录</p></div>
   <div class="life-panorama-viewport" tabindex="0" role="group" aria-label="生活流时间轴，左右拖动或按方向键移动"><svg id="life-panorama-chart" viewBox="0 0 1040 340" role="group" aria-label="生活记录时间轴，悬浮或键盘聚焦查看气泡，点击节点查看详情并定位"></svg></div>
   <div class="life-panorama-scrub"><output id="life-panorama-cursor-label" for="life-panorama-cursor">此刻</output><input id="life-panorama-cursor" type="range" min="0" max="120" step="1" value="120" data-view-only aria-label="选择当前时段内的生活时间"></div>
   <div class="life-panorama-caption"><span id="life-panorama-instant-status" role="status" aria-live="polite">即时想法暂不可读</span><div class="life-panorama-relations" aria-label="生活流关系图例"><span><i class="instant" aria-hidden="true"></i>即时接续 →</span><span><i class="retained" aria-hidden="true"></i>即时与长期来源 →</span><span><i class="action" aria-hidden="true"></i>行为关联</span><span><i class="context" aria-hidden="true"></i>仅提供过上下文（非因果）</span></div><span>✦ 当前　◇ 历史即时 / 修订　● 保留　× 放下 · 悬停或键盘聚焦任一端点突出关系，点线固定分支，再点或 Esc 取消；点节点看详情；虚线空心端点为范围外的真实记录，点击可定位；辅助关系可手动显示。仅有日期的记录见 24 小时或 7 天手账；情绪连线不代表中间状态。</span><button type="button" id="life-panorama-context" aria-pressed="false">显示辅助关系</button><button type="button" id="life-panorama-expand" aria-expanded="false" hidden>展开全部想法</button></div>
@@ -3358,7 +3356,7 @@ dialog[open]::backdrop{opacity:1}
 </div>
 <div class="life-gallery-dialog-footer"><span>拼图与局部图保存 12 小时 · 只读回放</span><span>补看须实际重新解码并通过核验，模型解释不是客观事实；旧记忆不会直接覆盖</span></div></div>
 </div>
-<dialog id="life-panorama-detail-dialog" class="action-confirm-dialog life-panorama-detail-dialog" aria-labelledby="life-panorama-detail-title"><div class="life-panorama-detail-head"><h3 id="life-panorama-detail-title">生活记录详情</h3><button type="button" id="life-panorama-detail-close" aria-label="关闭生活记录详情">关闭</button></div><div id="life-panorama-detail-content" class="life-panorama-detail-content"></div></dialog>
+<dialog id="life-panorama-detail-dialog" class="action-confirm-dialog life-panorama-detail-dialog" aria-labelledby="life-panorama-detail-title"><div class="life-panorama-detail-head"><div><h3 id="life-panorama-detail-title">生活记录详情</h3><small id="life-panorama-detail-progress" hidden></small></div><button type="button" id="life-panorama-detail-close" aria-label="关闭生活记录详情">关闭</button></div><div id="life-panorama-detail-content" class="life-panorama-detail-content"></div></dialog>
 <div id="life-now-recent" class="life-now-recent" aria-label="最近已确认的活动"></div>
 
 
@@ -4953,16 +4951,6 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 #panel-life-agent .life-panorama-legend{display:flex;flex-wrap:wrap;gap:7px 12px;color:var(--muted);font-size:11px}
 #panel-life-agent .life-panorama-legend span{display:flex;align-items:center;gap:5px}
 #panel-life-agent .life-panorama-legend span::before,.life-panorama-dot{content:"";display:inline-block;width:8px;height:8px;border-radius:3px;background:var(--track-color);flex:none}
-#panel-life-agent .life-panorama-overview-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;margin:10px 0 6px}
-#panel-life-agent .life-panorama-action-overview{display:flex;gap:7px;overflow:auto;max-width:100%;padding:3px 3px 9px;scrollbar-width:thin;align-items:stretch;margin-bottom:4px}
-#panel-life-agent .life-panorama-action-summary{--summary-color:#8197a7;display:flex;flex:0 0 clamp(152px,27%,240px);flex-direction:column;gap:4px;text-align:left;padding:8px 10px;min-width:0;border-left:3px solid var(--summary-color);background:var(--panel);border-radius:8px}
-#panel-life-agent .life-panorama-action-summary[data-group=explore]{--summary-color:#338f83}
-#panel-life-agent .life-panorama-action-summary[data-group=social]{--summary-color:#c67a9e}
-#panel-life-agent .life-panorama-action-summary[data-group=reflection]{--summary-color:#967bbd}
-#panel-life-agent .life-panorama-action-summary[data-boundary]{border-style:dashed}
-#panel-life-agent .life-panorama-action-summary small{color:var(--muted);font-size:11px;overflow-wrap:anywhere}
-#panel-life-agent .life-panorama-action-summary strong{font-size:13px;line-height:1.4;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-#panel-life-agent .life-panorama-action-summary:hover{background:var(--pan-soft)}
 #panel-life-agent .life-panorama-viewport{border:1px solid var(--pan-line);border-radius:12px;background:var(--pan-chart);min-width:0}
 #panel-life-agent .life-panorama-viewport:focus-visible{outline:2px solid var(--pan-accent);outline-offset:2px}
 #panel-life-agent #life-panorama-chart{width:100%;height:auto;display:block;cursor:grab;touch-action:pan-y pinch-zoom;user-select:none}
@@ -4970,6 +4958,7 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 #panel-life-agent #life-panorama-chart text{fill:var(--muted);font:11px system-ui,sans-serif;pointer-events:none}
 #panel-life-agent #life-panorama-chart .pan-axis{fill:var(--ink);font-size:12px;font-weight:700}
 #panel-life-agent #life-panorama-chart .pan-label{fill:var(--ink);font-size:10px}
+#panel-life-agent #life-panorama-chart .pan-instant-caption{font-weight:500;fill:var(--ink)}
 #panel-life-agent #life-panorama-chart [data-at]{cursor:pointer}
 #panel-life-agent #life-panorama-chart [data-at]:focus-visible{outline:2px solid var(--pan-accent);outline-offset:2px}
 #panel-life-agent .life-panorama-scrub{display:flex;align-items:center;gap:10px;margin-top:12px}
@@ -5062,94 +5051,45 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 #panel-life-agent #life-panorama .life-panorama-snapshot-panel>summary .life-panorama-snapshot-time{margin-left:auto;font-size:11px}
 #panel-life-agent #life-panorama .life-panorama-snapshot-panel>.life-panorama-snapshot{padding:8px}
 #life-panorama-detail-dialog{width:min(520px,94vw);max-height:86vh;border-radius:18px;padding:16px;background:var(--panel);color:var(--ink);border:1px solid var(--stroke);overflow:auto}
-#life-panorama-detail-dialog[data-story="true"]{width:min(1140px,calc(100vw - 24px));max-width:calc(100vw - 24px);box-sizing:border-box;padding:0}
+#life-panorama-detail-dialog[data-story="true"]{width:min(800px,calc(100vw - 24px));max-width:calc(100vw - 24px);box-sizing:border-box;padding:0}
 #life-panorama-detail-dialog[data-story="true"] .life-panorama-detail-head{
-  position:sticky;top:0;z-index:1;padding:16px 22px;margin:0;background:var(--panel);border-bottom:1px solid var(--stroke)
+  position:sticky;top:0;z-index:3;padding:16px 22px;margin:0;background:var(--panel);border-bottom:1px solid var(--stroke)
 }
 #life-panorama-detail-dialog[data-story="true"] .life-panorama-detail-content{padding:14px 22px 22px}
 .pan-instant-transition{fill:none;stroke:var(--pan-instant-link);stroke-width:1.5;stroke-linecap:round;stroke-dasharray:4 5;opacity:.36}
 [data-flow-kind=retained] .pan-instant-transition{stroke:var(--pan-retained-link);stroke-dasharray:7 3 2 3}
 [data-flow-kind=context] .pan-thought-link{stroke-dasharray:1 5;stroke-linecap:round}
 .life-panorama-story{
-  --story-gap:16px;--story-line:color-mix(in srgb,#8268ab 64%,var(--stroke));
-  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-flow:row dense;gap:var(--story-gap);list-style:none;margin:0;padding:0
+  --story-gap:14px;--story-line:color-mix(in srgb,#8268ab 54%,var(--stroke));
+  list-style:none;margin:0;padding:0;display:grid;gap:var(--story-gap)
 }
-.life-panorama-story-step{position:relative;min-width:0;padding-top:24px;--step-color:#7856a8;--line-left:50%;--line-right:auto;--arrow:45deg}
-.life-panorama-story-step[data-kind="action"]{--step-color:#277d74}
-.life-panorama-story-step::before{
-  content:"";position:absolute;z-index:1;top:6px;left:calc(50% - 5px);width:10px;height:10px;
-  border-radius:50%;background:var(--step-color);box-shadow:0 0 0 3px var(--panel)
-}
-.life-panorama-story-step:not(:last-child)::after{
-  content:"";position:absolute;top:10px;left:var(--line-left);right:var(--line-right);
-  width:calc(100% + var(--story-gap));border-top:2px solid var(--story-line);pointer-events:none
-}
-.life-panorama-story-card{
-  position:relative;display:grid;align-content:start;gap:6px;height:100%;min-width:0;box-sizing:border-box;padding:12px;
-  background:color-mix(in srgb,var(--step-color) 6%,var(--panel));border:1px solid var(--stroke);border-radius:12px;overflow-wrap:anywhere
-}
-.life-panorama-story-step[aria-current="true"] .life-panorama-story-card{border-color:var(--step-color);box-shadow:0 0 0 1px var(--step-color)}
-.life-panorama-story-card strong{color:var(--ink);font-size:14px}
-.life-panorama-story-card time{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
-.life-panorama-story-card p{font-size:14px;line-height:1.55;margin:0;white-space:pre-wrap}
-.life-panorama-story-card p.muted{font-size:12px}
-.life-panorama-story-card button{justify-self:start;margin:3px 0 0}
-.life-panorama-story-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:4px;font-size:12px}
+.life-panorama-story-step{position:relative;min-width:0;padding-left:26px;--step-color:#967bbd}
+.life-panorama-story-step[data-kind="action"]{--step-color:#338f83}
+.life-panorama-story-step[data-kind="instant-release"]{--step-color:#8197a7}
+.life-panorama-story-step::before{content:"";position:absolute;z-index:1;top:20px;left:3px;width:12px;height:12px;border-radius:50%;background:var(--step-color);box-shadow:0 0 0 4px var(--panel)}
+.life-panorama-story-step:not(:last-child)::after{content:"";position:absolute;top:26px;left:8px;bottom:calc(-26px - var(--story-gap));border-left:2px solid var(--story-line);pointer-events:none}
+.life-panorama-story-card{display:grid;gap:8px;min-width:0;padding:14px 16px;background:var(--panel);border:1px solid var(--stroke);border-left:3px solid var(--step-color);border-radius:10px;overflow-wrap:anywhere}
+.life-panorama-story-step[aria-current="true"] .life-panorama-story-card{background:color-mix(in srgb,var(--step-color) 9%,var(--panel));border-color:var(--step-color)}
+.life-panorama-story-meta{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.life-panorama-story-meta time{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.life-panorama-story-selected{font-size:12px;font-weight:700;color:var(--ink)}
+.life-panorama-story-card strong{font-size:16px;line-height:1.4;color:var(--ink)}
+.life-panorama-story-card p{font-size:15px;line-height:1.65;margin:0;white-space:pre-wrap}
+.life-panorama-story-card p.life-panorama-story-body{font-size:17px;font-weight:500;line-height:1.65}
+.life-panorama-story-card p.muted{font-size:12px;line-height:1.5}
+.life-panorama-story-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:5px;font-size:12px}
 .life-panorama-story-actions button{font-size:12px;margin:0}
-.life-panorama-story-step:not(:last-child) .life-panorama-story-card::before{
-  content:"";position:absolute;top:-18px;left:var(--line-left);right:var(--line-right);
-  margin-left:calc(50% + 4px);margin-right:calc(50% + 4px);width:6px;height:6px;
-  border:solid var(--story-line);border-width:2px 2px 0 0;transform:rotate(var(--arrow));pointer-events:none
-}
-@media(min-width:900px){
-  .life-panorama-story-step:nth-child(8n+5){grid-column:4}
-  .life-panorama-story-step:nth-child(8n+6){grid-column:3}
-  .life-panorama-story-step:nth-child(8n+7){grid-column:2}
-  .life-panorama-story-step:nth-child(8n+8){grid-column:1}
-  .life-panorama-story-step:nth-child(8n+5),.life-panorama-story-step:nth-child(8n+6),
-  .life-panorama-story-step:nth-child(8n+7),.life-panorama-story-step:nth-child(8n+8){
-    --line-left:auto;--line-right:50%;--arrow:225deg
-  }
-  .life-panorama-story-step:nth-child(4n){--turn-height:calc(100% + var(--story-gap) + 2px)}
-}
-@media(600px <= width < 900px){
-  .life-panorama-story{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .life-panorama-story-step:nth-child(4n+3){grid-column:2}
-  .life-panorama-story-step:nth-child(4n+4){grid-column:1}
-  .life-panorama-story-step:nth-child(4n+3),.life-panorama-story-step:nth-child(4n+4){
-    --line-left:auto;--line-right:50%;--arrow:225deg
-  }
-  .life-panorama-story-step:nth-child(2n){--turn-height:calc(100% + var(--story-gap) + 2px)}
-}
-@media(min-width:600px){
-  .life-panorama-story-step:not(:last-child)::after{box-sizing:border-box}
-  .life-panorama-story-step:not(:last-child):nth-child(even)::after{
-    height:var(--turn-height,0);width:var(--turn-width,calc(100% + var(--story-gap)));
-    border-bottom:var(--turn-border,0);border-left:var(--turn-left,0);border-right:var(--turn-right,0);border-radius:var(--turn-radius,0)
-  }
-}
-@media(min-width:900px){
-  .life-panorama-story-step:nth-child(8n+4){--turn-width:calc(50% + 8px);--turn-border:2px solid var(--story-line);--turn-right:var(--turn-border);--turn-radius:0 12px 12px 0}
-  .life-panorama-story-step:nth-child(8n+8){--turn-width:calc(50% + 8px);--turn-border:2px solid var(--story-line);--turn-left:var(--turn-border);--turn-radius:12px 0 0 12px}
-  .life-panorama-story-step:nth-child(4n) .life-panorama-story-card::before{display:none}
-}
-@media(600px <= width < 900px){
-  .life-panorama-story-step:nth-child(4n+2){--turn-width:calc(50% + 8px);--turn-border:2px solid var(--story-line);--turn-right:var(--turn-border);--turn-radius:0 12px 12px 0}
-  .life-panorama-story-step:nth-child(4n+4){--turn-width:calc(50% + 8px);--turn-border:2px solid var(--story-line);--turn-left:var(--turn-border);--turn-radius:12px 0 0 12px}
-  .life-panorama-story-step:nth-child(2n) .life-panorama-story-card::before{display:none}
-}
 @media(max-width:599px){
   #life-panorama-detail-dialog[data-story="true"] .life-panorama-detail-head{padding:12px 14px}
-  #life-panorama-detail-dialog[data-story="true"] .life-panorama-detail-content{padding:12px 14px 17px}
-  .life-panorama-story{grid-template-columns:minmax(0,1fr);--story-gap:12px}
-  .life-panorama-story-step{padding:0 0 0 21px}
-  .life-panorama-story-step::before{left:0;top:14px}
-  .life-panorama-story-step:not(:last-child)::after{left:4px;top:19px;width:0;height:calc(100% + var(--story-gap));border:0;border-left:2px solid var(--story-line)}
-  .life-panorama-story-step .life-panorama-story-card::before{display:none}
+  #life-panorama-detail-dialog[data-story="true"] .life-panorama-detail-content{padding:12px 12px 17px}
+  .life-panorama-story-step{padding-left:21px}
+  .life-panorama-story-card{padding:11px 12px}
+  .life-panorama-story-card p.life-panorama-story-body{font-size:16px}
 }
 #life-panorama-detail-dialog::backdrop{background:#15283280;backdrop-filter:blur(2px)}
 #life-panorama-detail-dialog .life-panorama-detail-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
 #life-panorama-detail-dialog .life-panorama-detail-head h3{margin:0;font-size:18px}
+#life-panorama-detail-progress{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
 #life-panorama-detail-dialog .life-panorama-detail-content{display:grid;gap:9px}
 #life-panorama-detail-dialog .life-panorama-detail-record{border:1px solid var(--stroke);border-radius:10px;padding:12px;overflow-wrap:anywhere}
 #life-panorama-detail-dialog .life-panorama-detail-record p{margin:5px 0;line-height:1.5}
