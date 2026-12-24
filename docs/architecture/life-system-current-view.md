@@ -1591,7 +1591,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code thoughtLinkEvidence | lib/management-console.js | retained-thought-lifecycle
 
 %% 意愿优先与生活流正式开发交付：普通平台及纯本地混合入口共用原额度内独立意愿；完全核验组合回执接续；既有 SSE 独立刷新。
-  voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；同域已结算选择、真实经过时间与机会是否存在；未给行为菜单或目标；仅私域｜自由去留、结算后刷新选择快照"]
+  voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；同域已结算选择、实际记录时间、机会可用性及即时念头形成时间；未给行为菜单或目标；仅私域｜自由去留、结算后刷新选择快照"]
   freeThoughtLoopNow["阶段二：显式自愿思考｜原模型/额度/时窗/scope｜rest 原原因类别"]
   voluntaryMotivationNow --> freeThoughtLoopNow
   freeThoughtLoopNow -->|think：再次核验| voluntaryMotivationNow
@@ -1601,7 +1601,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   freeThinkingCheckpointNow -.->|纯独处原入口| privateInner101
   freeThoughtLoopNow -->|deepen：原独处| privateInner101
   privateInner101 -.->|think：原私域下一步| freeThoughtLoopNow
-  postExperienceMotivationNow["核验新经历 / 主选择进入 Episode / 非 Episode / 完整组合 / 真实结束：原执行回执独立于记忆入队，新证据优先，不强制下一步"]
+  postExperienceMotivationNow["核验新经历 / 主选择进入 Episode / 非 Episode / 完整组合 / 真实结束：原执行回执独立于记忆入队，新证据优先；自然关联或另起想法、保留或省略，不强制下一步"]
   liveInstantOwnerViewNow["授权主人本机只读生活流：长期来源/明确子想法/主动放下；槽位替换不连线，原执行编号定位独立手账"]
   voluntaryMotivationNow --> instantThought171
   voluntaryMotivationNow -->|同一原账本自愿更新，非任务| thoughtRetention182
@@ -1653,6 +1653,8 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 
 %% 阶段性修正：沿原调度结算历史；不将历史变成当前意愿或授权。
 %% @code voluntaryMotivationNow | lib/autonomous-planner.mjs | const priorLifeChoiceContext=
+%% @code voluntaryMotivationNow | lib/autonomous-planner.mjs | const contextEvidence=
+%% @code voluntaryMotivationNow | lib/plugin-build-identity.mjs | const lifeCore=
 ```
 
 ## 二、八类候选细目
@@ -2796,7 +2798,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code thoughtLinkEvidence | lib/management-console.js | retained-thought-lifecycle
 
 %% 意愿优先与生活流正式开发交付：普通平台及纯本地混合入口共用原额度内独立意愿；完全核验组合回执接续；既有 SSE 独立刷新。
-  voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；同域已结算选择、真实经过时间与机会是否存在；未给行为菜单或目标；仅私域｜自由去留、结算后刷新选择快照"]
+  voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；同域已结算选择、实际记录时间、机会可用性及即时念头形成时间；未给行为菜单或目标；仅私域｜自由去留、结算后刷新选择快照"]
   freeThoughtLoopNow["阶段二：显式自愿思考｜原模型/额度/时窗/scope｜rest 原原因类别"]
   voluntaryMotivationNow --> freeThoughtLoopNow
   freeThoughtLoopNow -->|think：再次核验| voluntaryMotivationNow
@@ -2806,7 +2808,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   freeThinkingCheckpointNow -.->|纯独处原入口| privateInner101
   freeThoughtLoopNow -->|deepen：原独处| privateInner101
   privateInner101 -.->|think：原私域下一步| freeThoughtLoopNow
-  postExperienceMotivationNow["核验新经历 / 主选择进入 Episode / 非 Episode / 完整组合 / 真实结束：原执行回执独立于记忆入队，新证据优先，不强制下一步"]
+  postExperienceMotivationNow["核验新经历 / 主选择进入 Episode / 非 Episode / 完整组合 / 真实结束：原执行回执独立于记忆入队，新证据优先；自然关联或另起想法、保留或省略，不强制下一步"]
   liveInstantOwnerViewNow["授权主人本机只读生活流：长期来源/明确子想法/主动放下；槽位替换不连线，原执行编号定位独立手账"]
   voluntaryMotivationNow --> instantThought171
   voluntaryMotivationNow -->|同一原账本自愿更新，非任务| thoughtRetention182
@@ -2858,6 +2860,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 
 %% 阶段性修正：沿原调度结算历史；不将历史变成当前意愿或授权。
 %% @code voluntaryMotivationNow | lib/autonomous-planner.mjs | const priorLifeChoiceContext=
+%% @code voluntaryMotivationNow | lib/autonomous-planner.mjs | const contextEvidence=
+%% @code voluntaryMotivationNow | lib/plugin-build-identity.mjs | const lifeCore=
 ```
 
 ## 三、可信回执与记忆闭环
@@ -4171,7 +4175,7 @@ scopedWatch134 --> outbox
 %% @code thoughtLinkEvidence | lib/management-console.js | retained-thought-lifecycle
 
 %% 意愿优先与生活流正式开发交付：普通平台及纯本地混合入口共用原额度内独立意愿；完全核验组合回执接续；既有 SSE 独立刷新。
-  voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；同域已结算选择、真实经过时间与机会是否存在；未给行为菜单或目标；仅私域｜自由去留、结算后刷新选择快照"]
+  voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；同域已结算选择、实际记录时间、机会可用性及即时念头形成时间；未给行为菜单或目标；仅私域｜自由去留、结算后刷新选择快照"]
   freeThoughtLoopNow["阶段二：显式自愿思考｜原模型/额度/时窗/scope｜rest 原原因类别"]
   voluntaryMotivationNow --> freeThoughtLoopNow
   freeThoughtLoopNow -->|think：再次核验| voluntaryMotivationNow
@@ -4181,7 +4185,7 @@ scopedWatch134 --> outbox
   freeThinkingCheckpointNow -.->|纯独处原入口| privateInner101
   freeThoughtLoopNow -->|deepen：原独处| privateInner101
   privateInner101 -.->|think：原私域下一步| freeThoughtLoopNow
-  postExperienceMotivationNow["核验新经历 / 主选择进入 Episode / 非 Episode / 完整组合 / 真实结束：原执行回执独立于记忆入队，新证据优先，不强制下一步"]
+  postExperienceMotivationNow["核验新经历 / 主选择进入 Episode / 非 Episode / 完整组合 / 真实结束：原执行回执独立于记忆入队，新证据优先；自然关联或另起想法、保留或省略，不强制下一步"]
   liveInstantOwnerViewNow["授权主人本机只读生活流：长期来源/明确子想法/主动放下；槽位替换不连线，原执行编号定位独立手账"]
   voluntaryMotivationNow --> instantThought171
   voluntaryMotivationNow -->|同一原账本自愿更新，非任务| thoughtRetention182
@@ -4233,6 +4237,8 @@ scopedWatch134 --> outbox
 
 %% 阶段性修正：沿原调度结算历史；不将历史变成当前意愿或授权。
 %% @code voluntaryMotivationNow | lib/autonomous-planner.mjs | const priorLifeChoiceContext=
+%% @code voluntaryMotivationNow | lib/autonomous-planner.mjs | const contextEvidence=
+%% @code voluntaryMotivationNow | lib/plugin-build-identity.mjs | const lifeCore=
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -5390,7 +5396,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code thoughtLinkEvidence | lib/management-console.js | retained-thought-lifecycle
 
 %% 意愿优先与生活流正式开发交付：普通平台及纯本地混合入口共用原额度内独立意愿；完全核验组合回执接续；既有 SSE 独立刷新。
-  voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；同域已结算选择、真实经过时间与机会是否存在；未给行为菜单或目标；仅私域｜自由去留、结算后刷新选择快照"]
+  voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；同域已结算选择、实际记录时间、机会可用性及即时念头形成时间；未给行为菜单或目标；仅私域｜自由去留、结算后刷新选择快照"]
   freeThoughtLoopNow["阶段二：显式自愿思考｜原模型/额度/时窗/scope｜rest 原原因类别"]
   voluntaryMotivationNow --> freeThoughtLoopNow
   freeThoughtLoopNow -->|think：再次核验| voluntaryMotivationNow
@@ -5400,7 +5406,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   freeThinkingCheckpointNow -.->|纯独处原入口| privateInner101
   freeThoughtLoopNow -->|deepen：原独处| privateInner101
   privateInner101 -.->|think：原私域下一步| freeThoughtLoopNow
-  postExperienceMotivationNow["核验新经历 / 主选择进入 Episode / 非 Episode / 完整组合 / 真实结束：原执行回执独立于记忆入队，新证据优先，不强制下一步"]
+  postExperienceMotivationNow["核验新经历 / 主选择进入 Episode / 非 Episode / 完整组合 / 真实结束：原执行回执独立于记忆入队，新证据优先；自然关联或另起想法、保留或省略，不强制下一步"]
   liveInstantOwnerViewNow["授权主人本机只读生活流：长期来源/明确子想法/主动放下；槽位替换不连线，原执行编号定位独立手账"]
   voluntaryMotivationNow --> instantThought171
   voluntaryMotivationNow -->|同一原账本自愿更新，非任务| thoughtRetention182
@@ -5452,4 +5458,6 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 
 %% 阶段性修正：沿原调度结算历史；不将历史变成当前意愿或授权。
 %% @code voluntaryMotivationNow | lib/autonomous-planner.mjs | const priorLifeChoiceContext=
+%% @code voluntaryMotivationNow | lib/autonomous-planner.mjs | const contextEvidence=
+%% @code voluntaryMotivationNow | lib/plugin-build-identity.mjs | const lifeCore=
 ```

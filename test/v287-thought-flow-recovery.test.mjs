@@ -292,3 +292,25 @@ test('existing retention sweeps the no-text continuation even without a planner 
  assert.equal(pruneRuntimeLogs(dataDir,{now:at}).failed,0)
  assert.ok(!existsSync(p));assert.ok(r.read())
 })
+
+
+test('late free-motivation delivery, response and discarded result retain only anonymous trace metadata',t=>{
+ const traces=createLifeDecisionTrace({dataDir:fixture(t),getAccountTag:()=> 'a'.repeat(16),now:()=>Date.now()}),run=traces.begin({mode:'active'})
+ for(let i=0;i<96;i++)run.step('candidate-scan',{provided:i})
+ const promptHash='3'.repeat(16),phase='experience'
+ run.step('context-evidence',{kind:'free-motivation',code:'experience-delivered',state:'partial',provided:1,phase,promptHash,text:'private prose'})
+ run.step('model-input',{modelScene:'life-motivation',phase,promptHash,inputChars:6200,prompt:'private prose'})
+ run.step('model-output',{modelScene:'life-motivation',phase,promptHash,outputChars:80,text:'private prose'})
+ run.step('context-evidence',{kind:'free-motivation',code:'response-discarded',reason:'scope-changed',phase,promptHash,text:'private prose'})
+ run.finish({state:'finished'})
+ const row=traces.list().runs[0],events=row.thoughtFlow.events
+ assert.equal(row.steps.length,96)
+ assert.equal(row.thoughtFlow.incomplete,false)
+ assert.deepEqual(events.filter(e=>e.promptHash===promptHash).map(e=>[e.type,e.code,e.state,e.provided,e.inputChars,e.outputChars]),[
+  ['context-evidence','experience-delivered','partial',1,undefined,undefined],
+  ['model-input',undefined,undefined,undefined,6200,undefined],
+  ['model-output',undefined,undefined,undefined,undefined,80],
+  ['context-evidence','response-discarded',undefined,undefined,undefined,undefined]
+ ])
+ assert.doesNotMatch(JSON.stringify(row),/private prose/)
+})

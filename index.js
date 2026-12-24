@@ -7280,6 +7280,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     interactionScheduler.start()
     log(`大肥鱼 ${myVersion()} 统一互动后台已启动（私信/评论共用调度与 AI 生成队列，按当前权限运行）`)
     log('启动时接收核心源码指纹：'+(loadedPluginBuild.fingerprint||'未知')+'；包元数据 Git Commit：'+(loadedPluginBuild.gitHead||'未提供'))
+    log('启动时 Life 核心源码指纹（life-core-v1）：'+(loadedPluginBuild.lifeFingerprint||'未知'))
   } catch (e) { log('统一互动后台启动失败：' + String(e?.message ?? e)) }
   instanceShutdown.register('interaction-scheduler',()=>interactionScheduler.closeAndWait())
   instanceShutdown.register('interaction-batcher',()=>interactionBatcher.closeAndWait())

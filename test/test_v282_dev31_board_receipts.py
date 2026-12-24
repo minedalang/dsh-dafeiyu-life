@@ -232,7 +232,7 @@ class PerBoardVision(unittest.TestCase):
             return original(draw,xy,text,*args,**kwargs)
         with patch.object(ImageDraw.ImageDraw,'text',capture):
             board=pv._make_preview_boards(items)[0]
-        self.assertEqual(texts,['R1C1 00:00','R1C2 00:01','R1C3 00:02','R1C4 00:03','R2C1 00:04'])
+        self.assertEqual(texts,['R1C1 00:00','R1C2 00:01','R1C3 00:02','R1C4 00:03','R2C1 00:04']+['NO FRAME']*3)
         self.assertEqual(board['tile_count'],5)
         self.assertEqual(board['grid_rows'],2)
 
@@ -710,11 +710,16 @@ class PerBoardVision(unittest.TestCase):
                         self.assertEqual(jpg.size,(384,222))
                     with Image.open(BytesIO(tail['bytes'])) as jpg:
                         self.assertEqual(jpg.size,(96*cols,74*rows))
-                    self.assertEqual(calls[12:],[f'R{i//cols+1}C{i%cols+1} {((12+i)*6)//60:02d}:{((12+i)*6)%60:02d}' for i in range(count)])
+                    self.assertEqual(calls[12:],[f'R{i//cols+1}C{i%cols+1} {((12+i)*6)//60:02d}:{((12+i)*6)%60:02d}' for i in range(count)]+['NO FRAME']*(rows*cols-count))
                     answer='\n'.join(f'R{i//cols+1}C{i%cols+1}：画面内容。' for i in range(count))
                     receipt,diagnostic,error=pv._parse_board_receipt(answer,tail)
                     self.assertIsNone(error,(diagnostic,answer))
                     self.assertEqual(receipt['status'],'analyzed')
+                    if count<rows*cols:
+                        extra=answer+f'\nR{count//cols+1}C{count%cols+1}：NO FRAME'
+                        _,diagnostic,error=pv._parse_board_receipt(extra,tail)
+                        self.assertEqual(diagnostic['reason'],'unknown-cell-id')
+                        self.assertEqual(error,'vision_board_grid_mismatch')
                     if count==2:
                         self.assertIn('[01:12]',receipt['description'])
                         self.assertIn('[01:18]',receipt['description'])

@@ -4046,7 +4046,9 @@ for(const [label,reply,expected] of [
 
 test('ordinary free motivation sees the actual scoped previous settlement before deciding, without a candidate menu',()=>temp(async dir=>{
  let clock=T,round=0,choiceCalls=0
+ const traces=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>clock})
  const r=rig(dir,{native:true,thoughtSupport:true,now:()=>clock,searchMemory:{
+  beginDecisionTrace:o=>traces.begin(o),
   invokeMotivation:async prompt=>{
    round++
    assert.match(prompt,/本轮已有生活候选初次筛选的实际情况：有后续可了解的生活机会/)
@@ -4076,6 +4078,12 @@ test('ordinary free motivation sees the actual scoped previous settlement before
  assert.equal((await r.planner.tick()).result,'voluntary-rest')
  assert.equal(round,3);assert.equal(choiceCalls,1)
  assert.deepEqual(r.calls,[]);assert.equal(r.planner.status().lifeRuns,4)
+ const runs=traces.list().runs
+ const delivery=runs.map(x=>x.thoughtFlow.events.find(e=>e.code==='history-delivered'))
+ assert.deepEqual(delivery.map(e=>e.contextSources),[['previous-life-choice'],['previous-life-choice','latest-non-choice'],[]])
+ assert.ok(delivery.every(e=>e.phase==='motivation'&&/^[a-f0-9]{16}$/.test(e.promptHash)))
+ assert.equal(new Set(delivery.map(e=>e.promptHash)).size,3)
+ assert.doesNotMatch(JSON.stringify(runs),/private-journal-reason|foreign-result|wrong-lane-result/)
 }))
 
 for(const scenario of ['quota','yield','generation','provider','choose-life','deadline','invalid','omitted-next'])test('free-thinking continuation respects original budget and execution boundary: '+scenario,()=>temp(async dir=>{
@@ -4209,4 +4217,53 @@ test('menu dispatch after a free choice anchors the ordinary interval at the rea
  assert.equal(calls,1);assert.equal(r.planner.status().lastAt,T+30000)
  clock=T+5*60_000
  assert.equal((await r.planner.tick()).skipped,'cooldown');assert.equal(calls,1)
+}))
+
+
+test('verified home experience can independently develop an earlier thought and later keep it without renewing its formation time',()=>temp(async dir=>{
+ let clock=T,post=0,firstRef,firstAt
+ const traces=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>clock})
+ const first='想起一片安静的森林',newThought='刚才的候选让我想到自然的多样性'
+ const r=rig(dir,{native:true,thoughtSupport:true,now:()=>clock,searchMemory:{
+  beginDecisionTrace:o=>traces.begin(o),invokeMotivation:async prompt=>{
+   if(!prompt.includes('verifiedExperience'))return JSON.stringify({next:'choose_life',current_thought:first})
+   post++
+   if(post===1){
+    assert.ok(prompt.includes(first));assert.match(prompt,/刚才的真实经历可以自然改变/)
+    const relation=prompt.match(/current_thought_from:"([a-f0-9]{16})"/)
+    assert.ok(relation);firstRef=relation[1]
+    assert.ok(prompt.includes(JSON.stringify({formedAt:new Date(T).toISOString(),elapsedMinutes:0})))
+    clock+=1000;firstAt=clock
+    return JSON.stringify({next:'think',current_thought:newThought,current_thought_from:firstRef})
+   }
+   assert.ok(prompt.includes(newThought))
+   assert.ok(prompt.includes(JSON.stringify({formedAt:new Date(firstAt).toISOString(),elapsedMinutes:0})))
+   return JSON.stringify({next:'rest',keep_current_thought:true})
+  }
+ },hostReply:()=>JSON.stringify({action:'browse_home',keep_current_thought:true})})
+ const result=await r.planner.tick();assert.equal(result.action,'browse_home')
+ assert.equal(post,2);assert.deepEqual(r.calls,['home'])
+ assert.equal(r.planner.inspectInstantThought().text,newThought)
+ assert.equal(r.planner.inspectInstantThought().at,firstAt)
+ const events=traces.list().runs[0].thoughtFlow.events
+ assert.ok(events.some(e=>e.code==='experience-delivered'&&e.phase==='experience'&&e.state==='complete'))
+ assert.ok(events.some(e=>e.kind==='instant-thought'&&e.semanticInstantRef===firstRef))
+ assert.ok(events.some(e=>e.code==='not-proposed-carried'&&e.kind==='free-motivation'))
+ assert.doesNotMatch(JSON.stringify(events),new RegExp(first+'|'+newThought))
+}))
+
+test('a late motivation response is recorded as discarded instead of voluntary thought or action',()=>temp(async dir=>{
+ let clock=T
+ const traces=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>clock})
+ const r=rig(dir,{native:true,thoughtSupport:true,now:()=>clock,searchMemory:{
+  beginDecisionTrace:o=>traces.begin(o),invokeMotivation:async()=>{clock+=120001;return JSON.stringify({next:'rest',current_thought:'不应保存的过期想法'})}
+ },hostReply:()=>assert.fail('late result cannot enter the action menu')})
+ await r.planner.tick()
+ const events=traces.list().runs[0].thoughtFlow.events
+ const discarded=events.find(e=>e.code==='response-discarded')
+ assert.equal(discarded?.reason,'scope-changed')
+ assert.ok(events.some(e=>e.type==='model-input'&&e.promptHash===discarded.promptHash))
+ assert.ok(!events.some(e=>e.code==='thinking-choice'||e.type==='model-output'))
+ assert.doesNotMatch(JSON.stringify(events),/不应保存的过期想法/)
+ assert.deepEqual(r.calls,[])
 }))

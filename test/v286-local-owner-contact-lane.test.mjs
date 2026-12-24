@@ -720,6 +720,7 @@ test('local free motivation receives local-only previous history and elapsed tim
  x.advance()
  assert.equal((await x.planner.tick()).result,'voluntary-rest')
  assert.equal(round,2);assert.equal(x.modelCalls,0);assert.equal(x.ownerCalls,0);assert.equal(x.planner.status().lifeRuns,2)
+ assert.deepEqual(x.traces.filter(e=>e.code==='history-delivered').map(e=>e.contextSources),[[],['previous-life-choice']])
 })
 
 test('local quiet Life explicitly enters deeper thought without any platform access',async t=>{

@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'vendor' / 'bilibili-mcp'))
 from preview_vision import _call_local_ollama
 
 class FakeReply:
@@ -143,6 +144,24 @@ class LlamaProbeTests(unittest.TestCase):
             if child.poll() is None: child.kill();child.wait()
 
 class NativeProductionAdapterTests(unittest.TestCase):
+    def load_native_mcp_fixture(self, tree, ns, funcs):
+        # The production adapter now pins verified account metadata even for
+        # the injected frame/restricted loopback paths. Exercise that actual
+        # context manager instead of replacing it with a no-op.
+        import ast
+        from contextlib import contextmanager
+        from read_action_gate import _account_scope
+        home=ns['_DUTY_HOME']
+        (home/'account-binding.json').write_text(json.dumps({'activeUid':'42','generation':1}),encoding='utf8')
+        (home/'bili_credential.json').write_text(json.dumps({'dedeuserid':'42','sessdata':'fixture-only'}),encoding='utf8')
+        async def unexpected_metadata(*args):
+            self.fail('the injected frame / loopback path must not make a new metadata request')
+        ns.update(contextmanager=contextmanager,_account_scope=_account_scope,
+                  get_cred=lambda:json.loads((home/'bili_credential.json').read_text(encoding='utf8')),
+                  _host_session_current=lambda _:True,_read_video_metadata=unexpected_metadata)
+        scope=next(x for x in tree.body if isinstance(x,ast.FunctionDef) and x.name=='_vision_sdk_metadata_scope')
+        exec(compile(ast.Module(body=[scope,*funcs],type_ignores=[]),'mcp-test','exec'),ns)
+
     def test_actual_adaptive_pipeline_uses_native_alias_and_original_evidence(self):
         from tempfile import TemporaryDirectory
         import adaptive_video as av
@@ -209,6 +228,23 @@ class NativeProductionAdapterTests(unittest.TestCase):
                 self.assertEqual(raw[0]['text'],response[1]['choices'][0]['message']['content'])
                 if status=='incomplete':self.assertNotIn('description',receipts[0])
 
+    def test_seven_frames_mark_canvas_padding_in_the_actual_native_prompt_without_weakening_grid(self):
+        from PIL import Image
+        items=[{'tile':Image.new('RGB',(96,54),'gray'),'second':i*6} for i in range(7)]
+        board=pv._make_preview_boards(items)[0]
+        for answer,expected in ((cells(7),'analyzed'),(cells(7)+'\nR2C4：NO FRAME','incomplete')):
+            with self.subTest(expected=expected),fake_llama([reply(answer)]) as (port,seen):
+                native=pv.NativeVisionSession(port,'a'*64,'qwen3.5-2b')
+                _,receipts=pv._analyze_local_storyboards([board],native.model,_lab_infer=native.infer)
+                self.assertEqual(len(seen),1)
+                text=seen[0][2]['messages'][0]['content'][0]['text']
+                self.assertIn('NO FRAME',text)
+                self.assertIn('最后一个格号是 R2C3',text)
+                self.assertEqual(receipts[0]['status'],expected)
+                if expected=='incomplete':
+                    self.assertEqual(receipts[0]['errorCode'],'vision_board_grid_mismatch')
+                    self.assertNotIn('description',receipts[0])
+
     def test_native_credentials_are_not_configurable_urls(self):
         for port,key,model in [(0,'a'*64,'qwen3.5-2b'),(1234,'http://example.com','qwen3.5-2b'),(1234,'a'*64,'../weights')]:
             with self.assertRaises(ValueError): pv.NativeVisionSession(port,key,model)
@@ -238,7 +274,7 @@ class NativeProductionAdapterTests(unittest.TestCase):
             finally: active.pop()
         with TemporaryDirectory() as home, fake_llama([reply(cells())]) as (port, seen), patch.object(av, 'acquire_adaptive_frames', side_effect=lambda *a, **kw: fake_frames([board(0)])), patch.object(pv, '_capture_actual_video_images', return_value=None):
             ns=dict(os=os,re=re,json=json,asyncio=asyncio,_guard=lambda *_:None,_DUTY_HOME=Path(home),_VISION_BVS_PER_RUN=set(),_owner_debug_stage=lambda *_:None,shared_read_budget=reserve,public_read_reservation=reserve,_record_production_vision_attempt=lambda *a:attempts.append(a),_MCP_SOURCE_SHA256=__import__('hashlib').sha256((Path(__file__).resolve().parents[1]/'vendor/bilibili-mcp/mcp_server.py').read_bytes()).hexdigest())
-            exec(compile(ast.Module(body=[fn],type_ignores=[]),'mcp-test','exec'),ns)
+            self.load_native_mcp_fixture(tree,ns,[fn])
             env=dict(BILI_VISION_ENABLED='1',BILI_VISION_MODE='independent_local',BILI_VISION_PROVIDER='llama.cpp',BILI_VISION_MODEL='qwen3.5:2b',BILI_MCP_TOOLS='bili_preview_vision',BILI_JS_MCP_ADAPTER='0',DSH_NATIVE_VISION_PORT=str(port),DSH_NATIVE_VISION_KEY='a'*64,DSH_NATIVE_VISION_MODEL='qwen3.5-2b')
             with patch.dict(os.environ,dict(env,DSH_NATIVE_VISION_KEY=''),clear=True):
                 out=json.loads(asyncio.run(ns['bili_preview_vision'](BV,perception_source='adaptive')))
@@ -263,7 +299,7 @@ class NativeProductionAdapterTests(unittest.TestCase):
         (state/'.bili-duty-video-vision.json').write_text(json.dumps({'enabled':True,'epoch':'test-epoch'}),encoding='utf8')
         selected = [False]
         ns = dict(os=os,re=re,json=json,asyncio=asyncio,_DUTY_HOME=state,_guard=lambda *_:None,_VISION_BVS_PER_RUN=set(),_selected_in_current_video_round=lambda bv:selected[0])
-        exec(compile(ast.Module(body=funcs,type_ignores=[]),'mcp-test','exec'),ns)
+        self.load_native_mcp_fixture(tree,ns,funcs)
         bv='BV1234567890'
         with fake_llama([(200,{'ok':True,'bvid':bv,'status':'analyzed'})]) as (port, seen), patch.dict(os.environ,dict(BILI_VISION_ENABLED='1',BILI_VISION_MODE='independent_native',BILI_DUTY_VIDEO_PICK_FLOW='1',DSH_NATIVE_ROUND_PORT=str(port),DSH_NATIVE_ROUND_TOKEN='a'*64),clear=True):
             invoke=lambda **kw:json.loads(asyncio.run(ns['bili_preview_vision'](bv,**kw)))

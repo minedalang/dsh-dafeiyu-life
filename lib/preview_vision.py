@@ -484,6 +484,9 @@ def _make_preview_boards(items, tiles_per_board=12):
             canvas.paste(item['tile'],(left,top))
             second=item['second']
             paint.text((left+4,top+h+2),f'R{idx//cols+1}C{idx%cols+1} {int(second//60):02d}:{int(second%60):02d}',fill=(250,250,250))
+        for idx in range(len(chunk),rows*cols):
+            left=(idx%cols)*w;top=(idx//cols)*(h+20)
+            paint.text((left+4,top+h+2),'NO FRAME',fill=(250,250,250))
         output=BytesIO();canvas.save(output,format='JPEG',quality=84,optimize=True)
         boards.append({'second':chunk[0]['second'],'bytes':output.getvalue(),
                        'rank':len(boards),'tile_count':len(chunk),'grid_cols':cols,'grid_rows':rows,
@@ -828,7 +831,9 @@ def _call_local_ollama(frames, model, *, image_source='B站低清预览', _lab_t
         if board_mode:
             cols=int(frame.get('grid_cols') or 4)
             grid='\n'.join(' '.join(f'R{j//cols+1}C{j%cols+1}' for j in range(start,min(start+cols,len(at)))) for start in range(0,len(at),cols))
-            notes.append(f'分镜图{frame.get("rank",i)+1}：本张共{len(at)}格，实际布局为{int(frame.get("grid_rows") or 3)}行×{cols}列。只使用以下真实编号，每个编号单独一行，直接写 R1C1：描述 这样的格式，不写“格号：”；程序会绑定实际采样时刻。\n{grid}\n最后一个格号是 R{(len(at)-1)//cols+1}C{(len(at)-1)%cols+1}，不要继续编列号。只描述本张分镜。')
+            rows=int(frame.get('grid_rows') or 3)
+            padding=' 画布中标注 NO FRAME 的位置没有实际采样帧，不属于下列真实格号。' if rows*cols>len(at) else ''
+            notes.append(f'分镜图{frame.get("rank",i)+1}：本张共{len(at)}格，实际布局为{rows}行×{cols}列。{padding}只使用以下真实编号，每个编号单独一行，直接写 R1C1：描述 这样的格式，不写“格号：”；程序会绑定实际采样时刻。\n{grid}\n最后一个格号是 R{(len(at)-1)//cols+1}C{(len(at)-1)%cols+1}，不要继续编列号。只描述本张分镜。')
         else:
             notes.append(f'分镜图{i+1}：包含视频时刻 {at} 秒')
     note='\n'.join(notes)
