@@ -1253,17 +1253,20 @@ def _make_storyboards(items):
         tile_w=chunk[0]['image'].width
         tile_height=chunk[0]['image'].height
         tile_h=tile_height+20
-        grid=Image.new('RGB',(4*tile_w,3*tile_h),(19,23,30))
+        # Keep full boards 4×3; short tails match their actual physical grid.
+        cols=min(4,len(chunk))
+        rows=math.ceil(len(chunk)/cols)
+        grid=Image.new('RGB',(cols*tile_w,rows*tile_h),(19,23,30))
         paint=ImageDraw.Draw(grid)
         for j,item in enumerate(chunk):
-            x=(j%4)*tile_w;y=(j//4)*tile_h
+            x=(j%cols)*tile_w;y=(j//cols)*tile_h
             grid.paste(item['image'],(x,y))
             t=item['second']
-            paint.text((x+5,y+tile_height+2), f'R{j//4+1}C{j%4+1} {int(t//60):02d}:{int(t%60):02d}',fill=(247,247,247))
+            paint.text((x+5,y+tile_height+2), f'R{j//cols+1}C{j%cols+1} {int(t//60):02d}:{int(t%60):02d}',fill=(247,247,247))
         out=BytesIO();grid.save(out,format='JPEG',quality=86,optimize=True)
         output.append({'second':chunk[0]['second'],'bytes':out.getvalue(),
                        'rank':len(output),'tile_times':[x['second'] for x in chunk],
-                       'tile_count':len(chunk),'grid_cols':4,'grid_rows':math.ceil(len(chunk)/4)})
+                       'tile_count':len(chunk),'grid_cols':cols,'grid_rows':rows})
     return output
 
 

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
-import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
+import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {projectInnerLifeReceipt} from '../lib/life-decision-trace.mjs'
@@ -701,6 +701,27 @@ test('local mixed Life free thought continues and rests without calling owner or
  assert.equal(x.modelCalls,0);assert.equal(x.ownerCalls,0);assert.equal(x.planner.status().lifeRuns,2)
  assert.ok(x.traces.some(x=>x.kind==='instant-thought'&&x.code==='released'&&x.reason==='focus-not-renewed'))
 })
+test('local free motivation receives local-only previous history and elapsed time before rest',async t=>{
+ let round=0
+ const x=plannerFixture(t,{extra:{invokeMotivation:async p=>{
+  round++
+  assert.match(p,/本轮已有生活候选初次筛选的实际情况：有后续可了解的生活机会/)
+  assert.doesNotMatch(p,/【本轮真正允许的动作|"action":"talk_to_owner"|platform-only-result|foreign-result|private-journal-reason/)
+  if(round===1)assert.doesNotMatch(p,/上一次同作用域已结算的生活选择/)
+  else assert.ok(p.includes(JSON.stringify({previousAction:'skip',previousResult:'voluntary-rest',previousAt:new Date(NOW).toISOString(),elapsedMinutes:6})),p)
+  return JSON.stringify({next:'rest'})
+ }},answer:()=>assert.fail('rest never calls the menu')})
+ assert.equal((await x.planner.tick()).result,'voluntary-rest')
+ const file=join(x.dir,'autonomous-planner.json'),journal=JSON.parse(readFileSync(file,'utf8'))
+ journal.recent.push(
+   {at:NOW+1000,accountTag:SCOPE,localLife:false,action:'skip',result:'platform-only-result',lifeChoice:true,reason:'private-journal-reason'},
+   {at:NOW+2000,accountTag:'c'.repeat(16),localLife:true,action:'skip',result:'foreign-result',lifeChoice:true})
+ writeFileSync(file,JSON.stringify(journal))
+ x.advance()
+ assert.equal((await x.planner.tick()).result,'voluntary-rest')
+ assert.equal(round,2);assert.equal(x.modelCalls,0);assert.equal(x.ownerCalls,0);assert.equal(x.planner.status().lifeRuns,2)
+})
+
 test('local quiet Life explicitly enters deeper thought without any platform access',async t=>{
  let n=0
  const x=plannerFixture(t,{ready:false,extra:{invokeMotivation:()=>assert.fail('quiet entry keeps old single direction choice')},answer:p=>{

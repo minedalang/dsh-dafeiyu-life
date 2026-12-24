@@ -1591,7 +1591,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code thoughtLinkEvidence | lib/management-console.js | retained-thought-lifecycle
 
 %% 意愿优先与生活流正式开发交付：普通平台及纯本地混合入口共用原额度内独立意愿；完全核验组合回执接续；既有 SSE 独立刷新。
-  voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；未给菜单；仅私域｜即时与长期均可独立去留；结算后刷新实际选择快照"]
+  voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；同域已结算选择、真实经过时间与机会是否存在；未给行为菜单或目标；仅私域｜自由去留、结算后刷新选择快照"]
   freeThoughtLoopNow["阶段二：显式自愿思考｜原模型/额度/时窗/scope｜rest 原原因类别"]
   voluntaryMotivationNow --> freeThoughtLoopNow
   freeThoughtLoopNow -->|think：再次核验| voluntaryMotivationNow
@@ -1650,6 +1650,9 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 
 %% @code freeThinkingCheckpointNow | lib/instant-thought-recovery.mjs | const saveContinuation=
 %% @code freeThinkingCheckpointNow | lib/autonomous-planner.mjs | const noteLifeModelDispatch=
+
+%% 阶段性修正：沿原调度结算历史；不将历史变成当前意愿或授权。
+%% @code voluntaryMotivationNow | lib/autonomous-planner.mjs | const priorLifeChoiceContext=
 ```
 
 ## 二、八类候选细目
@@ -2793,7 +2796,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code thoughtLinkEvidence | lib/management-console.js | retained-thought-lifecycle
 
 %% 意愿优先与生活流正式开发交付：普通平台及纯本地混合入口共用原额度内独立意愿；完全核验组合回执接续；既有 SSE 独立刷新。
-  voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；未给菜单；仅私域｜即时与长期均可独立去留；结算后刷新实际选择快照"]
+  voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；同域已结算选择、真实经过时间与机会是否存在；未给行为菜单或目标；仅私域｜自由去留、结算后刷新选择快照"]
   freeThoughtLoopNow["阶段二：显式自愿思考｜原模型/额度/时窗/scope｜rest 原原因类别"]
   voluntaryMotivationNow --> freeThoughtLoopNow
   freeThoughtLoopNow -->|think：再次核验| voluntaryMotivationNow
@@ -2852,6 +2855,9 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 
 %% @code freeThinkingCheckpointNow | lib/instant-thought-recovery.mjs | const saveContinuation=
 %% @code freeThinkingCheckpointNow | lib/autonomous-planner.mjs | const noteLifeModelDispatch=
+
+%% 阶段性修正：沿原调度结算历史；不将历史变成当前意愿或授权。
+%% @code voluntaryMotivationNow | lib/autonomous-planner.mjs | const priorLifeChoiceContext=
 ```
 
 ## 三、可信回执与记忆闭环
@@ -4165,7 +4171,7 @@ scopedWatch134 --> outbox
 %% @code thoughtLinkEvidence | lib/management-console.js | retained-thought-lifecycle
 
 %% 意愿优先与生活流正式开发交付：普通平台及纯本地混合入口共用原额度内独立意愿；完全核验组合回执接续；既有 SSE 独立刷新。
-  voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；未给菜单；仅私域｜即时与长期均可独立去留；结算后刷新实际选择快照"]
+  voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；同域已结算选择、真实经过时间与机会是否存在；未给行为菜单或目标；仅私域｜自由去留、结算后刷新选择快照"]
   freeThoughtLoopNow["阶段二：显式自愿思考｜原模型/额度/时窗/scope｜rest 原原因类别"]
   voluntaryMotivationNow --> freeThoughtLoopNow
   freeThoughtLoopNow -->|think：再次核验| voluntaryMotivationNow
@@ -4224,6 +4230,9 @@ scopedWatch134 --> outbox
 
 %% @code freeThinkingCheckpointNow | lib/instant-thought-recovery.mjs | const saveContinuation=
 %% @code freeThinkingCheckpointNow | lib/autonomous-planner.mjs | const noteLifeModelDispatch=
+
+%% 阶段性修正：沿原调度结算历史；不将历史变成当前意愿或授权。
+%% @code voluntaryMotivationNow | lib/autonomous-planner.mjs | const priorLifeChoiceContext=
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -5381,7 +5390,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code thoughtLinkEvidence | lib/management-console.js | retained-thought-lifecycle
 
 %% 意愿优先与生活流正式开发交付：普通平台及纯本地混合入口共用原额度内独立意愿；完全核验组合回执接续；既有 SSE 独立刷新。
-  voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；未给菜单；仅私域｜即时与长期均可独立去留；结算后刷新实际选择快照"]
+  voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；同域已结算选择、真实经过时间与机会是否存在；未给行为菜单或目标；仅私域｜自由去留、结算后刷新选择快照"]
   freeThoughtLoopNow["阶段二：显式自愿思考｜原模型/额度/时窗/scope｜rest 原原因类别"]
   voluntaryMotivationNow --> freeThoughtLoopNow
   freeThoughtLoopNow -->|think：再次核验| voluntaryMotivationNow
@@ -5440,4 +5449,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 
 %% @code freeThinkingCheckpointNow | lib/instant-thought-recovery.mjs | const saveContinuation=
 %% @code freeThinkingCheckpointNow | lib/autonomous-planner.mjs | const noteLifeModelDispatch=
+
+%% 阶段性修正：沿原调度结算历史；不将历史变成当前意愿或授权。
+%% @code voluntaryMotivationNow | lib/autonomous-planner.mjs | const priorLifeChoiceContext=
 ```

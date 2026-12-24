@@ -469,10 +469,12 @@ def _make_preview_boards(items, tiles_per_board=12):
     """Repack videoshot JPEGs without changing the original sampled frame budget."""
     from PIL import Image, ImageDraw
     tiles_per_board=_preview_board_tile_count(tiles_per_board)
-    cols={4:2,6:3,12:4}[tiles_per_board]
+    max_cols={4:2,6:3,12:4}[tiles_per_board]
     boards=[]
     for offset in range(0,len(items),tiles_per_board):
         chunk=items[offset:offset+tiles_per_board]
+        # Do not present empty columns as cells on a short single-row tail.
+        cols=min(max_cols,len(chunk))
         w,h=chunk[0]['tile'].size
         rows=(len(chunk)+cols-1)//cols
         canvas=Image.new('RGB',(w*cols,(h+20)*rows),(20,23,29))

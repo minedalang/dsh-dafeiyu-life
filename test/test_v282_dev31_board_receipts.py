@@ -685,6 +685,44 @@ class PerBoardVision(unittest.TestCase):
         board=pv._make_preview_boards(items[:6],6)[0]
         self.assertEqual((board['grid_rows'],board['grid_cols'],board['tile_count']),(2,4,6))
 
+    def test_short_tail_boards_have_only_actual_columns_and_no_empty_rows(self):
+        from PIL import Image, ImageDraw
+        from io import BytesIO
+        import adaptive_video as av
+        calls=[]
+        original=ImageDraw.ImageDraw.text
+        def record(self,xy,text,*args,**kwargs):
+            calls.append(text)
+            return original(self,xy,text,*args,**kwargs)
+        for count in range(1,13):
+            items=[{'tile':Image.new('RGB',(96,54),'gray'),'image':Image.new('RGB',(96,54),'gray'),'second':i*6} for i in range(12+count)]
+            for make in (pv._make_preview_boards,av._make_storyboards):
+                with self.subTest(count=count,make=make.__name__):
+                    calls.clear()
+                    with patch.object(ImageDraw.ImageDraw,'text',record):
+                        full,tail=make(items)
+                    cols=min(4,count)
+                    rows=(count+cols-1)//cols
+                    self.assertEqual((full['grid_cols'],full['grid_rows'],full['tile_count']),(4,3,12))
+                    self.assertEqual((tail['grid_cols'],tail['grid_rows'],tail['tile_count']),(cols,rows,count))
+                    self.assertEqual(full['tile_times']+tail['tile_times'],[i*6 for i in range(12+count)])
+                    with Image.open(BytesIO(full['bytes'])) as jpg:
+                        self.assertEqual(jpg.size,(384,222))
+                    with Image.open(BytesIO(tail['bytes'])) as jpg:
+                        self.assertEqual(jpg.size,(96*cols,74*rows))
+                    self.assertEqual(calls[12:],[f'R{i//cols+1}C{i%cols+1} {((12+i)*6)//60:02d}:{((12+i)*6)%60:02d}' for i in range(count)])
+                    answer='\n'.join(f'R{i//cols+1}C{i%cols+1}：画面内容。' for i in range(count))
+                    receipt,diagnostic,error=pv._parse_board_receipt(answer,tail)
+                    self.assertIsNone(error,(diagnostic,answer))
+                    self.assertEqual(receipt['status'],'analyzed')
+                    if count==2:
+                        self.assertIn('[01:12]',receipt['description'])
+                        self.assertIn('[01:18]',receipt['description'])
+                        wrong=answer+'\nR1C3：不存在的画面。\nR1C4：不存在的画面。'
+                        _,diagnostic,error=pv._parse_board_receipt(wrong,tail)
+                        self.assertEqual(diagnostic['reason'],'unknown-cell-id')
+                        self.assertEqual(error,'vision_board_grid_mismatch')
+
     def test_rc2_invalid_extra_grid_stays_invalid(self):
         board={'second':10,'tile_times':list(range(10,22)),'grid_cols':4,'grid_rows':3}
         valid=self.render_board(board)

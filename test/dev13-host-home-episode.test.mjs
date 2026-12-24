@@ -4044,6 +4044,40 @@ for(const [label,reply,expected] of [
  assert.doesNotMatch(JSON.stringify({ledger,trace,diary}),/私密内容|secret 1234567/)
 }))
 
+test('ordinary free motivation sees the actual scoped previous settlement before deciding, without a candidate menu',()=>temp(async dir=>{
+ let clock=T,round=0,choiceCalls=0
+ const r=rig(dir,{native:true,thoughtSupport:true,now:()=>clock,searchMemory:{
+  invokeMotivation:async prompt=>{
+   round++
+   assert.match(prompt,/本轮已有生活候选初次筛选的实际情况：有后续可了解的生活机会/)
+   assert.doesNotMatch(prompt,/【本轮真正允许的动作|"action":"browse_home"|foreign-result|wrong-lane-result|private-journal-reason/)
+   if(round===1)assert.doesNotMatch(prompt,/上一次同作用域已结算的生活选择/)
+   else{
+    assert.ok(prompt.includes(JSON.stringify({previousAction:'skip',previousResult:'voluntary-rest',previousAt:new Date(clock-360000).toISOString(),elapsedMinutes:6})),prompt)
+    if(round===2)assert.match(prompt,/最近一次未形成有效生活选择的记录[^\n]*"previousResult":"model-call-failed"/)
+    else assert.doesNotMatch(prompt,/最近一次未形成有效生活选择的记录/)
+   }
+   return JSON.stringify({next:round===3?'choose_life':'rest'})
+  }
+ },hostReply:prompt=>{choiceCalls++;assert.match(prompt,/【本轮真正允许的动作/);return JSON.stringify({action:'skip'})}})
+ assert.equal((await r.planner.tick()).result,'voluntary-rest')
+ const file=join(dir,'autonomous-planner.json'),journal=JSON.parse(readFileSync(file,'utf8'))
+ // Synthetic diagnostics are scoped exactly like persisted records; neither a
+ // different account nor a local lane can become platform Life history.
+ journal.recent.push(
+   {at:T+1000,accountTag:scope,localLife:false,action:'unavailable',result:'model-call-failed',lifeChoice:false,reason:'private-journal-reason'},
+   {at:T+2000,accountTag:scope,localLife:true,action:'skip',result:'wrong-lane-result',lifeChoice:true},
+   {at:T+3000,accountTag:'b'.repeat(16),localLife:false,action:'skip',result:'foreign-result',lifeChoice:true})
+ writeFileSync(file,JSON.stringify(journal))
+ clock+=360000
+ assert.equal((await r.planner.tick()).result,'voluntary-rest')
+ assert.equal(choiceCalls,0)
+ clock+=360000
+ assert.equal((await r.planner.tick()).result,'voluntary-rest')
+ assert.equal(round,3);assert.equal(choiceCalls,1)
+ assert.deepEqual(r.calls,[]);assert.equal(r.planner.status().lifeRuns,4)
+}))
+
 for(const scenario of ['quota','yield','generation','provider','choose-life','deadline','invalid','omitted-next'])test('free-thinking continuation respects original budget and execution boundary: '+scenario,()=>temp(async dir=>{
  let calls=0,choices=0,clock=T,generation=1,allowedYield=false
  const first='思考树叶的形状'
