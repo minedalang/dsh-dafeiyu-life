@@ -213,3 +213,82 @@ test('ending current attention keeps only previously authorized history within o
  now+=7*86400000
  assert.equal(recovery.readHistory(row.ref),null)
 })
+
+test('continuation checkpoint stores no private text, independently expires and clears across identity changes',t=>{
+ const dataDir=fixture(t),p=join(dataDir,'instant-thought-recovery','continuation.json')
+ let at=Date.now(),identity='a'.repeat(64)
+ const create=()=>createInstantThoughtRecovery({dataDir,getIdentity:()=>identity,now:()=>at})
+ const r=create()
+ assert.ok(r.saveContinuation(identity,'experience'))
+ assert.deepEqual(Object.keys(JSON.parse(readFileSync(p,'utf8'))).sort(),['at','identity','phase','version'])
+ assert.ok(r.remove());assert.deepEqual(create().readContinuation(),{at,phase:'experience'})
+ identity=null;assert.equal(create().readContinuation(),null);assert.ok(existsSync(p))
+ identity='b'.repeat(64);assert.equal(create().readContinuation(),null);assert.ok(!existsSync(p))
+ assert.ok(r.saveContinuation(identity,'solitude'))
+ assert.ok(!r.settleContinuation('a'.repeat(64)));assert.ok(r.readContinuation())
+ assert.ok(r.settleContinuation(identity));assert.equal(create().readContinuation(),null)
+ assert.ok(r.saveContinuation(identity,'motivation'));at+=7*86400000
+ assert.equal(create().readContinuation(),null);assert.ok(!existsSync(p))
+ assert.ok(r.saveContinuation(identity,'motivation'));identity=false
+ assert.equal(create().readContinuation(),null);assert.ok(!existsSync(p))
+})
+
+for(const lane of ['platform','local'])test('explicit think without a thought survives a new process, ordinary interval and rest: '+lane,async t=>{
+ const {spawnSync}=await import('node:child_process')
+ const dir=fixture(t),start=new Date(2026,11,11,12).getTime()
+ const program=`
+ import assert from 'node:assert/strict'
+ import {createAutonomousPlanner} from './lib/autonomous-planner.mjs'
+ import {createLifeOpportunities} from './lib/life-opportunities.mjs'
+ const [dataDir,stage,stamp,lane]=process.argv.slice(1),scope='a'.repeat(16),identity='c'.repeat(64)
+ let clock=Number(stamp),calls=0,yielding=false
+ const now=()=>clock,local=lane==='local',cfg={masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active',homeRecommendationsEnabled:false,ownerSpontaneousChatEnabled:true,mainSessionId:'owner-session',autonomousPlannerDailyLimit:24,autonomousPlannerMinutes:5,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24}
+ const ledger=createLifeOpportunities({stateDir:dataDir,getAccountTag:()=>scope,getThoughtScope:()=>scope,getCredential:()=>null,now})
+ const traces=[]
+ const noTool=()=>assert.fail('thinking/rest is not an action or platform read')
+ const planner=createAutonomousPlanner({dataDir,now,getConfig:()=>cfg,getLifeAccountTag:()=>scope,getLifeAccountGeneration:()=>1,getInstantThoughtRecoveryScope:()=>identity,
+ isLocalOwnerMode:()=>local,getLocalOwnerScope:()=>scope,isLocalOwnerSessionCurrent:s=>local&&s===scope,
+ getOwnerChatReadiness:()=>({eligible:true,idleEligible:true,mainAvailable:true,idleSourceKey:'fixture-idle'}),
+ getRetainedThoughts:ledger.retainedThoughts,hasRetainedThoughts:ledger.hasRetainedThoughts,updateRetainedThoughts:ledger.updateThoughts,
+ getLifeEvents:()=>[],getLifeEventStatus:()=>({}),getTodos:()=>[],executeRead:noTool,updateTodo:noTool,reflect:noTool,runOwnerChat:noTool,
+ getLifeVoice:()=> '同一角色',shouldYieldContinuation:()=>yielding,beginDecisionTrace:()=>({id:'trace-test',step:(type,fields)=>traces.push({type,...fields}),finish:()=>{}}),
+ invokeModel:noTool,invokeMotivation:async p=>{
+  calls++
+  if(stage==='create'){
+   assert.doesNotMatch(p,/上次自主思考的接续/)
+   clock+=30000
+   if(calls===2)yielding=true
+   return JSON.stringify({next:'think'})
+  }
+  if(stage==='rest')assert.match(p,/上次自主思考的接续/)
+  else assert.doesNotMatch(p,/上次自主思考的接续/)
+  return JSON.stringify({next:'rest',restReasonCode:'need-rest'})
+ }})
+ const result=await planner.tick()
+ console.log(JSON.stringify({result,calls,lastAt:planner.status().lastAt,lifeRuns:planner.status().lifeRuns,traces}))
+ `
+ const run=(stage,stamp)=>{const r=spawnSync(process.execPath,['--input-type=module','-e',program,dir,stage,String(stamp),lane],{cwd:new URL('..',import.meta.url),encoding:'utf8'});assert.equal(r.status,0,r.stderr+'\n'+r.stdout);return JSON.parse(r.stdout.trim().split('\n').at(-1))}
+ const first=run('create',start)
+ assert.equal(first.result.result,'free-thinking-paused',JSON.stringify(first))
+ assert.equal(first.calls,2);assert.equal(first.lifeRuns,2);assert.equal(first.lastAt,start+30000)
+ const marker=join(dir,'instant-thought-recovery','continuation.json')
+ assert.ok(existsSync(marker));assert.ok(!existsSync(join(dir,'instant-thought-recovery','current.json')))
+ const early=run('early',start+300000);assert.equal(early.result.skipped,'cooldown');assert.equal(early.calls,0)
+ const rest=run('rest',start+330000);assert.equal(rest.calls,1);assert.equal(rest.result.result,'voluntary-rest');assert.equal(rest.result.restReasonCode,'need-rest')
+ assert.ok(rest.traces.some(x=>x.kind==='free-motivation'&&x.code==='thinking-resumed'));assert.equal(rest.lifeRuns,3);assert.ok(!existsSync(marker))
+ const later=run('later',start+630000);assert.equal(later.calls,1);assert.equal(later.result.result,'voluntary-rest')
+ assert.ok(!later.traces.some(x=>x.code==='thinking-resumed'))
+})
+
+
+test('existing retention sweeps the no-text continuation even without a planner wake',async t=>{
+ const {pruneRuntimeLogs}=await import('../lib/runtime-log-retention.mjs')
+ const {utimesSync}=await import('node:fs')
+ const dataDir=fixture(t),at=Date.now(),key='a'.repeat(64),r=createInstantThoughtRecovery({dataDir,getIdentity:()=>key,now:()=>at})
+ assert.ok(r.saveContinuation(key,'motivation'))
+ assert.ok(r.save({text:'现有念头',at,ref:'1'.repeat(16),phase:'choice'}))
+ const p=join(dataDir,'instant-thought-recovery','continuation.json')
+ const past=new Date(at-8*86400000);utimesSync(p,past,past)
+ assert.equal(pruneRuntimeLogs(dataDir,{now:at}).failed,0)
+ assert.ok(!existsSync(p));assert.ok(r.read())
+})

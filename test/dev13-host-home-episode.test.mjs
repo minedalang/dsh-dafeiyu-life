@@ -4134,3 +4134,45 @@ test('explicit free-motivation deepen uses the original private model without a 
  assert.equal(result.result,'inner-life-considered',JSON.stringify(result));assert.equal(free,1);assert.equal(privateCalls,2)
  assert.equal(r.external,0);assert.equal(r.planner.status().lifeRuns,3)
 }))
+
+test('verified behavior feedback pauses explicitly requested thought and resumes on another normal wake without replaying the tool',()=>temp(async dir=>{
+ let post=0,clock=T,yielding=false
+ const identity='f'.repeat(64),now=()=>clock
+ const traces=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now})
+ const first=rig(dir,{native:true,thoughtSupport:true,now,searchMemory:{
+  getInstantThoughtRecoveryScope:()=>identity,beginDecisionTrace:o=>traces.begin(o),shouldYieldContinuation:()=>yielding,
+  invokeMotivation:async p=>{
+   if(!p.includes('verifiedExperience'))return '{}'
+   post++;assert.match(p,/真实首页候选/)
+   yielding=true
+   return JSON.stringify({next:'think'})
+  }
+ }})
+ const result=await first.planner.tick()
+ assert.equal(result.action,'browse_home',JSON.stringify(result));assert.equal(post,1)
+ assert.deepEqual(first.calls,['home']);assert.equal(result.continuation.reason,'social-attention-yield')
+ assert.ok(existsSync(join(dir,'instant-thought-recovery','continuation.json')))
+ const before=first.store.continuations()[0]
+ clock+=5*60_000
+ let resumed=0
+ const second=rig(dir,{native:true,thoughtSupport:true,now,searchMemory:{
+  getInstantThoughtRecoveryScope:()=>identity,beginDecisionTrace:o=>traces.begin(o),
+  invokeMotivation:async p=>{resumed++;assert.match(p,/上次自主思考的接续/);return JSON.stringify({next:'rest',restReasonCode:'not-now'})}
+ },hostReply:()=>assert.fail('resuming a thought cannot automatically replay the action')})
+ const rest=await second.planner.tick()
+ assert.equal(rest.result,'voluntary-rest',JSON.stringify(rest));assert.equal(resumed,1)
+ assert.deepEqual(second.calls,[]);assert.equal(second.store.continuations()[0]?.id,before?.id)
+ assert.ok(!existsSync(join(dir,'instant-thought-recovery','continuation.json')))
+ assert.ok(traces.list().runs.some(r=>r.thoughtFlow.events.some(e=>e.code==='thinking-resumed')))
+}))
+
+test('menu dispatch after a free choice anchors the ordinary interval at the real model start',()=>temp(async dir=>{
+ let clock=T,calls=0
+ const r=rig(dir,{native:true,thoughtSupport:true,now:()=>clock,searchMemory:{
+  invokeMotivation:async()=>{clock+=30000;return JSON.stringify({next:'choose_life'})}
+ },hostReply:()=>{calls++;return JSON.stringify({action:'skip'})}})
+ assert.equal((await r.planner.tick()).result,'voluntary-rest')
+ assert.equal(calls,1);assert.equal(r.planner.status().lastAt,T+30000)
+ clock=T+5*60_000
+ assert.equal((await r.planner.tick()).skipped,'cooldown');assert.equal(calls,1)
+}))
