@@ -686,3 +686,40 @@ test('local menu-free long-only motivation is committed, carried privately, and 
  assert.deepEqual(x.ledger.retainedThoughts(SCOPE),[])
  assert.doesNotMatch(JSON.stringify(x.traces),new RegExp(idea+'|'+revised+'|'+id))
 })
+
+test('local mixed Life free thought continues and rests without calling owner or the action choice',async t=>{
+ let n=0
+ const thought='突然想起安静的海边'
+ const x=plannerFixture(t,{extra:{invokeMotivation:async p=>{
+  n++
+  if(n===1)return JSON.stringify({next:'think',current_thought:thought})
+  assert.ok(p.includes(thought));return JSON.stringify({next:'rest'})
+ }},answer:()=>assert.fail('no local menu invocation after explicitly resting')})
+ const result=await x.planner.tick()
+ assert.equal(result.result,'voluntary-rest',JSON.stringify(result));assert.equal(n,2)
+ assert.equal(x.modelCalls,0);assert.equal(x.ownerCalls,0);assert.equal(x.planner.status().lifeRuns,2)
+ assert.ok(x.traces.some(x=>x.kind==='instant-thought'&&x.code==='released'&&x.reason==='focus-not-renewed'))
+})
+test('local quiet Life explicitly enters deeper thought without any platform access',async t=>{
+ let n=0
+ const x=plannerFixture(t,{ready:false,extra:{invokeMotivation:()=>assert.fail('quiet entry keeps old single direction choice')},answer:p=>{
+  n++
+  if(n===1)return JSON.stringify({action:'consider_inner_life',deepen_inner_life:true,current_thought:'喜欢听海浪'})
+  if(n===2){assert.ok(p.includes('喜欢听海浪'));return JSON.stringify({action:'consider_inner_life',next:'think',current_thought:'想起浪声留在耳边'})}
+  assert.equal(n,3);assert.ok(p.includes('想起浪声留在耳边'));return JSON.stringify({action:'consider_inner_life',next:'rest'})
+ }})
+ const result=await x.planner.tick()
+ assert.equal(result.result,'inner-life-considered',JSON.stringify(result));assert.equal(n,3)
+ assert.equal(x.ownerCalls,0);assert.equal(x.planner.status().lifeRuns,3)
+})
+
+test('local mixed free-thinking explicitly deepens without selecting an outside action',async t=>{
+ let free=0,privateCalls=0
+ const x=plannerFixture(t,{extra:{invokeMotivation:async()=>{free++;return JSON.stringify({next:'deepen',current_thought:'自然地想想落叶'})}},answer:p=>{
+  assert.match(p,/^【Life 自主选择后的私域独处】/);assert.ok(p.includes('自然地想想落叶'))
+  privateCalls++;return JSON.stringify({action:'consider_inner_life',next:privateCalls===1?'think':'rest',keep_current_thought:true})
+ }})
+ const result=await x.planner.tick()
+ assert.equal(result.result,'inner-life-considered',JSON.stringify(result));assert.equal(free,1);assert.equal(privateCalls,2)
+ assert.equal(x.ownerCalls,0);assert.equal(x.planner.status().lifeRuns,3)
+})

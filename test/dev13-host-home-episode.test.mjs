@@ -3981,3 +3981,124 @@ test('retained provenance can cite an offered earlier focus but never resurrect 
  assert.equal(r.planner.inspectInstantThought().state,'released')
  assert.equal(r.store.retainedThoughts(scope)[0].text,'愿意随生活改变自己的想法')
 }))
+
+test('continuous menu-free thinking commits actual thought and emotion, follows explicit stay, then rests without a menu or tool',()=>temp(async dir=>{
+ const {createEmotionalState}=await import('../lib/emotional-state.mjs')
+ const emotions=createEmotionalState({dataDir:dir,now:()=>T})
+ const traces=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ const first='自在地想起傍晚的森林',second='想想风声为何让我平静'
+ let calls=0,ref
+ const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
+  beginDecisionTrace:o=>traces.begin(o),getLifeState:()=>emotions.snapshot({includeHistory:false}),
+  recordLifePrivateFeeling:({feeling,eventKey,isCurrent})=>{assert.ok(isCurrent());return emotions.update({...feeling,eventKey})},
+  invokeMotivation:async prompt=>{
+   calls++;assert.doesNotMatch(prompt,/"action":"browse_home"/)
+   if(calls===1)return JSON.stringify({next:'think',current_thought:first,mood_update:{mood:'calm',intensity:2}})
+   if(calls===2){
+    assert.ok(prompt.includes(first));assert.match(prompt,/"mood":"calm"/)
+    ref=r.planner.inspectInstantThought({includeReference:true}).ref
+    return JSON.stringify({next:'think',current_thought:second,current_thought_from:ref})
+   }
+   if(calls===3){assert.ok(prompt.includes(second));return JSON.stringify({next:'think',keep_current_thought:true})}
+   assert.equal(calls,4);assert.ok(prompt.includes(second));return JSON.stringify({next:'rest'})
+  }
+ },hostReply:()=>assert.fail('free rest cannot dispatch an action menu')})
+ const result=await r.planner.tick()
+ assert.equal(result.result,'voluntary-rest',JSON.stringify(result));assert.equal(calls,4)
+ assert.equal(r.modelCalls,0);assert.deepEqual(r.calls,[]);assert.equal(r.planner.status().lifeRuns,4)
+ assert.equal(r.planner.inspectInstantThought().state,'released')
+ const flow=traces.list().runs[0].thoughtFlow.events
+ assert.ok(flow.some(x=>x.semanticInstantRef===ref))
+ assert.ok(flow.some(x=>x.kind==='free-motivation'&&x.selection==='rest'))
+ assert.ok(flow.some(x=>x.kind==='free-private-feeling'&&x.code==='recorded'))
+ assert.doesNotMatch(JSON.stringify(traces.list()),/自在地想起|风声为何/)
+}))
+
+for(const scenario of ['quota','yield','generation','provider','choose-life','deadline','invalid','omitted-next'])test('free-thinking continuation respects original budget and execution boundary: '+scenario,()=>temp(async dir=>{
+ let calls=0,choices=0,clock=T,generation=1,allowedYield=false
+ const first='思考树叶的形状'
+ const r=innerLifeRig(dir,{seed:false,limit:scenario==='quota'?2:12,extra:{
+  getLifeAccountGeneration:()=>generation,now:()=>clock,
+  getOwnerChatReadiness:()=>({eligible:true,idleEligible:true,mainAvailable:true}),
+  shouldYieldContinuation:()=>allowedYield,
+  invokeMotivation:async p=>{
+   calls++
+   if(calls===1){
+    return JSON.stringify({next:'think',current_thought:first})
+   }
+   assert.ok(p.includes(first))
+   if(scenario==='generation')generation++
+   if(scenario==='provider')throw Error('provider unavailable')
+   if(scenario==='deadline')clock+=120001
+   if(scenario==='invalid')return JSON.stringify({next:'think',current_thought:first,action:'talk_to_owner'})
+   if(scenario==='omitted-next')return '{}'
+   return JSON.stringify({next:'choose_life',keep_current_thought:true})
+  }
+ },reply:({p})=>{choices++;assert.ok(p.includes(first));return {action:'skip'}}})
+ // Yield only after the first genuine dispatch, without changing the initial admission.
+ if(scenario==='yield'){
+  // Hook the next dispatch boundary via the existing resource scheduler adapter.
+  // The first call may complete before the competing social request arrives.
+  // Set the hint ahead of time; initial motivation is still permitted.
+  allowedYield=true
+ }
+ const result=await r.planner.tick()
+ assert.equal(choices,scenario==='choose-life'?1:0,JSON.stringify(result))
+ assert.equal(calls,['quota','yield'].includes(scenario)?1:2,JSON.stringify(result))
+ assert.equal(r.planner.status().lifeRuns,calls+choices)
+ assert.equal(r.external,0)
+ if(scenario==='provider')assert.ok(r.planner.status().modelFailureStreak>0)
+ if(scenario!=='generation')assert.equal(r.planner.inspectInstantThought().text,first)
+ if(['quota','yield','invalid','deadline','omitted-next'].includes(scenario))assert.notEqual(result.result,'voluntary-rest')
+ if(scenario==='omitted-next')assert.equal(result.diagnosticCode,'next-omitted')
+}))
+
+test('quiet-only Life can select deeper thinking and continue autonomously in the original private model',()=>temp(async dir=>{
+ let calls=0
+ const first='想起家乡的山坡',later='也许更想念清风'
+ const r=innerLifeRig(dir,{seed:false,extra:{invokeMotivation:()=>assert.fail('quiet entry uses the original single choice')},reply:({p,store})=>{
+  calls++
+  if(calls===1)return {action:'consider_inner_life',deepen_inner_life:true,current_thought:first}
+  if(calls===2){assert.ok(p.includes(first));return {action:'consider_inner_life',next:'think',current_thought:later,intention_updates:[{op:'retain',text:'以后也可以回想山坡'}]}}
+  assert.equal(calls,3);assert.ok(p.includes(later));assert.ok(p.includes('以后也可以回想山坡'))
+  return {action:'consider_inner_life',next:'rest',keep_current_thought:true}
+ }})
+ const result=await r.planner.tick()
+ assert.equal(result.result,'inner-life-considered',JSON.stringify(result));assert.equal(calls,3)
+ assert.equal(r.planner.status().lifeRuns,3);assert.equal(r.external,0)
+ assert.equal(r.planner.inspectInstantThought().text,later)
+ assert.equal(r.store.retainedThoughts(scope).length,1)
+}))
+
+test('verified episode experience can initiate pure continued thinking and stop without next public action',()=>temp(async dir=>{
+ let post=0
+ const r=rig(dir,{native:true,thoughtSupport:true,choices:['inspect_exploration','observe_video','stop'],searchMemory:{
+  invokeMotivation:async p=>{
+   if(!p.includes('verifiedExperience'))return '{}'
+   post++
+   if(post===1)return JSON.stringify({next:'think',current_thought:'这个经历让我想起童年'})
+   assert.ok(p.includes('这个经历让我想起童年'))
+   return JSON.stringify({next:'rest'})
+  }
+ }})
+ const result=await r.planner.tick()
+ assert.equal(result.action,'browse_home',JSON.stringify(result))
+ assert.equal(post,2);assert.ok(r.calls.includes('home'));assert.ok(!r.calls.includes('metadata')&&!r.calls.includes('visual'))
+ assert.equal(result.continuation.reason,'fish-chose-rest')
+ assert.equal(r.planner.status().lifeRuns,r.modelCalls+post+1)
+}))
+
+test('explicit free-motivation deepen uses the original private model without a public menu',()=>temp(async dir=>{
+ let free=0,privateCalls=0
+ const r=innerLifeRig(dir,{seed:false,extra:{
+  getOwnerChatReadiness:()=>({eligible:true,idleEligible:true,mainAvailable:true}),
+  invokeMotivation:async()=>{free++;return JSON.stringify({next:'deepen',current_thought:'想仔细感受早晨的凉风'})}
+ },reply:({p})=>{
+  assert.match(p,/^【Life 自主选择后的私域独处】/)
+  privateCalls++;assert.ok(p.includes('想仔细感受早晨的凉风'))
+  return {action:'consider_inner_life',next:privateCalls===1?'think':'rest',keep_current_thought:true}
+ }})
+ const result=await r.planner.tick()
+ assert.equal(result.result,'inner-life-considered',JSON.stringify(result));assert.equal(free,1);assert.equal(privateCalls,2)
+ assert.equal(r.external,0);assert.equal(r.planner.status().lifeRuns,3)
+}))

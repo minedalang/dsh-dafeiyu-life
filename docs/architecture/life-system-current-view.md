@@ -1592,6 +1592,11 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 
 %% 意愿优先与生活流正式开发交付：普通平台及纯本地混合入口共用原额度内独立意愿；完全核验组合回执接续；既有 SSE 独立刷新。
   voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；未给菜单；仅私域｜即时与长期均可独立去留；结算后刷新实际选择快照"]
+  freeThoughtLoopNow["阶段一：显式自愿接续｜原模型/额度/时窗/scope"]
+  voluntaryMotivationNow --> freeThoughtLoopNow
+  freeThoughtLoopNow -->|think：再次核验| voluntaryMotivationNow
+  freeThoughtLoopNow -->|deepen：原独处| privateInner101
+  privateInner101 -.->|think：原私域下一步| freeThoughtLoopNow
   postExperienceMotivationNow["核验新经历 / 主选择进入 Episode / 非 Episode / 完整组合 / 真实结束：原执行回执独立于记忆入队，新证据优先，不强制下一步"]
   liveInstantOwnerViewNow["授权主人本机只读生活流：长期来源/明确子想法/主动放下；槽位替换不连线，原执行编号定位独立手账"]
   voluntaryMotivationNow --> instantThought171
@@ -1636,6 +1641,8 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code commentPublicCheckCurrent | lib/management-console.js | commentVisibilityText
 
 %% 当前客服会话修复：get_sessions 精确已证实的零 UID 客服结构不是普通联系人或拒绝行；不进入详情/FIFO/模型/游标；其他异常零 UID 原缺口不变，真实正 UID 重叠、原终页与持久结算和共享预算不变；匿名日志仅计观察；同一只读适配器成功必须 HTTP 200 + 业务码 0，否则不投影/结算，原退避不变；待实机。
+%% @code freeThoughtLoopNow | lib/autonomous-planner.mjs | const runThoughtLoop=
+%% @code freeThoughtLoopNow | lib/autonomous-planner.mjs | const thoughtControl=
 ```
 
 ## 二、八类候选细目
@@ -2780,6 +2787,11 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 
 %% 意愿优先与生活流正式开发交付：普通平台及纯本地混合入口共用原额度内独立意愿；完全核验组合回执接续；既有 SSE 独立刷新。
   voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；未给菜单；仅私域｜即时与长期均可独立去留；结算后刷新实际选择快照"]
+  freeThoughtLoopNow["阶段一：显式自愿接续｜原模型/额度/时窗/scope"]
+  voluntaryMotivationNow --> freeThoughtLoopNow
+  freeThoughtLoopNow -->|think：再次核验| voluntaryMotivationNow
+  freeThoughtLoopNow -->|deepen：原独处| privateInner101
+  privateInner101 -.->|think：原私域下一步| freeThoughtLoopNow
   postExperienceMotivationNow["核验新经历 / 主选择进入 Episode / 非 Episode / 完整组合 / 真实结束：原执行回执独立于记忆入队，新证据优先，不强制下一步"]
   liveInstantOwnerViewNow["授权主人本机只读生活流：长期来源/明确子想法/主动放下；槽位替换不连线，原执行编号定位独立手账"]
   voluntaryMotivationNow --> instantThought171
@@ -2824,6 +2836,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code commentPublicCheckCurrent | lib/management-console.js | commentVisibilityText
 
 %% 当前客服会话修复：get_sessions 精确已证实的零 UID 客服结构不是普通联系人或拒绝行；不进入详情/FIFO/模型/游标；其他异常零 UID 原缺口不变，真实正 UID 重叠、原终页与持久结算和共享预算不变；匿名日志仅计观察；同一只读适配器成功必须 HTTP 200 + 业务码 0，否则不投影/结算，原退避不变；待实机。
+%% @code freeThoughtLoopNow | lib/autonomous-planner.mjs | const runThoughtLoop=
+%% @code freeThoughtLoopNow | lib/autonomous-planner.mjs | const thoughtControl=
 ```
 
 ## 三、可信回执与记忆闭环
@@ -4138,6 +4152,11 @@ scopedWatch134 --> outbox
 
 %% 意愿优先与生活流正式开发交付：普通平台及纯本地混合入口共用原额度内独立意愿；完全核验组合回执接续；既有 SSE 独立刷新。
   voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；未给菜单；仅私域｜即时与长期均可独立去留；结算后刷新实际选择快照"]
+  freeThoughtLoopNow["阶段一：显式自愿接续｜原模型/额度/时窗/scope"]
+  voluntaryMotivationNow --> freeThoughtLoopNow
+  freeThoughtLoopNow -->|think：再次核验| voluntaryMotivationNow
+  freeThoughtLoopNow -->|deepen：原独处| privateInner101
+  privateInner101 -.->|think：原私域下一步| freeThoughtLoopNow
   postExperienceMotivationNow["核验新经历 / 主选择进入 Episode / 非 Episode / 完整组合 / 真实结束：原执行回执独立于记忆入队，新证据优先，不强制下一步"]
   liveInstantOwnerViewNow["授权主人本机只读生活流：长期来源/明确子想法/主动放下；槽位替换不连线，原执行编号定位独立手账"]
   voluntaryMotivationNow --> instantThought171
@@ -4182,6 +4201,8 @@ scopedWatch134 --> outbox
 %% @code commentPublicCheckCurrent | lib/management-console.js | commentVisibilityText
 
 %% 当前客服会话修复：get_sessions 精确已证实的零 UID 客服结构不是普通联系人或拒绝行；不进入详情/FIFO/模型/游标；其他异常零 UID 原缺口不变，真实正 UID 重叠、原终页与持久结算和共享预算不变；匿名日志仅计观察；同一只读适配器成功必须 HTTP 200 + 业务码 0，否则不投影/结算，原退避不变；待实机。
+%% @code freeThoughtLoopNow | lib/autonomous-planner.mjs | const runThoughtLoop=
+%% @code freeThoughtLoopNow | lib/autonomous-planner.mjs | const thoughtControl=
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -5340,6 +5361,11 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 
 %% 意愿优先与生活流正式开发交付：普通平台及纯本地混合入口共用原额度内独立意愿；完全核验组合回执接续；既有 SSE 独立刷新。
   voluntaryMotivationNow["同一 Life 独立自主意愿：平台 / 纯本地混合；未给菜单；仅私域｜即时与长期均可独立去留；结算后刷新实际选择快照"]
+  freeThoughtLoopNow["阶段一：显式自愿接续｜原模型/额度/时窗/scope"]
+  voluntaryMotivationNow --> freeThoughtLoopNow
+  freeThoughtLoopNow -->|think：再次核验| voluntaryMotivationNow
+  freeThoughtLoopNow -->|deepen：原独处| privateInner101
+  privateInner101 -.->|think：原私域下一步| freeThoughtLoopNow
   postExperienceMotivationNow["核验新经历 / 主选择进入 Episode / 非 Episode / 完整组合 / 真实结束：原执行回执独立于记忆入队，新证据优先，不强制下一步"]
   liveInstantOwnerViewNow["授权主人本机只读生活流：长期来源/明确子想法/主动放下；槽位替换不连线，原执行编号定位独立手账"]
   voluntaryMotivationNow --> instantThought171
@@ -5384,4 +5410,6 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code commentPublicCheckCurrent | lib/management-console.js | commentVisibilityText
 
 %% 当前客服会话修复：get_sessions 精确已证实的零 UID 客服结构不是普通联系人或拒绝行；不进入详情/FIFO/模型/游标；其他异常零 UID 原缺口不变，真实正 UID 重叠、原终页与持久结算和共享预算不变；匿名日志仅计观察；同一只读适配器成功必须 HTTP 200 + 业务码 0，否则不投影/结算，原退避不变；待实机。
+%% @code freeThoughtLoopNow | lib/autonomous-planner.mjs | const runThoughtLoop=
+%% @code freeThoughtLoopNow | lib/autonomous-planner.mjs | const thoughtControl=
 ```

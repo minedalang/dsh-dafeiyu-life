@@ -200,3 +200,16 @@ test('committed retained origin survives compact trace without storing ledger ID
  assert.ok(events.some(e=>e.kind==='retained-thought-lifecycle'&&e.instantRef===instantRef&&e.retainedRef===retainedRef))
  assert.doesNotMatch(JSON.stringify(events),/PRIVATE|LEDGER_ID/)
 })
+
+test('ending current attention keeps only previously authorized history within original retention, never recovers it as current',t=>{
+ const dataDir=fixture(t),key='a'.repeat(64),stamp=Date.now()
+ let now=stamp
+ const recovery=createInstantThoughtRecovery({dataDir,getIdentity:()=>key,now:()=>now})
+ const row={text:'随意的私人念头',ref:'4'.repeat(16),at:stamp,phase:'motivation'}
+ assert.ok(recovery.save(row,{historyEligible:true}))
+ assert.ok(recovery.archiveCurrent());assert.ok(recovery.remove())
+ assert.equal(recovery.read(),null)
+ assert.equal(recovery.readHistory(row.ref).text,row.text)
+ now+=7*86400000
+ assert.equal(recovery.readHistory(row.ref),null)
+})
