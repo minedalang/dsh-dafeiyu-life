@@ -1175,7 +1175,7 @@ function reportMeta() {
     if ('ownerDmDynamicPublishEnabled' in p) p.ownerDmDynamicPublishEnabled=p.ownerDmDynamicPublishEnabled===true
     if ('ownerDmFriendMessageEnabled' in p) p.ownerDmFriendMessageEnabled=p.ownerDmFriendMessageEnabled===true
 
-    for(const [key,min,max,def] of [['autonomousPlannerMinutes',5,1440,30],['videoAgentMinIntervalMinutes',1,1440,20],['videoAgentReadTargetPerRound',1,30,8],['videoAgentPickTargetPerRound',0,12,4],['autonomousPlannerDailyLimit',0,288,24],['autonomousPlannerStartHour',0,23,9],['autonomousPlannerEndHour',1,24,23]])if(key in p){const v=Number(p[key]);p[key]=Number.isSafeInteger(v)?Math.max(min,Math.min(max,v)):def}
+    for(const [key,min,max,def] of [['autonomousPlannerMinutes',5,1440,30],['videoAgentMinIntervalMinutes',1,1440,20],['videoAgentReadTargetPerRound',1,30,8],['videoAgentPickTargetPerRound',0,12,4],['autonomousPlannerDailyLimit',0,Number.MAX_SAFE_INTEGER,24],['autonomousPlannerStartHour',0,23,9],['autonomousPlannerEndHour',1,24,23]])if(key in p){const v=Number(p[key]);p[key]=Number.isSafeInteger(v)?Math.max(min,Math.min(max,v)):def}
     for (const key of ['mainSessionReflectionModelProvider','mainSessionReflectionModelId','mainSessionReflectionReasoningEffort']) if (key in p) p[key] = String(p[key]||'').trim().replace(/[\r\n\0]/g,'').slice(0,160)
     if ('mainSessionReflectionMinCandidates' in p) p.mainSessionReflectionMinCandidates = Math.max(2,Math.min(30,Math.floor(Number(p.mainSessionReflectionMinCandidates)||6)))
     if ('mainSessionReflectionBatchSize' in p) p.mainSessionReflectionBatchSize = Math.max(4,Math.min(24,Math.floor(Number(p.mainSessionReflectionBatchSize)||24)))

@@ -439,7 +439,9 @@ test('a new idle opportunity follows accepted contact after configured cooldown,
 test('uncertain idle submission freezes its exact source across restart even with unlimited quota',async()=>{
  const h=harness({fail:true,cfg:{...config(),ownerContactPreset:'custom',ownerContactStartHour:0,ownerContactEndHour:24,ownerContactCooldownMinutes:1,ownerContactDailyLimit:0}});try{
   const first=h.make().idleContactCandidate(scope);assert.equal((await h.make().initiateOwnerChat({sourceKey:first.sourceKey,eventKind:'self-initiated'})).uncertain,true)
-  h.setTime(at+120_000);const again=h.make().idleContactCandidate(scope);assert.equal(again.sourceKey,first.sourceKey);assert.equal(again.reason,'source-used');assert.equal(h.calls.length,1)
+  h.setTime(at+120_000);const again=h.make().idleContactCandidate(scope);assert.notEqual(again.sourceKey,first.sourceKey);assert.equal(again.eligible,true);assert.equal(h.calls.length,1)
+  assert.equal((await h.make().initiateOwnerChat({sourceKey:first.sourceKey,eventKind:'self-initiated'})).reason,'source-used')
+  assert.equal((await h.make().initiateOwnerChat({sourceKey:again.sourceKey,eventKind:'self-initiated'})).uncertain,true);assert.equal(h.calls.length,2)
  }finally{h.cleanup()}
 })
 

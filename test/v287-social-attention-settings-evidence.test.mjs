@@ -14,6 +14,23 @@ const plan=(c,extra={})=>{
  return planLifeSettingsV2(c,{schemaVersion:2,revision,mode:c.lifeAgentMode,pace,previewOnly:true,
   advanced:{minutes:budget.minutes,dailyLimit:budget.dailyLimit},schedule:{windows:budget.windows},...extra})
 }
+test('ordinary daily budget above 288 is accepted, projected, restored, and old saved lively values remain unchanged',()=>{
+ const old={...cfg,autonomousPlannerMinutes:10,autonomousPlannerDailyLimit:250,autonomousSocialAttentionDailyLimit:240,videoAgentMinIntervalMinutes:15,videoAgentReadTargetPerRound:8}
+ assert.equal(lifeSettingsV2(old).pace,'legacy-lively-250')
+ assert.deepEqual(plan(old).patch,{})
+ const lively=plan(old,{pace:'lively',paceSelected:true})
+ assert.equal(lively.patch.autonomousPlannerDailyLimit,300)
+ for(const dailyLimit of [289,300,99999,Number.MAX_SAFE_INTEGER]){
+  const r=plan(cfg,{pace:'custom',advanced:{minutes:10,dailyLimit}})
+  const saved={...cfg,...r.patch}
+  assert.equal(r.after.budget.dailyLimit,dailyLimit)
+  assert.equal(projectLifeSettings(saved).budget.decisionsPerDay,dailyLimit)
+  assert.equal(planBackupLifeSettings(cfg,saved).patch.autonomousPlannerDailyLimit,dailyLimit)
+ }
+ for(const dailyLimit of [0,-1,1.5,Number.MAX_SAFE_INTEGER+1])assert.throws(()=>plan(cfg,{pace:'custom',advanced:{minutes:10,dailyLimit}}),/每日模型额度/)
+ const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
+ assert.doesNotMatch(html.match(/<input[^>]+id="life-v2-limit"[^>]*>/)[0],/\bmax=/)
+})
 test('existing social attention setting is projected, independently previewed and explicitly confirmed without changing old saved value',()=>{
  const before=structuredClone(cfg)
  assert.equal(lifeSettingsV2(cfg).budget.socialAttentionDailyLimit,24)

@@ -113,7 +113,7 @@ for(const variant of ['text','no-text','tool-only','mixed','mixed-interrupted','
   if(['replacement','mixed-replacement'].includes(variant))x.emit('user/message',{...msg,id:'replacement'},{op:'replace',startSeq:x.events[1].seq,endSeq:x.events[3].seq})
   const before=x.ledger();assert.equal(before.ownerChatAttempts[0].expression,undefined)
   x.advance(31*60000)
-  if(variant!=='legacy')assert.equal(x.bridge.idleContactCandidate().reason,'owner-contact-notification-pending')
+  assert.equal(x.bridge.idleContactCandidate().eligible,true,variant)
   const result=await x.bridge.recoverOwnerContactExpressions()
   const row=x.ledger().ownerChatAttempts[0]
   assert.equal(row.status,'queued')
@@ -143,8 +143,7 @@ test('multiple pending claims share one exact history scan; a retained unknown d
   await x.request();x.mute()
   const first=x.messages[0];begin(x.emit,first);assistant(x.emit,'FIRST EXPRESSION');end(x.emit)
   const st=x.ledger(),prior=st.ownerChatAttempts[0],nextSeq=x.session.seq
-  // Fixtures model the earlier build's existing multi-claim ledger, not a
-  // new reservation (the current pending gate deliberately prohibits one).
+  // Fixtures model previously booked claims with independent receipt states.
   for(const [suffix,id] of [['second','next-notice'],['third','unseen-notice']])st.ownerChatAttempts.push({...prior,sourceKey:prior.sourceKey+':'+suffix,notificationId:id,notificationFromSeq:nextSeq})
   writeFileSync(join(x.dir,'main-session-memory.json'),JSON.stringify(st))
   begin(x.emit,{...first,id:'next-notice'});end(x.emit)
@@ -152,7 +151,7 @@ test('multiple pending claims share one exact history scan; a retained unknown d
   const result=await x.bridge.recoverOwnerContactExpressions()
   assert.deepEqual(result,{ok:true,recovered:2,checked:3})
   assert.deepEqual(x.ledger().ownerChatAttempts.map(r=>r.expression?.status),['text-observed','no-text-observed',undefined])
-  assert.equal(x.bridge.idleContactCandidate().reason,'owner-contact-notification-pending');assert.equal(x.messages.length,1)
+  assert.equal(x.bridge.idleContactCandidate().eligible,true);assert.equal(x.messages.length,1)
  }finally{x.close()}
 })
 test('two exact mixed notifications settle independently without consuming an unseen third or inventing expression',async()=>{
@@ -168,7 +167,7 @@ test('two exact mixed notifications settle independently without consuming an un
   const rows=x.ledger().ownerChatAttempts
   assert.deepEqual(rows.map(r=>r.processing?.status),['processed','processed',undefined])
   assert.ok(rows.every(r=>r.expression===undefined&&r.status==='queued'))
-  assert.equal(x.bridge.idleContactCandidate().reason,'owner-contact-notification-pending')
+  assert.equal(x.bridge.idleContactCandidate().eligible,true)
   assert.equal((await x.bridge.recoverOwnerContactExpressions()).checked,1)
   assert.equal(x.messages.length,1);assert.equal(x.bridge.ownerExpressionEvidence({scope}).length,0)
  }finally{x.close()}
@@ -657,20 +656,28 @@ test('existing bridge status separates exact scoped host acceptance from express
  }finally{x.close()}
 })
 
-test('unsettled ordinary host notification cannot accumulate after original cooldown; exact no-text receipt releases the lane',async()=>{
+test('eight historical queued notifications do not block a new opportunity; exact old receipt remains independent',async()=>{
  const x=make()
  try{
   assert.equal((await x.request()).queued,true)
+  assert.equal(x.bridge.idleContactCandidate(scope).reason,'cooldown')
+  const st=x.ledger(),first=st.ownerChatAttempts[0]
+  for(let i=1;i<8;i++)st.ownerChatAttempts.push({...first,sourceKey:scope+':idle:2026-12-'+String(18-i),notificationId:'historical-'+i,at:first.at-i*86400000})
+  // Preserve chronological order so the latest booking remains the true latest.
+  st.ownerChatAttempts.reverse()
+  writeFileSync(join(x.dir,'main-session-memory.json'),JSON.stringify(st))
   x.advance(31*60_000)
-  const outstanding=x.bridge.idleContactCandidate(scope)
-  assert.equal(outstanding.eligible,false);assert.equal(outstanding.reason,'owner-contact-notification-pending')
-  assert.equal((await x.request()).reason,'owner-contact-notification-pending')
-  assert.equal(x.messages.length,1)
-  // Only the original exact completed host turn can clear processing.
-  begin(x.emit,x.messages[0]);assistant(x.emit,'   ');end(x.emit)
-  assert.equal(x.ledger().ownerChatAttempts[0].expression.status,'no-text-observed')
-  assert.equal(x.bridge.idleContactCandidate(scope).eligible,true)
+  assert.equal((await x.bridge.recoverOwnerContactExpressions()).recovered,0)
+  const before=x.ledger(),next=x.bridge.idleContactCandidate(scope)
+  assert.equal(next.eligible,true);assert.notEqual(next.sourceKey,first.sourceKey)
+  assert.equal((await x.bridge.initiateOwnerChat({sourceKey:first.sourceKey,eventKind:'self-initiated'})).reason,'source-used')
   assert.equal((await x.request()).queued,true);assert.equal(x.messages.length,2)
+  assert.deepEqual(x.ledger().ownerChatAttempts.slice(0,8),before.ownerChatAttempts)
+  assert.equal(x.bridge.idleContactCandidate(scope).reason,'cooldown')
+  // Only the original exact completed host turn supplies its own receipt.
+  begin(x.emit,x.messages[0]);assistant(x.emit,'   ');end(x.emit)
+  assert.equal(x.ledger().ownerChatAttempts.find(row=>row.sourceKey===first.sourceKey).expression.status,'no-text-observed')
+  assert.equal(x.bridge.idleContactCandidate(scope).reason,'cooldown')
  }finally{x.close()}
 })
 for(const variant of ['skip','continue','changed','malformed'])test('main Session readback before notification allows new Life decision: '+variant,async()=>{
@@ -718,7 +725,7 @@ for(const mode of ['autonomous-life','memory-foundation'])for(const variant of [
  }finally{x.close()}
 })
 
-for(const variant of ['different-native','same-native','same-native-new-epoch','legacy-witness','unverifiable-native','cooldown','quota','unknown-source'])test('pending notification fence only separates positively different native incarnations: '+variant,async()=>{
+for(const variant of ['different-native','same-native','same-native-new-epoch','legacy-witness','unverifiable-native','cooldown','quota','unknown-source','reserved-crash'])test('new opportunity is independent of historical receipt but not quota, cooldown or source reuse: '+variant,async()=>{
  const x=make({followup:variant==='unknown-source'?()=>{throw Error('unconfirmed transport')}:undefined})
  try{
   const firstKey=x.bridge.idleContactCandidate(scope).sourceKey
@@ -726,21 +733,21 @@ for(const variant of ['different-native','same-native','same-native-new-epoch','
   assert.equal(result.uncertain===true,variant==='unknown-source')
   const initial=x.ledger().ownerChatAttempts[0]
   assert.match(initial.notificationIncarnation,/^[a-f0-9]{64}$/)
-  if(variant==='legacy-witness'){const state=x.ledger();delete state.ownerChatAttempts[0].notificationIncarnation;writeFileSync(join(x.dir,'main-session-memory.json'),JSON.stringify(state))}
+  if(variant==='legacy-witness'||variant==='reserved-crash'){const state=x.ledger();if(variant==='legacy-witness')delete state.ownerChatAttempts[0].notificationIncarnation;else state.ownerChatAttempts[0].status='reserved';writeFileSync(join(x.dir,'main-session-memory.json'),JSON.stringify(state))}
   if(variant==='same-native'){x.session.seq++;x.source.refresh()}else if(variant==='same-native-new-epoch'){x.bumpEpoch();x.source.refresh()}else if(variant==='unverifiable-native')delete x.session.header
   else x.session.header.createdAt++
   if(variant!=='cooldown')x.advance(31*60000)
   if(variant==='quota')Object.assign(x.config,{ownerContactPreset:'custom',ownerContactStartHour:0,ownerContactEndHour:24,ownerContactCooldownMinutes:1,ownerContactDailyLimit:1})
   const before=x.ledger(),c=x.bridge.idleContactCandidate(scope)
-  if(variant==='different-native'){
+  if(!['cooldown','quota'].includes(variant)){
    assert.equal(c.eligible,true,JSON.stringify(c));assert.notEqual(c.sourceKey,firstKey)
    assert.equal((await x.bridge.initiateOwnerChat({sourceKey:firstKey,eventKind:'self-initiated'})).ok,false,'old source cannot be replayed')
-   assert.equal((await x.request()).queued,true);assert.equal(x.messages.length,2)
-   assert.deepEqual(x.ledger().ownerChatAttempts[0],initial)
-   assert.notEqual(x.ledger().ownerChatAttempts[1].notificationIncarnation,initial.notificationIncarnation)
+   const next=await x.request();assert.equal(variant==='unknown-source'?next.uncertain:next.queued,true,JSON.stringify(next));assert.equal(x.messages.length,2)
+   assert.deepEqual(x.ledger().ownerChatAttempts[0],before.ownerChatAttempts[0])
+   if(variant==='different-native')assert.notEqual(x.ledger().ownerChatAttempts[1].notificationIncarnation,initial.notificationIncarnation)
   }else{
    assert.equal(c.eligible,false)
-   assert.equal(c.reason,variant==='cooldown'?'cooldown':variant==='quota'?'daily-limit':variant==='unknown-source'?'source-used':'owner-contact-notification-pending')
+   assert.equal(c.reason,variant==='cooldown'?'cooldown':'daily-limit')
    assert.deepEqual(x.ledger(),before);assert.equal(x.messages.length,1)
   }
  }finally{x.close()}

@@ -304,7 +304,7 @@ test('same-character business backup restores explicitly selected Life plan, nev
   assert.throws(()=>planBusinessRestore(current,incoming,{...scope,canResume:false,lifeRevision:preview.revision}),/核验/);
   assert.equal(previewBusinessLifeRestore({...paused,masterEnabled:false},incoming,scope).available,false);
   assert.equal(previewBusinessLifeRestore(paused,incoming,{...scope,characterId:'other'}).available,false);
-  const bad=createBackup({root:old,config:{...saved,autonomousPlannerDailyLimit:99999}});assert.equal(previewBusinessLifeRestore(paused,bad,scope).available,false);
+  const bad=createBackup({root:old,config:{...saved,autonomousPlannerDailyLimit:Number.MAX_SAFE_INTEGER+1}});assert.equal(previewBusinessLifeRestore(paused,bad,scope).available,false);
   const disabled=createBackup({root:old,config:{...saved,lifeAgentMode:'off',autonomousPlannerEnabled:true,masterEnabled:false}});
   const stop=previewBusinessLifeRestore(after,disabled,{...scope,canResume:false});assert.equal(stop.available,true);assert.deepEqual(stop.patch,{lifeAgentMode:'off',autonomousPlannerEnabled:false});
   const legacyRoot=temp();try{const legacy=createBackup({root:legacyRoot,config:saved});assert.equal(previewBusinessLifeRestore(paused,legacy,scope).available,false)}finally{rmSync(legacyRoot,{recursive:true,force:true})}

@@ -413,7 +413,7 @@ test('after exact completion of online idle contact the next eligible opportunit
   h.rows.push(h.agent);const first=h.bridge.idleContactCandidate();assert.equal(first.eligible,true)
   assert.equal((await h.bridge.initiateOwnerChat({sourceKey:first.sourceKey,eventKind:'self-initiated'})).queued,true)
   h.rows.length=0;assert.equal(h.bridge.idleContactCandidate().reason,'cooldown');h.advance(60_000)
-  assert.equal(h.bridge.idleContactCandidate().reason,'owner-contact-notification-pending');assert.deepEqual(h.calls,['followup'])
+  assert.equal(h.bridge.idleContactCandidate().eligible,true);assert.deepEqual(h.calls,['followup'])
   // Simulate the existing exact source observer's completed no-text receipt
   // while the original Session is live. Host queue acceptance alone is not it.
   h.rows.push(h.agent);h.agent.session.seq=24

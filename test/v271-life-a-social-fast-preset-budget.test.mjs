@@ -18,7 +18,7 @@ test('new pace values are explicit and saved legacy presets are never silently m
     autonomousPlannerMinutes:30,autonomousPlannerDailyLimit:20,autonomousPlannerStartHour:9,autonomousPlannerEndHour:23,peakValley:false}
   assert.equal(lifeSettingsV2(config).pace,'legacy-lively')
   assert.deepEqual(settings(config,'legacy-lively',true).patch,{})
-  assert.deepEqual(settings(config,'lively',false).patch,{autonomousPlannerMinutes:10,autonomousPlannerDailyLimit:250,autonomousSocialAttentionDailyLimit:240,videoAgentMinIntervalMinutes:15,videoAgentReadTargetPerRound:8,videoAgentPickTargetPerRound:5})
+  assert.deepEqual(settings(config,'lively',false).patch,{autonomousPlannerMinutes:10,autonomousPlannerDailyLimit:300,autonomousSocialAttentionDailyLimit:240,videoAgentMinIntervalMinutes:15,videoAgentReadTargetPerRound:8,videoAgentPickTargetPerRound:5})
   assert.deepEqual(settings(config,'natural').patch,{autonomousPlannerMinutes:15,autonomousPlannerDailyLimit:200,autonomousSocialAttentionDailyLimit:150,videoAgentMinIntervalMinutes:20,videoAgentReadTargetPerRound:5,videoAgentPickTargetPerRound:5})
   assert.deepEqual(settings(config,'quiet').patch,{autonomousPlannerDailyLimit:160,autonomousSocialAttentionDailyLimit:60,videoAgentMinIntervalMinutes:30,videoAgentReadTargetPerRound:3,videoAgentPickTargetPerRound:3})
   assert.throws(()=>settings(config,'legacy-quiet'),/只允许保留/)
@@ -28,7 +28,7 @@ test('saved 2.8.2 presets remain unchanged until the user selects a new plan',()
  for(const [minutes,dailyLimit,oldName,newName,newValues] of [
   [80,50,'legacy-282-quiet','quiet',[30,160]],
   [30,100,'legacy-282-natural','natural',[15,200]],
-  [10,200,'legacy-282-lively','lively',[10,250]]]){
+  [10,200,'legacy-282-lively','lively',[10,300]]]){
   const cfg={masterEnabled:true,lifeAgentMode:'active',autonomousPlannerEnabled:true,
    autonomousPlannerMinutes:minutes,autonomousPlannerDailyLimit:dailyLimit,peakValley:false}
   assert.equal(lifeSettingsV2(cfg).pace,oldName)
@@ -160,4 +160,19 @@ test('explicit Life setting raises existing 24 cap without refunding existing re
  r.events.offer({kind:'comment-received',platform:'bilibili',sourceKey:'incoming-b'})
  assert.equal((await r.planner.tick({socialWake:true})).skipped,'social-quota')
  assert.equal(r.modelCalls,1)
+}))
+
+test('ordinary model ledger allows the 300th decision and blocks the 301st, not the 289th',()=>withDir(async dir=>{
+ const at=new Date(2026,11,23,12).getTime()
+ const cfg={masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active',autonomousPlannerMinutes:5,
+  autonomousPlannerDailyLimit:300,autonomousSocialAttentionDailyLimit:0,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24}
+ writeFileSync(join(dir,'autonomous-planner.json'),JSON.stringify({version:1,day:'2026-12-23',runs:299,lifeRuns:299,socialRuns:0,lastAt:0,recent:[]}))
+ let calls=0
+ const planner=createAutonomousPlanner({dataDir:dir,getConfig:()=>cfg,getTodos:()=>[],getLifeEvents:()=>[],
+  getLifeAccountTag:()=>TAG_A,getOwnerChatReadiness:()=>({eligible:true,mainAvailable:true,idleEligible:true,idleSourceKey:TAG_A+':idle:2026-12-23'}),now:()=>at,invokeModel:async()=>{calls++;return '{"action":"skip"}'},
+  executeRead:async()=>({ok:true}),updateTodo:async()=>{},reflect:async()=>({ok:true})})
+ assert.equal(planner.status().dailyGlobalLimit,300)
+ const first=await planner.tick({force:true})
+ assert.equal(calls,1,JSON.stringify(first));assert.equal(planner.status().lifeRuns,300)
+ assert.equal((await planner.tick({force:true})).skipped,'quota');assert.equal(calls,1)
 }))

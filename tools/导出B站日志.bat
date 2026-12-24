@@ -793,7 +793,7 @@ if trace_root.is_dir():
                 inner_evidence['owner-idle-consideration/'+s['code']]+=1
             if s.get('type')=='context-evidence' and s.get('kind')=='private-inner-format-recovery' and s.get('code') in ('reserved','not-available'):
                 inner_evidence['private-inner-format-recovery/'+s['code']]+=1
-            if s.get('type')=='context-evidence' and s.get('kind') in ('private-inner-experiences','inner-life-persistence','retained-thoughts','recognition-update','owner-expression-recall','owner-self-thoughts','owner-private-feeling','inner-private-feeling','thought-draft'):
+            if s.get('type')=='context-evidence' and s.get('kind') in ('private-inner-experiences','inner-life-persistence','retained-thoughts','recognition-update','owner-expression-recall','owner-self-thoughts','owner-private-feeling','inner-private-feeling','ordinary-private-feeling','thought-draft'):
                 # Only original finite diagnostic codes, never model text.
                 label=s.get('code')
                 if label in ('solitude-completed','offered-after-choice','not-expanded-budget-or-scope','not-delivered','response-unavailable','format-rejected','scope-changed','saved','rejected','unknown','not-requested','not-applicable','not-attempted','offered','offered-empty','recorded','not-proposed','empty-updates','reference-changed','scope-or-format-rejected','storage-busy','storage-unavailable','write-rejected','write-outcome-unknown','omitted','duplicate','unavailable','not-offered','prepared'):

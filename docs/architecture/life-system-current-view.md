@@ -1344,32 +1344,33 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code privateRecognition151 | index.js | getLifePrivateRecognitionContexts:(
 %% @code privateRecognition151 | lib/autonomous-planner.mjs | const readPrivateRecognitionHistory=
 
+%% 最新批准：活跃档 300 次/日，无产品级 288 上限；普通/本地自愿当前感受，原预约独立于历史回执。
 %% §7.164 主人自由联系：普通 Life 与续章同一机会只选一渠道；回读后可停止；不新增调度或额度。
   ownerChoice164["Life 原菜单：主 Session / B站主人私信 / 不联系｜有界渠道概况"]
-  ownerMain164["主 Session 回读后可自主中断；原 followup + 完整轮次观察，未结算不重复入队；仅确证不同原生实例解除旧额外阻塞"]
+  ownerMain164["主 Session 回读后可自主中断；原 followup + 完整轮次观察，原通知不重发；历史回执不阻塞冷却后的新独立机会"]
   ownerDm164["B站主人私信：当前会话 → Life skip/reply → 原账本/精确封印/发送事务/平台回执"]
   episodeBranch108 -.-> ownerChoice164
   ownerChoice164 --> ownerMain164
   ownerChoice164 --> ownerDm164
 %% @code ownerChoice164 | lib/autonomous-planner.mjs | ownerDmIdleAvailable
-%% @code ownerMain164 | lib/main-session-bridge.mjs | pendingMainContact
+%% @code ownerMain164 | lib/main-session-bridge.mjs | unverifiedMainContacts
 %% @code ownerDm164 | lib/owner-idle-dm.mjs | export async function deliverOrdinaryOwnerDm
 
 %% §7.165 原通知漏观察恢复：同一 Life 考虑机会，原 DSH 连续事件，仅补原事实，不发送、不升级送达。
   ownerHistory165["现有历史分页：绑定通知 ID + 原代际 + 连续完整轮次 → 精确表达观察"]
-  ownerHistory165 -.->|仅原处理事实；仍未知则保留冻结| ownerMain164
+  ownerHistory165 -.->|只补原事实；未知原契机禁重发| ownerMain164
   ownerHistory165 -.->|菜单前，不额外唤醒或扣模型| ownerChoice164
 %% @code ownerHistory165 | lib/main-session-bridge.mjs | const recoverOwnerContactExpressionsAdmitted=
 %% @code ownerHistory165 | lib/main-session-source.mjs | const recoverOwnerExpressions=
 %% @code ownerHistory165 | lib/main-session-recovery.mjs | captureOwnerExpressions
 %% @code ownerHistory165 | lib/autonomous-planner.mjs | await recoverOwnerContactExpressions()
 
-%% §7.166 原选定主人渠道后的自愿表达和已选私域感受，不增加模型调用、联系次数。
+%% §7.166 原选定主人渠道后的自愿表达和普通及已选私域感受，不增加模型调用、联系次数。
   ownerPrivate166["选定可信主人渠道后：自己的保留想法＋状态＋目标语境 → 自愿表达或停止"]
   ownerChoice164 -.->|原精确渠道选择| ownerPrivate166
   ownerPrivate166 -.->|仅自愿提议，非原账本| ownerMain164
   ownerPrivate166 -.->|原回读验证及回执| ownerDm164
-  lifeFeeling166["原已选独处或交流：可选 mood_update → 现有情绪账本；未知反应不机械映射"]
+  lifeFeeling166["普通 Life／本地方向／独处／交流：同次可选 mood_update → 现有情绪账本；未知反应不机械映射"]
   ownerPrivate166 -.-> lifeFeeling166
 %% @code ownerPrivate166 | lib/autonomous-planner.mjs | const ownerSelfContext=
 %% @code ownerPrivate166 | lib/owner-contact-expression.mjs | export function parseOwnerContactExpression
@@ -2540,32 +2541,33 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code privateRecognition151 | index.js | getLifePrivateRecognitionContexts:(
 %% @code privateRecognition151 | lib/autonomous-planner.mjs | const readPrivateRecognitionHistory=
 
+%% 最新批准：活跃档 300 次/日，无产品级 288 上限；普通/本地自愿当前感受，原预约独立于历史回执。
 %% §7.164 主人自由联系：普通 Life 与续章同一机会只选一渠道；回读后可停止；不新增调度或额度。
   ownerChoice164["Life 原菜单：主 Session / B站主人私信 / 不联系｜有界渠道概况"]
-  ownerMain164["主 Session 回读后可自主中断；原 followup + 完整轮次观察，未结算不重复入队；仅确证不同原生实例解除旧额外阻塞"]
+  ownerMain164["主 Session 回读后可自主中断；原 followup + 完整轮次观察，原通知不重发；历史回执不阻塞冷却后的新独立机会"]
   ownerDm164["B站主人私信：当前会话 → Life skip/reply → 原账本/精确封印/发送事务/平台回执"]
   episodeBranch108 -.-> ownerChoice164
   ownerChoice164 --> ownerMain164
   ownerChoice164 --> ownerDm164
 %% @code ownerChoice164 | lib/autonomous-planner.mjs | ownerDmIdleAvailable
-%% @code ownerMain164 | lib/main-session-bridge.mjs | pendingMainContact
+%% @code ownerMain164 | lib/main-session-bridge.mjs | unverifiedMainContacts
 %% @code ownerDm164 | lib/owner-idle-dm.mjs | export async function deliverOrdinaryOwnerDm
 
 %% §7.165 原通知漏观察恢复：同一 Life 考虑机会，原 DSH 连续事件，仅补原事实，不发送、不升级送达。
   ownerHistory165["现有历史分页：绑定通知 ID + 原代际 + 连续完整轮次 → 精确表达观察"]
-  ownerHistory165 -.->|仅原处理事实；仍未知则保留冻结| ownerMain164
+  ownerHistory165 -.->|只补原事实；未知原契机禁重发| ownerMain164
   ownerHistory165 -.->|菜单前，不额外唤醒或扣模型| ownerChoice164
 %% @code ownerHistory165 | lib/main-session-bridge.mjs | const recoverOwnerContactExpressionsAdmitted=
 %% @code ownerHistory165 | lib/main-session-source.mjs | const recoverOwnerExpressions=
 %% @code ownerHistory165 | lib/main-session-recovery.mjs | captureOwnerExpressions
 %% @code ownerHistory165 | lib/autonomous-planner.mjs | await recoverOwnerContactExpressions()
 
-%% §7.166 原选定主人渠道后的自愿表达和已选私域感受，不增加模型调用、联系次数。
+%% §7.166 原选定主人渠道后的自愿表达和普通及已选私域感受，不增加模型调用、联系次数。
   ownerPrivate166["选定可信主人渠道后：自己的保留想法＋状态＋目标语境 → 自愿表达或停止"]
   ownerChoice164 -.->|原精确渠道选择| ownerPrivate166
   ownerPrivate166 -.->|仅自愿提议，非原账本| ownerMain164
   ownerPrivate166 -.->|原回读验证及回执| ownerDm164
-  lifeFeeling166["原已选独处或交流：可选 mood_update → 现有情绪账本；未知反应不机械映射"]
+  lifeFeeling166["普通 Life／本地方向／独处／交流：同次可选 mood_update → 现有情绪账本；未知反应不机械映射"]
   ownerPrivate166 -.-> lifeFeeling166
 %% @code ownerPrivate166 | lib/autonomous-planner.mjs | const ownerSelfContext=
 %% @code ownerPrivate166 | lib/owner-contact-expression.mjs | export function parseOwnerContactExpression
@@ -3886,9 +3888,10 @@ scopedWatch134 --> outbox
 %% @code privateRecognition151 | index.js | getLifePrivateRecognitionContexts:(
 %% @code privateRecognition151 | lib/autonomous-planner.mjs | const readPrivateRecognitionHistory=
 
+%% 最新批准：活跃档 300 次/日，无产品级 288 上限；普通/本地自愿当前感受，原预约独立于历史回执。
 %% §7.164 主人自由联系：普通 Life 与续章同一机会只选一渠道；回读后可停止；不新增调度或额度。
   ownerChoice164["Life 原菜单：主 Session / B站主人私信 / 不联系｜有界渠道概况"]
-  ownerMain164["主 Session 回读后可自主中断；原 followup + 完整轮次观察，未结算不重复入队；仅确证不同原生实例解除旧额外阻塞"]
+  ownerMain164["主 Session 回读后可自主中断；原 followup + 完整轮次观察，原通知不重发；历史回执不阻塞冷却后的新独立机会"]
   ownerDm164["B站主人私信：当前会话 → Life skip/reply → 原账本/精确封印/发送事务/平台回执"]
   episodeBranch108 -.-> ownerChoice164
   ownerChoice164 --> ownerMain164
@@ -3897,24 +3900,24 @@ scopedWatch134 --> outbox
   ownerDm164 -.-> ownerContactQuota
   ownerDm164 -.-> receipt
 %% @code ownerChoice164 | lib/autonomous-planner.mjs | ownerDmIdleAvailable
-%% @code ownerMain164 | lib/main-session-bridge.mjs | pendingMainContact
+%% @code ownerMain164 | lib/main-session-bridge.mjs | unverifiedMainContacts
 %% @code ownerDm164 | lib/owner-idle-dm.mjs | export async function deliverOrdinaryOwnerDm
 
 %% §7.165 原通知漏观察恢复：同一 Life 考虑机会，原 DSH 连续事件，仅补原事实，不发送、不升级送达。
   ownerHistory165["现有历史分页：绑定通知 ID + 原代际 + 连续完整轮次 → 精确表达观察"]
-  ownerHistory165 -.->|仅原处理事实；仍未知则保留冻结| ownerMain164
+  ownerHistory165 -.->|只补原事实；未知原契机禁重发| ownerMain164
   ownerHistory165 -.->|菜单前，不额外唤醒或扣模型| ownerChoice164
 %% @code ownerHistory165 | lib/main-session-bridge.mjs | const recoverOwnerContactExpressionsAdmitted=
 %% @code ownerHistory165 | lib/main-session-source.mjs | const recoverOwnerExpressions=
 %% @code ownerHistory165 | lib/main-session-recovery.mjs | captureOwnerExpressions
 %% @code ownerHistory165 | lib/autonomous-planner.mjs | await recoverOwnerContactExpressions()
 
-%% §7.166 原选定主人渠道后的自愿表达和已选私域感受，不增加模型调用、联系次数。
+%% §7.166 原选定主人渠道后的自愿表达和普通及已选私域感受，不增加模型调用、联系次数。
   ownerPrivate166["选定可信主人渠道后：自己的保留想法＋状态＋目标语境 → 自愿表达或停止"]
   ownerChoice164 -.->|原精确渠道选择| ownerPrivate166
   ownerPrivate166 -.->|仅自愿提议，非原账本| ownerMain164
   ownerPrivate166 -.->|原回读验证及回执| ownerDm164
-  lifeFeeling166["原已选独处或交流：可选 mood_update → 现有情绪账本；未知反应不机械映射"]
+  lifeFeeling166["普通 Life／本地方向／独处／交流：同次可选 mood_update → 现有情绪账本；未知反应不机械映射"]
   ownerPrivate166 -.-> lifeFeeling166
 %% @code ownerPrivate166 | lib/autonomous-planner.mjs | const ownerSelfContext=
 %% @code ownerPrivate166 | lib/owner-contact-expression.mjs | export function parseOwnerContactExpression
@@ -5099,32 +5102,33 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code privateRecognition151 | index.js | getLifePrivateRecognitionContexts:(
 %% @code privateRecognition151 | lib/autonomous-planner.mjs | const readPrivateRecognitionHistory=
 
+%% 最新批准：活跃档 300 次/日，无产品级 288 上限；普通/本地自愿当前感受，原预约独立于历史回执。
 %% §7.164 主人自由联系：普通 Life 与续章同一机会只选一渠道；回读后可停止；不新增调度或额度。
   ownerChoice164["Life 原菜单：主 Session / B站主人私信 / 不联系｜有界渠道概况"]
-  ownerMain164["主 Session 回读后可自主中断；原 followup + 完整轮次观察，未结算不重复入队；仅确证不同原生实例解除旧额外阻塞"]
+  ownerMain164["主 Session 回读后可自主中断；原 followup + 完整轮次观察，原通知不重发；历史回执不阻塞冷却后的新独立机会"]
   ownerDm164["B站主人私信：当前会话 → Life skip/reply → 原账本/精确封印/发送事务/平台回执"]
   episodeBranch108 -.-> ownerChoice164
   ownerChoice164 --> ownerMain164
   ownerChoice164 --> ownerDm164
 %% @code ownerChoice164 | lib/autonomous-planner.mjs | ownerDmIdleAvailable
-%% @code ownerMain164 | lib/main-session-bridge.mjs | pendingMainContact
+%% @code ownerMain164 | lib/main-session-bridge.mjs | unverifiedMainContacts
 %% @code ownerDm164 | lib/owner-idle-dm.mjs | export async function deliverOrdinaryOwnerDm
 
 %% §7.165 原通知漏观察恢复：同一 Life 考虑机会，原 DSH 连续事件，仅补原事实，不发送、不升级送达。
   ownerHistory165["现有历史分页：绑定通知 ID + 原代际 + 连续完整轮次 → 精确表达观察"]
-  ownerHistory165 -.->|仅原处理事实；仍未知则保留冻结| ownerMain164
+  ownerHistory165 -.->|只补原事实；未知原契机禁重发| ownerMain164
   ownerHistory165 -.->|菜单前，不额外唤醒或扣模型| ownerChoice164
 %% @code ownerHistory165 | lib/main-session-bridge.mjs | const recoverOwnerContactExpressionsAdmitted=
 %% @code ownerHistory165 | lib/main-session-source.mjs | const recoverOwnerExpressions=
 %% @code ownerHistory165 | lib/main-session-recovery.mjs | captureOwnerExpressions
 %% @code ownerHistory165 | lib/autonomous-planner.mjs | await recoverOwnerContactExpressions()
 
-%% §7.166 原选定主人渠道后的自愿表达和已选私域感受，不增加模型调用、联系次数。
+%% §7.166 原选定主人渠道后的自愿表达和普通及已选私域感受，不增加模型调用、联系次数。
   ownerPrivate166["选定可信主人渠道后：自己的保留想法＋状态＋目标语境 → 自愿表达或停止"]
   ownerChoice164 -.->|原精确渠道选择| ownerPrivate166
   ownerPrivate166 -.->|仅自愿提议，非原账本| ownerMain164
   ownerPrivate166 -.->|原回读验证及回执| ownerDm164
-  lifeFeeling166["原已选独处或交流：可选 mood_update → 现有情绪账本；未知反应不机械映射"]
+  lifeFeeling166["普通 Life／本地方向／独处／交流：同次可选 mood_update → 现有情绪账本；未知反应不机械映射"]
   ownerPrivate166 -.-> lifeFeeling166
 %% @code ownerPrivate166 | lib/autonomous-planner.mjs | const ownerSelfContext=
 %% @code ownerPrivate166 | lib/owner-contact-expression.mjs | export function parseOwnerContactExpression
