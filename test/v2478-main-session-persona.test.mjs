@@ -98,7 +98,7 @@ test('主 Session 与 Life 插件明确属于同一主体，并能按需读取�
   assert.match(index,/主动调用 dafeiyu_memory_recall/)
   assert.match(index,/按需调用 dafeiyu_life_recall/)
   assert.match(index,/getOwnerPrivateRecognitionRecall:/)
-  assert.match(index,/getMemories:\(\)=>\[\.\.\.longTermMemory\.activeMemories\(\),\.\.\.listLegacyLifeFacts\(stateDir\),\.\.\.interestMemoryRows\(stateDir\)\]/,'identity memories and Life interests share the same main-session retriever')
+  assert.match(index,/getMemories:\(\)=>\[\.\.\.longTermMemory\.activeMemories\(\),\.\.\.listLegacyLifeFacts\(stateDir\),\.\.\.currentSelectionMemories\(\)\]/,'identity memories and account-scoped selection history share the same main-session retriever')
   assert.match(index,/getEmotion:\(\)=>emotionalState\.snapshot\(\)/,'Life and main Session read the same emotional-state authority')
   assert.match(index,/emotionalState\.ownerContext\(\)/,'the main Session receives the current shared emotional context')
   assert.match(memory,/include_private_recognition/)

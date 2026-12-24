@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {Readable} from 'node:stream'
 import {apply} from '../index.js'
-import {recordInterestEvents,selectionInterests} from '../lib/life-interests.mjs'
+import {recordInterestEvents,selectionInterests,listLifeInterests} from '../lib/life-interests.mjs'
 
 const ROOT=new URL('../',import.meta.url)
 const source=p=>readFileSync(new URL(p,ROOT),'utf8')
@@ -42,7 +42,7 @@ test('新安装视频互动默认允许，旧版关闭仍可恢复；设置路�
   }finally{rmSync(tmp,{recursive:true,force:true})}
 })
 
-test('真实兴趣先于主人额外关键词，兴趣为空安全冷启动',()=>{
+test('跨日选片不会变成检索词，无建议也能冷启动',()=>{
   const tmp=mkdtempSync(join(tmpdir(),'dafeiyu-v2484-interest-'))
   try{
     assert.deepEqual(selectionInterests(tmp),[])
@@ -51,10 +51,10 @@ test('真实兴趣先于主人额外关键词，兴趣为空安全冷启动',()=
     const events=titles.map((title,i)=>({kind:'watch',bvid:'BV'+String(i+1).padStart(10,'0'),title,tier:'值得看',autonomousSelected:true,time:new Date(now-(i===0?0:86400000)).toISOString()}))
     assert.equal(recordInterestEvents(tmp,events,now).added,3)
     const selected=selectionInterests(tmp,now)
-    assert.equal(selected[0].topic,'白饭与美食')
-    assert.equal(selected[0].query,'美食 料理')
+    assert.equal(listLifeInterests(tmp,now)[0].topic,'白饭与美食')
+    assert.deepEqual(selected,[],'跨日选片不分配位置或生成搜索词')
     assert.match(source('index.js'),/const interests=selectionInterests\(stateDir,Date.now\(\),4,cfg.coreInterestTopics\)/)
-    assert.match(source('client.js'),/关键词探索由人生记忆中的真实兴趣及 Life 线索驱动/)
+    assert.match(source('client.js'),/鱼鱼自主决定是否探索公开主题，过去的选片次数不分配搜索位置/)
   }finally{rmSync(tmp,{recursive:true,force:true})}
 })
 

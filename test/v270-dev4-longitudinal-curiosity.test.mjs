@@ -60,7 +60,7 @@ test('短期好奇：主人排除 30 天、拒绝重复主题、可恢复未来�
   const first=event('BV1zz1234567','古生物化石挖掘：观察地层',t)
   assert.equal(recordInterestEvents(dir,[first],t).curiosityAdded,1)
   assert.equal(listCuriosityReview(dir,t).candidates.length,1)
-  assert.equal(selectionInterests(dir,t,3,['美食']).some(x=>x.interestType==='curiosity'),true)
+  assert.deepEqual(selectionInterests(dir,t,3,['美食']).map(x=>x.topic),['美食'])
   assert.equal(curiosityReview(dir,{action:'dismiss',bvid:first.bvid,now:t}).ok,true)
   assert.equal(listCuriosityReview(dir,t).candidates.length,0)
   assert.equal(listCuriosityReview(dir,t).dismissed.length,1)

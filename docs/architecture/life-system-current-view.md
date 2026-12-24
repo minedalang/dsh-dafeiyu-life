@@ -5,6 +5,7 @@
 ## 一、系统全景
 
 ```mermaid
+%% 统一自主关注：选片证据不生成新契机或搜索席位；原私域想法、真实回忆、探索回执和主人建议各自独立。
 %% 维护者批准：精确原 owner-chat 通知在同作用域连续 completed 混合轮次仅记录 processing:processed，不归属表达、送达或记忆；原额度、同源防重及其他未知冻结，不要求主人回复、不增人工解锁。原长驻 JS MCP 首页继续走原预约/共享读取预算，本地 home-round-limit 独立于适配器技术退避；不增调度或请求。
 %% 版本收口：current_thought_from 仅模型自愿引用实际当前匿名念头；semanticInstantRef 与 previousInstantRef 分离；原读取 actionRef 独立于后置认知失败；历史精确目标与唯一执行区间只读关联合格原回执，不造历史。
 %% 生活流只连接独立手账回执中的同次执行；公开评论按原提交回执合并。历史即时正文只读本机七天，不回流模型、备份或诊断。 行动树按最近选择与执行引用识别回执；当前图节点、悬浮与纵向脉络共用原本机单条精确读取；到期或视图失效清除。交流意向不等于评论回执。
@@ -420,7 +421,7 @@ flowchart TB
 
   subgraph options["Life 本轮候选｜来源不同、生命周期不同，不能互相替代"]
     todos["todos｜已接受待办中可执行的只读类型"]
-    cues["cues｜跨日兴趣／真实评论阅读／本账号已选片的开放式好奇"]
+    cues["cues｜真实评论阅读及本人疑问，历史选片不产生新线索"]
     intentions["intentions｜经核验的跨轮公开探索意愿"]
     retainedThoughts64["同账号账本 v3：自主保留想法（非执行候选）"]
     opportunities["opportunities｜明确 BV 或公开人物证据的具体机会；原分享契机可含自主延期目标"]
@@ -615,13 +616,13 @@ flowchart TB
 %% @code mainSessionRecovery10 | lib/main-session-recovery.mjs | export function createMainSessionRecovery
 %% @code mainSessionRecovery10 | lib/main-session-recovery.mjs | export async function readMainSessionRecovery
   mainSessionRecovery10 <-->|固定切面、有效范围及尝试| mainSessionSource285
-  mainLifeRecall103["§7.103 同一 Life 主体回忆：身份/兴趣同一 Retriever；情绪同一 emotionalState；生活详情同一 Gateway；字幕/评论只供主人深层回忆，私域认识显式选择"]
+  mainLifeRecall103["§7.103 同一 Life 主体回忆：身份/本账号选片事实共用 Retriever；情绪同一 emotionalState；生活详情同一 Gateway；字幕/评论只供主人深层回忆，私域认识显式选择"]
   mainSessionSource285 --> mainLifeRecall103
   mainSessionRecovery10 -->|固定 cut 的引用/digest 检查点| mainLifeRecall103
   retriever --> mainLifeRecall103
   gateway --> mainLifeRecall103
 %% @code mainLifeRecall103 | index.js | 主 Session、Life 插件和 B站各执行通道不是几条不同的鱼
-%% @code mainLifeRecall103 | index.js | getMemories:()=>[...longTermMemory.activeMemories(),...listLegacyLifeFacts(stateDir),...interestMemoryRows(stateDir)]
+%% @code mainLifeRecall103 | index.js | getMemories:()=>[...longTermMemory.activeMemories(),...listLegacyLifeFacts(stateDir),...currentSelectionMemories()]
 %% @code mainLifeRecall103 | index.js | getEmotion:()=>emotionalState.snapshot()
   moodTheme162["长期心境低彩底色；实际最强即时感受主色及强度；浅暗对比度约束；状态缺失明确；不影响行为"]
   mainLifeRecall103 -.->|原情绪快照，仅只读 UI| moodTheme162
@@ -744,7 +745,7 @@ flowchart TB
   subgraph memory["统一回忆与成长｜精确事实仍回原受权账本核实"]
     gateway["Life Memory / 协调器：可衰减情节、隐私和遗忘"]
     retriever["Recall：时间/意图/账户权限硬过滤 → 词法/可选本地向量排序"]
-    growth["兴趣、情绪、关系与反思：影响下一轮候选，不授予权限"]
+    growth["自愿保留的关注、情绪、关系与反思：可供选择，不授予权限"]
   end
   verifiedActions --> gateway
   verifiedActions --> universalEpisode
@@ -1273,7 +1274,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 
 %% §7.135：只读管理投影，不新增 Life 候选、持久权威或调度器。
   innerReceipt135["实际独处选择及保存状态/数量；原96步详单满后有限匿名摘要"]
-  thoughtLedger135["原账号想法账本：保留、修订或放下，当前活体行"]
+  thoughtLedger135["原想法账本：可保留、修订或放下。真实候选标题可唤起关注，不改变候选顺序"]
   thoughtHome135["管理中心鱼鱼正在做：选择摘要 + 独处回执 + 当前保留想法分别读取；旧详单可能截断"]
   privateInner101 -.->|独处选择与思考结果分别结算| innerReceipt135
   privateInner101 -.->|真实供应商调用失败；不否定原选择| modelFailureLedger
@@ -1488,9 +1489,11 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code dmKey174 | vendor/bilibili-mcp/mcp_server.py | "msg_key": msg_key,
 
 %% §7.179 CP8：普通 Life 仅在原隔离选择协议可用时读取最多两条活体低敏主人交流摘要；独处使用原私域投影。远端 Life 模型仍可见摘要，公开措辞与目标独立准备。即时想法读取不消费，模型失败不删除；原账号代际与 Session revision 隔离。
-  ownerContinuity178["普通 Life 主人交流连续性：有效即时想法本地排序｜最多两条低敏摘要｜活体复核"]
+  ownerContinuity178["普通 Life 与续章：有效即时及本轮长期想法参与本地排序｜最多两条低敏摘要｜活体复核"]
   gateway -.->|原主 Session 记忆开关 + 可信账号 + 活体来源| ownerContinuity178
   ownerContinuity178 -.->|本轮模型可见；公开目标及措辞隔离| planner
+  thoughtLedger135 -.->|本轮有界正文只作私域查询| ownerContinuity178
+  %% @code ownerContinuity178 | lib/autonomous-planner.mjs | const privateRecallQuery=
   thoughtContinuity178["当前想法接续：读取不消费｜模型失败保留｜替换/null/代际失效｜核验同一 Session 可恢复"]
   instantThought171 -.-> thoughtContinuity178 -.-> planner
 %% @code ownerContinuity178 | index.js | getLifeOwnerContinuityContext:({accountTag,query=''})=>
@@ -1612,7 +1615,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   branchExperienceNow["普通 Episode 独立分支：新公开搜索／评论者作品／已核验反思／确认动态／确认主人交流（非排队、草稿或未知）"]
   branchExperienceNow --> postExperienceMotivationNow
   instantThought171 -.->|本轮已提供来源、同答新念头| thoughtChoiceRef
-  thoughtRetention182 -.->|同作用域有效长期想法与先前焦点；原容量内可按当前念头/核验经历相关性重现| instantThought171
+  thoughtRetention182 -.->|同作用域有效长期想法与先前焦点；原容量内按即时念头、独立近期画面或核验经历相关性重现| instantThought171
 %% @code thoughtRetention182 | lib/autonomous-planner.mjs | const boundedThoughtRows=
   thoughtLinkEvidence -.->|明确分支及放下回执| liveInstantOwnerViewNow
 %% @code instantThought171 | lib/autonomous-planner.mjs | const instantSourceOffer=
@@ -1705,6 +1708,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 ## 二、八类候选细目
 
 ```mermaid
+%% 统一自主关注：选片证据不生成新契机或搜索席位；原私域想法、真实回忆、探索回执和主人建议各自独立。
 %% 维护者批准：精确原 owner-chat 通知在同作用域连续 completed 混合轮次仅记录 processing:processed，不归属表达、送达或记忆；原额度、同源防重及其他未知冻结，不要求主人回复、不增人工解锁。原长驻 JS MCP 首页继续走原预约/共享读取预算，本地 home-round-limit 独立于适配器技术退避；不增调度或请求。
 %% 版本收口：current_thought_from 仅模型自愿引用实际当前匿名念头；semanticInstantRef 与 previousInstantRef 分离；原读取 actionRef 独立于后置认知失败；历史精确目标与唯一执行区间只读关联合格原回执，不造历史。
 %% 生活流只连接独立手账回执中的同次执行；公开评论按原提交回执合并。历史即时正文只读本机七天，不回流模型、备份或诊断。 行动树按最近选择与执行引用识别回执；当前图节点、悬浮与纵向脉络共用原本机单条精确读取；到期或视图失效清除。交流意向不等于评论回执。
@@ -2053,7 +2057,7 @@ flowchart LR
   video -.-> storageOptions
   subgraph inputs["有事实来源，才能构成候选"]
     sourceTodo["原 accepted TODO：open/deferred 且到期"]
-    sourceInterest["LifeInterests：账号绑定、跨日自主选片兴趣及有时效的开放式好奇"]
+    sourceInterest["主人设置：原顺序与容量内可选主题建议"]
     sourceDiscussion["已有 BV 评论阅读 + 可核验主观疑问"]
     discussionChoice286["本次已核验评论临时候选 + 账号/作品近期回复汇总；未选不入队"]
     sourceDiscussion -.-> discussionChoice286
@@ -2079,8 +2083,8 @@ flowchart LR
 %% @code todoFollowupCandidate24 | lib/owner-todo-followup.mjs | const tickScoped=async
   subgraph candidates["本轮实际类型 / 内容边界"]
     todos["todos：已接待办｜新任务由 Life 自主安排，已确定动作只做技术复核"]
-    cues["cues：interest-milestone / discussion-read / selection-curiosity"]
-    opportunities["opportunities：兴趣/评论/短期好奇的同 BV 核实；或 public-person-observation；分享契机可含延期意愿"]
+    cues["cues：已核验的评论阅读与主观疑问 discussion-read"]
+    opportunities["opportunities：评论同 BV 核实；或 public-person-observation；分享契机可含延期意愿"]
     intentions["intentions：已有 BV / 作者/公开评论只读及一次额外首页；14 天有效窗"]
     retainedThoughts64["同账号账本 v3：自主保留想法（非执行候选）"]
     resume["resume_episode：原来源顺序；既往步骤不优先；仅可执行的原账号意愿"]
@@ -2110,10 +2114,10 @@ flowchart LR
   acceptedDm -.->|later 与旧无 timing：正常自主规划| todos
   acceptedNow -.->|原执行器+权限+回执；不增加 AI 调用| sourceTodo
   sourceTodo --> todos
-  sourceInterest --> cues
+  sourceInterest -.->|可忽略，不自动搜索| planner
   sourceDiscussion --> cues
   inviteCandidate24 -->|原 inspect_opportunity| opportunities
-  sourceInterest --> opportunities
+  %% @code sourceInterest | lib/life-interests.mjs | export function selectionInterests
   sourceDiscussion --> opportunities
   legacyReview13 -->|异步复核账号与原权限；明确 dismiss 复用原 pass| opportunities
 %% @code legacyReview13 | lib/autonomous-planner.mjs | const recoverySnapshot=async()=>
@@ -2535,7 +2539,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 
 %% §7.135：只读管理投影，不新增 Life 候选、持久权威或调度器。
   innerReceipt135["实际独处选择及保存状态/数量；原96步详单满后有限匿名摘要"]
-  thoughtLedger135["原账号想法账本：保留、修订或放下，当前活体行"]
+  thoughtLedger135["原想法账本：可保留、修订或放下。真实候选标题可唤起关注，不改变候选顺序"]
   thoughtHome135["管理中心鱼鱼正在做：选择摘要 + 独处回执 + 当前保留想法分别读取；旧详单可能截断"]
   privateInner101 -.->|独处选择与思考结果分别结算| innerReceipt135
   privateInner101 -.->|原唯一持久账本写入| thoughtLedger135
@@ -2864,7 +2868,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   branchExperienceNow["普通 Episode 独立分支：新公开搜索／评论者作品／已核验反思／确认动态／确认主人交流（非排队、草稿或未知）"]
   branchExperienceNow --> postExperienceMotivationNow
   instantThought171 -.->|本轮已提供来源、同答新念头| thoughtChoiceRef
-  thoughtRetention182 -.->|同作用域有效长期想法与先前焦点；原容量内可按当前念头/核验经历相关性重现| instantThought171
+  thoughtRetention182 -.->|同作用域有效长期想法与先前焦点；原容量内按即时念头、独立近期画面或核验经历相关性重现| instantThought171
 %% @code thoughtRetention182 | lib/autonomous-planner.mjs | const boundedThoughtRows=
   thoughtLinkEvidence -.->|明确分支及放下回执| liveInstantOwnerViewNow
 %% @code instantThought171 | lib/autonomous-planner.mjs | const instantSourceOffer=
@@ -2957,6 +2961,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% 统一自主关注：选片证据不生成新契机或搜索席位；原私域想法、真实回忆、探索回执和主人建议各自独立。
 %% 维护者批准：精确原 owner-chat 通知在同作用域连续 completed 混合轮次仅记录 processing:processed，不归属表达、送达或记忆；原额度、同源防重及其他未知冻结，不要求主人回复、不增人工解锁。原长驻 JS MCP 首页继续走原预约/共享读取预算，本地 home-round-limit 独立于适配器技术退避；不增调度或请求。
 %% 版本收口：current_thought_from 仅模型自愿引用实际当前匿名念头；semanticInstantRef 与 previousInstantRef 分离；原读取 actionRef 独立于后置认知失败；历史精确目标与唯一执行区间只读关联合格原回执，不造历史。
 %% 生活流只连接独立手账回执中的同次执行；公开评论按原提交回执合并。历史即时正文只读本机七天，不回流模型、备份或诊断。 行动树按最近选择与执行引用识别回执；当前图节点、悬浮与纵向脉络共用原本机单条精确读取；到期或视图失效清除。交流意向不等于评论回执。
@@ -3285,7 +3290,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code episode | lib/life-memory-gateway.mjs | function asEpisode
 %% @code recall | lib/life-memory-gateway.mjs | function recall
 %% @code growth | lib/life-interests.mjs | recordInterestEvents
-%% @code curiosity | lib/life-interests.mjs | scopedCuriosityOpportunityEvidence
+%% @code curiosity | lib/life-interests.mjs | export function listCuriosityReview
 %% @code planner | lib/autonomous-planner.mjs | export function plannerActionMenu
 %% @code bridge | index.js | const rememberVerifiedLifeAction
 %% @code unknown | lib/life-continuation-write.mjs | status:'uncertain'
@@ -3351,8 +3356,8 @@ flowchart TB
   %% @code semanticDecay287 | lib/life-semantic-decay.mjs | export function fitDecayOffer(
   pending["可补偿；诊断不伪装已写入"]
   recall["原账号/权限/遗忘过滤；既有 hybrid 候选排序后权威点读复核"]
-  growth["真实已选片证据可形成兴趣候选"]
-  curiosity["当前账号、有真实 BV、未过期、未排除的开放式好奇"]
+  growth["真实选片的历史证据，不认定兴趣"]
+  curiosity["主人可查看和排除有时效的标题线索，不占席位"]
   planner["Life 自主决定是否核实同一 BV，或不做"]
   completedActions287["同账号清晰公开行动：仅原核验事件实际入库的活体投影；原普通主选择/续章刷新读取，无待入库、未知、私密或归档"]
   episode -.-> completedActions287 -.-> planner
@@ -3489,7 +3494,7 @@ flowchart TB
   universalCausal -.->|仅提供可信行为上下文| planner
   episode --> growth
   growth --> curiosity
-  curiosity --> planner
+  growth -.->|本账号的过去选片事实，非意愿| recall
   videoFeedback -.-> planner
   ownerDiary["大肥鱼的一天｜从现有事件/行动回执生成可读卡片；社交关注≠实际发送，休息类别仅来自模型白名单"]
   lifeEventJournal["LifeAgentEvents 原账号匿名决策账本｜候选计数/休息类别；新公开观察精确引用"]
@@ -3946,7 +3951,7 @@ scopedWatch134 --> outbox
 
 %% §7.135：只读管理投影，不新增 Life 候选、持久权威或调度器。
   innerReceipt135["实际独处选择及保存状态/数量；原96步详单满后有限匿名摘要"]
-  thoughtLedger135["原账号想法账本：保留、修订或放下，当前活体行"]
+  thoughtLedger135["原想法账本：可保留、修订或放下。真实候选标题可唤起关注，不改变候选顺序"]
   thoughtHome135["管理中心鱼鱼正在做：选择摘要 + 独处回执 + 当前保留想法分别读取；旧详单可能截断"]
   privateInner101 -.->|独处选择与思考结果分别结算| innerReceipt135
   privateInner101 -.->|原唯一持久账本写入| thoughtLedger135
@@ -4162,9 +4167,11 @@ scopedWatch134 --> outbox
 %% @code dmKey174 | vendor/bilibili-mcp/mcp_server.py | "msg_key": msg_key,
 
 %% §7.179 CP8：普通 Life 仅在原隔离选择协议可用时读取最多两条活体低敏主人交流摘要；独处使用原私域投影。远端 Life 模型仍可见摘要，公开措辞与目标独立准备。即时想法读取不消费，模型失败不删除；原账号代际与 Session revision 隔离。
-  ownerContinuity178["普通 Life 主人交流连续性：有效即时想法本地排序｜最多两条低敏摘要｜活体复核"]
+  ownerContinuity178["普通 Life 与续章：有效即时及本轮长期想法参与本地排序｜最多两条低敏摘要｜活体复核"]
   gateway -.->|原主 Session 记忆开关 + 可信账号 + 活体来源| ownerContinuity178
   ownerContinuity178 -.->|本轮模型可见；公开目标及措辞隔离| planner
+  thoughtLedger135 -.->|本轮有界正文只作私域查询| ownerContinuity178
+  %% @code ownerContinuity178 | lib/autonomous-planner.mjs | const privateRecallQuery=
   thoughtContinuity178["当前想法接续：读取不消费｜模型失败保留｜替换/null/代际失效｜核验同一 Session 可恢复"]
   instantThought171 -.-> thoughtContinuity178 -.-> planner
 %% @code ownerContinuity178 | index.js | getLifeOwnerContinuityContext:({accountTag,query=''})=>
@@ -4286,7 +4293,7 @@ scopedWatch134 --> outbox
   branchExperienceNow["普通 Episode 独立分支：新公开搜索／评论者作品／已核验反思／确认动态／确认主人交流（非排队、草稿或未知）"]
   branchExperienceNow --> postExperienceMotivationNow
   instantThought171 -.->|本轮已提供来源、同答新念头| thoughtChoiceRef
-  thoughtRetention182 -.->|同作用域有效长期想法与先前焦点；原容量内可按当前念头/核验经历相关性重现| instantThought171
+  thoughtRetention182 -.->|同作用域有效长期想法与先前焦点；原容量内按即时念头、独立近期画面或核验经历相关性重现| instantThought171
 %% @code thoughtRetention182 | lib/autonomous-planner.mjs | const boundedThoughtRows=
   thoughtLinkEvidence -.->|明确分支及放下回执| liveInstantOwnerViewNow
 %% @code instantThought171 | lib/autonomous-planner.mjs | const instantSourceOffer=
@@ -4379,6 +4386,7 @@ scopedWatch134 --> outbox
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% 统一自主关注：选片证据不生成新契机或搜索席位；原私域想法、真实回忆、探索回执和主人建议各自独立。
 %% 维护者批准：精确原 owner-chat 通知在同作用域连续 completed 混合轮次仅记录 processing:processed，不归属表达、送达或记忆；原额度、同源防重及其他未知冻结，不要求主人回复、不增人工解锁。原长驻 JS MCP 首页继续走原预约/共享读取预算，本地 home-round-limit 独立于适配器技术退避；不增调度或请求。
 %% 版本收口：current_thought_from 仅模型自愿引用实际当前匿名念头；semanticInstantRef 与 previousInstantRef 分离；原读取 actionRef 独立于后置认知失败；历史精确目标与唯一执行区间只读关联合格原回执，不造历史。
 %% 生活流只连接独立手账回执中的同次执行；公开评论按原提交回执合并。历史即时正文只读本机七天，不回流模型、备份或诊断。 行动树按最近选择与执行引用识别回执；当前图节点、悬浮与纵向脉络共用原本机单条精确读取；到期或视图失效清除。交流意向不等于评论回执。
@@ -5224,7 +5232,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 
 %% §7.135：只读管理投影，不新增 Life 候选、持久权威或调度器。
   innerReceipt135["实际独处选择及保存状态/数量；原96步详单满后有限匿名摘要"]
-  thoughtLedger135["原账号想法账本：保留、修订或放下，当前活体行"]
+  thoughtLedger135["原想法账本：可保留、修订或放下。真实候选标题可唤起关注，不改变候选顺序"]
   thoughtHome135["管理中心鱼鱼正在做：选择摘要 + 独处回执 + 当前保留想法分别读取；旧详单可能截断"]
   quietOwner84 -.->|本轮真实选择和保存回执| innerReceipt135
   quietOwner84 -.->|原唯一持久账本写入| thoughtLedger135
@@ -5552,7 +5560,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   branchExperienceNow["普通 Episode 独立分支：新公开搜索／评论者作品／已核验反思／确认动态／确认主人交流（非排队、草稿或未知）"]
   branchExperienceNow --> postExperienceMotivationNow
   instantThought171 -.->|本轮已提供来源、同答新念头| thoughtChoiceRef
-  thoughtRetention182 -.->|同作用域有效长期想法与先前焦点；原容量内可按当前念头/核验经历相关性重现| instantThought171
+  thoughtRetention182 -.->|同作用域有效长期想法与先前焦点；原容量内按即时念头、独立近期画面或核验经历相关性重现| instantThought171
 %% @code thoughtRetention182 | lib/autonomous-planner.mjs | const boundedThoughtRows=
   thoughtLinkEvidence -.->|明确分支及放下回执| liveInstantOwnerViewNow
 %% @code instantThought171 | lib/autonomous-planner.mjs | const instantSourceOffer=

@@ -307,7 +307,7 @@ import {readHostModelCatalog,mergeObservedModel} from './lib/model-catalog.mjs'
 import {contentRef, validDynamicId, validCommentId} from './lib/bili-content-ref.mjs'
 import { createDailyDynamic } from './lib/daily-dynamic.mjs'
 import { createMemeLearning, recordSelectedMemeTitle } from './lib/meme-learning.mjs'
-import { interestMemoryRows, selectionInterests, listLifeInterests, normalizeCoreInterestTopics, scopedInterestOpportunityEvidence, scopedCuriosityOpportunityEvidence, listCuriosityReview, curiosityReview } from './lib/life-interests.mjs'
+import { interestMemoryRows, selectionInterests, scopedSelectionMemories, normalizeCoreInterestTopics, scopedInterestOpportunityEvidence, listCuriosityReview, curiosityReview } from './lib/life-interests.mjs'
 import { readModelTaskUsage, recordModelTask, MODEL_TASKS } from './lib/model-task-usage.mjs'
 
 export const name = 'dafeiyu-life'
@@ -1927,18 +1927,14 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     let interests=''
     if(scene==='main')try{
       const core=normalizeCoreInterestTopics(cfg.coreInterestTopics)
-      const learned=cfg.mainSessionMemoryEnabled===true?listLifeInterests(stateDir).filter(row=>!['legacy-unverified','insufficient'].includes(row.stage)).slice(0,5):[]
-      const parts=[]
-      if(core.length)parts.push('主人设定的核心兴趣（稳定偏好）：'+core.join('、'))
-      if(learned.length)parts.push('本人自主选择形成的兴趣线索（不是强制任务，也不等于必须喜欢）：'+learned.map(row=>`${row.topic}（${row.rolling90}次选择／${row.days90}天）`).join('；'))
-      interests=parts.join('。')
+      if(core.length)interests='主人设定的核心兴趣仅供参考，可以忽略，不代表自己现在的偏好或搜索要求：'+core.join('、')
     }catch{}
     const base=composeLifeVoiceContext({scene,maxChars:interests?Math.max(1500,maxChars-Math.min(520,interests.length)-20):maxChars,accountIdentity,
       persona:effectivePersonaPrompt(cfg.personaPrompt),
       lore:normalizeCharacterLore(cfg.characterLore)||DEFAULT_CHARACTER_LORE,
       growth,personality:personalityContext(growthScene,650,{readOnly}),
       emotion,relationship:relation})
-    return interests?base+'\n【同一主体的当前兴趣】'+interests:base
+    return interests?base+'\n【主人建议的主题】'+interests:base
   }
   let socialIntentEngine = null
   let lifeWillingness = null
@@ -2234,7 +2230,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     await Promise.all([...retiringMcp]);return true
   })
   const favoriteStyle=()=>favoriteStyleFromPersona(effectivePersonaPrompt(cfg.personaPrompt))
-  const favoriteTopics=()=>{try{return publicFavoriteTopics(cfg.coreInterestTopics,listLifeInterests(stateDir))}catch{return publicFavoriteTopics(cfg.coreInterestTopics)}}
+  const favoriteTopics=()=>publicFavoriteTopics(cfg.coreInterestTopics)
   const mcpKeyNow = () => `${cfg.pythonPath}|${join(stateDir, 'mcp_server.py')}|${favoriteStyle()}|${favoriteTopics()}|${cfg.commentDailyLimit}|${cfg.commentTopCooldownMinutes}|${cfg.commentReplyCooldownMinutes}|${cfg.autoVideoLikeDailyLimit}|${cfg.diagMentionEnabled}|${cfg.diagDynamicEnabled}|${cfg.diagVisionEnabled}|${cfg.diagMemeEnabled}|${cfg.friendDirectory}|${cfg.visionEnabled}|${cfg.visionMode}|${cfg.visionFrames}|${cfg.visionBoardTiles}|${cfg.visionLocalThinking}|${cfg.ffmpegPath}|${cfg.asrModelPath}|${cfg.visionModelProvider}|${cfg.visionModelId}|${cfg.visionLocalModel}|${cfg.visionReasoningEffort}|${cfg.transcribe}|${cfg.asrModel}|${cfg.asrLanguage}|${cfg.autoFavoriteVisibility}|${cfg.autoFavoriteDelete}|${cfg.dmFollowAutonomyEnabled}|${cfg.agentFollowEnabled}|${cfg.commentMemesEnabled}`
 
   const assertSecureMcp = () => {
@@ -4331,6 +4327,17 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   // portrait under the newly scanned credentials. Binding requires restart.
   const lifeOpportunityAccountReady=()=>{try{return accountBinding.status().blocked!==true}catch{return false}}
   const trustedLifeAccountTag=()=>lifeOpportunityAccountReady()?currentLifeAccountScope({dataDir:stateDir,accountBinding,credential:dmCred(stateDir)}):''
+  // The same verified, current account bounds social, draft and memory
+  // projections. Never fall back to the owner review list on a read error.
+  const currentSelectionHistory=()=>{
+    try{
+      const tag=trustedLifeAccountTag()
+      if(!platformReady()||!tag||accountBinding.status().blocked)return []
+      const rows=scopedInterestOpportunityEvidence(stateDir,tag)
+      return tag===trustedLifeAccountTag()&&!accountBinding.status().blocked?rows:[]
+    }catch{log('本账号选片历史暂不可用，继续使用其他记忆');return []}
+  }
+  const currentSelectionMemories=()=>scopedSelectionMemories(currentSelectionHistory())
   // This is the same authenticated management scope, not a new model grant.
   const managementExperienceScope=()=>platformReady()&&cfg.mainSessionMemoryEnabled===true&&!accountBinding.status().blocked?trustedLifeAccountTag():''
   const ownerExperienceCandidates=({scope=managementExperienceScope(),query='',ids=null,withReceipt=false}={})=>scope&&scope===managementExperienceScope()?
@@ -4406,8 +4413,8 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     getAccountTag:trustedLifeAccountTag,
     getThoughtScope:()=>platformReady()?trustedLifeAccountTag():cfg.mainSessionMemoryEnabled===true?localOwnerContactScope():'',
     getThoughtReadScope:localOwnerThoughtReadScope,
-    getInterestEvidence:tag=>lifeOpportunityAccountReady()?
-      [...scopedInterestOpportunityEvidence(stateDir,tag),...scopedCuriosityOpportunityEvidence(stateDir,tag)]:[],
+    // No statistical milestone/title source. Existing Episodes remain in
+    // the normal continuation ledger with their original receipt checks.
     getPublicPersonEvidence:()=>lifeOpportunityAccountReady()?socialPortrait.publicOpportunitySignals():[],
     getCurrentVisualMemoryEvidence:query=>lifeMemory?.videoEvidenceTrace(query)||[],
     getFriendInvitationReceipt:id=>socialCognition.invitationReceipt(id),
@@ -6560,15 +6567,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     getIdentity:uid=>replyIdentityContext(uid),
     getRelationship:(uid,kind)=>kind==='comment'?publicCommentFamiliarityText(uid):relationshipText(uid),
     getPortrait:(uid,kind)=>socialPortrait.context(uid,{channel:kind}),
-    // Existing verified account-scoped interest ledger; no new source of truth.
-    // Never use historical unbound evidence or owner-specified core topics as
-    // proof of the fish's naturally learned public interests.
-    getPublicInterests:()=>{
-      const bound=trustedLifeAccountTag()
-      if(!/^[a-f0-9]{16}$/.test(String(bound||''))||accountBinding.status().blocked)return []
-      try{const rows=scopedInterestOpportunityEvidence(stateDir,bound);return trustedLifeAccountTag()===bound?rows:[]}
-      catch(e){log('社交兴趣提示不可用：'+String(e?.message||e).slice(0,90));return []}
-    },
+    // Historical public selections only. No owner suggestions or private thoughts.
+    getPublicInterests:currentSelectionHistory,
     // Life Voice is the sole model-facing source for current emotion and growth.
     // Keep the assembler's older callback contract without injecting a second copy.
     getLifeStateContext:()=>'',
@@ -7774,7 +7774,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   if(!existsSync(join(stateDir,'personality-evolution','v1.json')))try{personalityEvolution.setEnabled(true)}catch(e){log('初始化人格成长设置失败：'+String(e?.message||e))}
   let personalityAiDebugBusy=false,personalityAiDebugNextAt=0
   memoryRetriever=createMemoryRetriever({
-    getMemories:()=>[...longTermMemory.activeMemories(),...listLegacyLifeFacts(stateDir),...interestMemoryRows(stateDir)],getSelfMemories:()=>longTermMemory.selfRecallMemories(),getConfig:()=>localMemoryReady()&&!platformReady()&&!standaloneMemoryModelReady()?{...cfg,mainSessionMemorySemanticEnabled:false}:cfg,
+    getMemories:()=>[...longTermMemory.activeMemories(),...listLegacyLifeFacts(stateDir),...currentSelectionMemories()],getSelfMemories:()=>longTermMemory.selfRecallMemories(),getConfig:()=>localMemoryReady()&&!platformReady()&&!standaloneMemoryModelReady()?{...cfg,mainSessionMemorySemanticEnabled:false}:cfg,
     getAccount:()=>accountBinding.status(),
     invokeModel:(prompt,maxChars,options)=>invokeMemoryPrompt(prompt,maxChars,options),
     getEpisodes:(query,options)=>lifeMemory?.recall({query,domain:options?.domain||'main-session',role:options?.role||'owner',actorUid:options?.actorUid||'',excludeEventKey:options?.excludeEventKey||'',kinds:options?.kinds||null,maxItems:options?.maxItems||6,maxChars:options?.maxChars||800,...(options?.withReceipt?{withReceipt:true}:{})})||[],
@@ -8117,13 +8117,10 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       let interests=[]
       try{interests=selectionInterests(stateDir,Date.now(),4,cfg.coreInterestTopics)}
       catch{degradedStages.push('interests');log('Life 上下文：兴趣线索暂不可用，继续使用基础人格')}
-      let publicMemory=[]
-      try{const topic=interests[0]?.topic||''
-        if(topic&&cfg.mainSessionMemoryEnabled&&lifeMemory)
-          publicMemory=lifeMemory.recall({query:topic,domain:'bili-explore',kinds:['watch'],maxItems:2,maxChars:360,reinforce:false})||[]
-      }catch{degradedStages.push('public-memory');log('Life 上下文：可回忆视频线索暂不可用')}
+      // No subject was selected here. An owner suggestion is not a recall
+      // request. Real comment evidence still uses the scoped path below.
       let world={},validateRecall=null,observeRecall=null,offerRecallAssociation=null
-      try{world=projectLifeWorldEvidence({interests,episodes:publicMemory})}
+      try{world=projectLifeWorldEvidence({interests})}
       catch{degradedStages.push('public-memory');log('Life 上下文：公开记忆摘要暂不可用，使用基本人格继续')}
       // Original top-level comment only: sourceKey came from the checked
       // video action bridge. The agent's observation is an untrusted cue, not
@@ -8873,9 +8870,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       // Public read-only memory gateway, after its current forgetting and
       // domain-privacy gates; never query DM/private-social here.
       const interests=selectionInterests(stateDir,Date.now(),4,cfg.coreInterestTopics)
-      // Interest-only days still have a relevant, bounded public-memory query.
-      // A memory backend failure must not erase independent interest signals.
-      const memoryQuery=query||interests[0]?.topic||''
+      // Only the existing public context may guide this public recall.
+      const memoryQuery=query
       let episodes=[]
       if(includeMemories===true&&memoryQuery&&cfg.mainSessionMemoryEnabled===true&&lifeMemory){
         try{episodes=lifeMemory.recall({query:memoryQuery,domain:'bili-explore',
@@ -9328,7 +9324,6 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     },
     isLocalOwnerMode:()=>!platformReady()&&Boolean(localOwnerContactScope()),getLocalOwnerScope:localOwnerContactScope,
     isLocalOwnerSessionCurrent:scope=>!platformReady()&&getSessionIntegration().mode==='memory-foundation'&&localOwnerContactScope()===scope,
-    beginLifeExploration:(id,goal,found,tag,options)=>lifeOpportunities.beginExploration(id,goal,found,tag,options),
     beginLifeVideoExploration:(id,goal,found,tag,options)=>lifeOpportunities.beginVideoExploration(id,goal,found,tag,options),
     beginInspectedOpportunity:(...args)=>lifeOpportunities.beginInspectedOpportunity(...args),
     beginCompletedVideoTodo:(...args)=>lifeOpportunities.beginCompletedVideoTodo(...args),
@@ -9349,19 +9344,6 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const data=parseMaybeJson(await call('bili_search',{keyword:topic,num:10,order:'totalrank'}))
       if(!current()||!data||data.ok===false||data.keyword!==topic||!Array.isArray(data.videos)||(data.code!==undefined&&data.code!==0))return {ok:false}
       return {ok:true,topic,videos:selectSearchVideos(data,{limit:5})}
-    }),
-    executeLifeSearch:async(topic)=>readActionContext.run({source:'life-planner'},async()=>{
-      // The query comes solely from current-account verified LifeInterests,
-      // never from the model's free-form goal or untrusted comment contents.
-      const good=lifeOpportunities.list({includeClosed:true,limit:30}).some(x=>x.source==='interest-milestone'&&x.topic===topic)
-      if(!good)return {ok:false,error:'没有本账号可信的公开搜索主题'}
-      const data=parseMaybeJson(await call('bili_search',{keyword:topic,num:10,order:'totalrank'}))
-      if(data?.ok===false)return {ok:false,error:'公开搜索失败'}
-      const videos=selectSearchVideos(data,{limit:5})
-      const accountUid=String(dmCred(stateDir)?.dedeuserid||'')
-      if(lifeOpportunityAccountReady()&&/^[1-9]\d{0,18}$/.test(accountUid))
-        try{lifeSharedBiliLinks.offerVerifiedPublicVideos({accountUid,origin:'interest-search',videos})}catch{}
-      return {ok:true,topic,videos}
     }),
     executePublicPersonPortfolio:async(personKey,expectedScope,isCurrent=()=>true)=>readActionContext.run({source:'life-planner'},async()=>{
       if(isCurrent()!==true||!lifeOpportunityAccountReady()||trustedLifeAccountTag()!==expectedScope)return {ok:false}
@@ -9740,7 +9722,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     dataDir:stateDir,getConfig:()=>{refreshCfg();return {...cfg,accountTag:trustedLifeAccountTag(),masterEnabled:cfg.masterEnabled===true&&platformReady()&&!accountBinding.status().blocked}},
     getPublicVideos:(ids,{includeVisual=false}={})=>lifeMemory?.publicVideoEvidence(40,{ids,includeVisual})||[],
     getPublicSocial:ids=>lifeMemory?.publicSocialEvidence(24,{ids})||[],
-    getInterests:()=>lifeReflection?.interests?.()||[],
+    getInterests:currentSelectionHistory,
     getVoiceContext:()=>lifeVoiceContext({scene:'dynamic',maxChars:6200}),
     plannerIntegrated:true,
     adoptPlannerDraft:params=>lifeWillingness.adoptOwnerDraftDecision(params),

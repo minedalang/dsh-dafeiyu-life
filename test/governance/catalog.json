@@ -3876,6 +3876,76 @@
       "newCheck": "assert.equal(branchA.attrs['aria-pressed'],undefined);assert.equal(branchA.attrs['data-flow-active'],'false');assert.equal(branchB.attrs['data-flow-active'],'false');",
       "date": "2026-12-24",
       "reason": "维护者明确取消点击锁定，实际渲染验证离开鼠标后分支恢复，保留悬浮/键盘和辅助开关。"
+    },
+    {
+      "file": "v2484-autonomy-selection.test.mjs",
+      "oldCheck": "assert.equal(selected[0].topic,'白饭与美食')",
+      "newCheck": "assert.equal(listLifeInterests(tmp,now)[0].topic,'白饭与美食')",
+      "date": "2026-12-24",
+      "reason": "统一自主关注重构。历史选片保留为证据，不再分配探索位置。验证主人建议、账号隔离及无自动选片。"
+    },
+    {
+      "file": "v2484-autonomy-selection.test.mjs",
+      "oldCheck": "assert.equal(selected[0].query,'美食 料理')",
+      "newCheck": "assert.deepEqual(selected,[],'跨日选片不分配位置或生成搜索词')",
+      "date": "2026-12-24",
+      "reason": "统一自主关注重构。历史选片保留为证据，不再分配探索位置。验证主人建议、账号隔离及无自动选片。"
+    },
+    {
+      "file": "v2484-autonomy-selection.test.mjs",
+      "oldCheck": "assert.match(source('client.js'),/关键词探索由人生记忆中的真实兴趣及 Life 线索驱动/)",
+      "newCheck": "assert.match(source('client.js'),/鱼鱼自主决定是否探索公开主题，过去的选片次数不分配搜索位置/)",
+      "date": "2026-12-24",
+      "reason": "统一自主关注重构。历史选片保留为证据，不再分配探索位置。验证主人建议、账号隔离及无自动选片。"
+    },
+    {
+      "file": "v2492-emotion-relationships-social.test.mjs",
+      "oldCheck": "assert.ok(picked.some(x=>x.stage==='emerging'))",
+      "newCheck": "assert.equal(listLifeInterests(home,now)[0].stage,'emerging');assert.deepEqual(picked.map(x=>x.topic),core);assert.ok(picked.every(x=>x.stage==='core'&&!('query' in x)))",
+      "date": "2026-12-24",
+      "reason": "统一自主关注重构。历史选片保留为证据，不再分配探索位置。验证主人建议、账号隔离及无自动选片。"
+    },
+    {
+      "file": "v270-dev3-portrait-open-curiosity.test.mjs",
+      "oldCheck": "assert.equal(sel.at(-1).interestType,'curiosity')",
+      "newCheck": "assert.deepEqual(sel.map(x=>x.topic),['白饭与美食'])",
+      "date": "2026-12-24",
+      "reason": "统一自主关注重构。历史选片保留为证据，不再分配探索位置。验证主人建议、账号隔离及无自动选片。"
+    },
+    {
+      "file": "v270-dev3-portrait-open-curiosity.test.mjs",
+      "oldCheck": "assert.equal(sel.at(-1).stage,'unknown')",
+      "newCheck": "assert.equal(listCuriosityReview(dir,eligible).candidates[0].stage,'first-contact')\n  assert.deepEqual(listCuriosityReview(dir,eligible+16*day).candidates,[])",
+      "date": "2026-12-24",
+      "reason": "统一自主关注重构。历史选片保留为证据，不再分配探索位置。验证主人建议、账号隔离及无自动选片。"
+    },
+    {
+      "file": "v270-dev4-longitudinal-curiosity.test.mjs",
+      "oldCheck": "assert.equal(selectionInterests(dir,t,3,['美食']).some(x=>x.interestType==='curiosity'),true)",
+      "newCheck": "assert.deepEqual(selectionInterests(dir,t,3,['美食']).map(x=>x.topic),['美食'])",
+      "date": "2026-12-24",
+      "reason": "统一自主关注重构。历史选片保留为证据，不再分配探索位置。验证主人建议、账号隔离及无自动选片。"
+    },
+    {
+      "file": "v270-dev10-life-behavior.test.mjs",
+      "oldCheck": "assert.equal(open?.stage,'revisited')",
+      "newCheck": "assert.equal(open,undefined);assert.deepEqual(selection.map(x=>x.topic),['美食'])",
+      "date": "2026-12-24",
+      "reason": "统一自主关注重构。历史选片保留为证据，不再分配探索位置。验证主人建议、账号隔离及无自动选片。"
+    },
+    {
+      "file": "v2495-main-session-tools.test.mjs",
+      "oldCheck": "assert.match(source,/【同一主体的当前兴趣】/)",
+      "newCheck": "assert.match(source,/【主人建议的主题】/);assert.doesNotMatch(source,/本人自主选择形成的兴趣线索/)",
+      "date": "2026-12-24",
+      "reason": "统一自主关注重构。历史选片保留为证据，不再分配探索位置。验证主人建议、账号隔离及无自动选片。"
+    },
+    {
+      "file": "v2478-main-session-persona.test.mjs",
+      "oldCheck": "assert.match(index,/getMemories:\\(\\)=>\\[\\.\\.\\.longTermMemory\\.activeMemories\\(\\),\\.\\.\\.listLegacyLifeFacts\\(stateDir\\),\\.\\.\\.interestMemoryRows\\(stateDir\\)\\]/,'identity memories and Life interests share the same main-session retriever')",
+      "newCheck": "assert.match(index,/getMemories:\\(\\)=>\\[\\.\\.\\.longTermMemory\\.activeMemories\\(\\),\\.\\.\\.listLegacyLifeFacts\\(stateDir\\),\\.\\.\\.currentSelectionMemories\\(\\)\\]/,'identity memories and account-scoped selection history share the same main-session retriever')",
+      "date": "2026-12-24",
+      "reason": "统一自主关注重构。历史选片保留为证据，不再分配探索位置。验证主人建议、账号隔离及无自动选片。"
     }
   ]
 }

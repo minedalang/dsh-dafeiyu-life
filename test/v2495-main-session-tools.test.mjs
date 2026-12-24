@@ -91,12 +91,12 @@ test('选定主 Session 即使关闭身份长期记忆，也能回忆真实经�
  }finally{memory.stop();rmSync(home,{recursive:true,force:true})}
 })
 
-test('main identity prompt explicitly unifies Session and Life while surfacing the shared current interest ledger',()=>{
+test('main identity prompt explicitly unifies Session and Life while distinguishing owner suggestions from voluntary interests',()=>{
  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  const memory=readFileSync(new URL('../lib/long-term-memory.mjs',import.meta.url),'utf8')
  assert.match(source,/主 Session、Life 插件和 B站各执行通道不是几条不同的鱼/)
  assert.match(source,/normalizeCoreInterestTopics\(cfg\.coreInterestTopics\)/)
- assert.match(source,/【同一主体的当前兴趣】/)
+ assert.match(source,/【主人建议的主题】/);assert.doesNotMatch(source,/本人自主选择形成的兴趣线索/)
  assert.match(source,/include_private_recognition=true/)
  assert.match(memory,/应主动调用 dafeiyu_memory_recall/)
 })

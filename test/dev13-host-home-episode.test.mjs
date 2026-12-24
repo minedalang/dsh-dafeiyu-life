@@ -4346,3 +4346,113 @@ for(const lane of ['primary','episode'])for(const mode of ['valid','no-ref','inv
  assert.equal(actual.length,succeeded?1:0)
  if(actual.length){assert.equal(actual[0].topic,topic);assert.ok(!JSON.stringify(actual).includes(thought))}
 }))
+
+test('voluntary attention: a retained thought ranks real low-sensitivity summaries in both private choices, never in public recall',()=>temp(async dir=>{
+ const thought='想继续了解星空观测和天文摄影',older='曾经和主人讨论过星空观测和天文摄影。'
+ const newest='最近与主人交流过厨房收纳和餐具整理。',middle='和主人讨论过植物养护和浇水技巧。'
+ const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>scope,getConfig:()=>({...config(),mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:30}),now:()=>T})
+ try{
+  for(const [i,text] of [older,middle,newest].entries()){
+   assert.equal(gateway.recordEvents([{kind:'private-social',key:'private:owner-dm:'+String(i+1).repeat(20),source:'owner-dm',visibility:'owner-private',subjectUid:'owner',accountTag:scope,sensitivity:'low',privacyReviewed:true,text,at:T-(3-i)*60000}]).added,1)
+  }
+  const local=[],external=[]
+  const r=rig(dir,{native:true,seedThoughts:[thought],thoughtSupport:true,primaryChoice:()=>({action:'browse_home'}),choices:['stop'],
+    searchMemory:{getLifeOwnerContinuityContext:opts=>{
+      const offer=gateway.offerOwnerExperienceContinuity({...opts,isCurrent:()=>true})
+      local.push({query:opts.query,rows:offer.rows});return offer
+    },getLifeWorldEvidence:o=>{external.push(o);return {}},getRecentLifeVideoMemory:o=>{external.push(o);return []}}})
+  await r.planner.tick({force:true})
+  assert.deepEqual(r.calls,['home']);assert.equal(local.length,2)
+  for(const x of local){
+   assert.ok(x.query.includes(thought))
+   assert.deepEqual(x.rows.map(row=>row.summary),[older,newest])
+  }
+  assert.ok(external.length>0)
+  for(const text of [thought,older,newest])assert.ok(!JSON.stringify(external).includes(text))
+  for(const prompt of r.prompts){assert.ok(prompt.includes(older));assert.ok(!prompt.includes(middle))}
+  assert.equal(r.store.retainedThoughts(scope)[0].text,thought)
+ }finally{gateway.close()}
+}))
+
+for(const route of ['recent','direct','invalidated','unverified'])test('voluntary attention: menu-free resurfacing uses only validated independent recall / '+route,()=>temp(async dir=>{
+ const old='想了解候鸟辨认地磁方向的原理'
+ const first=rig(dir,{thoughtSupport:true,now:()=>T-4*86400000,seedThoughts:[old]})
+ const original=first.store.retainedThoughts(scope)[0]
+ const fill=Array.from({length:10},(_,i)=>'保留条目 '+i+' '+('研究音乐节奏和和弦旋律').repeat(23))
+ let free='',query=''
+ const r=rig(dir,{native:true,thoughtSupport:true,seedThoughts:fill,primary:'skip',searchMemory:{
+  getRecentLifeVideoMemory:()=>[{bvid:BV,title:'候鸟怎样利用地磁方向',recallRoute:route==='direct'?'direct':'recent',memoryId:'e-'+'a'.repeat(18),source:'decoded-public-video',frameCount:3,at:T-1000,sceneNotes:['长途迁徙的候鸟']}],
+  ...(route==='unverified'?{}:{validateLifeVideoMemory:()=>route!=='invalidated'}),
+  getLifeOwnerContinuityContext:opts=>{query=opts.query;return null},
+  invokeMotivation:async p=>{free=p;return JSON.stringify({next:'choose_life'})}
+ }})
+ await r.planner.tick({force:true})
+ assert.ok(free);assert.ok(r.prompts.length)
+ assert.equal(query.includes(old),route==='recent')
+ assert.equal(free.includes(old),route==='recent')
+ assert.equal(r.prompts[0].includes(old),route==='recent')
+ assert.deepEqual(r.calls,[])
+ assert.deepEqual(r.store.retainedThoughts(scope).find(row=>row.id===original.id),original)
+}))
+
+for(const pick of [true,false])test('voluntary attention: returned titles resurface an older question without forcing or reordering a video choice / '+pick,()=>temp(async dir=>{
+ const old='想研究远古地层中化石的保存方式'
+ const first=rig(dir,{thoughtSupport:true,now:()=>T-5*86400000,seedThoughts:[old]})
+ const original=first.store.retainedThoughts(scope)[0]
+ const fill=Array.from({length:10},(_,i)=>'最近条目 '+i+' '+('音乐节奏和吉他和弦').repeat(27))
+ const proof={ok:true,verified:true,videos:[{bvid:OTHER,title:'春季赏花路线'},{bvid:BV,title:'远古地层与化石保存'}]}
+ const choices=[]
+ const r=rig(dir,{native:true,thoughtSupport:true,proof,seedThoughts:fill,primaryChoice:()=>({action:'browse_home'}),
+  onContinuationPrompt:(p,action,id)=>{
+   choices.push(p)
+   return pick&&choices.length===1?{action:'inspect_exploration',id,bvid:BV}:{action:'stop',stopReasonCode:'rest'}
+  }})
+ await r.planner.tick({force:true})
+ assert.ok(!r.prompts[0].includes(old))
+ assert.ok(choices[0].includes(old))
+ assert.ok(choices[0].includes(OTHER)&&choices[0].indexOf(OTHER)<choices[0].indexOf(BV))
+ assert.deepEqual(r.calls,pick?['home','metadata']:['home'])
+ assert.deepEqual(r.store.retainedThoughts(scope).find(row=>row.id===original.id),original)
+ assert.ok(!JSON.stringify(r.store.intentions({includeClosed:true})).includes(old))
+}))
+
+for(const mode of ['released','read-error','still-live'])test('voluntary attention: private ranking never substitutes for live evidence / '+mode,()=>temp(async dir=>{
+ const thought='好奇夏天夜空的星座如何变化',secret='和主人聊起过院子里的新植物。'
+ let r,lookups=0
+ r=rig(dir,{native:true,thoughtSupport:true,seedThoughts:[thought],primary:'skip',searchMemory:{
+  getLifeOwnerContinuityContext:({query})=>{
+   if(query===thought)lookups++
+   if(mode==='read-error')throw Error('PRIVATE_DB_MARKER')
+   if(mode==='released'){
+    const row=r.store.retainedThoughts(scope)[0]
+    r.store.updateThoughts({accountTag:scope,offered:[row],updates:[{op:'release',id:row.id}],isCurrent:()=>true})
+   }
+   return {rows:[{summary:secret,memoryKind:'experience',source:'owner-dm'}],isCurrent:()=>true}
+  }
+ }})
+ const result=await r.planner.tick({force:true})
+ assert.equal(lookups,1);assert.deepEqual(r.calls,[])
+ if(mode==='released'){
+  assert.equal(r.store.retainedThoughts(scope).length,0)
+  assert.equal(r.modelCalls,0);assert.equal(result.result,'decision-scope-changed')
+ }else{
+  assert.equal(result.result,'voluntary-rest')
+  assert.ok(r.prompts[0].includes(thought));assert.equal(r.prompts[0].includes(secret),mode==='still-live')
+  assert.equal(r.store.retainedThoughts(scope)[0].text,thought)
+ }
+ assert.doesNotMatch(JSON.stringify([result,r.prompts]),/PRIVATE_DB_MARKER/)
+}))
+
+test('voluntary attention: competing closer matches can fill the original budget without destroying an older question',()=>temp(async dir=>{
+ const old='想研究远古地层中化石的保存方式'
+ const f=rig(dir,{thoughtSupport:true,now:()=>T-5*86400000,seedThoughts:[old]})
+ const original=f.store.retainedThoughts(scope)[0]
+ const fill=Array.from({length:10},(_,i)=>'最近条目 '+i+' '+('音乐节奏和吉他和弦').repeat(27))
+ const proof={ok:true,verified:true,videos:[{bvid:OTHER,title:'音乐节奏和吉他和弦'},{bvid:BV,title:'远古地层与化石保存'}]}
+ const r=rig(dir,{native:true,thoughtSupport:true,proof,seedThoughts:fill,primaryChoice:()=>({action:'browse_home'}),choices:['stop']})
+ await r.planner.tick({force:true})
+ assert.ok(r.prompts[1].includes('还有未提供的想法'))
+ assert.ok(!r.prompts[1].includes(old))
+ assert.deepEqual(r.calls,['home'])
+ assert.deepEqual(r.store.retainedThoughts(scope).find(row=>row.id===original.id),original)
+}))

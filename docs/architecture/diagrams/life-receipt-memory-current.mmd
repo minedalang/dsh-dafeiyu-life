@@ -1,3 +1,4 @@
+%% 统一自主关注：选片证据不生成新契机或搜索席位；原私域想法、真实回忆、探索回执和主人建议各自独立。
 %% 维护者批准：精确原 owner-chat 通知在同作用域连续 completed 混合轮次仅记录 processing:processed，不归属表达、送达或记忆；原额度、同源防重及其他未知冻结，不要求主人回复、不增人工解锁。原长驻 JS MCP 首页继续走原预约/共享读取预算，本地 home-round-limit 独立于适配器技术退避；不增调度或请求。
 %% 版本收口：current_thought_from 仅模型自愿引用实际当前匿名念头；semanticInstantRef 与 previousInstantRef 分离；原读取 actionRef 独立于后置认知失败；历史精确目标与唯一执行区间只读关联合格原回执，不造历史。
 %% 生活流只连接独立手账回执中的同次执行；公开评论按原提交回执合并。历史即时正文只读本机七天，不回流模型、备份或诊断。 行动树按最近选择与执行引用识别回执；当前图节点、悬浮与纵向脉络共用原本机单条精确读取；到期或视图失效清除。交流意向不等于评论回执。
@@ -326,7 +327,7 @@
 %% @code episode | lib/life-memory-gateway.mjs | function asEpisode
 %% @code recall | lib/life-memory-gateway.mjs | function recall
 %% @code growth | lib/life-interests.mjs | recordInterestEvents
-%% @code curiosity | lib/life-interests.mjs | scopedCuriosityOpportunityEvidence
+%% @code curiosity | lib/life-interests.mjs | export function listCuriosityReview
 %% @code planner | lib/autonomous-planner.mjs | export function plannerActionMenu
 %% @code bridge | index.js | const rememberVerifiedLifeAction
 %% @code unknown | lib/life-continuation-write.mjs | status:'uncertain'
@@ -392,8 +393,8 @@ flowchart TB
   %% @code semanticDecay287 | lib/life-semantic-decay.mjs | export function fitDecayOffer(
   pending["可补偿；诊断不伪装已写入"]
   recall["原账号/权限/遗忘过滤；既有 hybrid 候选排序后权威点读复核"]
-  growth["真实已选片证据可形成兴趣候选"]
-  curiosity["当前账号、有真实 BV、未过期、未排除的开放式好奇"]
+  growth["真实选片的历史证据，不认定兴趣"]
+  curiosity["主人可查看和排除有时效的标题线索，不占席位"]
   planner["Life 自主决定是否核实同一 BV，或不做"]
   completedActions287["同账号清晰公开行动：仅原核验事件实际入库的活体投影；原普通主选择/续章刷新读取，无待入库、未知、私密或归档"]
   episode -.-> completedActions287 -.-> planner
@@ -530,7 +531,7 @@ flowchart TB
   universalCausal -.->|仅提供可信行为上下文| planner
   episode --> growth
   growth --> curiosity
-  curiosity --> planner
+  growth -.->|本账号的过去选片事实，非意愿| recall
   videoFeedback -.-> planner
   ownerDiary["大肥鱼的一天｜从现有事件/行动回执生成可读卡片；社交关注≠实际发送，休息类别仅来自模型白名单"]
   lifeEventJournal["LifeAgentEvents 原账号匿名决策账本｜候选计数/休息类别；新公开观察精确引用"]
@@ -987,7 +988,7 @@ scopedWatch134 --> outbox
 
 %% §7.135：只读管理投影，不新增 Life 候选、持久权威或调度器。
   innerReceipt135["实际独处选择及保存状态/数量；原96步详单满后有限匿名摘要"]
-  thoughtLedger135["原账号想法账本：保留、修订或放下，当前活体行"]
+  thoughtLedger135["原想法账本：可保留、修订或放下。真实候选标题可唤起关注，不改变候选顺序"]
   thoughtHome135["管理中心鱼鱼正在做：选择摘要 + 独处回执 + 当前保留想法分别读取；旧详单可能截断"]
   privateInner101 -.->|独处选择与思考结果分别结算| innerReceipt135
   privateInner101 -.->|原唯一持久账本写入| thoughtLedger135
@@ -1203,9 +1204,11 @@ scopedWatch134 --> outbox
 %% @code dmKey174 | vendor/bilibili-mcp/mcp_server.py | "msg_key": msg_key,
 
 %% §7.179 CP8：普通 Life 仅在原隔离选择协议可用时读取最多两条活体低敏主人交流摘要；独处使用原私域投影。远端 Life 模型仍可见摘要，公开措辞与目标独立准备。即时想法读取不消费，模型失败不删除；原账号代际与 Session revision 隔离。
-  ownerContinuity178["普通 Life 主人交流连续性：有效即时想法本地排序｜最多两条低敏摘要｜活体复核"]
+  ownerContinuity178["普通 Life 与续章：有效即时及本轮长期想法参与本地排序｜最多两条低敏摘要｜活体复核"]
   gateway -.->|原主 Session 记忆开关 + 可信账号 + 活体来源| ownerContinuity178
   ownerContinuity178 -.->|本轮模型可见；公开目标及措辞隔离| planner
+  thoughtLedger135 -.->|本轮有界正文只作私域查询| ownerContinuity178
+  %% @code ownerContinuity178 | lib/autonomous-planner.mjs | const privateRecallQuery=
   thoughtContinuity178["当前想法接续：读取不消费｜模型失败保留｜替换/null/代际失效｜核验同一 Session 可恢复"]
   instantThought171 -.-> thoughtContinuity178 -.-> planner
 %% @code ownerContinuity178 | index.js | getLifeOwnerContinuityContext:({accountTag,query=''})=>
@@ -1327,7 +1330,7 @@ scopedWatch134 --> outbox
   branchExperienceNow["普通 Episode 独立分支：新公开搜索／评论者作品／已核验反思／确认动态／确认主人交流（非排队、草稿或未知）"]
   branchExperienceNow --> postExperienceMotivationNow
   instantThought171 -.->|本轮已提供来源、同答新念头| thoughtChoiceRef
-  thoughtRetention182 -.->|同作用域有效长期想法与先前焦点；原容量内可按当前念头/核验经历相关性重现| instantThought171
+  thoughtRetention182 -.->|同作用域有效长期想法与先前焦点；原容量内按即时念头、独立近期画面或核验经历相关性重现| instantThought171
 %% @code thoughtRetention182 | lib/autonomous-planner.mjs | const boundedThoughtRows=
   thoughtLinkEvidence -.->|明确分支及放下回执| liveInstantOwnerViewNow
 %% @code instantThought171 | lib/autonomous-planner.mjs | const instantSourceOffer=

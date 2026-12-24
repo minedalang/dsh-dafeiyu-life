@@ -1,6 +1,8 @@
 # 2.8.7-dev.5 Life 现行生产架构
 
-**当前开发检查点（非正式交付，待实机）：** [阶段三第一批：统一自主关注](2.8.7-life-free-thinking.md#13-阶段三第一批统一自主关注及生活流关系交互检查点)。维护者批准统一重构旧兴趣；复用原长期想法，当前念头与核验经历相关性重现，实际引用长期想法才可抽象公开主题；旧选片统计及消费者尚兼容保留。生活流取消点击固定，灰色点线区分仅上下文关系。阶段四仍未实施；releaseReady:false。
+**当前正式开发交付（2.8.7-dev.5，待实机，非发行）**  [自主关注、选片与回忆](2.8.7-life-free-thinking.md#14-自主关注选片与回忆)。累计生活流交互和长期关注接续。选片统计退出固定席位和新契机，保留原始证据、主人建议及已有探索。普通 Life 与续章共用活体想法和低敏回忆。兴趣页面完整重构、跨日观察和发行验证仍待完成。releaseReady:false。
+
+**前序检查点（已纳入本次交付，以下为当时状态）：** [阶段三第一批：统一自主关注](2.8.7-life-free-thinking.md#13-阶段三第一批统一自主关注及生活流关系交互检查点)。维护者批准统一重构旧兴趣；复用原长期想法，当前念头与核验经历相关性重现，实际引用长期想法才可抽象公开主题；旧选片统计及消费者尚兼容保留。生活流取消点击固定，灰色点线区分仅上下文关系。阶段四仍未实施；releaseReady:false。
 
 **本轮正式开发交付（非发行，待实机）：** [生活流即时正文与想法脉络](../release/2.8.7-development-scope.md#生活流即时正文与想法脉络正式开发交付)。原行为速览移除，当前及历史即时正文与原纵向脉络共享本机精确读取，交流意向不等于发送回执；不改变原执行、权限、模型、调度或记忆架构。
 
@@ -617,9 +619,9 @@ flowchart TD
 
 - **蓝色 = 已存在可定位的代码实现**；**黄色 = 有代码但仍有渠道差异／有限接入**；**红色 = 不能宣称具备通用闭环／尚无实机验收**。不存在任何“图里有箭头就已验收”的含义。
 - **todos（待办）**：原 OwnerTodoEngine 已接受、到期且类型在 `READ_TODO_TYPES` 中的可读任务。Life 不是自动创建一切主人要求或执行任意写入待办的机器人；模型不能凭一条兴趣线索创建承诺。
-- **cues（生活线索）**：`LifeOpportunities.explorationCues()` 现在提供账号可归属的 `interest-milestone`、`discussion-read` 和 `selection-curiosity`（仅当前账号真实已选中 BV、有效时间、主人未排除的短期好奇）。**无聊去刷首页不是存储的 cue**；`browse_home` 是无需 cue 也可选择的独立候选动作。
+- **cues（生活线索）**：宿主只将有来源的 `discussion-read` 疑问交给 `LifeOpportunities.explorationCues()`。旧 `interest-milestone` 和 `selection-curiosity` 已退出新候选，已有 Episode 仍核验原来源。**无聊去刷首页不是存储的 cue**；`browse_home` 是无需 cue 也可选择的独立候选动作。
 - **intentions（自主探索意愿）**：同一 `life-opportunities` 账本中模型选择后写入、带有效期和可信 BV/来源的跨轮公开探索意愿；不等于全域持久事务队列或私信发送批准。
-- **opportunities（生活契机）**：`deriveDiscussionOpportunities`、跨日兴趣、`public-person-observation` 等带可信来源、可复核的具体机会；不是“只要看到评论就可回复”，也不从陌生私信正文造任意机会。
+- **opportunities（生活契机）**：`deriveDiscussionOpportunities`、获准分享、`public-person-observation` 等带可信来源、可复核的具体机会；不是“只要看到评论就可回复”，也不从陌生私信正文造任意机会。
 - **social（社交机会）**：入站 `dm-received` / `comment-received` 是匿名关注信号；另外有已核验双向互动的好友只读考虑候选；主动私信必须有单独的私人交往证据与主人授权。真正对外回复/联系经过独立的原渠道准入、拒联、限额和事务回执。
 - **video（视频能力）**：是当前账号启用且过冷却的 `bilibili.video-explore` 等可选能力，**不是已经观看视频**；`homeCandidates` 与 `homePickedCount` 分别是已读候选数和实际入选来源数，不证明画面/音频消费。
 - **reflection（反思）**：`LifeReflection.status().canAutoReflect` 提供真实就绪状态，执行前还要重新核对。此维护补丁修复旧解析器接受本轮未提供 `reflect` 的问题。
@@ -691,7 +693,7 @@ flowchart TD
 
 ## 同版本闭环加固：已落地与仍需实机验证
 
-- **真实选片好奇 → cues**：只有当前账号且来源于真实 `autonomous-selection`、明确精确时间和 BV 的短期好奇才能成为 `selection-curiosity`。主人明确排除、账号切换、来源未绑定或过期时不可进入 Life 菜单。下一步仅能核实**同一 BV 的公开元数据**，不能把标题当新搜索词，也不能由此增加任何写权限。之前来源不明的兴趣仍可在管理 UI 查看，不会伪造账号归属。
+- **历史接线（统一自主关注后仅保留旧来源兼容）**：只有当前账号且来源于真实 `autonomous-selection`、明确精确时间和 BV 的短期好奇才能成为 `selection-curiosity`。主人明确排除、账号切换、来源未绑定或过期时不可进入 Life 菜单。下一步仅能核实**同一 BV 的公开元数据**，不能把标题当新搜索词，也不能由此增加任何写权限。之前来源不明的兴趣仍可在管理 UI 查看，不会伪造账号归属。
 - **行动种类一致**：`lib/life-action-memory.mjs` 的 `LIFE_ACTION_NAMES` 为 20 类可信经历的单一字典，`LIFE_VERIFIED_WRITE_ACTIONS` 为 14 类平台完成动作；`life-agent-events` 与 `life-memory-gateway` 复用同一集合。已确认事件进原 `life-memory-coordinator` outbox，异常由 outbox 补偿，不再用模型输出或匿名 `eventRefs` 补写记忆。
 - **执行成功与记忆结果分开**：视频写入桥在平台确认后等待记忆回调，返回 `memoryQueued`。失败/未知平台结果不会写成功经历；若**平台已经确认成功但记忆未能入队**，仍保持平台事实为成功、明确给出 `memoryQueued:false`，不得因此重复外发。后台原始协调器已接收后但下游尚未落库的状态属于可补偿。只读 Life 行为也等待原 outbox 入队，记忆异常不会触发二次平台读取。
 - **审计矩阵与实机真值**：新增 `life-receipt-memory-current.mmd` 及逐动作离线契约。它们证明源代码的匹配、失效、回忆隔离和冻结分支，不代表陌生评论者的任意跨串发言已获得合适的 B站独立回执，也不能证明 Windows / GGUF / 72h 真实验收。

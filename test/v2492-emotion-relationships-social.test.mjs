@@ -11,7 +11,7 @@ import {createInteractionBatcher} from '../lib/interaction-batch.mjs'
 import {createLifeReflection,__test as reflectionTest} from '../lib/life-reflection.mjs'
 import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
 import {allowedPath,createBackup} from '../lib/data-backup.mjs'
-import {normalizeCoreInterestTopics,selectionInterests,recordInterestEvents} from '../lib/life-interests.mjs'
+import {normalizeCoreInterestTopics,selectionInterests,recordInterestEvents,listLifeInterests} from '../lib/life-interests.mjs'
 const mk=()=>mkdtempSync(join(tmpdir(),'dafeiyu-v2492-'))
 const FRIENDS=JSON.stringify([{uid:'11111',name:'小A',dm:true},{uid:'22222',name:'小B',dm:false}])
 const BV='BV19SJi6VEj1'
@@ -143,7 +143,7 @@ test('核心兴趣与后天兴趣分层：主人设置作为参考，不再按�
    {kind:'watch',bvid:'BV1lMnO2pQ3R',title:'白饭与美食',tier:'selected',time:'2026-10-27T12:00:00Z'}
   ],now)
   const picked=selectionInterests(home,now,3,core)
-  assert.equal(picked.length,3);assert.equal(picked[0].stage,'core');assert.ok(picked.some(x=>x.stage==='emerging'));assert.ok(core.includes(picked[0].topic))
+  assert.equal(picked.length,3);assert.equal(picked[0].stage,'core');assert.equal(listLifeInterests(home,now)[0].stage,'emerging');assert.deepEqual(picked.map(x=>x.topic),core);assert.ok(picked.every(x=>x.stage==='core'&&!('query' in x)));assert.ok(core.includes(picked[0].topic))
   const tomorrow=selectionInterests(home,now+86400000,3,core)
   assert.equal(tomorrow[0].topic,picked[0].topic)
   assert.deepEqual(normalizeCoreInterestTopics('[]'),[])

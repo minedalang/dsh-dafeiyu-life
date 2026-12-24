@@ -1739,7 +1739,7 @@ window.__ModuleLoader__.load({
           h(ToggleRow, {label:'允许独立的 B站首页漫游', note:'仅控制首页来源；首页漫游不会混入关键词搜索。由鱼鱼自主选择何时探索，仍受平台读取预算及授权约束。',
             on:sw('homeRecommendationsEnabled'),onChange:v=>patch({homeRecommendationsEnabled:v},'首页推荐选片来源')}),
           h('div', { 'data-bd-note':'' }, `当前入选门槛：播放 ${cfg.minVideoViews??1000}、点赞 ${cfg.minVideoLikes??10}、评论 ${cfg.minVideoReplies??3}。到管理中心 → 次数与额度修改。`),
-          h('div', { 'data-bd-note':'' }, '关键词探索由人生记忆中的真实兴趣及 Life 线索驱动；主人设定的核心兴趣请到管理中心 → 人生记忆 → 兴趣编辑。旧关键词配置只保留兼容读取，本页不再重复编辑。'),
+          h('div', { 'data-bd-note':'' }, '鱼鱼自主决定是否探索公开主题，过去的选片次数不分配搜索位置。主人可在管理中心 → 人生记忆 → 兴趣编辑中建议主题。旧关键词配置只保留兼容读取，本页不再重复编辑。'),
           h('div', { 'data-bd-label': '' }, '日报写多细'),
           h('select', {
             'data-bd-input': '', value: rl ?? 'full',

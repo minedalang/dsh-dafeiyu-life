@@ -108,7 +108,7 @@ test('多作品承诺：数量、并列、精确 BV 和具体标题均由真实�
  assert.equal(assessTodoReply({texts:'还没全部记下',todoDisposition:'accept',intakeResult:saved,sourceText:source}).ok,true)
 })
 
-test('兴趣：主人推荐的值得看不是鱼的好奇；不同日自主选看形成再次探索但不变成喜欢',()=>{
+test('兴趣：主人推荐的值得看不是鱼的好奇；不同日自主选看形成重复记录但不占探索位置',()=>{
  const home=dir();try{
   const v=(bv,tier,at)=>({kind:'watch',bvid:bv,title:'古生物化石挖掘：不同地层',tier,time:new Date(at).toISOString()})
   assert.equal(recordInterestEvents(home,[v('BV1zz1234567','值得看',T)],T).curiosityAdded,0)
@@ -120,7 +120,7 @@ test('兴趣：主人推荐的值得看不是鱼的好奇；不同日自主选�
   for(let day=0;day<3;day++){
    const selection=selectionInterests(home,T+DAY+day*DAY,3,['美食'])
    const open=selection.find(x=>x.interestType==='curiosity')
-   assert.equal(open?.stage,'revisited')
+   assert.equal(open,undefined);assert.deepEqual(selection.map(x=>x.topic),['美食'])
   }
  }finally{rmSync(home,{recursive:true,force:true})}
 })
