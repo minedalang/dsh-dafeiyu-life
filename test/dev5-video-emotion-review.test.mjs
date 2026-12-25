@@ -12,6 +12,7 @@ import {createLifeMemoryGateway,episodeHalfLife,preserveLiveSocialFeeling,public
 import {createLifeReflection} from '../lib/life-reflection.mjs'
 import {createMemoryRetriever} from '../lib/memory-retriever.mjs'
 import {createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
+import {LifeResourceAdmissionError} from '../lib/life-resource-scheduler.mjs'
 import {createInteractionBatcher} from '../lib/interaction-batch.mjs'
 import {projectSharedVideoObservation,sharedVideoReadFailure} from '../lib/shared-video-observation.mjs'
 import {createLongTermMemory} from '../lib/long-term-memory.mjs'
@@ -208,6 +209,87 @@ for(const mode of ['normal','long-notes','omit','malformed','switch','disabled-d
  if(mode!=='switch')assert.match(result.continuation.reason,/^fish-chose-rest/)
  if(current){assert.deepEqual(f.recall(1).historicalFeeling.additionalFeelings,additional);assert.deepEqual(state.snapshot().history[0].additionalFeelings,additional)}
 })
+// Same actual Planner, persistent Episode and emotional authority, but an
+// already scheduled private motivation can end the turn before the action menu.
+for(const mode of ['rest','think','choose','omit','bad-ref','cache','disable','switch','both','imprint-only','terminal','forgotten','resource-deferred'])test('fresh observation settles in free motivation without requiring another action: '+mode,async t=>{
+ const f=fixture(t),cred={dedeuserid:'1234567',sessdata:'test'},account=discussionAccountTag(cred);f.switch(account);f.cfg.visionEnabled=true
+ const state=createEmotionalState({dataDir:f.dir,now:()=>f.clock,isEnabled:()=>f.cfg.emotionSystemEnabled})
+ const store=createLifeOpportunities({stateDir:f.dir,getCredential:()=>cred,getInterestEvidence:()=>[{source:'interest-milestone',topic:'视频创意',stage:'growing',bvid:BV,at:new Date(T-60000).toISOString(),evidenceCount:4,evidenceDays:3}],now:()=>f.clock})
+ let calls=0,experienceCalls=0,settles=0,privateUpdates=0,sourceRef=''
+ const idea='想以后留意生活中的画面变化'
+ const planner=createAutonomousPlanner({dataDir:f.dir,now:()=>f.clock,getConfig:()=>f.cfg,getTodos:()=>[],getLifeAccountTag:f.account,
+  getRetainedThoughts:tag=>store.retainedThoughts(tag),updateRetainedThoughts:req=>store.updateThoughts(req),
+  getLifeState:()=>state.snapshot({includeHistory:false}),
+  recordLifePrivateFeeling:({feeling,eventKey,isCurrent})=>{assert.ok(isCurrent());privateUpdates++;return state.update({...feeling,source:'life-reflection',eventKey})},
+  getLifeOpportunities:()=>store.list(),getLifeIntentions:()=>store.continuations(),getActiveLifeIntentionReservations:()=>store.intentions({includeClosed:true,limit:20}),
+  recordOpportunityDecision:(...a)=>store.decide(...a),beginInspectedOpportunity:(...a)=>store.beginInspectedOpportunity(...a),executeOpportunityRead:async()=>({ok:true,bvid:BV,title:'真实公开视频'}),
+  pauseLifeExploration:(...a)=>store.pauseExploration(...a),
+  canLifeObserveVideo:()=>true,executeLifeVideoObservation:async()=>f.observation(1,{cached:mode==='cache'}),recordLifeVideoVisual:(...a)=>{const r=store.recordVideoVisual(...a);if(mode==='terminal'&&r.ok){const file=join(f.dir,'life-opportunities',account+'.json'),data=JSON.parse(readFileSync(file,'utf8'));const ep=data.intentions.find(x=>x.id===a[0]);ep.status='completed';ep.episodeStatus='completed';writeFileSync(file,JSON.stringify(data)+'\n')}return r},hasVerifiedLifeVideoVisual:(...a)=>store.hasVerifiedVideoVisual(...a),
+  settleVideoObservationFeeling:opts=>{settles++;return settleVerifiedVideoFeeling({...opts,record:row=>f.g.recordVideoObservationEmotion(row),update:row=>state.update(row)})},
+  invokeMotivation:async prompt=>{
+   const material=JSON.parse(prompt.split('不可由此推断真实交流结果。')[1].split('\n')[0])
+   if(material.verifiedExperience?.kind!=='visual-observation')return '{"next":"choose_life"}'
+   experienceCalls++
+   if(experienceCalls===2){assert.equal(mode,'think');assert.equal(material.observationFeelingSources,undefined);assert.match(prompt,/不是又发生了一次/);assert.match(prompt,/想以后留意生活中的画面变化/);return '{"next":"rest"}'}
+   const refs=material.observationFeelingSources||[]
+   if(mode==='cache'){assert.equal(refs.length,0);return '{"next":"rest"}'}
+   assert.equal(refs.length,1);sourceRef=refs[0].observation_ref;assert.equal(refs[0].kind,'visual-observation');assert.ok(material.visual.notes.length)
+   if(mode==='resource-deferred')throw new LifeResourceAdmissionError('life-resource-deferred')
+   const signal={observation_ref:mode==='bad-ref'?'unoffered':sourceRef,...(mode==='imprint-only'?{emotion_imprint:.7}:{...feelingSignal,emotion_imprint:.7})}
+   if(mode==='terminal')assert.match(prompt,/当前没有预留紧接着的动作菜单/)
+   if(mode==='forgotten')f.time(T+400*86400000)
+   if(mode==='disable')f.cfg.emotionSystemEnabled=false
+   if(mode==='switch')f.switch(B)
+   return JSON.stringify({next:mode==='think'?'think':mode==='choose'?'choose_life':'rest',intention_updates:[{op:'retain',text:idea}],
+     ...(mode==='omit'?{}:{observation_feelings:[signal]}),...(mode==='both'?{mood_update:{mood:'calm',intensity:1}}:{})})
+  },
+  invokeModel:async prompt=>{calls++;
+   if(calls===1)return JSON.stringify({action:'inspect_opportunity',id:store.list()[0].id})
+   if(calls===2)return JSON.stringify({action:'observe_video',id:store.continuations()[0].id,bvid:BV,viewDepth:'standard'})
+   if(mode==='resource-deferred'){assert.match(prompt,/【可选同次观察感受】/);return JSON.stringify({action:'stop',mood_update:feelingSignal})}
+   assert.equal(mode,'choose');assert.doesNotMatch(prompt,/【可选同次观察感受】/);assert.ok(!prompt.includes(sourceRef));return '{"action":"stop"}'
+  },executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
+ const result=await planner.tick({force:true})
+ assert.equal(experienceCalls,mode==='think'?2:1,JSON.stringify(result))
+ assert.equal(calls,['choose','resource-deferred'].includes(mode)?3:2,JSON.stringify(result))
+ const saved=['rest','think','choose','imprint-only','terminal','resource-deferred'].includes(mode),mood=saved&&mode!=='imprint-only'
+ assert.equal(settles,saved?1:0);assert.equal(Boolean(f.recall(1,{accountTag:account})?.historicalFeeling),mood)
+ assert.equal(f.g.decay().data.episodes.find(x=>x.id===id(1))?.emotionImprint,saved&&mode!=='resource-deferred'?.7:undefined)
+ assert.equal(state.snapshot().history.filter(x=>x.source==='video-model').length,mood?1:0)
+ assert.equal(privateUpdates,mode==='both'?1:0)
+ if(!['cache','switch','forgotten','resource-deferred'].includes(mode))assert.deepEqual(store.retainedThoughts(account).map(x=>x.text),[idea])
+})
+
+for(const mode of ['imprint','omit','wrong-ref','revoked'])test('verified metadata may leave an independent imprint before selecting another action: '+mode,async t=>{
+ const f=fixture(t),cred={dedeuserid:'1234567',sessdata:'test'},account=discussionAccountTag(cred);f.switch(account)
+ const store=createLifeOpportunities({stateDir:f.dir,getCredential:()=>cred,getInterestEvidence:()=>[{source:'interest-milestone',topic:'视频创意',stage:'growing',bvid:BV,at:new Date(T-60000).toISOString(),evidenceCount:4,evidenceDays:3}],now:()=>f.clock})
+ const state=createEmotionalState({dataDir:f.dir,now:()=>f.clock});let actionEvent,calls=0,imprints=0,seen=0
+ const planner=createAutonomousPlanner({dataDir:f.dir,now:()=>f.clock,getConfig:()=>f.cfg,getTodos:()=>[],getLifeAccountTag:f.account,
+  getRetainedThoughts:tag=>store.retainedThoughts(tag),updateRetainedThoughts:req=>store.updateThoughts(req),
+  getLifeOpportunities:()=>store.list(),getLifeIntentions:()=>store.continuations(),getActiveLifeIntentionReservations:()=>store.intentions({includeClosed:true,limit:20}),
+  recordOpportunityDecision:(...a)=>store.decide(...a),beginInspectedOpportunity:(...a)=>store.beginInspectedOpportunity(...a),executeOpportunityRead:async()=>({ok:true,bvid:BV,title:'真实公开视频'}),
+  pauseLifeExploration:(...a)=>store.pauseExploration(...a),
+  onVerifiedRead:proof=>{actionEvent=verifiedLifeActionEvent(proof);assert.ok(actionEvent);assert.equal(f.g.recordEvents([actionEvent]).added,1);return Object.defineProperty({ok:true},'actionEvent',{value:actionEvent})},
+  inspectActionImprintSource:opts=>f.g.inspectActionImprintSource(opts),
+  recordActionImprint:opts=>{imprints++;return f.g.recordActionImprint(opts)},
+  recordLifePrivateFeeling:({feeling,eventKey})=>state.update({...feeling,eventKey,source:'life-reflection'}),
+  invokeMotivation:async prompt=>{
+   const material=JSON.parse(prompt.split('不可由此推断真实交流结果。')[1].split('\n')[0]),refs=material.observationFeelingSources||[]
+   if(!refs.length)return '{"next":"choose_life"}'
+   seen++;assert.equal(refs.length,1);assert.equal(refs[0].kind,'verified-action');assert.equal(refs[0].action,'read_video_metadata')
+   if(mode==='revoked')f.cfg.mainSessionMemoryEnabled=false
+   return JSON.stringify({next:'rest',...(mode==='omit'?{}:{observation_feelings:[{observation_ref:mode==='wrong-ref'?'old':refs[0].observation_ref,emotion_imprint:.6}]})})
+  },
+  canLifeObserveVideo:()=>true,
+  invokeModel:async()=>{calls++;assert.equal(calls,1);return JSON.stringify({action:'inspect_opportunity',id:store.list()[0].id})},
+  executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
+ const result=await planner.tick({force:true});assert.equal(seen,1,JSON.stringify(result));assert.equal(calls,1)
+ assert.equal(imprints,mode==='imprint'?1:0)
+ f.cfg.mainSessionMemoryEnabled=true
+ assert.equal(f.g.decay().data.episodes.find(x=>x.key===actionEvent.key)?.emotionImprint,mode==='imprint'?.6:undefined)
+ assert.equal(state.snapshot().history.length,0)
+})
+
 test('optional feeling cannot legalize another action or an unoffered field',()=>{
  const raw=JSON.stringify({action:'stop',mood_update:feelingSignal})
  assert.equal(parseVideoFeelingDecision(raw,[],false).choice.reason,'invalid-model-output')
@@ -237,12 +319,25 @@ test('fresh focus settles only its own live observation; rejects cache and wrong
  assert.equal(f.recall(4).historicalFeeling,undefined);f.reopen();assert.equal(f.recall(2).historicalFeeling.mood,'curious')
  f.time(T+400*86400000);assert.equal(f.recall(2),undefined);assert.equal(f.record(local).ok,false)
 })
-for(const mode of ['single','multiple','multiple-independent','multiple-invalid','cache','forget','wrong-account'])test('actual Episode focus model to precise feeling: '+mode,async t=>{
+for(const mode of ['single','multiple','multiple-independent','multiple-invalid','cache','forget','wrong-account','free-single','free-multiple','free-multiple-invalid'])test('actual Episode focus model to precise feeling: '+mode,async t=>{
  const f=fixture(t),cred={dedeuserid:'1234567',sessdata:'test'},account=discussionAccountTag(cred);f.switch(account);Object.assign(f.cfg,{visionEnabled:true,visionFrames:24})
  const state=createEmotionalState({dataDir:f.dir,now:()=>f.clock,isEnabled:()=>f.cfg.emotionSystemEnabled})
  const store=createLifeOpportunities({stateDir:f.dir,getCredential:()=>cred,getInterestEvidence:()=>[{source:'interest-milestone',topic:'视频创意',stage:'growing',bvid:BV,at:new Date(T-60000).toISOString(),evidenceCount:4,evidenceDays:3}],now:()=>f.clock})
- let calls=0,reads=0,settled=[],offers=[]
+ let calls=0,reads=0,settled=[],offers=[],privateFocusCalls=0
+ const free=mode.startsWith('free-'),multiple=mode.includes('multiple')
  const planner=createAutonomousPlanner({dataDir:f.dir,now:()=>f.clock,getConfig:()=>f.cfg,getTodos:()=>[],getLifeAccountTag:f.account,
+  ...(free?{getRetainedThoughts:tag=>store.retainedThoughts(tag),updateRetainedThoughts:req=>store.updateThoughts(req),pauseLifeExploration:(...a)=>store.pauseExploration(...a),
+   invokeMotivation:async prompt=>{
+    const material=JSON.parse(prompt.split('不可由此推断真实交流结果。')[1].split('\n')[0])
+    if(material.verifiedExperience?.kind!=='visual-focus')return '{"next":"choose_life"}'
+    privateFocusCalls++
+    const refs=material.observationFeelingSources.map(x=>x.observation_ref)
+    assert.equal(refs.length,multiple?2:1);assert.ok(material.observationFeelingSources.every(x=>x.kind==='visual-focus'))
+    if(multiple)assert.ok(material.observationFeelingSources.every(x=>x.untrustedObservationNotes.length))
+    else assert.ok(material.visual.focusWindow.notes.length)
+    return JSON.stringify({next:'rest',observation_feelings:mode==='free-multiple-invalid'?[{observation_ref:refs[0],emotion_imprint:.4},{observation_ref:refs[0],emotion_imprint:.6},{observation_ref:refs[1],emotion_imprint:2}]:
+      refs.map((ref,i)=>({observation_ref:ref,emotion_imprint:i?.8:.4,...(i||!multiple?{mood:'warm',intensity:1}:{})}))})
+   }}:{}),
   getLifeOpportunities:()=>store.list(),getLifeIntentions:()=>store.continuations(),getActiveLifeIntentionReservations:()=>store.intentions({includeClosed:true,limit:20}),
   recordOpportunityDecision:(...a)=>store.decide(...a),beginInspectedOpportunity:(...a)=>store.beginInspectedOpportunity(...a),executeOpportunityRead:async()=>({ok:true,bvid:BV,title:'真实公开视频'}),
   canLifeObserveVideo:()=>true,executeLifeVideoObservation:async args=>{reads++;return args.focusWindow?f.focus(reads,{...args.focusWindow,networkBudgetBytes:args.networkBudgetBytes,cached:mode==='cache'}):f.observation(reads)},recordLifeVideoVisual:(...a)=>store.recordVideoVisual(...a),recordLifeVideoFocus:(...a)=>store.recordVideoFocus(...a),hasVerifiedLifeVideoVisual:(...a)=>store.hasVerifiedVideoVisual(...a),
@@ -250,7 +345,7 @@ for(const mode of ['single','multiple','multiple-independent','multiple-invalid'
   invokeModel:async prompt=>{calls++;if(prompt.includes('【可选同次观察感受】'))offers.push(calls)
    if(calls===1)return JSON.stringify({action:'inspect_opportunity',id:store.list()[0].id})
    if(calls===2)return JSON.stringify({action:'observe_video',id:store.continuations()[0].id,bvid:BV,viewDepth:'standard'})
-   if(calls===3){const menu=JSON.parse(prompt.split('当前合法行动菜单：').at(-1).split('\n')[0]),tool=menu.find(x=>x.action==='focus_video');assert.ok(tool);const targets=mode.startsWith('multiple')?[tool.candidates[0],tool.candidates.at(-1)]:[tool.candidates[1]||tool.candidates[0]];return JSON.stringify({action:'focus_video',id:tool.id,bvid:BV,focusTargets:targets.map(c=>({atSeconds:c.atSeconds,durationSeconds:5}))})}
+   if(calls===3){const menu=JSON.parse(prompt.split('当前合法行动菜单：').at(-1).split('\n')[0]),tool=menu.find(x=>x.action==='focus_video');assert.ok(tool);const targets=multiple?[tool.candidates[0],tool.candidates.at(-1)]:[tool.candidates[1]||tool.candidates[0]];return JSON.stringify({action:'focus_video',id:tool.id,bvid:BV,focusTargets:targets.map(c=>({atSeconds:c.atSeconds,durationSeconds:5}))})}
    const offered=prompt.includes('【可选同次观察感受】');if(mode.startsWith('multiple')){
     assert.match(prompt,/【可选多观察感受】/);const refs=[...prompt.matchAll(/"observation_ref":"([a-f0-9]{32})"/g)].map(x=>x[1]);assert.equal(refs.length,2);
     if(mode==='multiple-independent')return JSON.stringify({action:'stop',observation_feelings:[{observation_ref:refs[1],mood:'warm',intensity:1,emotion_imprint:.8},{observation_ref:refs[0],emotion_imprint:.4}]});
@@ -258,7 +353,17 @@ for(const mode of ['single','multiple','multiple-independent','multiple-invalid'
    }if(offered){assert.match(prompt,/新鲜局部画面/);assert.match(prompt,/局部画面中出现了新的手工纸飞机/)}
    if(mode==='forget')f.time(T+400*86400000);if(mode==='wrong-account')f.switch(B)
    return JSON.stringify({action:'stop',...(offered?{mood_update:feelingSignal}:{})})},executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
- const result=await planner.tick({force:true});assert.equal(calls,4,JSON.stringify(result));assert.equal(reads,mode.startsWith('multiple')?3:2,JSON.stringify(result))
+ const result=await planner.tick({force:true});
+ if(free){
+   assert.equal(calls,3,JSON.stringify(result));assert.equal(reads,multiple?3:2);assert.equal(privateFocusCalls,1)
+   assert.deepEqual(settled,mode==='free-single'?[op(2)]:mode==='free-multiple'?[op(2),op(3)]:[])
+   const rows=f.g.decay().data.episodes;assert.equal(rows.find(x=>x.id===id(1)).emotionImprint,undefined)
+   assert.equal(rows.find(x=>x.id===id(2)).emotionImprint,mode==='free-multiple-invalid'?undefined:.4)
+   if(multiple)assert.equal(rows.find(x=>x.id===id(3)).emotionImprint,mode==='free-multiple'?.8:undefined)
+   assert.equal(state.snapshot().history.length,mode==='free-multiple-invalid'?0:1)
+   return
+ }
+ assert.equal(calls,4,JSON.stringify(result));assert.equal(reads,mode.startsWith('multiple')?3:2,JSON.stringify(result))
  if(mode.startsWith('multiple'))assert.match(result.continuation.reason,/^fish-chose-rest/);assert.deepEqual(offers,['single','forget','wrong-account'].includes(mode)?[3,4]:[3]);assert.deepEqual(settled,mode==='single'?[op(2)]:mode==='multiple-independent'?[op(2),op(3)]:[])
  if(mode==='wrong-account')f.switch(account)
  assert.equal(Boolean(f.recall(1)?.historicalFeeling),false);assert.equal(Boolean(f.recall(2)?.historicalFeeling),mode==='single');assert.equal(Boolean(f.recall(3)?.historicalFeeling),mode==='multiple-independent')
@@ -1117,7 +1222,14 @@ for(const [tool,args,receipt,action] of directReadCases)test('owner direct fresh
  const m=mainFeelingFixture(t,f,{dm:{platform:true,directRead:true,dispatch:async(name,_args,options)=>{assert.equal(name,tool);assert.equal(options?.onFreshRead,undefined);reads++;return JSON.stringify(receipt)}}})
  m.claim('主人私下请求');const raw=await m.manual(tool,args),r=directView(raw)
  assert.equal(typeof raw,'string');assert.ok(r.observation_ref,JSON.stringify(r));assert.equal(r.observation_ref_scope,'action');assert.equal(reads,1)
- const rows=()=>f.g.decay().data.episodes.filter(e=>e.kind==='action');assert.equal(rows().length,1);assert.equal(rows()[0].action,action);assert.equal(rows()[0].visibility,'private-session');assert.doesNotMatch(JSON.stringify(rows()),/私下主题|实际资料|4242|讨论正文|主人私下请求/)
+ const rows=()=>f.g.decay().data.episodes.filter(e=>e.kind==='action');assert.equal(rows().length,1);assert.equal(rows()[0].action,action);assert.equal(rows()[0].visibility,'private-session')
+ // An opaque hash can coincidentally contain the decimal UID used by the
+ // fixture. Check both digest identities first, then check every remaining
+ // stored field for raw UID or sensitive text (including unexpected fields).
+ const {id:memoryId,key,...stored}=rows()[0]
+ assert.match(key,/^life-action:aaaaaaaaaaaaaaaa:[a-f0-9]{32}$/)
+ assert.equal(memoryId,'e-'+createHash('sha256').update(key).digest('hex').slice(0,18))
+ assert.doesNotMatch(JSON.stringify(stored),/私下主题|实际资料|4242|讨论正文|主人私下请求/)
  assert.equal((await m.feel({observation_ref:r.observation_ref,emotion_imprint:0})).ok,true);assert.equal(rows()[0].emotionImprint,0);assert.equal(m.state.snapshot().history.length,0);assert.equal(f.g.recentPublicActionContext({accountTag:A}).length,0)
 })
 for(const mode of ['cache','failure','partial','mismatch','unclaimed','switch','admission-failure','old-turn','disabled'])test('owner direct read preserves original result and source boundary: '+mode,async t=>{
