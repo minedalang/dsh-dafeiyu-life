@@ -1759,6 +1759,9 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
+  practiceLocal["独处工作台 · 文字与折线画布"]
+  localPlannerLane286 --> practiceLocal
+%% @code practiceLocal | index.js | const localWorkbench=createLifeWorkbench
 ```
 
 ## 二、八类候选细目
@@ -3064,6 +3067,9 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
+  practiceOffer["无联系候选 · 同次独处可自选练习"]
+  localOwnerDecision286 --> practiceOffer
+%% @code practiceOffer | lib/autonomous-planner.mjs | practice=getLocalPractice(
 ```
 
 ## 三、可信回执与记忆闭环
@@ -4541,6 +4547,9 @@ scopedWatch134 --> outbox
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
+  practiceLedger["私稿索引提交 · 版本回执和当时的感受"]
+  localOwnerDecisionReceipt286 --> practiceLedger
+%% @code practiceLedger | lib/life-workbench.mjs | function commit(current,kind,entry)
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -5860,4 +5869,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
+  practiceScope["本地作品版本 · 不生成平台 Episode 或外发"]
+  localOwnerChoiceEpisode286 --> practiceScope
+%% @code practiceScope | lib/life-workbench.mjs | export function createLifeWorkbench
 ```

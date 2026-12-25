@@ -1,4 +1,4 @@
-# 大肥鱼 · 文档导航（2.8.6）
+# 大肥鱼 · 文档导航（2.8.7）
 
 **开发规范入口：** [协作规范](../AGENTS.md) · [开发、交付与 README 维护](development-workflow.md) · [测试与验收](TESTING.md) · [交互与权限技术契约](architecture/interaction-permission-contract.md) · [界面开发](architecture/ui-development-contract.md) · [恢复与数据兼容](architecture/cold-maintenance.md)。
 
@@ -6,7 +6,9 @@
 未来设计（未实现）：[2.9.0 自主人格成长实施方案](architecture/2.9.0-autonomous-personality-growth-plan.md)；正式版本范围以路线图为准。
 
 
-> 当前正式版源码：2.8.6；实际发行以渠道为准。
+> **2.8.7 用户入口**　[版本说明](release/RELEASE_NOTES_v2.8.7.md) · [安装、升级和恢复](release/2.8.7-user-upgrade-guide.md) · [工作台](architecture/2.8.7-workbench.md) · [云端 Blender](open-platform/blender-handoff.md)
+>
+> **维护者入口**　[开发进展](release/2.8.7-development-scope.md#本地作品与跨题练习正式开发交付) · [验收](release/2.8.7-release-checklist.md) · [发布操作](release/2.8.7-publish-commands.md)
 
 **2.8.6 正式版：** [完整版本说明（含 Go/DSHA）](release/RELEASE_NOTES_v2.8.6.md) · [升级指南](release/2.8.6-user-upgrade-guide.md) · 历史实施： [20 dev 方案](architecture/2.8.5-life-memory-execution-plan.md) · [基线审计](architecture/2.8.5-dev1-baseline-audit.md) · [测试治理](architecture/2.8.5-dev2-test-governance.md) · [分类协议基础](architecture/2.8.5-dev3-memory-classification.md) · [共用模型配置](architecture/2.8.5-dev4-memory-reflection-routing.md) · [语义分类与修订](architecture/2.8.5-dev5-semantic-memory.md) · [通用经历内核](architecture/2.8.5-dev6-general-experience.md) · [主 Session 来源](architecture/2.8.5-dev7-main-session-source.md) · [开发台账](release/2.8.5-development-debt.md) · [验收清单](release/2.8.6-release-checklist.md)。
 
@@ -14,9 +16,9 @@
 
 **开始使用：** [项目 README](../README.md) · [近期版本新功能](近期版本新功能.md) · [2.8.3 使用与升级指南](release/2.8.3-user-upgrade-guide.md) · [2.8.3 正式版功能说明](release/RELEASE_NOTES_v2.8.3.md)。
 
-**现行设计：** [2.8.6 合并基线接线](architecture/life-system-current.md) · [2.8.3 当前架构](architecture/2.8.3-current-architecture.md) · [Life Memory 技术说明](LIFE_MEMORY_2_TECHNICAL.md) · [Life 自动生成架构图](architecture/life-system-current-view.md) · [技术架构总索引](architecture/README.md)。
+**现行设计：** [2.8.7 当前接线](architecture/life-system-current.md) · [2.8.3 当前架构](architecture/2.8.3-current-architecture.md) · [Life Memory 技术说明](LIFE_MEMORY_2_TECHNICAL.md) · [Life 自动生成架构图](architecture/life-system-current-view.md) · [技术架构总索引](architecture/README.md)。
 
-**发布验收：** [2.8.5 验收清单](release/2.8.5-release-checklist.md) · [维护者发布命令](release/2.8.5-publish-commands.md)。正式版范围说明不等于渠道已发布。
+**历史发布验收：** [2.8.5 验收清单](release/2.8.5-release-checklist.md) · [维护者发布命令](release/2.8.5-publish-commands.md)。正式版范围说明不等于渠道已发布。
 
 **未来与历史：** [未来路线图](ROADMAP.md) · [桌宠开放平台预告](open-platform/README.md) · [历史发布与开发快照](release/README.md)。
 

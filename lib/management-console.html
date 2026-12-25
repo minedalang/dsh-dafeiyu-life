@@ -1775,6 +1775,18 @@ input[type="file"]:focus-visible{outline:2px solid currentColor;outline-offset:2
 .life-panorama-relations .context{color:#687582;border-top-style:dotted}
 @media(prefers-color-scheme:dark){.life-panorama-relations .instant{color:#beaae6}.life-panorama-relations .retained{color:#e9b568}.life-panorama-relations .action{color:#5cc0b5}.life-panorama-relations .context{color:#a5b2c2}}
 
+#workbench-panel{margin:12px 0;min-width:0;overflow-wrap:anywhere}
+#workbench-panel summary{cursor:pointer;font-weight:700;color:var(--action)}
+#workbench-works{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;margin-top:14px}
+#workbench-works article{border:1px solid var(--stroke);background:var(--panel);border-radius:14px;padding:15px;min-width:0}
+#workbench-works h4{margin:0;font-size:16px}
+#workbench-works h5{font-size:15px;margin:14px 0 4px}
+#workbench-works p{margin:7px 0;white-space:pre-wrap}
+#workbench-works img{width:100%;max-width:230px;display:block;margin:auto;background:#f4f9fc;border-radius:12px}
+#workbench-works details{border-top:1px solid var(--stroke);padding-top:10px;margin:12px 0}
+#workbench-works .toolbar{justify-content:space-between}
+#life-attention-flow-link{color:var(--action)}
+#life-attention-filter{max-width:100%;font-size:13px;padding:5px}
 </style>
 <script defer src="/api/bili-duty/manage.js"></script>
 <style>
@@ -3221,7 +3233,8 @@ dialog[open]::backdrop{opacity:1}
       <div id="life-attention-current"></div>
     </article>
     <article class="life-attention-card">
-      <h4>自主保留的长期想法</h4><p id="life-attention-retained-status" class="muted" role="status">尚未读取</p>
+      <h4>自主保留的长期想法</h4>
+      <label>查看范围 <select id="life-attention-filter"><option value="all">全部想法</option><option value="changed">修订过的想法</option><option value="linked">主动关联过选择</option></select></label><p id="life-attention-retained-status" class="muted" role="status">尚未读取</p>
       <div id="life-attention-retained" class="life-attention-list"></div>
     </article>
   </div>
@@ -3452,6 +3465,12 @@ dialog[open]::backdrop{opacity:1}
 <section id="panel-plans" hidden class="life-plans-page" data-local-only="false">
 <div id="local-life-plans" class="life-plan-hub" hidden aria-label="本地自主想法">
   <div class="life-plan-hub-top"><div><h2>✦ 鱼鱼的本地想法</h2><p>只显示当前已绑定本地主 Session 中鱼鱼自主保留的想法。它可以改变、放下或暂不行动；这里不包含 B站探索、待办或外部操作。</p></div><button id="local-life-plans-refresh" type="button" class="life-action life-sky">刷新想法</button></div>
+  <details id="workbench-panel" class="life-subdetails">
+    <summary>自由工作台 · 作品、方法与复盘</summary>
+    <p class="muted">分开授权，默认关闭。普通独处时可自选主题，草稿仅存本机，续作会交给已配置的独立模型，可能计费。关闭会暂停读写，原稿仍可在这里查看。</p>
+    <div class="toolbar"><button type="button" id="workbench-refresh">刷新作品</button><span id="workbench-status" role="status"></span></div>
+    <div id="workbench-works"></div>
+  </details>
   <p id="local-life-plans-status" class="muted" role="status">尚未读取</p>
   <div id="local-life-plans-list" class="life-plan-hub-grid" aria-live="polite"></div>
 </div>

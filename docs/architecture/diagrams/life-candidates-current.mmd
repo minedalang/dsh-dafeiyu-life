@@ -1298,3 +1298,6 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
+  practiceOffer["无联系候选 · 同次独处可自选练习"]
+  localOwnerDecision286 --> practiceOffer
+%% @code practiceOffer | lib/autonomous-planner.mjs | practice=getLocalPractice(

@@ -1,4 +1,4 @@
-> 2.8.3 现行入口：[当前架构](architecture/2.8.3-current-architecture.md)。下文为历史资料。
+> 2.8.7 现行入口：[当前架构](architecture/life-system-current.md)。下文为历史资料。
 
 # 旧版 Agent 与记忆架构快照（当前入口已迁移）
 

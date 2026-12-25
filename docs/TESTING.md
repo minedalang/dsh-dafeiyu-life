@@ -1,4 +1,6 @@
-# 当前测试入口（2.8.6）
+# 当前测试入口（2.8.7）
+
+工作台定向回归用 `node --test test/v287-local-workbench.test.mjs test/v286-local-owner-contact-lane.test.mjs test/v287-life-attention-management.test.mjs`。覆盖数据、真实 Planner 入口与控制器。Windows、宿主与发行证据见[验收清单](release/2.8.7-release-checklist.md)。
 
 ## 开发 Agent 与真实验收门禁（现行）
 

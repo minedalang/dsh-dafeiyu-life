@@ -1312,3 +1312,6 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
+  practiceScope["本地作品版本 · 不生成平台 Episode 或外发"]
+  localOwnerChoiceEpisode286 --> practiceScope
+%% @code practiceScope | lib/life-workbench.mjs | export function createLifeWorkbench

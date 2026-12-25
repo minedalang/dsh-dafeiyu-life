@@ -1,0 +1,125 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtempSync,readFileSync,rmSync,writeFileSync,cpSync,symlinkSync,mkdirSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import vm from 'node:vm'
+import {createLifeWorkbench} from '../lib/life-workbench.mjs'
+import {createColdSnapshot,verifyColdSnapshot} from '../lib/cold-state-snapshot.mjs'
+import {collectBackupFiles} from '../lib/data-backup.mjs'
+import {explicitManagementIntent} from '../lib/management-host-auth.mjs'
+
+const scope='b'.repeat(16),other='c'.repeat(16),live=()=>true
+const draft={kind:'text',title:'风',body:'从树梢到水面',method:'先远后近',review:'顺序清楚',next:'试写声音'}
+const drawing={kind:'drawing',title:'小舟',body:[[[0,0],[128,64],[256,0]]]}
+function setup(t){
+ const parent=mkdtempSync(join(tmpdir(),'life-works-')),stateDir=join(parent,'core')
+ mkdirSync(stateDir)
+ t.after(()=>rmSync(parent,{force:true,recursive:true}))
+ const w=createLifeWorkbench({stateDir})
+ const read=()=>w.inspect(scope),grant=(kind='text',enabled=true)=>w.manage(scope,{op:'permission',kind,enabled,revision:read().revision},live)
+ return {parent,stateDir,w,read,grant}
+}
+test('independent grants, version comparison, method transfer and restoration create real new revisions',t=>{
+ const {w,read,grant,stateDir}=setup(t)
+ assert.equal(w.offer(scope),null)
+ assert.ok(grant().ok)
+ assert.equal(w.offer(scope).save(drawing,live).ok,false)
+ assert.ok(w.offer(scope).save(draft,live).ok)
+ assert.ok(grant('drawing').ok)
+ const stale=w.offer(scope)
+ assert.ok(stale.save(drawing,live).ok)
+ assert.equal(stale.save(draft,live).reason,'conflict')
+ assert.equal(w.offer(scope).save(draft,live).reason,'unchanged')
+ const reopened=createLifeWorkbench({stateDir})
+ assert.ok(reopened.offer(scope).prompt.includes(draft.method))
+ assert.ok(reopened.offer(scope).save({...draft,title:'一节物理课',body:'先解释波，再看水面',useMethodFrom:1},live).ok)
+ assert.equal(read().works[0].latest.appliedMethod,1)
+ assert.match(read().works[1].latest.svg,/points="0,0 128,64 256,0"/)
+ assert.ok(grant('drawing',false).ok)
+ assert.ok(!w.offer(scope).prompt.includes(drawing.title))
+ assert.equal(w.offer(other),null)
+ const restore=number=>w.manage(scope,{op:'restore',kind:'text',revision:read().revision,number},live)
+ assert.ok(!restore(91).ok)
+ assert.ok(restore(1).ok)
+ assert.equal(read().works[0].latest.number,3)
+ assert.equal(read().works[0].latest.body,draft.body)
+ assert.equal(read().works[0].earlier.length,2)
+ assert.ok(restore(2).ok)
+ assert.equal(read().works[0].latest.appliedMethod,undefined)
+})
+test('invalid work, forged evidence, stale grants, damaged objects and foreign paths cannot become new work',t=>{
+ const {w,read,grant,stateDir}=setup(t)
+ grant();grant('drawing')
+ for(const bad of [null,[],{...drawing,body:'<svg/>'},{...drawing,body:[[[2,0],[257,0]]]},{...draft,body:'别抄我的密码'},{...draft,path:'../../x'},{...draft,mood:{mood:'warm'}},{...draft,body:'字'.repeat(1201)}]){
+   assert.equal(w.offer(scope).save(bad,live).ok,false)
+ }
+ assert.equal(w.offer(scope).save(draft,()=>false).reason,'revoked')
+ const old=w.offer(scope);grant('text',false);grant()
+ assert.equal(old.current(),false)
+ assert.equal(old.save(draft,live).reason,'conflict')
+ assert.throws(()=>w.inspect('../bad'))
+ assert.ok(w.offer(scope).save({...draft,useMethodFrom:7},live).ok)
+ assert.equal(read().works[0].latest.appliedMethod,undefined)
+ const dir=join(stateDir,'local-workbench',scope),head=JSON.parse(readFileSync(join(dir,'index.json'))).heads.text
+ writeFileSync(join(dir,head+'.json'),'{}')
+ assert.equal(read().works[0].unreadable,true)
+ assert.doesNotMatch(w.offer(scope).prompt,/kind=text/)
+ assert.match(w.offer(scope).prompt,/kind=drawing/)
+ assert.ok(w.manage(scope,{op:'permission',kind:'text',enabled:false,revision:5},live).ok)
+ assert.doesNotMatch(w.offer(scope).prompt,/从树梢/)
+})
+test('a redirected work directory never receives drafts',t=>{
+ const {stateDir,parent,w}=setup(t)
+ symlinkSync(parent,join(stateDir,'local-workbench'),'junction')
+ assert.throws(()=>w.inspect(scope),/damaged/)
+ assert.ok(!w.manage(scope,{op:'permission',kind:'text',enabled:true,revision:0},live).ok)
+})
+test('private versions survive verified full cold image and stay outside general and memory exports',t=>{
+ const {stateDir,parent,w,grant}=setup(t)
+ grant();w.offer(scope).save(draft,live)
+ for(const options of [{},{includePrivate:true,memoryOnly:true}]){
+   const data=collectBackupFiles(stateDir,options)
+   assert.doesNotMatch(JSON.stringify(data),/local-workbench|从树梢/)
+ }
+ const destination=join(parent,'snapshot')
+ assert.ok(createColdSnapshot({root:stateDir,destination,stoppedConfirmed:true,checkStopped:()=>({ok:true})}).ok)
+ assert.ok(verifyColdSnapshot(destination).ok)
+ const copy=join(parent,'fixture-copy')
+ cpSync(join(destination,'payload','local-workbench'),join(copy,'local-workbench'),{recursive:true})
+ assert.equal(createLifeWorkbench({stateDir:copy}).inspect(scope).works[0].latest.body,draft.body)
+})
+test('management route requires explicit loopback intent, same identity after body and current revision',async t=>{
+ const {w}=setup(t)
+ const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const start=source.indexOf("    if(path==='/api/bili-duty/local-workbench')"),end=source.indexOf('    const localThoughtAccess=',start)
+ let identity=scope,generation=1
+ const handler=vm.runInNewContext('(async(path,req,res)=>{'+source.slice(start,end)+'})',{
+   explicitManagementIntent,localWorkbench:w,autonomousPlanner:{inspectLocalPractice:()=>null},refreshCfg:()=>{},localOwnerThoughtReadScope:()=>identity,
+   integrationAvailable:live,accountBinding:{generation:()=>generation},localOwnerThoughtReadiness:s=>({localLifePlansRevision:s+'-rev'}),
+   cfg:{},isLocalLifeScope:live,readBody:req=>req.body(),sendJson:(_,status,body,headers)=>({status,body,headers})})
+ const api=(body,extra={})=>handler('/api/bili-duty/local-workbench',{method:body?'POST':'GET',body,headers:{host:'localhost','x-dafeiyu-management-intent':'1'},socket:{remoteAddress:'127.0.0.1'},...extra})
+ const change=()=>({op:'permission',kind:'text',enabled:true,revision:0,localLifePlansRevision:scope+'-rev'})
+ assert.equal((await api()).headers['cache-control'],'no-store')
+ assert.equal((await api(change,{headers:{host:'localhost'}})).status,403)
+ assert.equal((await api(change,{socket:{remoteAddress:'10.0.0.1'}})).status,403)
+ assert.equal((await api(()=>{generation++;return change()})).status,409)
+ assert.equal((await api(()=>{identity=other;return change()})).status,409)
+ assert.equal(w.offer(scope),null)
+ identity=scope
+ assert.equal((await api(change)).status,200)
+ assert.equal((await api(change)).status,409)
+ assert.equal(w.offer(other),null)
+})
+
+test('restore is limited to the verified recent chain and does not replay a feeling',t=>{
+ const {w,grant,read}=setup(t)
+ grant()
+ for(let i=1;i<=10;i++)assert.ok(w.offer(scope,{withMood:true}).save({...draft,title:'稿件'+i},live,{}, {mood:'warm',intensity:2}).ok)
+ assert.equal(read().works[0].earlier.length,7)
+ assert.ok(!w.manage(scope,{op:'restore',kind:'text',number:2,revision:11},live).ok)
+ assert.ok(w.manage(scope,{op:'restore',kind:'text',number:3,revision:11},live).ok)
+ assert.equal(read().works[0].latest.restoredFrom,3)
+ assert.equal(read().works[0].latest.mood,undefined)
+ assert.equal(read().works[0].earlier[0].mood.mood,'warm')
+})

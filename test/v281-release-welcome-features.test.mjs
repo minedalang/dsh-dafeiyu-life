@@ -4,16 +4,17 @@ import {readFileSync} from 'node:fs'
 
 const read=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8')
 
-test('DSH 原生设置页展示真实 2.8.6 开发版差异，保留长期核心能力与历史说明',()=>{
+test('DSH 原生设置页展示真实 2.8.7 版本差异，保留长期核心能力与历史说明',()=>{
  const client=read('client.js'),start=client.indexOf('🐳 大肥鱼 · DSH 生活系统');assert.ok(start>0);
  const next=client.slice(start,client.indexOf("'data-bd-feature-panel':'core'",start));
- for(const phrase of ['记忆换芯，生活接续，运行减负','人生记忆换芯','情绪印记','主会话记忆接续','延续自己的兴趣','经历成为聊天话题','原生实时接收','仍待实机验收','记忆容量暂不变'])assert.ok(next.includes(phrase),phrase);
- assert.match(next,/原生实时接收：新增 WebSocket 消息提醒/);assert.doesNotMatch(next,/替代内置浏览器接收/);
+ for(const phrase of ['想法有来处，练习能接续','安静生活','自由工作台','主会话记忆接续','自主关注','生活流','仍待实机验收','文字练习和画布默认关闭','可能计费'])assert.ok(next.includes(phrase),phrase);
+ assert.match(next,/关闭主动联系|关掉主动联系/);assert.doesNotMatch(next,/替代内置浏览器接收/);
  assert.doesNotMatch(next,/2\.8\.4 Hotfix|2\.8\.3 版本亮点|100,000 Token/);assert.match(next,/暂缓插件主动压缩；DSH 自身策略不变/);
  const readme=read('README.md'),history=read('docs/近期版本新功能.md');
- assert.match(readme,/最近正式版：2\.8\.6/);assert.match(readme,/2\.8\.6：记忆换芯/);
+ assert.match(readme,/最近正式版：2\.8\.7/);assert.match(readme,/2\.8\.7：想法有来处/);
+ for(const term of ['2.8.6：记忆换芯','人生记忆换芯','情绪印记','主会话记忆接续','原生实时接收','WebSocket'])assert.ok(history.includes(term),term);
  assert.doesNotMatch(readme,/2\.8\.5 Hotfix|开发版预览/);assert.match(history,/2\.8\.5 Hotfix/);assert.match(history,/2\.8\.4 Hotfix/);assert.match(history,/2\.8\.3：从独立功能走向统一生活/);assert.match(history,/architecture\/assets\/283-perception-memory\.svg/);
- for(const file of ['286-memory-continuity','286-experience-social']){assert.ok(readme.includes(file+'.svg'));const svg=read('docs/architecture/assets/'+file+'.svg');assert.match(svg,/<title /);assert.match(svg,/<desc /);assert.match(svg,/非实机截图/);assert.doesNotMatch(svg,/<script|<foreignObject|<image|(?:href=|xlink:href=)["']https?:\/\//);}
+ for(const file of ['286-memory-continuity','286-experience-social']){assert.ok(history.includes(file+'.svg'));const svg=read('docs/architecture/assets/'+file+'.svg');assert.match(svg,/<title /);assert.match(svg,/<desc /);assert.match(svg,/非实机截图/);assert.doesNotMatch(svg,/<script|<foreignObject|<image|(?:href=|xlink:href=)["']https?:\/\//);}
  assert.match(client,/大肥鱼的核心能力/);assert.match(client,/首次使用：点击打开管理中心/);assert.match(readme,/先看全貌，再看细节/);assert.match(readme,/看过哪些画面，有时间和记录可查/);
 });
 

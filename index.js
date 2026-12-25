@@ -42,6 +42,7 @@ import { growthSuggestionPrompt, parseGrowthSuggestion, growthSuggestionIssue } 
 import {readVideoDiscussionDiagnostics,discussionAccountTag} from './lib/video-discussion-diagnostics.mjs'
 import {currentLifeAccountScope} from './lib/account-life-scope.mjs'
 import {createAccountSocialGrants} from './lib/account-social-grants.mjs'
+import {createLifeWorkbench} from './lib/life-workbench.mjs'
 import {createLifeOpportunities,normalizeLifePublicTopic,assertLifeOpportunityStorageReadable,retainedThoughtReference} from './lib/life-opportunities.mjs'
 import {withLifeVideoVisualLease} from './lib/life-planner-atomic.mjs'
 import {createLifeSharedBiliLinks} from './lib/life-shared-bili-links.mjs'
@@ -8853,7 +8854,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       return [candidate]
     }catch{return []}
   }
+  const localWorkbench=createLifeWorkbench({stateDir})
   const autonomousPlanner=createAutonomousPlanner({
+    getLocalPractice:(scope,options)=>isLocalLifeScope(scope)?localWorkbench.offer(scope,options):null,
     automaticSession,
     // Completion follow-ups are read-only candidates in the ordinary Life
     // choice. The existing locked ledger and sender remain the sole executor.
@@ -10675,6 +10678,44 @@ logger:{warn:m=>log('社交意图：'+m)}
       (req.method==='POST'&&['/api/bili-duty/local-vision/install','/api/bili-duty/local-vision/cancel','/api/bili-duty/local-vision/verify','/api/bili-duty/local-vision/review','/api/bili-duty/local-vision/select','/api/bili-duty/local-vision/delete','/api/bili-duty/embedding/install','/api/bili-duty/embedding/cancel','/api/bili-duty/embedding/rebuild'].includes(path)))
     const localMemoryAccess=localMemoryReady()&&((req.method==='GET'&&['/api/bili-duty/main-session/memory','/api/bili-duty/main-session/memory/garden','/api/bili-duty/main-session/memory/neural'].includes(path))||(req.method==='POST'&&['/api/bili-duty/main-session/memory/recall','/api/bili-duty/main-session/memory/add','/api/bili-duty/main-session/memory/delete','/api/bili-duty/main-session/memory/consolidate','/api/bili-duty/embedding/install','/api/bili-duty/embedding/disable','/api/bili-duty/embedding/rebuild','/api/bili-duty/embedding/cancel','/api/bili-duty/embedding/delete','/api/bili-duty/embedding/import-model'].includes(path)))
     const localModelTestAccess=localMemoryReady()&&Boolean(hostModel())&&req.method==='POST'&&path==='/api/bili-duty/model-test'
+    if(path==='/api/bili-duty/local-workbench'){
+      const headers={'cache-control':'no-store'}
+      if(!['GET','POST'].includes(req.method)||!explicitManagementIntent(req)||req.headers['x-dafeiyu-management-intent']!=='1'||
+        !['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||'')))
+        return sendJson(res,403,{ok:false,error:'仅允许本机管理中心查看或调整工作台'},headers)
+      try{
+        refreshCfg()
+        const scope=localOwnerThoughtReadScope(),generation=accountBinding.generation()
+        const current=()=>integrationAvailable()&&Boolean(scope)&&scope===localOwnerThoughtReadScope()&&generation===accountBinding.generation()
+        if(!current())return sendJson(res,409,{ok:false,error:'本地身份不可用，请检查绑定与重启状态'},headers)
+        const {localLifePlansRevision}=localOwnerThoughtReadiness(scope)
+        if(req.method==='POST'){
+          const body=await readBody(req)
+          refreshCfg()
+          if(!current()||body?.localLifePlansRevision!==localLifePlansRevision)
+            return sendJson(res,409,{ok:false,error:'本地身份已变化，请重新打开工作台'},headers)
+          const result=localWorkbench.manage(scope,body,current)
+          if(!result.ok)return sendJson(res,409,{ok:false,error:result.reason==='conflict'?'作品或授权已有变更，请刷新核对':'操作未确认，请刷新核对授权和原稿'},headers)
+        }
+        const snapshot=localWorkbench.inspect(scope)
+        const versions=snapshot.works.flatMap(w=>[w.latest,...w.earlier]).filter(Boolean)
+        if(cfg.emotionSystemEnabled===false)for(const v of versions)delete v.mood
+        const linked=versions.filter(v=>v.thoughtRef)
+        if(linked.length){
+          // Only display the current ledger text. A release removes this join.
+          let rows=[]
+          try{rows=lifeOpportunities.status({localOnly:true}).retainedThoughts||[]}catch{}
+          for(const v of linked){
+            v.thought=rows.find(row=>retainedThoughtReference(scope,row.id)===v.thoughtRef)?.text
+            delete v.thoughtRef
+          }
+        }
+        const active=isLocalLifeScope(scope)
+        const activity=autonomousPlanner.inspectLocalPractice(scope)
+        if(!current())throw Error('scope')
+        return sendJson(res,200,{ok:true,localLifePlansRevision,active,activity,...snapshot},headers)
+      }catch{return sendJson(res,409,{ok:false,error:'工作台暂不可读，请保留原件并重新核对状态'},headers)}
+    }
     const localThoughtAccess=req.method==='GET'&&path==='/api/bili-duty/life-opportunities'&&Boolean(localOwnerThoughtReadScope())&&explicitManagementIntent(req)
     if(!platformReady() && !setupAccess&&!firstGuideSetupAccess&&!localMemoryAccess&&!localModelTestAccess&&!localThoughtAccess)return sendJson(res,423,{ok:false,blocked:true,error:platformMessage()})
     if(!integrationAvailable()&&!setupAccess)return sendJson(res,423,{ok:false,blocked:true,error:'模式切换待重启或不可用'})
@@ -12144,8 +12185,20 @@ logger:{warn:m=>log('社交意图：'+m)}
           // same-origin owner and loopback-only private-view boundary.
           const local=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||''))
           const instantThought=local?autonomousPlanner.inspectInstantThought({includeReference:true}):{state:'unavailable'}
+          // Same scoped trace projection as the panorama, with no prompt, target or trace body.
+          let relations=null
+          if(local)try{
+            const visibleRefs=new Set(rows.map(row=>retainedThoughtReference(scope,row.id)))
+            relations=lifeDecisionTrace.list({limit:60}).runs.filter(({thoughtFlow})=>
+              !thoughtFlow.incomplete&&thoughtFlow.events.some(e=>e.type==='model-choice'&&e.thoughtLink==='retained'&&visibleRefs.has(e.retainedRef))
+            ).map(({thoughtFlow})=>({
+              thoughtFlow:{events:thoughtFlow.events.filter(e=>['model-choice','execution-result','action-result'].includes(e.type))
+                .map(({at,type,action,actionRef,parentActionRef,retainedRef,thoughtLink,result,delivery})=>
+                  ({at,type,action,actionRef,parentActionRef,result,delivery,...(visibleRefs.has(retainedRef)?{retainedRef,thoughtLink}:{})}))}
+            }))
+          }catch{}
           if(!current())return sendJson(res,409,{ok:false,error:'自主想法作用域已改变，请刷新'},{'cache-control':'no-store'})
-          return sendJson(res,200,{ok:true,instantThought,retainedThoughts:rows.map(({id,text,createdAt,updatedAt})=>({id,text,createdAt,updatedAt,ref:retainedThoughtReference(scope,id)}))},{'cache-control':'no-store'})
+          return sendJson(res,200,{ok:true,instantThought,relations,retainedThoughts:rows.map(({id,text,createdAt,updatedAt})=>({id,text,createdAt,updatedAt,ref:retainedThoughtReference(scope,id)}))},{'cache-control':'no-store'})
         }catch{return sendJson(res,500,{ok:false,error:'自主想法暂时无法读取'},{'cache-control':'no-store'})}
       }
       if(!platformReady()){

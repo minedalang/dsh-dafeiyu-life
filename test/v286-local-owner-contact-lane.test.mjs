@@ -897,3 +897,50 @@ test('retained quiet-life thought remains readable after the same authorized loc
  assert.equal(reopened.retainedThoughts(SCOPE)[0].text,'还想慢慢研究画画')
  assert.equal(reopened.retainedThoughts('c'.repeat(16)),null)
 })
+
+test('private local practice reopens across planners, carries verified mood only and never reaches a contact menu',async t=>{
+ const {createLifeWorkbench}=await import('../lib/life-workbench.mjs')
+ const stateDir=temp();t.after(()=>rmSync(stateDir,{recursive:true,force:true}))
+ const book=createLifeWorkbench({stateDir})
+ assert.ok(book.manage(SCOPE,{op:'permission',kind:'text',enabled:true,revision:0},()=>true).ok)
+ const run=async({ready=false,respond=()=>{},mood=true,record=true,contact=false}={})=>{
+  const x=plannerFixture(t,{ready,extra:{recordLifePrivateFeeling:()=>({ok:record}),getLocalPractice:(scope,opts)=>createLifeWorkbench({stateDir}).offer(scope,opts)},
+   answer:p=>JSON.stringify(respond(p))})
+  x.cfg.ownerSpontaneousChatEnabled=contact;x.cfg.emotionSystemEnabled=mood
+  const result=await x.planner.tick()
+  assert.equal(x.ownerCalls,0);assert.equal(x.modelCalls,1)
+  assert.doesNotMatch(JSON.stringify(x.traces),/练习甲|先想好结构/)
+  return result
+ }
+ const answer={action:'consider_inner_life',practice:{kind:'text',title:'练习甲',body:'一场小雨',method:'先想好结构'},mood_update:{mood:'curious',intensity:2}}
+ const first=await run({respond:p=>{assert.match(p,/本地自由工作台/);return answer}})
+ assert.equal(first.practiceReceipt?.number,1)
+ assert.equal(book.inspect(SCOPE).works[0].latest.mood.mood,'curious')
+ const second=await run({record:false,respond:p=>{assert.match(p,/先想好结构/);assert.match(p,/historicalMood/);return {...answer,practice:{...answer.practice,title:'换题',review:'仍然适合',useMethodFrom:1}}}})
+ assert.equal(second.practiceReceipt?.number,2)
+ assert.equal(book.inspect(SCOPE).works[0].latest.mood,undefined)
+ await run({ready:true,contact:true,respond:p=>{assert.doesNotMatch(p,/本地自由工作台|先想好结构/);return {action:'skip'}}})
+ await run({mood:false,respond:p=>{assert.doesNotMatch(p,/historicalMood/);return {action:'skip'}}})
+ const interrupted=await run({respond:()=>{
+   book.manage(SCOPE,{op:'permission',kind:'text',enabled:false,revision:3},()=>true)
+   return answer
+ }})
+ assert.equal(interrupted.practiceReceipt?.reason,'conflict')
+ assert.equal(book.inspect(SCOPE).works[0].latest.number,2)
+})
+
+test('activity projection is scoped, transient and distinguishes no proposal from model failure',async t=>{
+ for(const failed of [false,true]){
+  const x=plannerFixture(t,{extra:{getLocalPractice:()=>({prompt:'合成私稿',current:()=>true})},answer:()=>{
+   assert.equal(x.planner.inspectLocalPractice(SCOPE).state,'considering')
+   assert.equal(x.planner.inspectLocalPractice('e'.repeat(16)),null)
+   if(failed)throw Error('timeout')
+   return JSON.stringify({action:'skip'})
+  }})
+  x.cfg.ownerSpontaneousChatEnabled=false
+  await x.planner.tick()
+  assert.deepEqual(x.planner.inspectLocalPractice(SCOPE),{at:NOW,state:failed?'interrupted':'no-draft'})
+  x.setGeneration(6)
+  assert.equal(x.planner.inspectLocalPractice(SCOPE),null)
+ }
+})

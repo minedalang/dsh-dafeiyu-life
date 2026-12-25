@@ -59,7 +59,7 @@ test('2.8.3 user-facing feature introduction is honest and uses a self-contained
  const largeTask=will.slice(will.indexOf('目前适合先尝试小任务'));
  assert.ok(largeTask.startsWith('目前适合先尝试小任务'));
  assert.match(largeTask,/长期学习和创作留待规划中的 2\.9\.x 自由工作台/);
- assert.match(readme,/自由工作台仍处于规划阶段/);
+ assert.match(readme,/工作台可以保存作品、方法和复盘/);
  assert.match(readme,/不是固定回复模板/);
  const guide=readFileSync(new URL('../docs/release/2.8.3-user-upgrade-guide.md',import.meta.url),'utf8');
  assert.match(readme,/\[离线救援操作步骤\]\(docs\/release\/2\.8\.3-user-upgrade-guide\.md#离线救援操作步骤\)/);
@@ -68,13 +68,13 @@ test('2.8.3 user-facing feature introduction is honest and uses a self-contained
 })
 
 
-test('four-core product illustration is local and explicitly separates the planned workbench',()=>{
- const name='docs/architecture/assets/dafeiyu-four-cores.svg'
+test('four-core product illustration is local and separates concrete work from unverified skill growth',()=>{
+ const name='docs/architecture/assets/287-four-cores.svg'
  assert.ok(readme.includes(']('+name+')'))
  const svg=readFileSync(new URL('../'+name,import.meta.url),'utf8')
- assert.match(svg,/<svg[^>]+viewBox=/);assert.match(svg,/自由工作台为规划中/);assert.match(svg,/非实机截图/)
+ assert.match(svg,/<svg[^>]+viewBox=/);assert.match(svg,/文字与画布分别开启/);assert.match(svg,/非实机截图/)
  assert.doesNotMatch(svg,/<script|<foreignObject|<image|(?:href=|xlink:href=)["']https?:\/\//)
- assert.match(readme,/自由工作台仍处于规划阶段/)
+ assert.match(readme,/工作台可以保存作品、方法和复盘/)
 })
 
 

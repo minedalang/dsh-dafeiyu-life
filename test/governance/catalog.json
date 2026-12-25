@@ -945,6 +945,11 @@
       "owner": "life",
       "kind": "behavior",
       "intent": "主人私信真实公开候选与原自主工具循环、账号隔离及来源回执"
+    },
+    "v287-local-workbench.test.mjs": {
+      "owner": "life",
+      "kind": "behavior",
+      "intent": "本机私有作品版本回读、并发撤权、跨作用域保护、停机备份及接口实际准入"
     }
   },
   "protected": [
@@ -3960,6 +3965,13 @@
       "newCheck": "for(const origin of ['home-discovery','creator-portfolio','public-person','video-metadata','commenter-portfolio'])\n  assert.match(host,new RegExp(\"origin:'\"+origin+\"'\"))\n // Selection-history statistics no longer start interest-search. Deliberate\n // public-topic exploration uses the precise verified receipt and Episode.\n assert.doesNotMatch(host,/origin:'interest-search'/)\n assert.match(host,/beginLifePublicTopic:\\(topic,result,tag,isolated,options\\)=>lifeOpportunities\\.beginPublicTopicExploration\\(topic,result,tag,isolated,options\\)/)\n const planner=readFileSync('lib/autonomous-planner.mjs','utf8')\n assert.match(planner,/read:\\(\\)=>executeLifePublicTopicSearch\\(topic,scope,generation,available\\)/)\n assert.match(planner,/beginLifePublicTopic\\(topic,read\\.value,scope,true,\\{actionRef\\}\\)/)",
       "date": "2026-12-24",
       "reason": "已批准的阶段三重构移除选片统计触发 interest-search 的宿主接线；保留其历史来源去重/作用域检查，保留其余真实生产来源与通用菜单执行，并核验当前自愿公开主题的可信读取和原 Episode 回执接线。"
+    },
+    {
+      "file": "v282-dev31-board-provenance.test.mjs",
+      "oldCheck": "assert.match(client,/aria-label':'2\\.8\\.6 版本亮点/)",
+      "newCheck": "assert.match(client,/aria-label':'2\\.8\\.7 版本亮点/)",
+      "date": "2026-12-25",
+      "reason": "2.8.7 正式版首页与设置亮点同步，2.8.6 特性和图文改在历史页核对，原有权限、压缩和真实接收限制继续验证。"
     }
   ]
 }

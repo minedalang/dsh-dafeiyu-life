@@ -126,3 +126,16 @@ test('historical selection and owner suggestions are independently read; reloadi
  assert.match($('core-interest-status').textContent,/暂不可读/)
  assert.ok(reads.every(r=>r.body===undefined))
 })
+
+test('attention filter uses an explicit retained reference with a matching result, never a coincident timestamp',async()=>{
+ const {api,scope,$,pending,text}=fixture(),ref='a'.repeat(16)
+ const load=api.loadLifeAttention({},scope)
+ const events=[{type:'model-choice',at:date,thoughtLink:'retained',retainedRef:ref,action:'talk_to_owner'},{type:'execution-result',at:date+1,action:'talk_to_owner',result:'owner-chat-queued'}]
+ pending.shift().resolve({...response([{...row('有准确关联',date+2),ref},{...row('只有同一时刻'),ref:'b'.repeat(16)}]),relations:[{thoughtFlow:{events}}]})
+ await load
+ const select=$('life-attention-filter'),list=$('life-attention-retained')
+ select.value='linked';select.onchange()
+ assert.equal(list.children.length,1);assert.match(text(list),/已交接，送达待核实.*修订前/)
+ select.value='changed';select.onchange();assert.equal(list.children.length,1)
+ api.clearLifeAttention('切换');assert.equal(select.onchange,null)
+})

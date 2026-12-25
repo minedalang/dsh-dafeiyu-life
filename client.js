@@ -383,6 +383,9 @@ window.__ModuleLoader__.load({
 @media(max-width:500px){[data-bd-header-actions]{justify-content:flex-start;width:100%}}
 [data-bd-feature-panel]{margin-top:11px;border-radius:12px;padding:11px 12px;border:1px solid var(--dsw-alias-bg-layer-3,rgba(127,127,127,.2))}
 [data-bd-feature-panel="release"]{border-color:rgba(50,165,105,.54);background:rgba(51,168,103,.095)}
+[data-bd-feature-panel="release"] [data-bd-note]{color:var(--dsw-alias-label-secondary,inherit);line-height:1.65;font-size:12px;overflow-wrap:anywhere}
+[data-bd-feature-panel="release"] summary{font-size:12px;cursor:pointer;margin-top:8px}
+[data-bd-feature-panel="release"] [data-bd-281-intro] span{max-width:100%;overflow-wrap:anywhere}
 [data-bd-feature-panel="core"]{background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.055))}
 [data-bd-feature-panel] [data-bd-feature-heading]{font-size:12px;font-weight:800;line-height:1.4}
 [data-bd-feature-panel="release"] [data-bd-feature-heading]{color:var(--dsw-alias-color-success,#36aa70)}
@@ -1540,21 +1543,18 @@ window.__ModuleLoader__.load({
           /Android/i.test(String(window.navigator?.userAgent||''))&&st.managementEngineMode!=='dsha-local-engine'?(st.managementEngineMode==='go-local-engine'?h('details',{'data-bd-sec':''},h('summary',{},'DSH Go：如何进入管理中心'),h('div',{'data-bd-note':''},'在 DSH Go 主界面打开左侧菜单，点击「新对话」左边的双向切换图标进入 DSH 网页版，再从网页左侧菜单点击底部头像 → 设置 → 大肥鱼 → 打开管理中心。'),h('img',{src:'/api/bili-duty/go-management-guide.jpg',alt:'三步进入大肥鱼管理中心',loading:'lazy',style:{width:'100%',maxWidth:'480px',height:'auto',display:'block'}})):h('details',{'data-bd-sec':''},h('summary',{},'手机端：如何进入管理中心'),h('div',{'data-bd-note':''},'在当前 DSH 网页工作台打开设置 → 大肥鱼 → 打开管理中心；如果已经在大肥鱼设置页，直接点击上方「打开管理中心」。不同客户端进入网页工作台的入口可能不同。'))):null,
           needsSetup?h('div',{'data-bd-note':'','role':'status'},window.location?.protocol==='dsh-app:'?'首次使用：点击打开管理中心，按所需能力完成逐步配置。仅用本地记忆无需 B站登录；平台功能须完成账号与模型验证。登录遇到问题时，展开浏览器授权与故障恢复。':'首次使用：请在管理中心按所需能力完成配置。平台功能须完成 B站账号与模型验证；本地记忆不要求 B站登录。'):null,
           window.location?.protocol!=='dsh-app:' && manageError ? h('div',{'data-bd-msg':'','data-warn':''},manageError) : null,
-          h('div',{'data-bd-feature-panel':'release','aria-label':'2.8.6 版本亮点'},
-            h('div',{'data-bd-feature-heading':''},'✨ 2.8.6 · 记忆换芯，生活接续，运行减负'),
-            h('div',{'data-bd-note':''},'升级前请备份；本版记忆容量暂不变。'),
+          h('div',{'data-bd-feature-panel':'release','aria-label':'2.8.7 版本亮点'},
+            h('div',{'data-bd-feature-heading':''},'✨ 2.8.7 · 想法有来处，练习能接续'),
+            h('div',{'data-bd-note':''},'从 2.8.6 升级请先备份。原有选择保留，文字练习和画布默认关闭。'),
             h('div',{'data-bd-281-intro':''},
-              h('span',null,'🧠 人生记忆换芯：核心经历库自动迁入 SQLite，保留核验与救援路径'),
-              h('span',null,'💗 情绪印记：部分经历的情绪影响记忆保留时长'),
-              h('span',null,'💬 主会话记忆接续：符合条件的完成轮次自动整理与历史补记'),
-              h('span',null,'🌱 延续自己的兴趣：不因固定章节步数机械收尾，仍遵守运行预算'),
-              h('span',null,'🐟 经历成为聊天话题：真实观察可以引发自主交流，不强制观看或回访'),
-              h('span',null,'🔔 原生实时接收：新增 WebSocket 消息提醒，按需增量读取与断线补偿'),
-              h('span',null,'📱 DSH Go、DSHA 本机引擎及原生 Android 适配：手机管理、依赖与视觉选择，保留原认证和远程权限'),
-              h('span',null,'⚙️ 原生宿主执行：文字、远程视觉与视频探索迁移，旧生产 Headless 路线退役'),
-              h('span',null,'🌿 无 B站本地生活与独立主人联系，原生梗图评论和创作者关系能力恢复'),
-              h('span',null,'💾 独立停机恢复、模型任务及运行诊断改进')),
-            h('div',{'data-bd-note':''},'评论、@ 逐类真实接收及自然回访仍待实机验收。自动记忆开启且未确认结算时，暂缓插件主动压缩；DSH 自身策略不变。')),
+              h('span',null,'🌙 安静生活 · 无需登录 B站，关掉主动联系也能独处'),
+              h('span',null,'✎ 自由工作台 · 续写、整理知识或画草图，比较两版并恢复前稿'),
+              h('span',null,'🌱 自主关注 · 分清即时念头、长期想法与有回执的行动'),
+              h('span',null,'💗 主会话记忆接续 · 由经历唤起回忆，保留自己的感受和修订'),
+              h('span',null,'🕰 生活流 · 查看想法、选择和实际结果，区分交接与送达')),
+            h('div',{'data-bd-note':''},'本地模式在管理中心 → 本地想法 → 自由工作台分别开启。草稿存于本机，续作会交给已配置的独立模型，可能计费。'),
+            h('details',{},h('summary',{},'从 2.8.6 升级时请留意'),
+              h('div',{'data-bd-note':''},'沿用 DSH Go、DSHA、原生 Android 适配和原生宿主路线，旧 Headless 路线已退役。梗图评论仍受平台授权约束。评论、@ 逐类接收仍待实机验收。自动记忆开启且未确认结算时，暂缓插件主动压缩；DSH 自身策略不变。'))),
           h('div',{'data-bd-feature-panel':'core','aria-label':'大肥鱼核心能力'},
             h('div',{'data-bd-feature-heading':''},'🐳 大肥鱼的核心能力'),
             h('div',{'data-bd-281-intro':''},

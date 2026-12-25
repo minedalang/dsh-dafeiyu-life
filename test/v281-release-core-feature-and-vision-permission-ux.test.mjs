@@ -2,10 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 const read=n=>readFileSync(new URL('../'+n,import.meta.url),'utf8')
-test('DSH setting separates current 2.8.6 development highlights from persistent product features',()=>{
+test('DSH setting separates current 2.8.7 release highlights from persistent product features',()=>{
   const code=read('client.js')
   assert.match(code,/data-bd-feature-panel':'release'/)
-  assert.match(code,/✨ 2\.8\.6 · 记忆换芯/)
+  assert.match(code,/✨ 2\.8\.7 · 想法有来处/)
   assert.match(code,/主会话记忆接续/)
   assert.match(code,/data-bd-feature-panel':'core'/)
   for(const x of ['可衰减的人生记忆与遗忘','关系成长与自然交流','主人授权与安全边界'])assert.ok(code.includes(x))
