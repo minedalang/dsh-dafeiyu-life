@@ -1,6 +1,10 @@
 # 技术架构索引
 
-**当前正式开发交付 2.8.7-dev.9** · [生活节奏与作品对照](../release/2.8.7-development-scope.md#生活节奏与作品对照正式开发交付) · [使用与升级](../release/2.8.7-user-upgrade-guide.md) · [待验收](../release/2.8.7-release-checklist.md)。已包含前序记忆容量降负工作，尚待长期实机、低内存和送达验收。releaseReady:false。
+**当前正式开发交付 2.8.7-dev.11** · [非社交生活感受入账续批](2.8.7-life-free-thinking.md#非社交生活感受入账续批) · [开发台账](../release/2.8.7-development-scope.md#非社交生活感受入账修复)。真实自然度及发行仍待验收。
+
+**前次正式开发交付 2.8.7-dev.10** · [工作台历史检索与逐项对照](../release/2.8.7-development-scope.md#工作台历史检索与逐项对照)。
+
+**此前正式开发交付 2.8.7-dev.9** · [生活节奏与作品对照](../release/2.8.7-development-scope.md#生活节奏与作品对照正式开发交付) · [使用与升级](../release/2.8.7-user-upgrade-guide.md) · [待验收](../release/2.8.7-release-checklist.md)。已包含前序记忆容量降负工作，尚待长期实机、低内存和送达验收。releaseReady:false。
 
 ### 之前的交付与检查点
 

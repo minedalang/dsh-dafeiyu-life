@@ -1,8 +1,10 @@
 # 发布说明与升级资料
 
-**当前正式开发交付 2.8.7-dev.10** · [工作台历史检索与逐项对照](2.8.7-development-scope.md#工作台历史检索与逐项对照) · [用户指南](2.8.7-user-upgrade-guide.md) · [发布验收](2.8.7-release-checklist.md)。尚未发行，releaseReady:false。
+**当前正式开发交付 2.8.7-dev.11** · [非社交生活感受入账修复](2.8.7-development-scope.md#非社交生活感受入账修复) · [升级与验收](2.8.7-user-upgrade-guide.md)。开发交付，非发行，releaseReady:false。
 
-**前次正式开发交付 2.8.7-dev.9** · [生活节奏与作品对照](2.8.7-development-scope.md#生活节奏与作品对照正式开发交付) · [升级说明](2.8.7-user-upgrade-guide.md) · [待验收](2.8.7-release-checklist.md)。已包含上次记忆容量降负检查点。尚未签认发行，releaseReady:false。
+**前次正式开发交付 2.8.7-dev.10** · [工作台历史检索与逐项对照](2.8.7-development-scope.md#工作台历史检索与逐项对照) · [用户指南](2.8.7-user-upgrade-guide.md) · [发布验收](2.8.7-release-checklist.md)。尚未发行，releaseReady:false。
+
+**此前正式开发交付 2.8.7-dev.9** · [生活节奏与作品对照](2.8.7-development-scope.md#生活节奏与作品对照正式开发交付) · [升级说明](2.8.7-user-upgrade-guide.md) · [待验收](2.8.7-release-checklist.md)。已包含上次记忆容量降负检查点。尚未签认发行，releaseReady:false。
 
 ### 之前的交付与检查点
 
