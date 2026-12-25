@@ -1777,7 +1777,18 @@ input[type="file"]:focus-visible{outline:2px solid currentColor;outline-offset:2
 
 #workbench-panel{margin:12px 0;min-width:0;overflow-wrap:anywhere}
 #workbench-panel summary{cursor:pointer;font-weight:700;color:var(--action)}
-#workbench-works{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;margin-top:14px}
+#workbench-works{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:14px}
+#workbench-works .study-area{border-radius:12px;background:var(--tint);padding:16px;min-width:0}
+#workbench-works .study-area label{display:grid;gap:6px;margin:14px 0 10px;font-size:14px;font-weight:600}
+#workbench-works .study-area :is(input,textarea){font:inherit;font-weight:400;box-sizing:border-box;width:100%;min-width:0;max-width:100%;border:1px solid var(--stroke);border-radius:10px;background:var(--panel);color:var(--ink);padding:10px 12px;resize:vertical}
+#workbench-works .study-area :is(.toolbar,h4,p,small,a){max-width:100%;min-width:0;overflow-wrap:anywhere;white-space:pre-wrap}
+#workbench-works .study-area .toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#workbench-works .study-area a{color:var(--action);text-decoration:underline}
+#workbench-works :is(.study-catalog,.study-tools) article{margin-top:14px}
+#workbench-works .study-history>div{margin:14px 0;padding-left:12px;border-left:3px solid var(--action)}
+#workbench-works .study-area summary{line-height:1.65}
+#workbench-works .study-tools{margin:0}
+@media(max-width:520px){#workbench-works .study-area{padding:11px}#workbench-works .study-catalog article{padding:11px}}
 #workbench-works article{border:1px solid var(--stroke);background:var(--panel);border-radius:14px;padding:15px;min-width:0}
 #workbench-works h4{margin:0;font-size:16px}
 #workbench-works h5{font-size:15px;margin:14px 0 4px}
@@ -3476,11 +3487,11 @@ dialog[open]::backdrop{opacity:1}
 </section>
 <section id="panel-plans" hidden class="life-plans-page" data-local-only="false">
 <div id="local-life-plans" class="life-plan-hub" hidden aria-label="本地自主想法">
-  <div class="life-plan-hub-top"><div><h2>✦ 鱼鱼的本地想法</h2><p>只显示当前已绑定本地主 Session 中鱼鱼自主保留的想法。它可以改变、放下或暂不行动；这里不包含 B站探索、待办或外部操作。</p></div><button id="local-life-plans-refresh" type="button" class="life-action life-sky">刷新想法</button></div>
+  <div class="life-plan-hub-top"><div><h2>✦ 鱼鱼的本地想法</h2><p>这里记录当前本地会话中的学习课题和自主想法。鱼鱼可以改变方向、暂时放下或继续探索。</p></div><button id="local-life-plans-refresh" type="button" class="life-action life-sky">刷新想法</button></div>
   <details id="workbench-panel" class="life-subdetails">
-    <summary>自由工作台 <span>文字练习与画布</span></summary>
-    <p class="muted">文字和画布默认关闭。开启后，独处时可自行练习。草稿保存在本机，续作时会交给当前模式的模型，可能计费。关闭后仍可查看原稿。</p>
-    <div class="toolbar"><button type="button" id="workbench-refresh">刷新作品</button><span id="workbench-status" role="status"></span></div>
+    <summary>自由工作台 <span>学习课题与进展</span></summary>
+    <p class="muted">课题保存在本机，学习时会交给当前模式的模型，可能计费。自主学习与联网取材默认关闭。</p>
+    <div class="toolbar"><button type="button" id="workbench-refresh">刷新进展</button><span id="workbench-status" role="status"></span></div>
     <div id="workbench-works"></div>
   </details>
   <p id="local-life-plans-status" class="muted" role="status">尚未读取</p>

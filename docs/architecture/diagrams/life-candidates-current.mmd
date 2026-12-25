@@ -1298,7 +1298,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceOffer["无联系候选 · 同次独处可自选练习 · 派发复核"]
+  practiceOffer["自选新题或续学 · 独立拟词后另轮选取 · 可休息"]
   localOwnerDecision286 --> practiceOffer
 %% @code practiceOffer | lib/autonomous-planner.mjs | practice=getLocalPractice(
   platformPracticeNow["B站账号独立授权 · 自选深入独处，无认识修订候选 · 仅本机私稿"]
@@ -1308,3 +1308,4 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   actionFeelingNow["已核验行动的自愿感受 · 精确来源复查与行动去重"]
   actionFeelingNow --> lifeFeeling166
 %% @code actionFeelingNow | lib/autonomous-planner.mjs | const settleActionImprint=
+%% @code practiceOffer | lib/autonomous-planner.mjs | const planStudyTerms=

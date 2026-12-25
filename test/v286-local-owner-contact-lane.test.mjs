@@ -1036,3 +1036,82 @@ test('daily restart continues one voluntary practice and retains real method evi
  assert.equal(rest.w.inspect(SCOPE).works[0].latest.number,2)
  assert.equal(rest.x.ownerCalls,0)
 })
+
+test('local Planner autonomously starts a subject, separates query preparation, chooses a slot and cites a later read',async t=>{
+ const {createLifeWorkbench}=await import('../lib/life-workbench.mjs')
+ const dir=temp();t.after(()=>rmSync(dir,{force:true,recursive:true}))
+ const calls=[]
+ const book=createLifeWorkbench({stateDir:dir,request:async url=>{
+  calls.push(url.searchParams.get('gsrsearch'))
+  return Response.json({query:{pages:[{pageid:7,ns:0,title:'毛细作用',extract:'液面在狭管内上升或下降。'}]}})
+ }})
+ for(const [i,key] of ['enabled','web'].entries())assert.ok(book.manage(SCOPE,{op:'studyPermission',key,enabled:true,revision:i},()=>true).ok)
+ const answers=[
+  {title:'窗边纸巾',goal:'想弄懂水怎么自己爬上去',note:'今天纸巾下端沾了水',next:'找个解释'},
+  {id:3,hint:'润湿现象'},
+  {id:3,search:{provider:'web',index:1}},
+  {id:3,note:'我想比较纸和塑料上的水',review:'还需要对照',next:'考虑材料的影响',cite:1}
+ ]
+ const prompts=[]
+ const x=plannerFixture(t,{stateDir:dir,ready:false,extra:{getLocalPractice:(scope,opts)=>book.offer(scope,opts)},
+  answer:p=>{
+    prompts.push(p)
+    if(p.startsWith('【自由学习 · 独立公开选词】'))return JSON.stringify({terms:['毛细作用']})
+    return JSON.stringify({action:'consider_inner_life',practice:{kind:'study',...answers.shift()}})
+  }})
+ x.cfg.ownerSpontaneousChatEnabled=false
+ for(let i=0;i<4;i++){
+  const r=await x.planner.tick()
+  assert.ok(r.practiceReceipt?.ok,JSON.stringify(r))
+  x.advance()
+ }
+ assert.equal(prompts.length,5)
+ assert.doesNotMatch(prompts[2],/纸巾|窗边|本地角色语境|水怎么/)
+ assert.match(prompts[2],/润湿现象/)
+ assert.match(prompts[3],/毛细作用/)
+ assert.match(prompts[4],/狭管内上升/)
+ assert.deepEqual(calls,['毛细作用'])
+ assert.equal(book.inspect(SCOPE).study.projects[0].step.citation.page,7)
+ assert.equal(x.ownerCalls,0)
+ assert.doesNotMatch(JSON.stringify(x.traces),/纸巾|毛细作用|狭管内/)
+})
+
+test('mixed contact menu cannot see the suggestion, chosen local solitude can work on it',async t=>{
+ const {createLifeWorkbench}=await import('../lib/life-workbench.mjs')
+ const dir=temp();t.after(()=>rmSync(dir,{force:true,recursive:true}))
+ const book=createLifeWorkbench({stateDir:dir})
+ assert.ok(book.manage(SCOPE,{op:'studyPermission',key:'enabled',enabled:true,revision:0},()=>true).ok)
+ const {id}=book.manage(SCOPE,{op:'suggest',title:'植物插画',goal:'区分叶脉的走向',revision:1},()=>true)
+ const x=plannerFixture(t,{stateDir:dir,extra:{studyAvailable:s=>book.studyEnabled(s),getLocalPractice:(s,o)=>book.offer(s,o)},answer:p=>
+   JSON.stringify(p.includes('叶脉的走向')?{action:'consider_inner_life',practice:{kind:'study',id,note:'先画主脉',next:'补画侧脉'}}:{action:'consider_inner_life',deepen_inner_life:true})})
+ const r=await x.planner.tick()
+ assert.equal(r.result,'inner-life-considered')
+ assert.equal(x.calls.length,2)
+ assert.doesNotMatch(x.calls[0],/植物插画|叶脉的走向/)
+ assert.match(x.calls[1],/植物插画/)
+ assert.equal(book.inspect(SCOPE).study.projects[0].step.note,'先画主脉')
+ assert.equal(x.ownerCalls,0)
+})
+
+for(const variant of ['overlap','quota','outage','decline','private-result'])test('study research stays private and preserves the original ledger on '+variant,async t=>{
+ const {createLifeWorkbench}=await import('../lib/life-workbench.mjs')
+ const dir=temp();t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ let network=0
+ const book=createLifeWorkbench({stateDir:dir,request:async()=>{network++;throw Error('unexpected')}})
+ for(const [i,key] of ['enabled','web'].entries())assert.ok(book.manage(SCOPE,{op:'studyPermission',key,enabled:true,revision:i},()=>true).ok)
+ const {id}=book.manage(SCOPE,{op:'suggest',title:'云层',goal:'观察自家窗边的晚霞',revision:2},()=>true)
+ const x=plannerFixture(t,{stateDir:dir,ready:false,extra:{getLocalPractice:(s,o)=>book.offer(s,o)},answer:p=>{
+   if(!p.startsWith('【自由学习 · 独立公开选词】'))return JSON.stringify({action:'consider_inner_life',practice:{kind:'study',id,hint:variant==='overlap'?'自家窗边':'大气光学'}})
+   if(variant==='outage')throw Error('timeout')
+   return JSON.stringify({terms:variant==='decline'?[]:['自家窗边']})
+ }})
+ x.cfg.ownerSpontaneousChatEnabled=false
+ if(variant==='quota')x.cfg.autonomousPlannerDailyLimit=1
+ const r=await x.planner.tick()
+ assert.equal(network,0)
+ assert.equal(x.modelCalls,['overlap','quota'].includes(variant)?1:2)
+ assert.equal(r.practiceReceipt?.research,({overlap:'private',quota:'deferred',outage:'unavailable',decline:'declined','private-result':'private'})[variant])
+ assert.equal(book.inspect(SCOPE).study.projects[0].goal,'观察自家窗边的晚霞')
+ assert.deepEqual(book.inspect(SCOPE).study.projects[0].terms,[])
+ if(variant==='outage')assert.ok(r.modelFailure)
+})

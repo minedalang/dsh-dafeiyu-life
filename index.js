@@ -8867,8 +8867,15 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       return [candidate]
     }catch{return []}
   }
-  const localWorkbench=createLifeWorkbench({stateDir})
+  const localWorkbench=createLifeWorkbench({stateDir,readBili:async(name,args,live)=>{
+    const current=()=>{refreshCfg();return live()&&platformPracticeActive()&&platformReady()&&lifeOpportunityAccountReady()&&automaticSession.current()}
+    if(!['bili_search','bili_subtitle'].includes(name)||!current())return null
+    const raw=await readActionContext.run({source:'life-planner'},()=>call(name,args,{isCurrent:current,beforeDispatch:current}))
+    return current()?parseMaybeJson(raw):null
+  }})
   const autonomousPlanner=createAutonomousPlanner({
+    studyAvailable:scope=>localWorkbench.studyEnabled(isLocalLifeScope(scope)?scope:
+      scope&&scope===trustedLifeAccountTag()&&platformPracticeActive()?platformWorkbenchScope():''),
     getPlatformPractice:(tag,options)=>{
       const scope=platformWorkbenchScope()
       if(!scope||tag!==trustedLifeAccountTag()||!platformPracticeActive())return null
@@ -8877,6 +8884,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(!offer)return null
       const current=()=>platformPracticeActive()&&revision===platformWorkbenchRevision()&&automaticSession.current()
       return {prompt:offer.prompt,current:()=>current()&&offer.current(),
+        ...(offer.study?{study:(draft,live,plan)=>offer.study(draft,()=>live()&&current(),plan)}:{}),
         save:(draft,live,mood)=>offer.save(draft,()=>live()&&current(),{},mood)}
     },
     getLocalPractice:(scope,options)=>isLocalLifeScope(scope)?localWorkbench.offer(scope,options):null,
@@ -10720,8 +10728,13 @@ logger:{warn:m=>log('社交意图：'+m)}
           refreshCfg()
           if(!current()||body?.localLifePlansRevision!==localLifePlansRevision)
             return sendJson(res,409,{ok:false,error:'本地身份已变化，请重新打开工作台'},headers)
+          if(body.op==='studyHistory'){
+            const rows=localWorkbench.studyHistory(scope,body,current)
+            return sendJson(res,200,{ok:true,rows,localLifePlansRevision,revision:body.revision},headers)
+          }
+          if(local&&body.op==='studyPermission'&&body.key==='bili')return sendJson(res,409,{ok:false,error:'本地模式未接入 B站'},headers)
           const result=localWorkbench.manage(scope,body,current)
-          if(!result.ok)return sendJson(res,409,{ok:false,error:result.reason==='conflict'?'作品或授权已有变更，请刷新核对':'操作未确认，请刷新核对授权和原稿'},headers)
+          if(!result.ok)return sendJson(res,409,{ok:false,error:result.reason==='conflict'?'学习记录或授权已有变更，请刷新核对':result.reason==='capacity'?'工作台容量已满，原记录保留':result.reason==='invalid'?'请检查长度、隐私内容和公开检索词格式':'操作未确认，请刷新核对授权和原稿'},headers)
         }
         const snapshot=localWorkbench.inspect(scope)
         const versions=snapshot.works.flatMap(w=>[w.latest,...w.earlier]).filter(Boolean)

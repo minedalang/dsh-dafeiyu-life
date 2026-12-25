@@ -81,9 +81,10 @@ test('a redirected work directory never receives drafts',t=>{
 test('private versions survive verified full cold image and stay outside general and memory exports',t=>{
  const {stateDir,parent,w,grant}=setup(t)
  grant();w.offer(scope).save(draft,live)
+ assert.ok(w.manage(scope,{op:'suggest',revision:2,title:'潮汐课题',goal:'找规律'},live).ok)
  for(const options of [{},{includePrivate:true,memoryOnly:true}]){
    const data=collectBackupFiles(stateDir,options)
-   assert.doesNotMatch(JSON.stringify(data),/local-workbench|从树梢/)
+   assert.doesNotMatch(JSON.stringify(data),/local-workbench|从树梢|潮汐课题/)
  }
  const destination=join(parent,'snapshot')
  assert.ok(createColdSnapshot({root:stateDir,destination,stoppedConfirmed:true,checkStopped:()=>({ok:true})}).ok)
@@ -91,6 +92,7 @@ test('private versions survive verified full cold image and stay outside general
  const copy=join(parent,'fixture-copy')
  cpSync(join(destination,'payload','local-workbench'),join(copy,'local-workbench'),{recursive:true})
  assert.equal(createLifeWorkbench({stateDir:copy}).inspect(scope).works[0].latest.body,draft.body)
+ assert.equal(createLifeWorkbench({stateDir:copy}).inspect(scope).study.projects[0].title,'潮汐课题')
 })
 test('management route requires explicit loopback intent, same identity after body and current revision',async t=>{
  const {w}=setup(t)
@@ -113,6 +115,14 @@ test('management route requires explicit loopback intent, same identity after bo
  assert.equal((await api(change)).status,200)
  assert.equal((await api(change)).status,409)
  assert.equal(w.offer(other),null)
+ const post=body=>api(()=>({localLifePlansRevision:scope+'-rev',...body}))
+ assert.equal((await post({op:'studyPermission',key:'bili',enabled:true,revision:1})).status,409)
+ const result=await post({op:'suggest',revision:1,title:'潮汐',goal:'画一张潮汐表'})
+ assert.equal(result.status,200)
+ const id=result.body.study.projects[0].id
+ assert.equal((await post({op:'studyHistory',id,revision:2})).body.rows[0].title,'潮汐')
+ assert.equal((await post({op:'studyHistory',id,revision:1})).status,409)
+ assert.equal((await post({op:'guide',id,revision:2,guidance:'换一天试试',term:''})).status,200)
 })
 
 test('restore is limited to the verified recent chain and does not replay a feeling',t=>{

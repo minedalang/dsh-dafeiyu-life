@@ -1,6 +1,8 @@
 # 大肥鱼 · 未来版本路线图
 
-**当前正式开发交付 2.8.7-dev.10** · [工作台历史检索与逐项对照](release/2.8.7-development-scope.md#工作台历史检索与逐项对照) · [用户指南](release/2.8.7-user-upgrade-guide.md) · [发布验收](release/2.8.7-release-checklist.md)。尚未发行，releaseReady:false。
+**当前正式开发交付 2.8.7-dev.12** · [多课题自主学习与只读取材](architecture/2.8.7-workbench.md) · [使用与升级](release/2.8.7-user-upgrade-guide.md)。开发交付，真实长期表现和正式发行待验收，releaseReady:false。
+
+**此前正式开发交付 2.8.7-dev.10** · [工作台历史检索与逐项对照](release/2.8.7-development-scope.md#工作台历史检索与逐项对照) · [用户指南](release/2.8.7-user-upgrade-guide.md) · [发布验收](release/2.8.7-release-checklist.md)。尚未发行，releaseReady:false。
 
 **前次正式开发交付 2.8.7-dev.9** · [生活节奏与作品对照](release/2.8.7-development-scope.md#生活节奏与作品对照正式开发交付) · [使用与升级](release/2.8.7-user-upgrade-guide.md) · [待验收](release/2.8.7-release-checklist.md)。已包含前序记忆容量降负工作，尚待长期实机、低内存和送达验收。releaseReady:false。
 
