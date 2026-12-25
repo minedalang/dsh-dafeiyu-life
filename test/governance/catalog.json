@@ -3953,6 +3953,13 @@
       "newCheck": "assert.match(js,/tasks\\.push\\(refreshVisibleLifeThoughts\\(scope\\)\\)/);\n  assert.match(js,/tab==='life-agent'\\?loadLifeInnerThoughts:loadLifeAttention/);",
       "date": "2026-12-24",
       "reason": "现行同页单飞刷新接续既有私域想法读取；直接调用已于上一阶段被替代。保留首次读取及真实读函数断言，另有双页事件与失败的行为回归。"
+    },
+    {
+      "file": "v281-life-continuous-exploration-v1.test.mjs",
+      "oldCheck": "for(const origin of ['home-discovery','interest-search','creator-portfolio','public-person','video-metadata','commenter-portfolio'])\n  assert.match(host,new RegExp(\"origin:'\"+origin+\"'\"))",
+      "newCheck": "for(const origin of ['home-discovery','creator-portfolio','public-person','video-metadata','commenter-portfolio'])\n  assert.match(host,new RegExp(\"origin:'\"+origin+\"'\"))\n // Selection-history statistics no longer start interest-search. Deliberate\n // public-topic exploration uses the precise verified receipt and Episode.\n assert.doesNotMatch(host,/origin:'interest-search'/)\n assert.match(host,/beginLifePublicTopic:\\(topic,result,tag,isolated,options\\)=>lifeOpportunities\\.beginPublicTopicExploration\\(topic,result,tag,isolated,options\\)/)\n const planner=readFileSync('lib/autonomous-planner.mjs','utf8')\n assert.match(planner,/read:\\(\\)=>executeLifePublicTopicSearch\\(topic,scope,generation,available\\)/)\n assert.match(planner,/beginLifePublicTopic\\(topic,read\\.value,scope,true,\\{actionRef\\}\\)/)",
+      "date": "2026-12-24",
+      "reason": "已批准的阶段三重构移除选片统计触发 interest-search 的宿主接线；保留其历史来源去重/作用域检查，保留其余真实生产来源与通用菜单执行，并核验当前自愿公开主题的可信读取和原 Episode 回执接线。"
     }
   ]
 }

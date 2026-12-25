@@ -4507,3 +4507,81 @@ test('real scheduled planner carries voluntarily retained attention across days 
   if(priorAlias)assert.ok(!JSON.stringify(row).includes(priorAlias))
  }
 }))
+
+
+for(const lane of ['ordinary','episode'])for(const mode of ['revise','release','unchanged','refresh-error','revoke-previous','revoke-fresh','private-fragment'])test('live attention refreshes owner recall for the next actual private choice: '+lane+' '+mode,()=>temp(async dir=>{
+ const old='想继续了解天文观测和星图',next='想了解水生植物与池塘生态',fragment='青瓷窗的光影'
+ const oldSummary='和主人讨论过天文观测和星图，也聊到'+fragment+'。'
+ const newSummary='曾经和主人详细讨论过水生植物与池塘生态系统的养护方法。',latest='最近与主人交流过厨房收纳和餐具整理。'
+ const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>scope,getConfig:()=>({...config(),mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:30}),now:()=>T})
+ try{
+  for(const [i,text] of [newSummary,oldSummary,latest].entries())assert.equal(gateway.recordEvents([{kind:'private-social',key:'private:owner-dm:'+String(i+1).repeat(20),source:'owner-dm',visibility:'owner-private',subjectUid:'owner',accountTag:scope,sensitivity:'low',privacyReviewed:true,text,at:T-(3-i)*60000}]).added,1)
+  let r,oldId,freeChanged=0,previousLive=true,freshLive=true
+  const lookups=[],lookupRows=[],publicQueries=[],menuInputs=[],publicInputs=[]
+  r=rig(dir,{native:true,thoughtSupport:true,seedThoughts:[old],primary:lane==='ordinary'?'skip':'browse_home',
+   searchMemory:{
+    getLifeOwnerContinuityContext:opts=>{
+     const fresh=opts.query.includes(next)
+     lookups.push(opts.query)
+     if(fresh&&mode==='refresh-error'){lookupRows.push(null);throw Error('PRIVATE_RECALL_ERROR')}
+     if(fresh&&mode==='revoke-previous')previousLive=false
+     const offered=gateway.offerOwnerExperienceContinuity({...opts,isCurrent:()=>fresh?freshLive:previousLive})
+     lookupRows.push(offered?.rows.map(row=>row.summary)||[])
+     return offered
+    },
+    getLifeWorldEvidence:opts=>{publicQueries.push(opts);return {}},
+    getRecentLifeVideoMemory:opts=>{publicQueries.push(opts);return []},
+    invokeMotivation:async p=>{
+     if(lane==='episode'&&!p.includes('verifiedExperience'))return JSON.stringify({next:'choose_life'})
+     freeChanged++
+     assert.equal(freeChanged,1)
+     if(mode==='unchanged')return JSON.stringify({next:'choose_life'})
+     return JSON.stringify({next:'choose_life',current_thought:next,intention_updates:[mode==='release'?{op:'release',id:oldId}:{op:'revise',id:oldId,text:next}]})
+    }
+   },
+   hostReply:(p,_max,n)=>{
+    if(p.startsWith('【Life 公开主题独立上下文】')){
+     publicInputs.push(p)
+     return JSON.stringify({action:'stop'})
+    }
+    if(lane==='episode'&&n===0)return JSON.stringify({action:'browse_home'})
+    menuInputs.push(p)
+    if(mode==='revoke-fresh'){
+     freshLive=false
+     return JSON.stringify(lane==='ordinary'?{action:'browse_home'}:{action:'inspect_exploration',id:r.store.continuations()[0].id,bvid:BV})
+    }
+    if(mode==='private-fragment'&&menuInputs.length===1)return JSON.stringify({action:'search_public_topic',...(lane==='episode'?{id:r.store.continuations()[0].id}:{}),public_topic_proposal:fragment})
+    return JSON.stringify(lane==='ordinary'?{action:'skip'}:{action:'stop',stopReasonCode:'rest'})
+   }})
+  oldId=r.store.retainedThoughts(scope)[0].id
+  const result=await r.planner.tick({force:true})
+  assert.equal(freeChanged,1)
+  const extraMenu=lane==='episode'&&mode==='private-fragment'?1:0
+  assert.equal(lookups.length,(lane==='ordinary'?1:2)+(mode==='unchanged'?0:1)+extraMenu)
+  assert.equal(lookups.at(-1).includes(next),mode!=='unchanged')
+  for(const [i,query] of lookups.entries()){
+   if(query.includes(next)&&mode==='refresh-error')assert.equal(lookupRows[i],null)
+   else assert.deepEqual(lookupRows[i],query.includes(next)?[newSummary,latest]:[oldSummary,latest])
+  }
+  assert.equal(menuInputs.length,mode==='revoke-previous'?0:1+extraMenu)
+  if(lane==='episode')assert.ok(r.prompts[0].includes(oldSummary))
+  for(const p of menuInputs){
+   assert.equal(p.includes(oldSummary),mode==='unchanged')
+   assert.equal(p.includes(newSummary),!['unchanged','refresh-error'].includes(mode))
+   if(mode!=='unchanged'){assert.ok(p.includes(next));assert.ok(!p.includes(old))}
+   assert.doesNotMatch(p,/PRIVATE_RECALL_ERROR/)
+  }
+  assert.equal(publicInputs.length,mode==='private-fragment'?1:0)
+  for(const p of publicInputs){
+   assert.equal(JSON.parse(p.split('\n').at(-1)).publicTopicProposal,undefined,'previously delivered private summary must still protect the abstract hint')
+   for(const text of [old,next,fragment,oldSummary,newSummary])assert.ok(!p.includes(text))
+  }
+  if(['revoke-previous','revoke-fresh'].includes(mode))assert.ok(lane==='ordinary'?result.result==='decision-scope-changed':result.continuation.reason==='life-read-scope-changed',JSON.stringify(result))
+  else if(mode!=='private-fragment')assert.ok(lane==='ordinary'?result.result==='voluntary-rest':result.continuation.reason==='fish-chose-rest',JSON.stringify(result))
+  assert.deepEqual(r.calls,lane==='episode'?['home']:[])
+  const rows=r.store.retainedThoughts(scope)
+  if(mode==='release')assert.deepEqual(rows,[])
+  else {assert.equal(rows[0].id,oldId);assert.equal(rows[0].text,mode==='unchanged'?old:next)}
+  for(const text of [old,next,fragment,oldSummary,newSummary])assert.ok(!JSON.stringify([publicQueries,result,r.planner.status()]).includes(text))
+ }finally{gateway.close()}
+}))

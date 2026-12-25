@@ -136,8 +136,15 @@ test('真实视频元数据只生成下一步作者空间机会，不自动打�
 
 test('自发发现的公开视频写入与转发内容同样走通用 Life 后续菜单，没有私信内容依赖',()=>{
  const host=readFileSync('index.js','utf8')
- for(const origin of ['home-discovery','interest-search','creator-portfolio','public-person','video-metadata','commenter-portfolio'])
+ for(const origin of ['home-discovery','creator-portfolio','public-person','video-metadata','commenter-portfolio'])
   assert.match(host,new RegExp("origin:'"+origin+"'"))
+ // Selection-history statistics no longer start interest-search. Deliberate
+ // public-topic exploration uses the precise verified receipt and Episode.
+ assert.doesNotMatch(host,/origin:'interest-search'/)
+ assert.match(host,/beginLifePublicTopic:\(topic,result,tag,isolated,options\)=>lifeOpportunities\.beginPublicTopicExploration\(topic,result,tag,isolated,options\)/)
+ const planner=readFileSync('lib/autonomous-planner.mjs','utf8')
+ assert.match(planner,/read:\(\)=>executeLifePublicTopicSearch\(topic,scope,generation,available\)/)
+ assert.match(planner,/beginLifePublicTopic\(topic,read\.value,scope,true,\{actionRef\}\)/)
  assert.match(host,/offerVerifiedPublicVideos/)
  assert.match(readFileSync('lib/autonomous-planner.mjs','utf8'),/public-discovery-content/)
 })
