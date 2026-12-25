@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os'
 import {spawnSync} from 'node:child_process'
 import {createRequire} from 'node:module'
 import {createEmbeddingMemoryIndex,__test} from '../lib/embedding-memory-index.mjs'
-import {VECTOR_DB,readVectorDatabase} from '../lib/embedding-vector-store.mjs'
+import {VECTOR_DB,readVectorDatabase,commitVectorDatabase,verifyVectorDatabaseRows} from '../lib/embedding-vector-store.mjs'
 import {migrateDomainOffline,storageDataPath} from '../lib/storage-layout.mjs'
 import {createCandidateEpisodicStore,EPISODIC_SQLITE_FILE,EPISODIC_SQLITE_LOCATOR} from '../lib/episodic-sqlite-migration.mjs'
 import {verifyRelocatedLifeMemory} from '../lib/storage-life-runtime-check.mjs'
@@ -116,4 +116,24 @@ test('host without SQLite rejects an already migrated vector protocol without mo
  const script=`import {createEmbeddingMemoryIndex} from ${JSON.stringify(new URL('../lib/embedding-memory-index.mjs',import.meta.url).href)};try{createEmbeddingMemoryIndex({dataDir:process.argv[1],dimension:2,modelId:'fixture',provider:{embedDocuments:async()=>[],embedQuery:async()=>[]}});process.exitCode=1}catch(e){console.log(e.code)}`
  const child=spawnSync(process.execPath,['--no-experimental-sqlite','--input-type=module','-e',script,root],{encoding:'utf8'});assert.equal(child.status,0,child.stderr);assert.equal(child.stdout.trim(),'VECTOR_PROTOCOL_UNSUPPORTED')
  assert.deepEqual(readFileSync(join(dir,'manifest.json')),before);assert.deepEqual(readFileSync(join(dir,VECTOR_DB)),db)
+}))
+
+
+test('streamed replacement verification checks every exact vector, hash and ID (including negative zero), rejecting missing, changed and nonfinite rows',nativeOnly,()=>fixture(async({root})=>{
+ const path=join(root,VECTOR_DB),row=(hash,values)=>({hash,vector:Float32Array.from(values)})
+ const expected=new Map([['memory:a',row('a'.repeat(64),[-0,1.25])],['memory:b',row('b'.repeat(64),[2,-3])]])
+ const options={expected,modelId:'fixture',dimension:2}
+ commitVectorDatabase(path,{previous:new Map(),next:expected,modelId:options.modelId,dimension:2,updated:'2026-12-25',create:true})
+ const original=readFileSync(path)
+ assert.doesNotThrow(()=>verifyVectorDatabaseRows(path,options));assert.deepEqual(readFileSync(path),original)
+ const replaced=new Map(expected);replaced.set('memory:a',row('a'.repeat(64),[0,1.25]))
+ assert.throws(()=>verifyVectorDatabaseRows(path,{...options,expected:replaced}),/逐条核验失败/)
+ replaced.set('memory:a',row('c'.repeat(64),[-0,1.25]))
+ assert.throws(()=>verifyVectorDatabaseRows(path,{...options,expected:replaced}),/逐条核验失败/)
+ assert.throws(()=>verifyVectorDatabaseRows(path,{...options,expected:new Map([['memory:a',expected.get('memory:a')]])}),/逐条核验失败/)
+ assert.throws(()=>verifyVectorDatabaseRows(path,{...options,expected:new Map([...expected,['memory:c',row('c'.repeat(64),[1,1])]])}),/逐条核验失败/)
+ assert.deepEqual(readFileSync(path),original)
+ const db=new DatabaseSync(path)
+ try{const bytes=Buffer.alloc(8);bytes.writeFloatLE(NaN,0);db.prepare('UPDATE vectors SET vector=? WHERE id=?').run(bytes,'memory:a')}finally{db.close()}
+ const damaged=readFileSync(path);assert.throws(()=>verifyVectorDatabaseRows(path,options),/无效向量/);assert.deepEqual(readFileSync(path),damaged)
 }))

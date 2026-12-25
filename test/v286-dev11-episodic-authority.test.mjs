@@ -116,12 +116,41 @@ test('SQLite read fast path preserves exact portable text and rejects noncanonic
  assert.throws(()=>storage.read(),/既有文件上限/);assert.throws(()=>storage.readExpanded(),/既有文件上限/);assert.throws(()=>readAuthoritativeEpisodicSnapshot(file),/既有文件上限/)
  const before=readFileSync(db)
  assert.throws(()=>readVerifiedCandidateEpisodicSnapshot(db,{writeWitness:true}),/既有文件上限/)
+ assert.throws(()=>readVerifiedCandidateEpisodicSnapshot(db,{writeWitness:true,includePortableText:false}),/既有文件上限/)
  assert.throws(()=>openCandidateEpisodicStorage(db),/既有文件上限/)
  assert.throws(()=>storage.replace(snapshot),/既有文件上限/)
  assert.throws(()=>replaceCandidateEpisodicSnapshot(db,snapshot),/既有文件上限/)
  assert.deepEqual(readFileSync(db),before,'an unreadable old authority cannot be silently replaced')
 })
 
+
+test('size-only SQLite verification matches exact portable JSON for empty, nested and grouped Unicode rows without serializing the full snapshot',nativeOnly,t=>{
+ const {root,file,db}=fixture(t),g=open(root)
+ try{g.recordEvents([exactWatch('bytes-root',now-1000),exactWatch('bytes-child',now)])}finally{g.close()}
+ const original=JSON.parse(readFileSync(file,'utf8'))
+ assert.ok(original.episodes.some(e=>e.visualObservations?.length))
+ original.extension={nested:[{},[],{text:'星空🌌\n\r\t"\\',unicode:'\ud800'}],number:1e-8}
+ writeFileSync(file,JSON.stringify(original));select(file,db)
+ const storage=createAuthoritativeEpisodicStorage(file)
+ try{
+  for(const snapshot of [original,{...original,episodes:[]}]){
+   storage.replace(snapshot)
+   const portable=readVerifiedCandidateEpisodicSnapshot(db)
+   const expected=Buffer.byteLength(portable.portableText,'utf8')
+   const stringify=JSON.stringify
+   JSON.stringify=function(value,...args){
+    if(Array.isArray(value?.episodes)&&value.episodes.length)assert.fail('size-only route serialized the entire snapshot')
+    return stringify.call(this,value,...args)
+   }
+   try{
+    const measured=readVerifiedCandidateEpisodicSnapshot(db,{includePortableText:false,writeWitness:true})
+    assert.deepEqual(measured.snapshot,portable.snapshot);assert.deepEqual(measured.expanded,portable.expanded)
+    assert.equal(measured.rowSignature,portable.rowSignature);assert.equal(measured.logicalBytes,expected);assert.equal(Object.hasOwn(measured,'portableText'),false)
+    storage.withReadScope(()=>{storage.requestHealthSnapshot();const source=storage.readExpanded();assert.equal(storage.healthSnapshot(source).logicalBytes,expected)})
+   }finally{JSON.stringify=stringify}
+  }
+ }finally{storage.close()}
+})
 
 test('owner-session contextual summaries preserve portable backup, exact receipt, scope, projection and forgetting across JSON and SQLite',nativeOnly,t=>{
  const {root,file,db}=fixture(t);let clock=now,scope=tag,gateway
