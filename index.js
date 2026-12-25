@@ -118,7 +118,7 @@ import { createReadActionExecutionGate,readToolAction } from './lib/read-action-
 import {createLifeDecisionTrace} from './lib/life-decision-trace.mjs'
 import {createLifeWillingness,prepareLifeCommentReply} from './lib/life-willingness.mjs'
 import {resolveLifeWillingnessScope,isLocalLifeWillingnessScope as isLocalWillingnessScope} from './lib/life-willingness-scope.mjs'
-import {resolveLocalOwnerContactScope} from './lib/local-owner-contact-scope.mjs'
+import {resolveLocalOwnerContactScope,resolveLocalLifeScope} from './lib/local-owner-contact-scope.mjs'
 import {registeredLifeRead,registeredLifeTool,registeredLifeWrite,executeRegisteredLifeRead,authorizeRegisteredCommentReads,executeMainSessionPrivateRead,executeMainSessionOwnerWrite,executeLifeDecision,projectBoundPrivateReadForRole} from './lib/life-agent-read-runtime.mjs'
 import {createLifeVideoActionBridge} from './lib/life-video-action-bridge.mjs'
 import {createModelInvocationJournal} from './lib/model-invocation-journal.mjs'
@@ -2149,7 +2149,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     if(clean.mainSessionMemoryEmbeddingEnabled===false)clean.masterEnabled=false
     if(clean.masterEnabled===true&&disasterPending())throw Error('灾难恢复尚未结算，不能开启总开关')
     if(clean.masterEnabled===true&&!(stageFirstGuide&&firstStart.status().firstGuidePending)&&semanticIssue())throw Error('必需本地语义模型不可用，请先在 AI 模型页修复后再开启总开关')
-    if (clean.masterEnabled===true && !platformReady()&&!(!migrationPending()&&localOwnerResumeScope({...cfg,...clean}))&&!(stageFirstGuide&&firstStart.status().completed&&firstStart.status().firstGuidePending))throw Error(platformMessage())
+    if (clean.masterEnabled===true && !platformReady()&&!(!migrationPending()&&localLifeResumeScope({...cfg,...clean}))&&!(stageFirstGuide&&firstStart.status().completed&&firstStart.status().firstGuidePending))throw Error(platformMessage())
     if ('masterEnabled' in clean) {
       // 先同步文件，再持久化；写入失败必须报错，不能出现界面显示已暂停而 Python 仍可外发。
       const previous = cfg.masterEnabled
@@ -4397,8 +4397,25 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   const localOwnerObservationScope=()=>localOwnerScopeForConfig(cfg,{
     explicitPermission:touchedKeys.has('ownerSpontaneousChatEnabled')||settingsRow.row?.user?.ownerSpontaneousChatEnabled!==undefined})
   const localOwnerResumeScope=(config=cfg)=>localOwnerScopeForConfig({...config,masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active'})
+  // A saved active Life setting (default is off) is sufficient for quiet local
+  // decisions; an existing explicit local-contact grant also preserves legacy
+  // users. The contact bridge still receives only the original contact scope.
+  const localLifeExplicit=()=>touchedKeys.has('lifeAgentMode')||settingsDesc()?.user?.lifeAgentMode!==undefined
+  const localLifeScopeForConfig=(config,{explicitLifePermission=localLifeExplicit()}={})=>{
+    try{
+      if(getSessionIntegration().mode!=='memory-foundation'||config.mainSessionMemoryEnabled!==true||disasterPending()||migrationPending())return ''
+      return resolveLocalLifeScope({platformReady:platformReady(),config,capabilities:sessionIntegration.getCapabilities(),
+        standaloneMemoryModelReady:standaloneMemoryModelReady(),explicitLifePermission:explicitLifePermission||Boolean(localOwnerScopeForConfig(config)),
+        localSessionScope:localSessionWillingnessScopeForConfig(config)})
+    }catch{return ''}
+  }
+  const localLifeScope=()=>{try{refreshCfg();return localLifeScopeForConfig(cfg)}catch{return ''}}
+  // Prospective readiness only: the existing explicit Save/Resume operation
+  // persists active Life before the scheduler can use the actual scope.
+  const localLifeResumeScope=(config=cfg)=>localLifeScopeForConfig({...config,masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active'},{explicitLifePermission:true})
+  const isLocalLifeScope=scope=>Boolean(scope&&scope===localLifeScope()&&!platformReady())
   // One read-only local scope for both discovery and the actual private ledger.
-  const localOwnerThoughtReadScope=()=>!platformReady()&&!disasterPending()&&!migrationPending()&&cfg.mainSessionMemoryEnabled===true?localOwnerResumeScope():''
+  const localOwnerThoughtReadScope=()=>!platformReady()&&!disasterPending()&&!migrationPending()&&cfg.mainSessionMemoryEnabled===true?(localOwnerResumeScope()||(localLifeExplicit()?localLifeResumeScope():'')):''
   const localOwnerThoughtReadiness=(scope=localOwnerThoughtReadScope())=>({localLifePlansReady:Boolean(scope),localLifePlansRevision:scope?createHash('sha256').update('local-life-plan:'+scope).digest('hex').slice(0,24):''})
 
   const isLocalOwnerContactScope=scope=>Boolean(scope&&scope===localOwnerContactScope()&&!platformReady())
@@ -4411,7 +4428,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   const lifeActionRecords=createLifeActionRecords({dataDir:stateDir,getAccountTag:lifeWillingnessScope})
   const lifeOpportunities=createLifeOpportunities({stateDir,getCredential:()=>lifeOpportunityAccountReady()?dmCred(stateDir):null,
     getAccountTag:trustedLifeAccountTag,
-    getThoughtScope:()=>platformReady()?trustedLifeAccountTag():cfg.mainSessionMemoryEnabled===true?localOwnerContactScope():'',
+    getThoughtScope:()=>platformReady()?trustedLifeAccountTag():cfg.mainSessionMemoryEnabled===true?localLifeScope():'',
     getThoughtReadScope:localOwnerThoughtReadScope,
     // No statistical milestone/title source. Existing Episodes remain in
     // the normal continuation ledger with their original receipt checks.
@@ -5639,6 +5656,14 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       return hostText(native,prompt,actual,maxChars,35_000,{standalone,cancelOnPause,resolvedRoute:true,debugScene:privateLife?'life-private':route,effortSource:taskModelEffortSource(cfg,route,actual)})
     }
     throw hostUnavailable()
+  }
+  // The local planner never dispatches through the platform-only automatic
+  // session gate. Use the same verified tool-free memory route and resource
+  // slot as the existing standalone private Life willingness path.
+  async function invokeLocalLifePlannerDecision(promptText,maxChars,{scope,isCurrent:decisionCurrent}){
+    const isCurrent=()=>decisionCurrent()===true&&isLocalLifeScope(scope)
+    if(!isCurrent())throw sessionIntegrationPaused()
+    return invokeMemoryPrompt(promptText,maxChars,{isCurrent,privateLife:true})
   }
   async function invokeInteractionPrompt(promptText,maxChars=450,options={}){
     if(!automaticSession.current())throw sessionIntegrationPaused()
@@ -8844,7 +8869,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     shouldYieldContinuation:()=>lifeResourceScheduler.shouldYieldContinuation(),
     hasNativeVideoExploration:()=>Boolean(hostModel()),
     beginDecisionTrace:({trigger,mode})=>lifeDecisionTrace.begin({trigger,mode}),
-    dataDir:stateDir,getConfig:()=>{refreshCfg();return {...cfg,masterEnabled:cfg.masterEnabled===true&&((platformReady()&&!accountBinding.status().blocked)||Boolean(localOwnerContactScope()))}},
+    dataDir:stateDir,getConfig:()=>{refreshCfg();return {...cfg,masterEnabled:cfg.masterEnabled===true&&((platformReady()&&!accountBinding.status().blocked)||Boolean(localLifeScope()))}},
     getTodos:(limit)=>currentLifePlans({readOnly:true,readyOnly:true,limit}),
     // All accepted obligations reserve their read action, including future-due
     // ones and those outside the bounded model candidate window.
@@ -8856,7 +8881,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         refreshCfg()
         if(isCurrent()!==true||accountBinding.generation()!==generation||cfg.masterEnabled!==true||
           cfg.lifeAgentMode!=='active'||cfg.autonomousPlannerEnabled!==true||cfg.emotionSystemEnabled===false||
-          !(isLocalOwnerContactScope(scope)?localOwnerContactScope()===scope:
+          !(isLocalLifeScope(scope)?localLifeScope()===scope:
             platformReady()&&automaticSession.current()&&!accountBinding.status().blocked&&trustedLifeAccountTag()===scope))return {ok:false,reason:'scope-changed'}
         return emotionalState.update({...feeling,source:'life-reflection',eventKey})
       }catch{return {ok:false,reason:'emotion-unavailable'}}
@@ -8928,6 +8953,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
           idleSourceKey:idle.sourceKey,silenceEligible:silence.eligible===true,silenceReason:silence.reason,silenceSourceKey:silence.sourceKey,explorations:[],
           channelContext:{main:{eligible:idle.eligible===true,...mainSessionBridge?.ownerContactOverview(),lastIdleConsiderationAt:idle.lastIdleConsiderationAt}}}
       }
+      if(!platformReady())return {eligible:false,reason:'owner-contact-disabled'}
       const scope=trustedLifeAccountTag()
       const idle=mainSessionBridge?.idleContactCandidate(scope,'main',{manual:manualIdle})||{eligible:false}
       const silence=mainSessionBridge?.mainSilenceCandidate()||{eligible:false}
@@ -8964,7 +8990,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const current=()=>{try{
         refreshCfg()
         return cfg.mainSessionMemoryEnabled===true&&cfg.mainSessionMemorySemanticEnabled===true&&
-        !trustedLifeAccountTag()&&isLocalOwnerContactScope(scope)&&epoch===accountBinding.generation()&&
+        !trustedLifeAccountTag()&&isLocalLifeScope(scope)&&epoch===accountBinding.generation()&&
         sessionId===String(cfg.mainSessionId||'').replace(/^session-/,'')&&mainSessionSource.status().phase==='observing'
       }catch{return false}}
       if(!lifeMemory||!current())return null
@@ -9154,7 +9180,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         return mainSessionBridge?.initiateOwnerChat({sourceKey,eventKind:silence?'owner-silence':'self-initiated',reason,isCurrent,prepareOwnerContact,onOwnerFeeling,manualIdle,actionRef})||
           {ok:false,reason:'session-bridge-unavailable'}
       }
-      if(cfg.masterEnabled!==true||cfg.lifeAgentMode!=='active'||cfg.ownerSpontaneousChatEnabled!==true||
+      if(!platformReady()||cfg.masterEnabled!==true||cfg.lifeAgentMode!=='active'||cfg.ownerSpontaneousChatEnabled!==true||
          !/^[a-f0-9]{16}$/.test(expectedAccount)||trustedLifeAccountTag()!==expectedAccount)return {ok:false,reason:'account-or-permission-changed'}
       if(id==='owner-idle-dm'){
         const uid=String(cfg.dmOwnerUid||''),scope=expectedAccount,epoch=expectedGeneration,sourceKey=idleSourceKey
@@ -9311,7 +9337,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     // Include temporarily cooled-down intentions for duplicate-read checks;
     // they are NOT offered to the model until their scheduled time.
     getActiveLifeIntentionReservations:()=>lifeOpportunities.reservationIntentions(),
-    getLifeAccountTag:()=>platformReady()?trustedLifeAccountTag():localOwnerContactScope(),getLifeAccountGeneration:()=>accountBinding.generation(),
+    getLifeAccountTag:()=>platformReady()?trustedLifeAccountTag():localLifeScope(),getLifeAccountGeneration:()=>accountBinding.generation(),
     getInstantThoughtRecoveryScope:()=>{
       refreshCfg();const integration=getSessionIntegration()
       if(cfg.masterEnabled!==true||cfg.autonomousPlannerEnabled!==true||cfg.lifeAgentMode!=='active'||!cfg.mainSessionId)return false
@@ -9322,8 +9348,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(!tag||!target)return null
       return createHash('sha256').update(JSON.stringify(['instant-thought-recovery-v1',tag,accountBinding.generation(),target,integration.revision])).digest('hex')
     },
-    isLocalOwnerMode:()=>!platformReady()&&Boolean(localOwnerContactScope()),getLocalOwnerScope:localOwnerContactScope,
-    isLocalOwnerSessionCurrent:scope=>!platformReady()&&getSessionIntegration().mode==='memory-foundation'&&localOwnerContactScope()===scope,
+    isLocalOwnerMode:()=>!platformReady()&&Boolean(localLifeScope()),getLocalOwnerScope:localLifeScope,
+    isLocalOwnerSessionCurrent:scope=>isLocalLifeScope(scope),
+    isLocalOwnerContactAuthorized:scope=>isLocalOwnerContactScope(scope),
     beginLifeVideoExploration:(id,goal,found,tag,options)=>lifeOpportunities.beginVideoExploration(id,goal,found,tag,options),
     beginInspectedOpportunity:(...args)=>lifeOpportunities.beginInspectedOpportunity(...args),
     beginCompletedVideoTodo:(...args)=>lifeOpportunities.beginCompletedVideoTodo(...args),
@@ -9444,6 +9471,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     recheckWillingness:task=>dualContextAgency.assessReadExecution({task}),
     invokeModel:(prompt,maxChars)=>invokeInteractionPrompt(prompt,maxChars,{modelRoute:'behaviorDecision'}),
     invokeMotivation:(prompt,maxChars)=>invokeInteractionPrompt(prompt,maxChars,{modelRoute:'behaviorDecision'}),
+    invokeLocalModel:invokeLocalLifePlannerDecision,
+    invokeLocalMotivation:invokeLocalLifePlannerDecision,
     executeRead:(id,{viewDepth,guard}={})=>{
       const current=currentLifePlans({includeClosed:true}).find(x=>x.id===id)
       if(!current||WRITE_TODO_TYPES.has(current.type))return {ok:false,error:'自主调度不允许写入型待办'}
@@ -13541,7 +13570,7 @@ logger:{warn:m=>log('社交意图：'+m)}
           ...((attempt)=>attempt?{at:attempt.at,ok:attempt.ok,status:attempt.status,lastAttempt:attempt}:{})(
             readProductionVisionStatus(stateDir)||lastLifeVisionActivity)},
         schedulerExpected:platformReady()&&cfg.masterEnabled===true,
-        lifeExpected:platformReady()&&cfg.masterEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active',
+        lifeExpected:(platformReady()||Boolean(localLifeScope()))&&cfg.masterEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active',
         now:Date.now()}),{'cache-control':'no-store'})}
       catch{return sendJson(res,200,{ok:true,state:'unavailable',issues:[{id:'diagnostics',severity:'warning',
         title:'运行诊断暂不可用',detail:'无法读取本地状态；请查看后台日志。',code:'health-snapshot-unavailable'}]},{'cache-control':'no-store'})}
@@ -13691,7 +13720,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       if(generation!==accountBinding.generation()||revision!==getSessionIntegration().revision||modelMode!==cfg.visionMode||selected!==cfg.visionLocalModel||visionEnabled!==(cfg.visionEnabled===true)||embeddingEnabled!==(cfg.mainSessionMemoryEmbeddingEnabled===true)||requested!==(cfg.localModelCpuOnly===true?'cpu':'auto'))return sendJson(res,409,{ok:false,error:'运行作用域已变化，请刷新'})
       const model=v?.models?.find(m=>m.id===selected),launch=v?.runtime?.lastLaunch
       const planner=autonomousPlanner.status(),scheduler=interactionScheduler.status()
-      const health=(()=>{try{return systemHealthSnapshot({planner,scheduler,masterEnabled:cfg.masterEnabled===true,browserReceive:notificationReceiveStatus(),send:socialSendTransaction.inspect(),dmRestriction:platformReady()?dmCapabilityRestriction():null,vision:{configured:visionEnabled,mode:resolvedVisionMode(),...((attempt)=>attempt?{at:attempt.at,ok:attempt.ok,status:attempt.status,lastAttempt:attempt}:{})(readProductionVisionStatus(stateDir)||lastLifeVisionActivity)},schedulerExpected:platformReady()&&cfg.masterEnabled===true,lifeExpected:platformReady()&&cfg.masterEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'})}catch{return null}})()
+      const health=(()=>{try{return systemHealthSnapshot({planner,scheduler,masterEnabled:cfg.masterEnabled===true,browserReceive:notificationReceiveStatus(),send:socialSendTransaction.inspect(),dmRestriction:platformReady()?dmCapabilityRestriction():null,vision:{configured:visionEnabled,mode:resolvedVisionMode(),...((attempt)=>attempt?{at:attempt.at,ok:attempt.ok,status:attempt.status,lastAttempt:attempt}:{})(readProductionVisionStatus(stateDir)||lastLifeVisionActivity)},schedulerExpected:platformReady()&&cfg.masterEnabled===true,lifeExpected:(platformReady()||Boolean(localLifeScope()))&&cfg.masterEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'})}catch{return null}})()
       return sendJson(res,200,{ok:true,at:Date.now(),pluginBuild:loadedPluginBuild,resources,storage,bridge,runtime:{requested,effective:e?.runtime?.mode||v?.runtime?.mode||null},
         models:{embedding:e?{state:e.server?.ready?'ready':e.server?.running?'starting':e.progress?.phase==='error'?'failed':e.model?.installed&&e.runtime?.installed?'assets':['preparing','downloading','verifying-assets','extracting-runtime','importing-model','starting-runtime'].includes(e.progress?.phase)?'preparing':'missing',enabled:embeddingEnabled,backend:backend(e.server?.acceleration),progress:e.progress?.phase==='downloading'?progress(e.progress):null,indexReady:embeddingIndex.status().ready===true}:null,
           vision:v?{name:model?.name||'Qwen3.5 2B / 4B',enabled:visionEnabled&&modelMode==='independent_native',state:v.productionBusy?'running':v.visionBusy?'preparing':v.progress?.phase==='error'&&v.progress?.model===selected?'failed':model?.filesPresent&&v.runtime?.installed?'assets':'missing',backend:null,lastBackend:launch&&launch.model===selected?backend(launch):null,progress:v.progress?.phase==='downloading'?progress(v.progress):null}:null,
@@ -13711,7 +13740,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         const issue=semanticIssue(),pending=disasterPending()||migrationPending()
         const ready=!issue&&!pending&&platformReady()&&integrationAvailable()&&!accountBinding.status().blocked&&sessionIntegration.getCapabilities()?.autonomous===true&&firstStart.status().requiredReady===true
         const masterAvailable=!issue&&!pending&&platformReady()
-        const localScope=!issue&&!pending?localOwnerResumeScope():''
+        const localScope=!issue&&!pending?localLifeResumeScope():''
         return {issue,ready,masterAvailable,localScope,scope:String(accountBinding.generation())+':'+trustedLifeAccountTag()}
       }
       const state=(context=controlContext())=>({...runtimeControls(cfg,context.scope,context.ready,context.masterAvailable,{localScope:context.localScope}),semanticIssue:firstStart.status().firstGuidePending?'':context.issue,disasterPending:disasterPending(),...localOwnerThoughtReadiness(),pauseStatus:masterPauseStatus(),episodicMigration})

@@ -815,11 +815,11 @@ mainCompact284 --> nativeCompact284
 %% dev.22 后续：memory-foundation standalone memory route 只为本地主人 Life 决策提供已验证模型；本地联系回执复用 Main Session 原账本，queued 不代表送达；平台账号账本、B站收集/投递不接收 local scope。
 subgraph localOwnerReceipt286["无 B站本地记忆与联系回执"]
   localMemoryReceipt286["standalone memory route｜memory-foundation 精确代际；已结算历史来源复用同源回忆"]
-  localOwnerDecisionReceipt286["AutonomousPlanner｜owner-idle / owner-silence / consider_inner_life（有材料）/ skip"]
-  localOwnerContactReceipt286["Main Session contactScope｜原主人联系账本"]
+  localOwnerDecisionReceipt286["AutonomousPlanner｜owner-idle / owner-silence / consider_inner_life（材料可选）/ skip"]
+  localOwnerContactReceipt286["显式联系许可｜Main Session contactScope 与原联系账本"]
   localOwnerPlatformFence286["B站 account tag 与平台 collect/deliver 独立"]
 end
-localMemoryReceipt286 --> localOwnerDecisionReceipt286 --> localOwnerContactReceipt286
+localMemoryReceipt286 --> localOwnerDecisionReceipt286 -->|仅许可下选择联系| localOwnerContactReceipt286
 localOwnerContactReceipt286 -.-> localOwnerPlatformFence286
 %% @code localMemoryReceipt286 | index.js | async function invokeMemoryPrompt(
 %% @code localOwnerDecisionReceipt286 | lib/autonomous-planner.mjs | const tickLocalOwnerContact=async

@@ -706,14 +706,14 @@ mainCompact284 --> nativeCompact284
 
 %% dev.22 后续：无 B站时仍使用同一 Planner；本地菜单可出现 owner-idle、真实主 Session owner-silence、真实材料支持的 consider_inner_life 与 skip，不读取平台事件、好友、视频、待办或社交候选。主人联系许可必须有显式保存证据，模型返回后重新核验 local scope 和候选来源。
 subgraph localOwnerCandidates286["无 B站本地候选｜不混入平台机会"]
-  localOwnerMenu286["当前可选：主人联系、精确本地经历/本地 scope 想法、休息；已结算历史来源复用同源回忆"]
-  localOwnerDecision286["同一 Planner 本地分支：owner-idle / owner-silence / consider_inner_life（有材料）/ skip"]
+  localOwnerMenu286["当前可选：独处/精确本地经历与想法、休息；原许可才提供主人联系；已结算历史来源复用同源回忆"]
+  localOwnerDecision286["同一 Planner 本地分支：owner-idle / owner-silence / consider_inner_life（材料可选）/ skip"]
   localOwnerFence286["无 B站事件、视频、好友、DM、评论、平台待办"]
 end
 localOwnerMenu286 --> localOwnerDecision286
 localOwnerDecision286 --> planner
 localOwnerMenu286 -.-> localOwnerFence286
-%% @code localOwnerMenu286 | index.js | const localOwnerContactScope=()=>
+%% @code localOwnerMenu286 | index.js | const localLifeScope=()=>
 %% @code localOwnerDecision286 | lib/autonomous-planner.mjs | const tickLocalOwnerContact=async
 %% @code localOwnerDecision286| index.js | getLocalInnerExperiences:({scope,availabilityOnly=false,query=''})=>
 %% @code localOwnerFence286 | lib/autonomous-planner.mjs | const tickLocalOwnerContact=async

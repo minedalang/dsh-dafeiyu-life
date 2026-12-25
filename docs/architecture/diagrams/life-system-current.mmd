@@ -1120,21 +1120,22 @@ mainCompact284 --> nativeCompact284
 
 %% dev.16: 原 replay ledger 按语义关联轮次记录 durableOutcomes，retry-single 未决；不提供压缩证明。
 
-%% dev.22 后续：B站不可用时不伪装 autonomous-life。已验证的 memory-foundation standalone model → 同一 AutonomousPlanner 的 owner-idle/skip 本地分支 → 独立 local contactScope → 原主人联系账本/宿主精确恢复；B站 collect/deliver 与平台工具保持关闭。schema 默认值不构成主人联系同意，必须有显式保存证据。
+%% 2.8.7-dev.6：B站不可用时保持 memory-foundation。明确 active 或原有效联系许可准入同一本地 Life scope、已验证 standalone memory model 与 AutonomousPlanner；联系候选仍独立复核原 contactScope、账本与宿主恢复。B站工具关闭；schema 默认联系设置不构成授权。
 subgraph localOwnerLane286["无 B站本地主人联系｜memory-foundation，不开放平台工具"]
-  localOwnerScope286["主 Session local scope + 明确保存的主人联系许可"]
+  localOwnerScope286["主 Session local Life scope｜明确 active 或原联系许可"]
   localMemoryRoute286["standalone memory host route｜精确模式/修订/绑定代际；已结算历史来源复用同源回忆"]
-  localPlannerLane286["同一 AutonomousPlanner｜owner-idle / owner-silence / consider_inner_life（有材料）/ skip"]
-  localContactScope286["Main Session Bridge contactScope｜不使用 B站 UID"]
+  localPlannerLane286["同一 AutonomousPlanner｜owner-idle / owner-silence / consider_inner_life（材料可选）/ skip"]
+  localContactScope286["显式联系许可才进入 Main Session Bridge contactScope"]
   localHostRecovery286["原生工作区登记的精确 Session ID 恢复"]
   localPlatformFence286["B站 collect/deliver、DM、评论、视频仍关闭"]
 end
 localOwnerScope286 --> localMemoryRoute286 --> localPlannerLane286 --> localContactScope286
 localContactScope286 --> localHostRecovery286
 localOwnerScope286 -.-> localPlatformFence286
-localPlannerLane286 --> ownerQueue
-%% @code localOwnerScope286 | index.js | const localOwnerContactScope=()=>
-%% @code localOwnerScope286 | lib/local-owner-contact-scope.mjs | export function resolveLocalOwnerContactScope
+localPlannerLane286 -->|原显式联系许可| ownerQueue
+%% @code localOwnerScope286 | index.js | const localLifeScope=()=>
+%% @code localMemoryRoute286 | index.js | async function invokeLocalLifePlannerDecision(
+%% @code localOwnerScope286 | lib/local-owner-contact-scope.mjs | export function resolveLocalLifeScope
   hostYamlAudit["实例级宿主来源：实时读取三份 YAML + SHA-256；仅变化文件解析；失败清缓存"]
   hostYamlAudit -.->|独立记忆模型验证；共享文字与视觉来源| localMemoryRoute286
 %% @code hostYamlAudit | lib/host-model-verification.mjs | export function createHostSourceFingerprint(home){

@@ -1127,21 +1127,22 @@ mainCompact284 --> nativeCompact284
 
 %% dev.16: 原 replay ledger 按语义关联轮次记录 durableOutcomes，retry-single 未决；不提供压缩证明。
 
-%% dev.22 后续：B站不可用时不伪装 autonomous-life。已验证的 memory-foundation standalone model → 同一 AutonomousPlanner 的 owner-idle/skip 本地分支 → 独立 local contactScope → 原主人联系账本/宿主精确恢复；B站 collect/deliver 与平台工具保持关闭。schema 默认值不构成主人联系同意，必须有显式保存证据。
+%% 2.8.7-dev.6：B站不可用时保持 memory-foundation。明确 active 或原有效联系许可准入同一本地 Life scope、已验证 standalone memory model 与 AutonomousPlanner；联系候选仍独立复核原 contactScope、账本与宿主恢复。B站工具关闭；schema 默认联系设置不构成授权。
 subgraph localOwnerLane286["无 B站本地主人联系｜memory-foundation，不开放平台工具"]
-  localOwnerScope286["主 Session local scope + 明确保存的主人联系许可"]
+  localOwnerScope286["主 Session local Life scope｜明确 active 或原联系许可"]
   localMemoryRoute286["standalone memory host route｜精确模式/修订/绑定代际；已结算历史来源复用同源回忆"]
-  localPlannerLane286["同一 AutonomousPlanner｜owner-idle / owner-silence / consider_inner_life（有材料）/ skip"]
-  localContactScope286["Main Session Bridge contactScope｜不使用 B站 UID"]
+  localPlannerLane286["同一 AutonomousPlanner｜owner-idle / owner-silence / consider_inner_life（材料可选）/ skip"]
+  localContactScope286["显式联系许可才进入 Main Session Bridge contactScope"]
   localHostRecovery286["原生工作区登记的精确 Session ID 恢复"]
   localPlatformFence286["B站 collect/deliver、DM、评论、视频仍关闭"]
 end
 localOwnerScope286 --> localMemoryRoute286 --> localPlannerLane286 --> localContactScope286
 localContactScope286 --> localHostRecovery286
 localOwnerScope286 -.-> localPlatformFence286
-localPlannerLane286 --> ownerQueue
-%% @code localOwnerScope286 | index.js | const localOwnerContactScope=()=>
-%% @code localOwnerScope286 | lib/local-owner-contact-scope.mjs | export function resolveLocalOwnerContactScope
+localPlannerLane286 -->|原显式联系许可| ownerQueue
+%% @code localOwnerScope286 | index.js | const localLifeScope=()=>
+%% @code localMemoryRoute286 | index.js | async function invokeLocalLifePlannerDecision(
+%% @code localOwnerScope286 | lib/local-owner-contact-scope.mjs | export function resolveLocalLifeScope
   hostYamlAudit["实例级宿主来源：实时读取三份 YAML + SHA-256；仅变化文件解析；失败清缓存"]
   hostYamlAudit -.->|独立记忆模型验证；共享文字与视觉来源| localMemoryRoute286
 %% @code hostYamlAudit | lib/host-model-verification.mjs | export function createHostSourceFingerprint(home){
@@ -2471,14 +2472,14 @@ mainCompact284 --> nativeCompact284
 
 %% dev.22 后续：无 B站时仍使用同一 Planner；本地菜单可出现 owner-idle、真实主 Session owner-silence、真实材料支持的 consider_inner_life 与 skip，不读取平台事件、好友、视频、待办或社交候选。主人联系许可必须有显式保存证据，模型返回后重新核验 local scope 和候选来源。
 subgraph localOwnerCandidates286["无 B站本地候选｜不混入平台机会"]
-  localOwnerMenu286["当前可选：主人联系、精确本地经历/本地 scope 想法、休息；已结算历史来源复用同源回忆"]
-  localOwnerDecision286["同一 Planner 本地分支：owner-idle / owner-silence / consider_inner_life（有材料）/ skip"]
+  localOwnerMenu286["当前可选：独处/精确本地经历与想法、休息；原许可才提供主人联系；已结算历史来源复用同源回忆"]
+  localOwnerDecision286["同一 Planner 本地分支：owner-idle / owner-silence / consider_inner_life（材料可选）/ skip"]
   localOwnerFence286["无 B站事件、视频、好友、DM、评论、平台待办"]
 end
 localOwnerMenu286 --> localOwnerDecision286
 localOwnerDecision286 --> planner
 localOwnerMenu286 -.-> localOwnerFence286
-%% @code localOwnerMenu286 | index.js | const localOwnerContactScope=()=>
+%% @code localOwnerMenu286 | index.js | const localLifeScope=()=>
 %% @code localOwnerDecision286 | lib/autonomous-planner.mjs | const tickLocalOwnerContact=async
 %% @code localOwnerDecision286| index.js | getLocalInnerExperiences:({scope,availabilityOnly=false,query=''})=>
 %% @code localOwnerFence286 | lib/autonomous-planner.mjs | const tickLocalOwnerContact=async
@@ -3885,11 +3886,11 @@ mainCompact284 --> nativeCompact284
 %% dev.22 后续：memory-foundation standalone memory route 只为本地主人 Life 决策提供已验证模型；本地联系回执复用 Main Session 原账本，queued 不代表送达；平台账号账本、B站收集/投递不接收 local scope。
 subgraph localOwnerReceipt286["无 B站本地记忆与联系回执"]
   localMemoryReceipt286["standalone memory route｜memory-foundation 精确代际；已结算历史来源复用同源回忆"]
-  localOwnerDecisionReceipt286["AutonomousPlanner｜owner-idle / owner-silence / consider_inner_life（有材料）/ skip"]
-  localOwnerContactReceipt286["Main Session contactScope｜原主人联系账本"]
+  localOwnerDecisionReceipt286["AutonomousPlanner｜owner-idle / owner-silence / consider_inner_life（材料可选）/ skip"]
+  localOwnerContactReceipt286["显式联系许可｜Main Session contactScope 与原联系账本"]
   localOwnerPlatformFence286["B站 account tag 与平台 collect/deliver 独立"]
 end
-localMemoryReceipt286 --> localOwnerDecisionReceipt286 --> localOwnerContactReceipt286
+localMemoryReceipt286 --> localOwnerDecisionReceipt286 -->|仅许可下选择联系| localOwnerContactReceipt286
 localOwnerContactReceipt286 -.-> localOwnerPlatformFence286
 %% @code localMemoryReceipt286 | index.js | async function invokeMemoryPrompt(
 %% @code localOwnerDecisionReceipt286 | lib/autonomous-planner.mjs | const tickLocalOwnerContact=async
@@ -5287,14 +5288,14 @@ mainCompact284 --> nativeCompact284
 %% 2.8.7-dev.4：平台 Life 原视觉回忆在选中 owner-idle/experience-ready 后随原联系事务重验并交付主 Session；旧匿名事件只提供背景；新鲜公开画面入库后经原 experience-ready 保存精确经历散列，在原 Life 决策前核验该经历；选择交流后仅交付原观察，不从旧事件猜测来源。三命名预设每日不限，原冷却、源键、权限不变；无平台仍不注入平台经历。
 %% dev.22 后续：local owner contact 是主人主 Session 的私密交流契机，不创建 B站 Episode 或公开经历；宿主 queued 不是 delivered。平台未就绪时只允许 memory-foundation 本地模型与原主人联系事务。
 subgraph localOwnerEpisodeBoundary286["本地主人联系边界｜不伪造平台 Episode"]
-  localOwnerScopeEpisode286["local owner scope + 显式许可"]
-  localOwnerChoiceEpisode286["同一 Planner：owner-idle / owner-silence / consider_inner_life（有材料）/ skip；已结算历史来源复用同源回忆"]
+  localOwnerScopeEpisode286["local Life scope + 明确 active 许可；联系仍需独立许可"]
+  localOwnerChoiceEpisode286["同一 Planner：owner-idle / owner-silence / consider_inner_life（材料可选）/ skip；已结算历史来源复用同源回忆"]
   localOwnerReceiptEpisode286["原主人联系账本：queued / unknown / partial"]
   localOwnerNoEpisode286["不写 B站公开 Episode／不计 delivered"]
 end
 localOwnerScopeEpisode286 --> localOwnerChoiceEpisode286 --> localOwnerReceiptEpisode286
 localOwnerReceiptEpisode286 --> localOwnerNoEpisode286
-%% @code localOwnerScopeEpisode286 | index.js | const localOwnerContactScope=()=>
+%% @code localOwnerScopeEpisode286 | index.js | const localLifeScope=()=>
 %% @code localOwnerChoiceEpisode286 | lib/autonomous-planner.mjs | const tickLocalOwnerContact=async
 %% @code localOwnerChoiceEpisode286| index.js | getLocalInnerExperiences:({scope,availabilityOnly=false,query=''})=>
 %% @code localOwnerReceiptEpisode286 | lib/main-session-bridge.mjs | const initiateOwnerChatAdmitted = async

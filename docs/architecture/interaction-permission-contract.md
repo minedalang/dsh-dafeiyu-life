@@ -21,10 +21,12 @@
 
 ## 无 B站本地主人联系
 
+**2.8.7-dev.6 接线（离线验证、真实宿主待验）：** 本地 Life 可在明确保存的 active 自主生活、原自主/人格/桥接能力、原本地 Session 作用域、独立已验证记忆模型及维护状态允许时自主独处、保留想法或休息。已有明确主人联系授权的用户保留原兼容路径。主动联系关闭时不读取联系候选、不发消息；重新开启仍须原显式保存及真实节奏/sourceKey/回执核验。混合决策期间撤销联系则丢弃该轮旧响应，下一正常窗口可安静生活。所有本地生成统一通过已验证独立记忆模型/原资源槽，不走 B站 automaticSession；模型入场与结果复核使用同一准确本地代际和授权。旧私密来源、平台读写及未知外发门禁不变。
+
 - 无平台时的 local owner contact 是同一 Life/AutonomousPlanner 的受限分支，不是第二种平台集成模式：必须保持 `memory-foundation`，不得把本地 scope 投影成 `autonomous-life`，不得向 Python/MCP 子进程开放 B站工具。
 - 本地主人联系必须使用与 B站 `getAccountTag` 分离的主 Session local scope；复用原主人联系策略、额度、账本、来源防重和未知回执冻结。不得建立第二套主人联系账本、调度器或 Life 意愿投票。
 - local owner scope 只有在现有 `ownerSpontaneousChatEnabled` 明确保存为 true、Life/Planner 已启用、主 Session 与 bridge/persona/autonomous 能力有效、standalone memory model 已验证时才成立；schema 默认值不是主人同意。新用户首次使用入口必须明确展示并保存该许可。
-- local-only 候选为 `owner-idle`、基于原真实主 Session 完整回复后的 `owner-silence` 与 skip；维护者已批准在原显式许可、同一 Planner、原时间窗/预算内，真实当前绑定 Session 经历或其本地 scope 自主想法可独立支撑可选 `consider_inner_life`，无材料且无联系机会仍静默。空 B站账号不是本地 Session 身份；只准真实来源证明及原 scope 账本，私人理由不进入联系通知。不得注入 B站事件、好友、视频、评论、私信、平台待办或平台账号身份。`queued` 不等于 delivered；宿主冷恢复只允许原配置授权且能唯一核验原始 Session ID 时执行。
+- local-only 联系候选为 `owner-idle`、基于原真实主 Session 完整回复后的 `owner-silence` 与 skip；现行本地 Life 许可内复用同一 Planner、原时间窗及预算，可选 `consider_inner_life`；真实同源经历及本地 scope 想法可供自愿使用，普通独处窗口也可以无需材料。空 B站账号不是本地 Session 身份；只准真实来源证明及原 scope 账本，私人理由不进入联系通知。不得注入 B站事件、好友、视频、评论、私信、平台待办或平台账号身份。`queued` 不等于 delivered；宿主冷恢复只允许原配置授权且能唯一核验原始 Session ID 时执行。
 - 平台重新启用时，local owner scope/联系凭据不得迁移为 B站账号身份或平台外发凭据；平台 collect/deliver 仍必须通过真实 `platformReady()` 与可信账号 scope。
 
 ## 私信、平台接收与外发

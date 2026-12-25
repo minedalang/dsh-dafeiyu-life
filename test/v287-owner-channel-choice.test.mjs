@@ -238,7 +238,7 @@ test('production index adapter records only live current owner or solitude feeli
  let generation=3,live=true,blocked=false,platform=true
  const host=readFileSync(new URL('../index.js',import.meta.url),'utf8'),a=host.indexOf('    recordLifePrivateFeeling:'),b=host.indexOf('    getSubagentEpisodeContext:',a)
  assert.ok(a>=0&&b>a)
- const local='local:fixture',adapter=new Function('refreshCfg','accountBinding','cfg','isLocalOwnerContactScope','localOwnerContactScope','platformReady','automaticSession','trustedLifeAccountTag','emotionalState','return ({'+host.slice(a,b)+'})')(()=>{}, {generation:()=>generation,status:()=>({blocked})},cfg,s=>s===local,()=>local,()=>platform,{current:()=>true},()=>scope,emotionalState)
+ const local='local:fixture',adapter=new Function('refreshCfg','accountBinding','cfg','isLocalLifeScope','localLifeScope','platformReady','automaticSession','trustedLifeAccountTag','emotionalState','return ({'+host.slice(a,b)+'})')(()=>{}, {generation:()=>generation,status:()=>({blocked})},cfg,s=>s===local,()=>local,()=>platform,{current:()=>true},()=>scope,emotionalState)
  const record=(s,seq,eventKey)=>adapter.recordLifePrivateFeeling({scope:s,generation:seq,feeling:{mood:'warm',intensity:1},eventKey:Buffer.from(eventKey).toString('hex').padEnd(32,'0'),isCurrent:()=>live})
  assert.equal(record(scope,3,'fixture1').ok,true)
  blocked=true;assert.equal(record(scope,3,'fixture2').ok,false);blocked=false

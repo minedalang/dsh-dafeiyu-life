@@ -740,14 +740,14 @@ mainCompact284 --> nativeCompact284
 %% 2.8.7-dev.4：平台 Life 原视觉回忆在选中 owner-idle/experience-ready 后随原联系事务重验并交付主 Session；旧匿名事件只提供背景；新鲜公开画面入库后经原 experience-ready 保存精确经历散列，在原 Life 决策前核验该经历；选择交流后仅交付原观察，不从旧事件猜测来源。三命名预设每日不限，原冷却、源键、权限不变；无平台仍不注入平台经历。
 %% dev.22 后续：local owner contact 是主人主 Session 的私密交流契机，不创建 B站 Episode 或公开经历；宿主 queued 不是 delivered。平台未就绪时只允许 memory-foundation 本地模型与原主人联系事务。
 subgraph localOwnerEpisodeBoundary286["本地主人联系边界｜不伪造平台 Episode"]
-  localOwnerScopeEpisode286["local owner scope + 显式许可"]
-  localOwnerChoiceEpisode286["同一 Planner：owner-idle / owner-silence / consider_inner_life（有材料）/ skip；已结算历史来源复用同源回忆"]
+  localOwnerScopeEpisode286["local Life scope + 明确 active 许可；联系仍需独立许可"]
+  localOwnerChoiceEpisode286["同一 Planner：owner-idle / owner-silence / consider_inner_life（材料可选）/ skip；已结算历史来源复用同源回忆"]
   localOwnerReceiptEpisode286["原主人联系账本：queued / unknown / partial"]
   localOwnerNoEpisode286["不写 B站公开 Episode／不计 delivered"]
 end
 localOwnerScopeEpisode286 --> localOwnerChoiceEpisode286 --> localOwnerReceiptEpisode286
 localOwnerReceiptEpisode286 --> localOwnerNoEpisode286
-%% @code localOwnerScopeEpisode286 | index.js | const localOwnerContactScope=()=>
+%% @code localOwnerScopeEpisode286 | index.js | const localLifeScope=()=>
 %% @code localOwnerChoiceEpisode286 | lib/autonomous-planner.mjs | const tickLocalOwnerContact=async
 %% @code localOwnerChoiceEpisode286| index.js | getLocalInnerExperiences:({scope,availabilityOnly=false,query=''})=>
 %% @code localOwnerReceiptEpisode286 | lib/main-session-bridge.mjs | const initiateOwnerChatAdmitted = async

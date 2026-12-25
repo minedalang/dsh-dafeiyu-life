@@ -11,7 +11,7 @@ import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
 import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
 import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
 import {prepareGeneralExperience,mainSessionExperienceEventId} from '../lib/life-general-experience.mjs'
-import {resolveLocalOwnerContactScope} from '../lib/local-owner-contact-scope.mjs'
+import {resolveLocalOwnerContactScope,resolveLocalLifeScope} from '../lib/local-owner-contact-scope.mjs'
 
 const SCOPE='b'.repeat(16)
 const NOW=Date.parse('2026-12-11T10:00:00')
@@ -162,10 +162,10 @@ test('local owner contact resumes only the exact bound host Session under the lo
 
 test('production wiring keeps local scope separate from the platform account tag',()=>{
   const index=readFileSync(new URL('../index.js',import.meta.url),'utf8')
-  assert.match(index,/getLifeAccountTag:\(\)=>platformReady\(\)\?trustedLifeAccountTag\(\):localOwnerContactScope\(\)/)
+  assert.match(index,/getLifeAccountTag:\(\)=>platformReady\(\)\?trustedLifeAccountTag\(\):localLifeScope\(\)/)
   assert.match(index,/getLocalOwnerContactScope:localOwnerContactScope/)
   assert.match(index,/localOwnerContactExplicit=\(\)=>touchedKeys\.has\('ownerSpontaneousChatEnabled'\)\|\|settingsDesc\(\)\?\.user\?\.ownerSpontaneousChatEnabled!==undefined/)
-  assert.match(index,/isLocalOwnerSessionCurrent:scope=>!platformReady\(\)&&getSessionIntegration\(\)\.mode==='memory-foundation'/)
+  assert.match(index,/isLocalOwnerSessionCurrent:scope=>isLocalLifeScope\(scope\)/)
   assert.match(index,/if\(isLocalOwnerContactScope\(expectedAccount\)\)/)
 })
 
@@ -765,4 +765,135 @@ test('local menu-free private stage receives the existing owner relationship pro
  assert.equal(result.result,'voluntary-rest');assert.equal(calls,1);assert.equal(x.ownerCalls,0);assert.equal(x.modelCalls,0)
  assert.equal(x.planner.status().lifeRuns,1)
  assert.doesNotMatch(JSON.stringify(x.traces),new RegExp(last.replaceAll('.','\\.')))
+})
+
+test('explicit local Life is independently admissible without an owner-contact grant',()=>{
+ const config={masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active',ownerSpontaneousChatEnabled:false}
+ const base={platformReady:false,config,capabilities:{autonomous:true,persona:true,bridge:true},standaloneMemoryModelReady:true,explicitLifePermission:true,localSessionScope:SCOPE}
+ assert.equal(resolveLocalLifeScope(base),SCOPE)
+ assert.equal(resolveLocalLifeScope({...base,explicitLifePermission:false}),'')
+ assert.equal(resolveLocalOwnerContactScope({...base,explicitPermission:true}),'')
+ for(const patch of [{platformReady:true},{standaloneMemoryModelReady:false},{localSessionScope:''},{capabilities:{...base.capabilities,persona:false}},{config:{...config,lifeAgentMode:'off'}},{config:{...config,masterEnabled:false}},{config:{...config,autonomousPlannerEnabled:false}}]){
+  assert.equal(resolveLocalLifeScope({...base,...patch}),'')
+ }
+})
+
+test('quiet local Life retains a real thought on its original ledger without checking contact or using platform model',async t=>{
+ let x,localCalls=0
+ x=plannerFixture(t,{extra:{
+  getOwnerChatReadiness:()=>assert.fail('contact readiness must not be probed without permission'),
+  invokeLocalModel:async(prompt,maxChars,{scope,isCurrent})=>{
+   localCalls++;assert.equal(scope,SCOPE);assert.equal(isCurrent(),true);assert.doesNotMatch(prompt,/"action":"talk_to_owner"/)
+   return JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'retain',text:'想试着做一张小画'}]})
+  }
+ }})
+ x.cfg.ownerSpontaneousChatEnabled=false
+ const result=await x.planner.tick()
+ assert.equal(result.result,'inner-life-considered')
+ assert.equal(result.thoughtReceipt.status,'saved')
+ assert.equal(localCalls,1);assert.equal(x.modelCalls,0);assert.equal(x.ownerCalls,0)
+ assert.equal(x.ledger.retainedThoughts(SCOPE)[0].text,'想试着做一张小画')
+ assert.equal((await x.planner.tick()).skipped,'cooldown')
+})
+
+test('quiet local model cannot choose an unoffered contact even when fake readiness would permit it',async t=>{
+ const x=plannerFixture(t)
+ x.cfg.ownerSpontaneousChatEnabled=false
+ const result=await x.planner.tick()
+ assert.equal(result.result,'invalid-decision')
+ assert.equal(x.ownerCalls,0)
+})
+
+test('local model receipt is discarded after quiet-life scope is revoked during inference',async t=>{
+ let x
+ x=plannerFixture(t,{extra:{invokeLocalModel:async(_prompt,_max,{isCurrent})=>{
+  assert.equal(isCurrent(),true)
+  x.cfg.lifeAgentMode='off'
+  assert.equal(isCurrent(),false)
+  return JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'retain',text:'失效的想法'}]})
+ }}})
+ x.cfg.ownerSpontaneousChatEnabled=false
+ const result=await x.planner.tick()
+ assert.equal(result.skipped,'local-scope-changed')
+ assert.equal(x.ledger.retainedThoughts(SCOPE).length,0)
+ assert.equal(x.ownerCalls,0)
+})
+
+test('revocation of contact in a mixed decision discards that response and next window can live quietly',async t=>{
+ let x,first=true
+ x=plannerFixture(t,{answer:()=>{
+  if(first){first=false;x.cfg.ownerSpontaneousChatEnabled=false;return '{"action":"talk_to_owner","id":"owner-idle"}'}
+  return '{"action":"consider_inner_life"}'
+ }})
+ assert.equal((await x.planner.tick()).skipped,'local-scope-changed')
+ x.advance()
+ assert.equal((await x.planner.tick()).result,'inner-life-considered')
+ assert.equal(x.ownerCalls,0)
+})
+
+test('production local decision uses only the verified standalone route and exact live scope',async()=>{
+ const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const a=source.indexOf('  async function invokeLocalLifePlannerDecision('),b=source.indexOf('  async function invokeInteractionPrompt(',a)
+ assert.ok(a>=0&&b>a)
+ let current=true,calls=0
+ const invoke=new Function('isLocalLifeScope','sessionIntegrationPaused','invokeMemoryPrompt',source.slice(a,b)+';return invokeLocalLifePlannerDecision')(
+  s=>current&&s===SCOPE,()=>Error('paused'),async(p,n,opts)=>{calls++;assert.equal(opts.privateLife,true);assert.equal(p,'private');assert.equal(n,700);assert.equal(opts.isCurrent(),true);current=false;assert.equal(opts.isCurrent(),false);return 'receipt'})
+ assert.equal(await invoke('private',700,{scope:SCOPE,isCurrent:()=>true}),'receipt')
+ await assert.rejects(()=>invoke('private',700,{scope:SCOPE,isCurrent:()=>true}),/paused/)
+ assert.equal(calls,1)
+ assert.match(source,/invokeLocalModel:invokeLocalLifePlannerDecision/)
+ assert.match(source,/getLocalOwnerContactScope:localOwnerContactScope/)
+ assert.match(source,/getLocalOwnerScope:localLifeScope/)
+})
+
+test('production local Life gate requires the actual saved setting, model and Session readiness; resume preview alone gives no grant',()=>{
+ const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const a=source.indexOf('  const localLifeExplicit='),b=source.indexOf('  // One read-only local scope',a)
+ const touchedKeys=new Set(),cfg={...baseConfig(),ownerSpontaneousChatEnabled:false,mainSessionMemoryEnabled:true}
+ let mode='memory-foundation',migration=false,platform=false,modelReady=true,session=SCOPE
+ const deps={cfg,touchedKeys,settingsDesc:()=>({user:{}}),getSessionIntegration:()=>({mode}),disasterPending:()=>false,migrationPending:()=>migration,
+  resolveLocalLifeScope,platformReady:()=>platform,sessionIntegration:{getCapabilities:()=>({autonomous:true,persona:true,bridge:true})},
+  standaloneMemoryModelReady:()=>modelReady,localOwnerScopeForConfig:()=>'',localSessionWillingnessScopeForConfig:()=>session,refreshCfg:()=>{}}
+ const api=new Function(...Object.keys(deps),source.slice(a,b)+';return {localLifeScope,localLifeResumeScope,isLocalLifeScope}')(...Object.values(deps))
+ assert.equal(api.localLifeResumeScope(),SCOPE)
+ assert.equal(api.localLifeScope(),'')
+ touchedKeys.add('lifeAgentMode')
+ assert.equal(api.localLifeScope(),SCOPE)
+ cfg.mainSessionMemoryEnabled=false;assert.equal(api.localLifeScope(),'');cfg.mainSessionMemoryEnabled=true
+ modelReady=false;assert.equal(api.localLifeScope(),'');modelReady=true
+ platform=true;assert.equal(api.localLifeScope(),'');platform=false
+ migration=true;assert.equal(api.localLifeScope(),'');migration=false
+ mode='work';assert.equal(api.localLifeScope(),'');mode='memory-foundation'
+ session='c'.repeat(16);assert.equal(api.isLocalLifeScope(SCOPE),false)
+ cfg.lifeAgentMode='off';assert.equal(api.localLifeScope(),'')
+ assert.equal(api.localLifeResumeScope(),session)
+})
+
+test('a quiet local model failure stays technical and does not fall through to the platform model',async t=>{
+ let localCalls=0
+ const x=plannerFixture(t,{extra:{invokeLocalModel:async()=>{localCalls++;throw Error('provider timeout')}}})
+ x.cfg.ownerSpontaneousChatEnabled=false
+ const result=await x.planner.tick()
+ assert.equal(result.ok,false)
+ assert.equal(localCalls,1);assert.equal(x.modelCalls,0);assert.equal(x.ownerCalls,0)
+ assert.equal(x.ledger.retainedThoughts(SCOPE).length,0)
+})
+
+test('a schema default of owner contact enabled cannot expose a contact candidate without the explicit local grant',async t=>{
+ const x=plannerFixture(t,{answer:'{"action":"consider_inner_life"}',extra:{
+  isLocalOwnerContactAuthorized:()=>false,
+  getOwnerChatReadiness:()=>assert.fail('no explicit contact permission')
+ }})
+ assert.equal(x.cfg.ownerSpontaneousChatEnabled,true)
+ assert.equal((await x.planner.tick()).result,'inner-life-considered')
+ assert.equal(x.ownerCalls,0)
+})
+
+test('retained quiet-life thought remains readable after the same authorized local ledger is reopened',async t=>{
+ const x=plannerFixture(t,{answer:'{"action":"consider_inner_life","intention_updates":[{"op":"retain","text":"还想慢慢研究画画"}]}'})
+ x.cfg.ownerSpontaneousChatEnabled=false
+ assert.equal((await x.planner.tick()).thoughtReceipt.status,'saved')
+ const reopened=createLifeOpportunities({stateDir:x.dir,getCredential:()=>null,getAccountTag:()=>'',getThoughtScope:()=>SCOPE,now:()=>NOW})
+ assert.equal(reopened.retainedThoughts(SCOPE)[0].text,'还想慢慢研究画画')
+ assert.equal(reopened.retainedThoughts('c'.repeat(16)),null)
 })
