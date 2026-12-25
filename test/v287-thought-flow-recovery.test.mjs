@@ -314,3 +314,23 @@ test('late free-motivation delivery, response and discarded result retain only a
  ])
  assert.doesNotMatch(JSON.stringify(row),/private prose/)
 })
+
+test('bounded attention evidence keeps exact input markers, anonymous aliases and retention outcomes after the detail cap',t=>{
+ const traces=createLifeDecisionTrace({dataDir:fixture(t),getAccountTag:()=> 'a'.repeat(16),now:()=>Date.now()})
+ const run=traces.begin({mode:'active'});for(let i=0;i<96;i++)run.step('candidate-scan',{provided:i})
+ const ref='1'.repeat(16),retainedRef='2'.repeat(16),actionRef='3'.repeat(16)
+ run.step('context-evidence',{kind:'retained-thoughts',code:'offered',provided:1,text:'PRIVATE_BODY'})
+ run.step('model-input',{modelScene:'autonomous-life',thoughtRefs:[ref,'PRIVATE_BODY'],prompt:'PRIVATE_PROMPT'})
+ run.step('model-choice',{action:'skip',code:'valid',thoughtLink:'retained',thoughtLinkRef:ref,retainedRef,actionRef})
+ run.step('execution-result',{action:'skip',actionRef,result:'voluntary-rest'})
+ run.step('model-input',{action:'consider_inner_life',prompt:'PRIVATE_PROMPT'})
+ run.step('context-evidence',{kind:'retained-thoughts',code:'recorded',observations:1})
+ run.finish({state:'finished'})
+ const row=traces.list().runs[0],events=row.thoughtFlow.events
+ assert.equal(row.steps.length,96);assert.equal(row.thoughtFlow.incomplete,false)
+ const inputs=events.filter(e=>e.type==='model-input')
+ assert.equal(inputs.length,2);assert.deepEqual(inputs[0].thoughtRefs,[ref]);assert.equal(inputs[1].thoughtRefs,undefined)
+ assert.equal(events.find(e=>e.type==='model-choice').thoughtLinkRef,ref)
+ assert.deepEqual(events.filter(e=>e.kind==='retained-thoughts').map(e=>[e.code,e.provided,e.observations]),[['offered',1,undefined],['recorded',undefined,1]])
+ assert.doesNotMatch(JSON.stringify(row),/PRIVATE_BODY|PRIVATE_PROMPT/)
+})

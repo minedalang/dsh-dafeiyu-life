@@ -989,7 +989,7 @@ scopedWatch134 --> outbox
 %% §7.135：只读管理投影，不新增 Life 候选、持久权威或调度器。
   innerReceipt135["实际独处选择及保存状态/数量；原96步详单满后有限匿名摘要"]
   thoughtLedger135["原想法账本：可保留、修订或放下。真实候选标题可唤起关注，不改变候选顺序"]
-  thoughtHome135["管理中心鱼鱼正在做：选择摘要 + 独处回执 + 当前保留想法分别读取；旧详单可能截断"]
+  thoughtHome135["管理中心生活流 / 记忆自主关注：复用同一只读想法接口；生活流另展示选择及独处真实回执，旧详单可能截断"]
   privateInner101 -.->|独处选择与思考结果分别结算| innerReceipt135
   privateInner101 -.->|原唯一持久账本写入| thoughtLedger135
   innerReceipt135 -.-> thoughtHome135
@@ -1000,6 +1000,7 @@ scopedWatch134 --> outbox
 %% @code thoughtHome135 | index.js | thoughtView==='thoughts'
 %% @code thoughtHome135 | index.js | thoughtView==='thought-history'
 %% @code thoughtHome135 | lib/management-console.js | const renderLifeInnerThoughts=
+%% @code thoughtHome135 | lib/management-console.js | const loadLifeAttention=
   ownerExpression136["原通知 ID + 同原生实例完整轮次 → 原尝试行表达观察及匿名执行引用；本机手账同作用域投影，私域原消息精确回读；不等于送达或主人事实"]
   mainSessionSource285 -.->|仅实际宿主事件；不新增唤醒| ownerExpression136
 %% @code ownerExpression136 | lib/main-session-source.mjs | onOwnerExpression?.
@@ -1304,6 +1305,10 @@ scopedWatch134 --> outbox
   thoughtLinkEvidence["有效选择匿名联系 + 当前/先前/长期来源摘要｜原主动放下和真实行动回执另核验，不证明因果"]
   thoughtContract181 -.-> thoughtChoiceRef
   thoughtChoiceRef -.-> thoughtLinkEvidence
+  attentionEvidenceExport["原首96步 + 有界匿名尾：完整输入边界、引用与行动回执；导出聚合、断档未知｜不回流行为或权限"]
+  thoughtLinkEvidence -.->|只读证据| attentionEvidenceExport
+%% @code attentionEvidenceExport | lib/life-decision-trace.mjs | choiceEvidenceVersion:1
+%% @code attentionEvidenceExport | lib/life-decision-trace.mjs | thoughtRefs
 %% @code thoughtChoiceRef | lib/autonomous-planner.mjs | const thoughtChoiceOffer=
 %% @code thoughtChoiceRef | lib/autonomous-planner.mjs | const choiceThoughtLink=
 %% @code thoughtLinkEvidence | lib/life-decision-trace.mjs | out.thoughtLink=fields.thoughtLink

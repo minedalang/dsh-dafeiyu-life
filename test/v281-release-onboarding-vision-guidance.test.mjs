@@ -125,7 +125,7 @@ test('顶部提示栏按三种真实用户状态展示正确动作，不让新�
   }
   let panoramaClears=0
   const context={
-    lifePanorama:{clear(){panoramaClears++}},lifeInnerRead:0,renderLifeThoughtFlow(rows){assert.equal(rows.length,0)},renderLifeInnerThoughts(){},renderLifeInnerReceipt(){},renderLifeOwnerIntent(){},renderLifeChoiceCoverage(){},
+    lifePanorama:{clear(){panoramaClears++}},clearLifeAttention(){},lifeInnerRead:0,renderLifeThoughtFlow(rows){assert.equal(rows.length,0)},renderLifeInnerThoughts(){},renderLifeInnerReceipt(){},renderLifeOwnerIntent(){},renderLifeChoiceCoverage(){},
     syncFavoriteNav:()=>{},syncSharedLifeBanner:()=>{},moodReadEpoch:0,applyMoodTheme(s){assert.equal(s,null)},onboarding:null,quickOptions:null,localEmbeddingEnabled:false,mobileViewOnly:false,firstNavigation:true,active:'firststart',tabNames:['firststart','models','home','life','social','life-agent','plans','backup'],
     guidePreview:false,settingDrafts:new Set(),$:element,document:{documentElement:element('html'),querySelector:selector=>element(selector)}
   }

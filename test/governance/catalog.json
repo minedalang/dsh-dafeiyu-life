@@ -3946,6 +3946,13 @@
       "newCheck": "assert.match(index,/getMemories:\\(\\)=>\\[\\.\\.\\.longTermMemory\\.activeMemories\\(\\),\\.\\.\\.listLegacyLifeFacts\\(stateDir\\),\\.\\.\\.currentSelectionMemories\\(\\)\\]/,'identity memories and account-scoped selection history share the same main-session retriever')",
       "date": "2026-12-24",
       "reason": "统一自主关注重构。历史选片保留为证据，不再分配探索位置。验证主人建议、账号隔离及无自动选片。"
+    },
+    {
+      "file": "v271-topnav-life-ui-trial.test.mjs",
+      "oldCheck": "assert.match(js,/tasks\\.push\\(loadLifeInnerThoughts\\(\\{background:true\\},scope\\)\\)/);",
+      "newCheck": "assert.match(js,/tasks\\.push\\(refreshVisibleLifeThoughts\\(scope\\)\\)/);\n  assert.match(js,/tab==='life-agent'\\?loadLifeInnerThoughts:loadLifeAttention/);",
+      "date": "2026-12-24",
+      "reason": "现行同页单飞刷新接续既有私域想法读取；直接调用已于上一阶段被替代。保留首次读取及真实读函数断言，另有双页事件与失败的行为回归。"
     }
   ]
 }

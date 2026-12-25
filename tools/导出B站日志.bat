@@ -644,6 +644,64 @@ summary_inner_receipts=collections.Counter()
 summary_instant_receipts=collections.Counter()
 reselection_traces=collections.Counter()
 thought_choice_links=collections.Counter()
+attention_evidence=collections.Counter()
+attention_coverage=collections.Counter()
+def valid_attention_ref(value):
+    return isinstance(value,str) and re.fullmatch(r'[0-9a-f]{16}',value) is not None
+
+def valid_choice(s):
+    return s.get('code') in ('valid','model-accepted','valid-bundle') or s.get('action')=='stop' and s.get('modelScene')=='life-continuation' and s.get('code') in ('fish-chose-rest','fish-chose-enough-evidence','fish-chose-prefer-text','fish-chose-not-interested','fish-chose-later','fish-chose-to-stop')
+
+def observe_attention(steps,ends_at_gap):
+    # Only compare within a continuous recorded segment. Invalid choices still
+    # delimit their own input and result window. Never export alias digests.
+    choices=[i for i,s in enumerate(steps) if isinstance(s,dict) and s.get('type')=='model-choice']
+    for pos,i in enumerate(choices):
+        choice=steps[i]
+        if not valid_choice(choice):continue
+        link=choice.get('thoughtLink')
+        if link not in ('instant','retained','not-proposed','reference-rejected'):continue
+        thought_choice_links[link]+=1
+        if link not in ('instant','retained'):continue
+        before=steps[choices[pos-1]+1 if pos else 0:i]
+        offered=next((s for s in reversed(before) if isinstance(s,dict) and s.get('type')=='model-input'),{})
+        refs=offered.get('thoughtRefs')
+        ref=choice.get('thoughtLinkRef')
+        if valid_attention_ref(ref) and isinstance(refs,list) and ref in refs:
+            thought_choice_links[link+'/matched-input-reference']+=1
+        else:thought_choice_links[link+'/input-reference-unproven']+=1
+        after=steps[i+1:choices[pos+1] if pos+1<len(choices) else len(steps)]
+        action_ref=choice.get('actionRef')
+        receipt=next((s for s in after if isinstance(s,dict) and s.get('type') in ('action-result','execution-result') and
+            isinstance(choice.get('action'),str) and s.get('action')==choice.get('action') and
+            (s.get('actionRef')==action_ref if valid_attention_ref(action_ref) else action_ref is None)),None)
+        if receipt:status='receipt-recorded'
+        elif ends_at_gap and pos+1==len(choices):status='receipt-unproven'
+        else:status='receipt-not-recorded'
+        thought_choice_links[link+'/'+status]+=1
+    for event in steps:
+        if not isinstance(event,dict) or event.get('type')!='context-evidence':continue
+        kind,stage=event.get('kind'),event.get('code')
+        if kind=='free-motivation':
+            if stage=='thinking-choice' and event.get('selection') in ('think','choose_life','rest','deepen'):
+                attention_evidence['thinking-choice/'+event['selection']]+=1
+            elif stage in ('thinking-resumed','thinking-paused','thinking-checkpoint-saved','thinking-checkpoint-unavailable','thinking-checkpoint-cleared','thinking-checkpoint-clear-failed','history-delivered','experience-delivered','current-thought-delivered','voluntary-rest','not-offered','quota','resource-deferred','model-unavailable','response-discarded','request-not-started','format-rejected','no-following-choice'):
+                attention_evidence[kind+'/'+stage]+=1
+        elif kind=='instant-thought' and stage in ('accepted','released','not-proposed','not-proposed-carried','format-rejected','offered-next-decision','offered-after-choice','offered-for-motivation','offered-for-owner-contact'):
+            attention_evidence[kind+'/'+stage]+=1
+            if stage=='released' and event.get('reason')=='focus-not-renewed':
+                attention_evidence[kind+'/released-focus-not-renewed']+=1
+        elif kind=='instant-thought-repeat' and stage=='same-as-current':
+            attention_evidence[kind+'/'+stage]+=1
+        elif kind in ('instant-thought-relation','retained-thought-relation') and stage=='reference-rejected':
+            attention_evidence[kind+'/'+stage]+=1
+        elif kind=='retained-thoughts' and stage in ('offered','offered-empty','not-delivered','no-offered-thoughts','recorded','not-proposed','empty-updates','scope-changed','write-outcome-unknown','format-rejected'):
+            attention_evidence[kind+'/'+stage]+=1
+        elif kind=='retained-thought-lifecycle' and stage in ('retained','revised','released') and valid_attention_ref(event.get('retainedRef')):
+            attention_evidence[kind+'/'+stage]+=1
+        elif kind=='video-selection' and stage=='selection-recorded' and valid_attention_ref(event.get('selectionRef')):
+            attention_evidence[kind+'/'+stage]+=1
+
 reselection_sources={}
 reselection_children=[]
 life_trigger_stats=collections.defaultdict(collections.Counter)
@@ -679,30 +737,31 @@ if trace_root.is_dir():
         stats['traces']+=1
         if d.get('detailTruncated') is True or len(steps)>=96:stats['possiblyIncompleteTraces']+=1
         choices=[i for i,s in enumerate(steps) if isinstance(s,dict) and s.get('type')=='model-choice']
-        def valid_choice(s):
-            return s.get('code') in ('valid','model-accepted','valid-bundle') or s.get('action')=='stop' and s.get('modelScene')=='life-continuation' and s.get('code') in ('fish-chose-rest','fish-chose-enough-evidence','fish-chose-prefer-text','fish-chose-not-interested','fish-chose-later','fish-chose-to-stop')
-        for pos,i in enumerate(choices):
+        for i in choices:
             choice=steps[i]
             if not valid_choice(choice):continue
             stats['validChoices']+=1
-            link=choice.get('thoughtLink')
-            if link not in ('instant','retained','not-proposed','reference-rejected'):continue
-            stats['thoughtLinkChoices']+=1
-            thought_choice_links[link]+=1
-            if link in ('instant','retained'):
-                # Verify the random alias digest against the actual most recent
-                # input in this choice boundary. Never export the digests.
-                before=steps[choices[pos-1]+1 if pos else 0:i]
-                offered=next((s for s in reversed(before) if isinstance(s,dict) and s.get('type')=='model-input'),{})
-                refs=offered.get('thoughtRefs')
-                ref=choice.get('thoughtLinkRef')
-                if isinstance(ref,str) and re.fullmatch(r'[0-9a-f]{16}',ref) and isinstance(refs,list) and ref in refs:
-                    thought_choice_links[link+'/matched-input-reference']+=1
-                else:thought_choice_links[link+'/input-reference-unproven']+=1
-                # Only same action and same choice boundary, not temporal proximity.
-                tail=steps[i+1:choices[pos+1] if pos+1<len(choices) else len(steps)]
-                receipt=next((s for s in tail if isinstance(s,dict) and s.get('type') in ('action-result','execution-result') and s.get('action')==choice.get('action')),None)
-                thought_choice_links[link+('/receipt-recorded' if receipt else '/receipt-not-recorded')]+=1
+            if choice.get('thoughtLink') in ('instant','retained','not-proposed','reference-rejected'):stats['thoughtLinkChoices']+=1
+        # The first 96 details remain the existing trigger-statistics source.
+        # Attention evidence can additionally use the bounded diagnostic tail.
+        # Only the new marked tail retains every model-input boundary; never
+        # bridge a missing span or silently treat an old capped tail as complete.
+        capped=d.get('detailTruncated') is True or len(steps)>=96
+        raw_tail=d.get('continuityTail')
+        tail=raw_tail[-96:] if d.get('flowVersion')==1 and isinstance(raw_tail,list) and len(steps)==96 else []
+        tail_gap=d.get('continuityTailTruncated') is True or isinstance(raw_tail,list) and len(raw_tail)>96
+        finished=d.get('state')=='finished'
+        complete_tail=d.get('choiceEvidenceVersion')==1 and d.get('flowVersion')==1 and isinstance(raw_tail,list) and len(steps)==96 and not tail_gap
+        if not capped:
+            attention_coverage['uncapped-traces']+=1
+            observe_attention(steps,not finished)
+        elif complete_tail:
+            attention_coverage['bounded-with-input-boundaries']+=1
+            observe_attention(steps+tail,not finished)
+        else:
+            attention_coverage['capped-with-unproven-span']+=1
+            observe_attention(steps,True)
+            if tail:observe_attention(tail,not finished)
         for step in steps:
             if not isinstance(step,dict):continue
             if step.get('type')=='model-input' and step.get('modelScene') in ('autonomous-life','life-continuation','local-owner-only'):
@@ -1293,13 +1352,13 @@ dump('life-continuity-diagnostics.json',{
     'traceFiles':len(trace_rows),'menuOccurrences':dict(inner_menus),'actualChoiceOccurrences':dict(inner_choices),
     'choiceSummaryCoverage':dict(choice_summary_coverage),'summarizedLatestInnerReceiptOccurrences':dict(summary_inner_receipts),
     'summarizedLatestInnerInstantOccurrences':dict(summary_instant_receipts),'reselectionTraceOccurrences':dict(reselection_traces),
-    'thoughtChoiceLinkOccurrences':dict(thought_choice_links),'lifeTriggerObservations':{kind:dict(counts) for kind,counts in life_trigger_stats.items()},
+    'thoughtChoiceLinkOccurrences':dict(thought_choice_links),'autonomousAttentionEvidenceOccurrences':dict(attention_evidence),'autonomousAttentionCoverage':dict(attention_coverage),'lifeTriggerObservations':{kind:dict(counts) for kind,counts in life_trigger_stats.items()},
     'contextRowCoverage':{kind:dict(counts) for kind,counts in context_row_coverage.items()},
     'privateEvidenceOccurrences':dict(inner_evidence),'ownerContactGateOccurrences':dict(owner_contact_gates),'retainedThoughtLedgerCoverage':dict(thought_coverage),
     'retainedThoughtRows':thought_count,'hostClaimLedgerAvailable':isinstance(bridge_ledger,dict) and bridge_ledger.get('version')==1,
     'hostClaims':dict(host_claims),'hostExpressionCoverage':dict(host_expression),
     'ownerExpressionHistoryOccurrences':dict(owner_expression_history),'ownerExpressionRecoveredObservations':owner_expression_recovered,'ownerNotificationProcessedObservations':owner_notification_processed,
-    'note':'Bounded recorded occurrences, not decision rates or lifetime totals. Inner/owner menu and choice totals include valid long-run summaries; other step counts may be prefix-only. Older capped traces may be incomplete. Queued is host acceptance, not delivery. No text observed is not evidence of voluntary silence. Older or unbound rows remain unproven. Context row coverage counts complete rows in actual recorded input; clipped and omitted rows are both not complete. Missing historical counts are unknown, not zero. Thought links describe voluntary model declarations with verified references, not causation. Exact repetition is identical re-proposed immediate text, not semantic similarity. Same-action receipts within the same choice boundary are recorded results, not necessarily successful execution. Trigger statistics are visible details only; reselection matched via exact same-account source trace reference, not time.'})
+    'note':'Bounded recorded occurrences, not decision rates or lifetime totals. Inner/owner menu and choice totals include valid long-run summaries; other step counts may be prefix-only. Older capped traces may be incomplete. Queued is host acceptance, not delivery. No text observed is not evidence of voluntary silence. Older or unbound rows remain unproven. Context row coverage counts complete rows in actual recorded input; clipped and omitted rows are both not complete. Missing historical counts are unknown, not zero. Thought links describe voluntary model declarations, not causation; only matched-input-reference proves the recorded input alias. Attention evidence includes the bounded tail; unknown spans and pending endings are not negative results. Unproven receipts are not failed actions. Exact repetition is identical re-proposed immediate text, not semantic similarity. Same-action receipts within a choice boundary must also match the recorded action reference when present; historical choices without references have only same-action boundary evidence. Recorded receipts are not necessarily successful execution. Trigger statistics are visible details only; reselection matched via exact same-account source trace reference, not time.'})
 
 # Model usage counts and polling can be influenced by rest, budgets, network and backoff.
 model_files=list((root/'model-invocations').glob('*.jsonl')) if (root/'model-invocations').is_dir() else []

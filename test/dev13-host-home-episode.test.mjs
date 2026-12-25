@@ -4456,3 +4456,54 @@ test('voluntary attention: competing closer matches can fill the original budget
  assert.deepEqual(r.calls,['home'])
  assert.deepEqual(r.store.retainedThoughts(scope).find(row=>row.id===original.id),original)
 }))
+
+
+test('real scheduled planner carries voluntarily retained attention across days and records anonymous late choice/receipt boundaries',()=>temp(async dir=>{
+ const first='想理解纸飞机为何在风中旋转',revised='想比较机翼角度和气流的关系',day=86400000
+ let priorAlias,retainedRef,id
+ for(const [n,phase] of ['retain','revise','keep','release','empty'].entries()){
+  const start=T+n*day
+  let r
+  const traces=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>r?.clock??start})
+  r=innerLifeRig(dir,{seed:false,start,extra:{beginDecisionTrace:args=>{
+   const run=traces.begin(args)
+   // Exercise the existing diagnostic detail ceiling independently of scheduler behavior.
+   for(let i=0;i<96;i++)run.step('candidate-scan',{provided:i})
+   return run
+  }},reply:({p,store})=>{
+   const row=store.retainedThoughts(scope)[0]
+   if(phase==='retain'){assert.equal(row,undefined);return {action:'consider_inner_life',intention_updates:[{op:'retain',text:first}]}}
+   if(phase==='empty'){assert.equal(row,undefined);assert.ok(!p.includes(first)&&!p.includes(revised));return {action:'skip'}}
+   assert.equal(row.id,id);assert.ok(p.includes(phase==='revise'?first:revised))
+   const line=p.split('\n').find(l=>l.includes('thought_ref（仅本轮编号'))
+   const refs=JSON.parse(line.slice(line.indexOf('：[')+1,line.indexOf(']。')+1))
+   const alias=refs.find(x=>x.label.includes('保留想法列表')).ref
+   assert.notEqual(alias,priorAlias);priorAlias=alias
+   return {action:'skip',thought_ref:alias,...(phase==='revise'?{intention_updates:[{op:'revise',id,text:revised}]}:phase==='release'?{intention_updates:[{op:'release',id}]}:{})}
+  }})
+  const out=await r.planner.tick()
+  assert.equal(out.result,phase==='retain'?'inner-life-considered':'voluntary-rest',JSON.stringify(out))
+  assert.equal(r.calls,1);assert.equal(r.external,0)
+  const row=traces.list().runs[0],events=row.thoughtFlow.events
+  assert.equal(row.steps.length,96);assert.equal(row.thoughtFlow.incomplete,false)
+  const choice=events.find(e=>e.type==='model-choice')
+  const input=events.find(e=>e.type==='model-input'&&e.modelScene==='autonomous-life')
+  assert.ok(choice&&input)
+  assert.ok(events.some(e=>e.type==='execution-result'&&e.action===choice.action&&e.actionRef===choice.actionRef))
+  if(['revise','keep','release'].includes(phase)){
+   assert.equal(choice.thoughtLink,'retained');assert.equal(choice.retainedRef,retainedRef)
+   assert.ok(input.thoughtRefs.includes(choice.thoughtLinkRef))
+  }
+  const lifecycle=events.filter(e=>e.kind==='retained-thought-lifecycle')
+  if(phase==='retain'){
+   id=r.store.retainedThoughts(scope)[0].id;retainedRef=retainedThoughtReference(scope,id)
+   assert.deepEqual(lifecycle.map(e=>[e.code,e.retainedRef]),[['retained',retainedRef]])
+  }else if(phase==='revise'||phase==='release'){
+   assert.deepEqual(lifecycle.map(e=>[e.code,e.retainedRef]),[[phase==='revise'?'revised':'released',retainedRef]])
+   assert.equal(out.thoughtReceipt.status,'saved')
+  }else assert.equal(lifecycle.length,0)
+  if(phase==='release'||phase==='empty')assert.deepEqual(r.store.retainedThoughts(scope),[])
+  assert.ok(!JSON.stringify(row).includes(first)&&!JSON.stringify(row).includes(revised)&&!JSON.stringify(row).includes(id))
+  if(priorAlias)assert.ok(!JSON.stringify(row).includes(priorAlias))
+ }
+}))

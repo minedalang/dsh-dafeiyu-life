@@ -774,3 +774,72 @@ test('exporter links only exact same-account explicit reselection requests and s
  assert.equal(data.lifeTriggerObservations['inner-life-reselection'].validChoices,3)
  assert.doesNotMatch(JSON.stringify(data),new RegExp(ref+'|PRIVATE_VALUE|'+source))
 })
+
+test('attention exporter correlates bounded real trace input and receipts without crossing a truncated or legacy gap',async t=>{
+ const {createLifeDecisionTrace}=await import('../lib/life-decision-trace.mjs')
+ const aliases=['a','b','c','d','e','f'].map(x=>x.repeat(16))
+ const actionRef='1'.repeat(16),wrong='2'.repeat(16),retainedRef='3'.repeat(16)
+ const fill=(run,n=96)=>{for(let i=0;i<n;i++)run.step('candidate-scan',{provided:i})}
+ const choice=(run,ref,link='retained')=>run.step('model-choice',{action:'skip',code:'valid',thoughtLink:link,thoughtLinkRef:ref,actionRef})
+ const input=(run,ref)=>run.step('model-input',{modelScene:'autonomous-life',thoughtRefs:[ref],prompt:'PRIVATE_PROMPT'})
+ const result=(run,ref=actionRef)=>run.step('execution-result',{action:'skip',actionRef:ref,result:'voluntary-rest'})
+ const {read}=await helper(t,'',{prepare:({duty})=>{
+  let now=Date.now()
+  const traces=createLifeDecisionTrace({dataDir:duty,getAccountTag:()=> '9'.repeat(16),now:()=>now})
+  // Actual trace writer: exact input in prefix, choice and receipt in tail.
+  let run=traces.begin({mode:'active'});fill(run,95);input(run,aliases[0]);choice(run,aliases[0]);result(run)
+  run.step('context-evidence',{kind:'free-motivation',code:'thinking-choice',selection:'think'})
+  run.step('context-evidence',{kind:'retained-thought-lifecycle',code:'retained',retainedRef,text:'PRIVATE_THOUGHT'})
+  run.finish({state:'finished'})
+  // Later day, input wholly in tail, unrelated same-action result is not proof.
+  now+=86400000;run=traces.begin({mode:'active'});fill(run);input(run,aliases[1]);choice(run,aliases[1]);result(run,wrong)
+  run.step('context-evidence',{kind:'free-motivation',code:'thinking-resumed'})
+  run.step('context-evidence',{kind:'instant-thought',code:'accepted',instantRef:'5'.repeat(16),text:'PRIVATE_THOUGHT'})
+  run.step('context-evidence',{kind:'instant-thought-repeat',code:'same-as-current'})
+  run.step('context-evidence',{kind:'instant-thought',code:'released',reason:'focus-not-renewed'})
+  run.step('context-evidence',{kind:'retained-thoughts',code:'offered',provided:1})
+  run.step('context-evidence',{kind:'retained-thought-lifecycle',code:'revised',retainedRef})
+  run.step('context-evidence',{kind:'free-motivation',code:'thinking-choice',selection:'rest'})
+  run.step('context-evidence',{kind:'video-selection',code:'selection-recorded',selectionRef:'4'.repeat(16)})
+  run.finish({state:'finished'})
+  // Later unrelated input blocks use of the prior same-run alias.
+  run=traces.begin({mode:'active'});fill(run);input(run,aliases[2]);run.step('model-input',{action:'consider_inner_life'});choice(run,aliases[2]);result(run);run.finish({state:'finished'})
+  // Bounded tail really loses a middle span: do not pair across it.
+  run=traces.begin({mode:'active'});fill(run,95);input(run,aliases[3])
+  for(let i=0;i<97;i++)run.step('context-evidence',{kind:'free-motivation',code:'not-offered'})
+  choice(run,aliases[3]);result(run);run.finish({state:'finished'})
+  // Capped legacy row has a prefix choice with an unprovable later receipt.
+  const dir=join(duty,'life-decision-traces','legacy');mkdirSync(dir,{recursive:true})
+  const legacySteps=Array.from({length:94},()=>({type:'candidate-scan'}))
+  legacySteps.push({type:'model-input',thoughtRefs:[aliases[4]]},{type:'model-choice',action:'skip',code:'valid',thoughtLink:'instant',thoughtLinkRef:aliases[4],actionRef})
+  writeFileSync(join(dir,'old.json'),JSON.stringify({flowVersion:1,detailTruncated:true,state:'finished',steps:legacySteps,continuityTail:[{type:'execution-result',action:'skip',actionRef}]}))
+  // Invalid choices still separate input and receipts; unknown private labels are ignored.
+  writeFileSync(join(dir,'invalid.json'),JSON.stringify({state:'finished',steps:[
+   {type:'model-input',thoughtRefs:[aliases[5]]},{type:'model-choice',code:'invalid',action:'skip'},
+   {type:'model-choice',action:'skip',code:'valid',thoughtLink:'instant',thoughtLinkRef:aliases[5]},
+   {type:'context-evidence',kind:'free-motivation',code:'PRIVATE_LABEL'},
+   {type:'context-evidence',kind:'retained-thought-lifecycle',code:'released',retainedRef:'PRIVATE_ID'}
+  ]}))
+ }})
+ const data=read('life-continuity-diagnostics.json'),links=data.thoughtChoiceLinkOccurrences,evidence=data.autonomousAttentionEvidenceOccurrences,coverage=data.autonomousAttentionCoverage
+ assert.equal(coverage['bounded-with-input-boundaries'],3)
+ assert.equal(coverage['capped-with-unproven-span'],2)
+ assert.equal(coverage['uncapped-traces'],1)
+ assert.equal(links['retained/matched-input-reference'],2)
+ assert.equal(links['retained/input-reference-unproven'],2)
+ assert.equal(links['retained/receipt-recorded'],3)
+ assert.equal(links['retained/receipt-not-recorded'],1)
+ assert.equal(links['instant/matched-input-reference'],1)
+ assert.equal(links['instant/input-reference-unproven'],1)
+ assert.equal(links['instant/receipt-unproven'],1)
+ assert.equal(links['instant/receipt-not-recorded'],1)
+ assert.equal(evidence['thinking-choice/think'],1);assert.equal(evidence['thinking-choice/rest'],1)
+ assert.equal(evidence['free-motivation/thinking-resumed'],1)
+ assert.equal(evidence['instant-thought/accepted'],1);assert.equal(evidence['instant-thought-repeat/same-as-current'],1)
+ assert.equal(evidence['instant-thought/released'],1);assert.equal(evidence['instant-thought/released-focus-not-renewed'],1)
+ assert.equal(evidence['retained-thought-lifecycle/retained'],1);assert.equal(evidence['retained-thought-lifecycle/revised'],1)
+ assert.equal(evidence['retained-thought-lifecycle/released'],undefined)
+ assert.equal(evidence['retained-thoughts/offered'],1);assert.equal(evidence['video-selection/selection-recorded'],1)
+ assert.equal(data.lifeTriggerObservations.automatic.validChoices,undefined,'legacy trigger counters remain prefix-only')
+ assert.doesNotMatch(JSON.stringify(data),new RegExp('PRIVATE_|'+[...aliases,actionRef,wrong,retainedRef].join('|')))
+})
