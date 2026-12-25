@@ -19,10 +19,12 @@ test('panorama shares original production surface; no duplicate behavior, emotio
  assert.doesNotMatch(panel,/<details[^>]*id="life-panorama-snapshot-panel"[^>]*\bopen\b/)
  assert.match(panel,/data-panorama-span="120" aria-pressed="true"/)
  assert.match(panel,/life-panorama-viewport[^>]+tabindex="0"/)
+ assert.match(panel,/id="life-panorama-outside" aria-pressed="false" aria-controls="life-panorama-chart"/)
+ assert.ok(pos('life-panorama-outside')<pos('life-panorama-chart'),'range visibility control stays above the chart')
  assert.doesNotMatch(panel,/life-panorama-(?:earlier|later)|生活流时间翻页/)
  assert.ok(panel.includes("左右拖动图表，或聚焦后按 ← / →"))
  assert.match(html,/#life-panorama-chart\{[^}]+touch-action:pan-y pinch-zoom/)
- assert.match(html,/\.pan-thought-link\{opacity:\.55\}/);assert.match(html,/--pan-context-link:#687582/);assert.match(html,/--pan-context-link:#a5b2c2/);assert.match(html,/\.life-panorama-relations \.context\{color:#a5b2c2\}/);assert.match(html,/\.life-panorama-relations \.action\{[^}]+border-top-style:solid/)
+ assert.match(html,/\.pan-thought-link\{opacity:\.22\}/);assert.match(html,/--pan-context-link:#687582/);assert.match(html,/--pan-context-link:#a5b2c2/);assert.match(html,/\.life-panorama-relations \.context\{color:#a5b2c2\}/);assert.match(html,/\.life-panorama-relations \.action\{[^}]+border-top-style:solid/)
  assert.match(html,/\.pan-instant-transition\{[^}]+stroke-dasharray:4 5/)
  assert.match(src,/request\(scope\?'\/emotion-state':'\/emotion-state\?view=current'/)
  assert.match(src,/if\(!Array\.isArray\(data\?\.rows\)\)\{\s*if\(active==='life-agent'\)lifePanorama\.setDiary\(null\)/)
@@ -211,7 +213,7 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  assert.ok(visiblePath(branchA).attrs['marker-end'].includes('instant'));
  assert.notEqual(visiblePath(branchA).attrs.d,visiblePath(branchB).attrs.d,'nearby branches use different curves');
  assert.equal(visiblePath(contextLink).attrs['stroke-dasharray'],'1 6');
- assert.equal(visiblePath(contextLink).attrs.stroke,'var(--pan-context-link)');assert.equal(visiblePath(priorChoice).attrs.stroke,'var(--pan-action-link)');assert.equal(visiblePath(priorChoice).attrs['stroke-dasharray'],'none');
+ assert.equal(visiblePath(contextLink).attrs.stroke,'var(--pan-context-link)');assert.equal(visiblePath(priorChoice).attrs.stroke,'var(--pan-action-link)');assert.equal(visiblePath(priorChoice).attrs['stroke-dasharray'],'none');assert.equal(visiblePath(priorChoice).attrs['stroke-width'],'1.1');
  assert.equal(contextLink.attrs.visibility,'hidden');
  assert.equal(find('flow-'+childB+'-'+missingRef),undefined,'never invent a relationship from an adjacent diary time');
  const layer=chart.children.find(el=>el.attrs['data-relation-layer']==='true');
@@ -352,6 +354,20 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
   {type:'action-result',at:at(380),action:'observe_video',actionRef:oldAction,result:'visual-read-verified'},thoughtMarker(newThought,at(5),oldThought)]}]);
  const newMarker=find('instant-history-'+newThought);
  assert.ok(newMarker);
+ const outside=ids['life-panorama-outside'];
+ assert.equal(find('instant-history-'+oldThought),undefined,'historical neighbor is not mounted by default');
+ assert.equal(find('transition-'+oldThought+'-'+newThought),undefined);
+ assert.equal(find('flow-'+oldThought+'-'+oldAction),undefined);
+ assert.ok(!chart.querySelectorAll('[data-pan-key]').some(e=>e.attrs['data-pan-boundary']));
+ assert.ok(!historyCalls.includes(oldThought),'default view does not read external thought bodies');
+ ids['life-panorama-context'].listeners.click();
+ assert.equal(find('transition-'+oldThought+'-'+newThought),undefined,'context control does not override time scope');
+ ids['life-panorama-context'].listeners.click();
+ // The original story still reaches exact history without showing every branch.
+ chart.listeners.click({target:{closest:()=>newMarker}});
+ assert.match(ids['life-panorama-detail-content'].textContent,/超过当前窗口的原始手账/);
+ ids['life-panorama-detail-dialog'].close();
+ outside.listeners.click();assert.equal(outside.attrs['aria-pressed'],'true');
  const priorMarker=find('instant-history-'+oldThought);
  assert.equal(priorMarker?.attrs['data-pan-boundary'],'before','preloaded prior thought remains an actual boundary endpoint');
  await new Promise(setImmediate);hover('instant-history-'+oldThought);assert.match(tip.textContent,/跨范围原始想法正文/);blur();assert.match(find('instant-history-'+oldThought).textContent,/跨范围原始想法正文/);
@@ -377,6 +393,53 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  content.querySelector('.life-panorama-detail-journal').listeners.click();
  assert.equal(ids['life-panorama-cursor'].max,'30');assert.equal(ui.isSelected(oldRow.at),true);assert.equal(journalFocused,true);
  assert.equal(modal.open,false);
+ outside.listeners.click();assert.equal(outside.attrs['aria-pressed'],'false');
+ ids['life-panorama-now'].listeners.click();
+ assert.equal(find('instant-history-'+oldThought),undefined);
+ // Long-term tracks stay visible, but a week-old version must not pull in
+ // its historical action fan or connect the clipped left edge to current events.
+ buttons[1].listeners.click();
+ const weekRef='d'.repeat(16),weekInstant='8'.repeat(16),weekAction='9'.repeat(16),weekRecentAction='a'.repeat(16);
+ const oldAt=at(7*24*60-10);
+ ui.setThoughts([{id:'week',ref:weekRef,createdAt:oldAt,updatedAt:oldAt,text:'长期想法仍有效'}],instant);
+ const oldChoice={id:'week-action',at:oldAt+3000,type:'life-visual',title:'一周前的行为',actionRef:weekAction};
+ const oldFan=Array.from({length:12},(_,i)=>({id:'week-fan-'+i,at:oldAt+10000+i*1000,type:'life-visual',title:'历史行为 '+i,actionRef:(100+i).toString(16).padStart(16,'0')}));
+ const oldReleasedRef='f'.repeat(16),freshRef='b'.repeat(16),freshChoice={id:'fresh-action',at:at(2)+500,type:'life-visual',title:'当天即时关联',actionRef:freshRef};
+ const recentChoice={id:'new-action',at:at(3)+500,type:'life-visual',title:'今天的行为',actionRef:weekRecentAction};
+ ui.setDiary([oldChoice,...oldFan,recentChoice,freshChoice]);
+ ui.setFlow([{steps:[lifecycle('retained',oldAt),accepted(oldReleasedRef,oldAt+500),accepted(weekInstant,at(7),{semanticRetainedRef:weekRef}),
+   {type:'context-evidence',kind:'instant-thought',code:'released',instantRef:oldReleasedRef,at:at(5)},
+   ...choose(weekInstant,weekAction,oldAt+2500,{thoughtLink:'retained',retainedRef:weekRef}),
+   ...oldFan.flatMap(row=>choose(weekInstant,row.actionRef,row.at-500,{thoughtLink:'retained',retainedRef:weekRef})),
+   ...choose(weekInstant,weekRecentAction,at(3),{thoughtLink:'retained',retainedRef:weekRef}),
+   ...choose(weekInstant,freshRef,at(2),{thoughtLink:'instant'})]}]);
+ assert.ok(find('retained-week'),'old still-retained thought track remains visible');
+ assert.ok(find('instant-history-'+weekInstant));
+ assert.equal(find('instant-history-'+oldReleasedRef),undefined);
+ assert.ok(find('instant-release-'+oldReleasedRef),'a real in-window release survives cropping its original thought');
+ assert.match(chart.textContent,/今天的行为/);
+ assert.doesNotMatch(chart.textContent,/一周前的行为|历史行为/);
+ assert.ok(find('flow-'+weekInstant+'-'+freshRef),'fresh exact action remains visible');
+ const cleanHeight=chart.attrs.viewBox;
+ assert.equal(chart.querySelectorAll('[data-pan-key]').filter(e=>e.dataset.panKey.startsWith('flow-')&&e.attrs.visibility==='visible').length,1,'historical fan does not contribute a single default line');
+ assert.equal(find('retained-source-'+weekRef+'-'+weekInstant),undefined);
+ assert.equal(find('flow-'+weekRef+'-'+weekRecentAction),undefined);
+ hover('retained-week');assert.equal(find('flow-'+weekRef+'-'+weekRecentAction),undefined);blur();
+ outside.listeners.click();
+ assert.ok(find('retained-source-'+weekRef+'-'+weekInstant));
+ assert.ok(find('flow-'+weekRef+'-'+weekRecentAction));
+ assert.ok(chart.querySelectorAll('[data-pan-key]').some(e=>e.attrs['aria-label']?.includes('一周前的行为')&&e.attrs['data-pan-boundary']==='before'));
+ outside.listeners.click();
+ assert.equal(find('flow-'+weekRef+'-'+weekRecentAction),undefined);
+ assert.ok(!chart.querySelectorAll('[data-pan-key]').some(e=>e.attrs['data-pan-boundary']));
+ assert.equal(chart.attrs.viewBox,cleanHeight,'closing the scope restores the compact layout');
+ // Widening the chart genuinely includes the original timestamps.
+ buttons[3].listeners.click();
+ assert.ok(find('retained-source-'+weekRef+'-'+weekInstant));
+ assert.ok(find('flow-'+weekRef+'-'+weekRecentAction));
+ buttons[0].listeners.click();ids['life-panorama-now'].listeners.click();
+ // Restore the original scenario for the remaining navigation tests.
+ ui.setThoughts(retained,instant);ui.setFlow([]);ui.setDiary([...journalRows,oldRow]);ui.jump(oldRow.at);
  const scrub=ids['life-panorama-cursor'],nowButton=ids['life-panorama-now'];
  const range=()=>ids['life-panorama-range-label'].textContent;
  let historicalRange=range();
@@ -493,7 +556,7 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  ui.setThoughts(retained,instant);hover('retained-r');ui.setThoughts([]);assert.equal(tip.hidden,true);assert.equal(tip.textContent,'');assert.doesNotMatch(chart.textContent,/当前版本/);assert.doesNotMatch(history.textContent,/当前版本/)
  ui.setMood(null);ui.setDiary(null);assert.match(ids['life-panorama-snapshot-action'].textContent,/暂不可读/);assert.equal(ui.journalVisible(at(60)),false)
  assert.ok(maxHistoryConcurrent<=4,'chart and story share bounded in-flight calls');
- ui.clear();assert.match(ids['life-panorama-status'].textContent,/等待真实记录/);assert.equal(history.hidden,true);assert.ok(filters>0)
+ outside.listeners.click();ui.clear();assert.equal(outside.attrs['aria-pressed'],'false');assert.match(ids['life-panorama-status'].textContent,/等待真实记录/);assert.equal(history.hidden,true);assert.ok(filters>0)
 })
 
 test('flow projects historical nodes and explicit linked receipts without private prose',()=>{

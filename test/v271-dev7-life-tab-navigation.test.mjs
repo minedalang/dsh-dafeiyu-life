@@ -38,7 +38,7 @@ test('clicking real Life tab runs the production switchTab path and reveals its 
     dataset:{tab:t},attributes:{},setAttribute(name,value){this.attributes[name]=value},
     addEventListener(name,fn){this[name]=fn}
   }]))
-  const loads=[],urls=[],liveUpdates=[],coverageResets=[],panoramaResets=[],intentResets=[]
+  const loads=[],urls=[],liveUpdates=[],coverageResets=[],panoramaResets=[],intentResets=[],attentionResets=[]
   const document={
     querySelector(selector){return buttons[selector.match(/data-tab="([^"]+)"/)?.[1]]||null},
     querySelectorAll(selector){assert.equal(selector,'[data-tab]');return Object.values(buttons)}
@@ -52,6 +52,7 @@ test('clicking real Life tab runs the production switchTab path and reveals its 
     'const loadRuntimeControls=()=>{loads.push("runtime-controls");return Promise.resolve()}',
     'const syncSharedLifeBanner=()=>{liveUpdates.push("banner")}',
     'let lifeInnerRead=0;const renderLifeInnerThoughts=()=>{};const renderLifeInnerReceipt=()=>{};const renderLifeChoiceCoverage=v=>{coverageResets.push(v)}',
+    'const clearLifeAttention=status=>attentionResets.push(status)',
     'const lifePanorama={clear:()=>panoramaResets.push(true)};const renderLifeThoughtFlow=rows=>{assert.equal(rows.length,0)};const renderLifeOwnerIntent=(rows,loading)=>intentResets.push(rows.length,loading)',
     'const reconcileVisibleLife=()=>{liveUpdates.push("live-sync");return Promise.resolve()}',
     'const restoreWizardControls=()=>{loads.push("restore-wizard")}',
@@ -63,7 +64,7 @@ test('clicking real Life tab runs the production switchTab path and reveals its 
     'const run=fn=>fn()',
     switchTabSource,"onboarding={ok:true,welcomeCompleted:true,requiredReady:true,localMemoryReady:true,capabilities:{ok:true,available:true,active:{platform:true,autonomous:true,persona:true,automaticMemory:true,bridge:true},requested:{platform:true,autonomous:true,persona:true,automaticMemory:true,bridge:true},revision:0,restartRequired:false}}",registration[0]
   ].join('\n'),{
-    panels,document,loads,liveUpdates,coverageResets,panoramaResets,intentResets,URL,AbortController,setTimeout,assert,
+    panels,document,loads,liveUpdates,coverageResets,panoramaResets,intentResets,attentionResets,URL,AbortController,setTimeout,assert,
     location:{href:'http://localhost/manage?tab=home'},
     history:{state:null,replaceState(_state,_title,url){urls.push(String(url))}}
   })
@@ -83,9 +84,12 @@ test('clicking real Life tab runs the production switchTab path and reveals its 
   buttons.life.click()
   assert.equal(panels['panel-life-agent'].hidden,true)
   assert.equal(panels['panel-life'].hidden,false)
+  assert.deepEqual(attentionResets,['正在读取自主关注…'],'enter memory clears the prior attention scope')
+  assert.deepEqual(panoramaResets,[true,true],'leaving Life clears the panorama view including its toggles')
   buttons.models.click();buttons.life.click();await new Promise(r=>setTimeout(r,90));
   assert.equal(loads.filter(x=>x==='models').length,0,'superseded page must not start its loader');
   assert.equal(loads.filter(x=>x==='life').length,1,'only last navigation dispatches');
+  assert.deepEqual(attentionResets,['正在读取自主关注…','尚未读取','正在读取自主关注…'],'leave and reenter memory resets scoped attention')
 })
 
 test('direct Life link accepts same registered route and is not removed by the onboarding guard',()=>{
