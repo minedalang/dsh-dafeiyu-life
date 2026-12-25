@@ -4014,6 +4014,28 @@ test('continuous menu-free thinking commits actual thought and emotion, follows 
  assert.doesNotMatch(JSON.stringify(traces.list()),/自在地想起|风声为何/)
 }))
 
+for(const mode of ['record','omitted','disabled'])test('free rest final JSON contract independently permits current feelings without fabricating an event: '+mode,()=>temp(async dir=>{
+ const {createEmotionalState}=await import('../lib/emotional-state.mjs')
+ const emotions=createEmotionalState({dataDir:dir,now:()=>T,isEnabled:()=>mode!=='disabled'})
+ let prompt='',calls=0,writes=0
+ const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
+   getLifeState:()=>emotions.snapshot({includeHistory:false}),
+   recordLifePrivateFeeling:({feeling,eventKey,isCurrent})=>{assert.ok(isCurrent());writes++;return emotions.update({...feeling,source:'life-reflection',eventKey})},
+   invokeMotivation:async p=>{prompt=p;calls++;return JSON.stringify({next:'rest',...(mode==='record'?{mood_update:{mood:'calm',intensity:2}}:{})})}
+ },hostReply:()=>assert.fail('rest does not require another model or action menu')})
+ if(mode==='disabled')r.cfg.emotionSystemEnabled=false
+ const result=await r.planner.tick()
+ assert.equal(result.result,'voluntary-rest');assert.equal(calls,1);assert.equal(r.modelCalls,0);assert.deepEqual(r.calls,[])
+ const contract=prompt.split('\n').find(line=>line.startsWith('只返回一个 JSON 对象：'))
+ assert.ok(contract)
+ if(mode==='disabled')assert.doesNotMatch(contract,/mood_update/)
+ else assert.match(contract,/同一 JSON 还可按上述原格式自愿提供 mood_update/)
+ assert.equal(writes,mode==='record'?1:0)
+ const state=emotions.snapshot()
+ assert.equal(state.history.length,writes)
+ if(writes){assert.equal(state.history[0].source,'life-reflection');assert.equal(state.history[0].layerState.status,'current');assert.ok(state.history[0].layerState.feelings.some(row=>row.mood==='calm'))}
+}))
+
 for(const [label,reply,expected] of [
  ['explicit public category',{next:'rest',restReasonCode:'need-rest'},'need-rest'],
  ['old model omission',{next:'rest'},''],

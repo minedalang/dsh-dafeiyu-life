@@ -227,6 +227,8 @@ for(const variant of ['quiet','mixed','disabled','revoked','omitted','invalid'])
  if(variant!=='revoked')assert.equal(result.result,'inner-life-considered',JSON.stringify(result))
  assert.equal(writes,['quiet','mixed'].includes(variant)?1:0)
  if(writes)assert.equal(emotion.snapshot().history[0].mood,'irritated')
+ const contract=prompts[0].split('\n').find(line=>line.startsWith('只返回一个纯 JSON 对象'))
+ assert.ok(contract);if(variant==='disabled')assert.doesNotMatch(contract,/mood_update/);else assert.match(contract,/本轮原可选 mood_update/)
  assert.equal(prompts.length,variant==='mixed'?2:1)
 })
 
@@ -280,7 +282,7 @@ test('declined idle opportunity is durable and distinct from sends; original rhy
 for(const lane of ['ordinary','local'])for(const variant of ['record','omitted','invalid','revoked','disabled','invalid-action'])test('same ordinary decision may voluntarily record current feelings before executing its action: '+lane+'/'+variant,async t=>{
  const dir=temp(t),emotion=createEmotionalState({dataDir:dir,now:()=>clock}),events=[]
  const cfg={masterEnabled:true,lifeAgentMode:'active',autonomousPlannerEnabled:true,ownerSpontaneousChatEnabled:true,autonomousPlannerDailyLimit:6,autonomousPlannerMinutes:5,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24,mainSessionMemoryEnabled:true,emotionSystemEnabled:variant!=='disabled'}
- const local=lane==='local';let generation=3,calls=0,writes=0,contacts=0
+ const local=lane==='local';let generation=3,calls=0,writes=0,contacts=0,capturedPrompt=''
  const thoughts=[{id:'thought1',text:'自主生活中的想法',createdAt:clock-100,updatedAt:clock-100}]
  const planner=createAutonomousPlanner({dataDir:dir,now:()=>clock,getConfig:()=>cfg,getLifeAccountTag:()=>scope,getLifeAccountGeneration:()=>generation,
   isLocalOwnerMode:()=>local,getLocalOwnerScope:()=>scope,isLocalOwnerSessionCurrent:s=>s===scope,
@@ -290,11 +292,13 @@ for(const lane of ['ordinary','local'])for(const variant of ['record','omitted',
   getOwnerChatReadiness:()=>({eligible:true,mainAvailable:true,idleEligible:true,idleSourceKey:key}),
   recordLifePrivateFeeling:({feeling,eventKey,isCurrent})=>{assert.equal(isCurrent(),true);writes++;events.push('feeling');return emotion.update({...feeling,eventKey,source:'life-reflection'})},
   runOwnerChat:async()=>{contacts++;events.push('contact');return {ok:true,queued:true,delivered:false}},
-  invokeModel:async prompt=>{calls++;if(variant==='disabled')assert.doesNotMatch(prompt,/【可选当前模拟感受】/);else assert.match(prompt,/【可选当前模拟感受】/)
+  invokeModel:async prompt=>{calls++;capturedPrompt=prompt;if(variant==='disabled')assert.doesNotMatch(prompt,/【可选当前模拟感受】/);else assert.match(prompt,/【可选当前模拟感受】/)
    if(variant==='revoked')generation++
    return JSON.stringify({action:variant==='invalid-action'?'unknown':'talk_to_owner',id:'owner-idle',...(variant==='omitted'||variant==='disabled'?{}:{mood_update:{mood:'curious',intensity:variant==='invalid'?99:2}})})
   },reflectionStatus:()=>({canAutoReflect:false,pending:0}),executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
  const result=await planner.tick()
+ const contract=capturedPrompt.split('\n').find(line=>line.startsWith(local?'只返回一个完整 JSON 对象':'只返回一个纯 JSON 对象'))
+ assert.ok(contract);if(variant==='disabled')assert.doesNotMatch(contract,/mood_update/);else assert.match(contract,/本轮原可选 mood_update/)
  assert.equal(calls,1,JSON.stringify(result));assert.equal(writes,variant==='record'?1:0,JSON.stringify(result))
  assert.equal(contacts,['revoked','invalid-action'].includes(variant)?0:1,JSON.stringify(result))
  if(variant==='record'){assert.deepEqual(events,['feeling','contact']);assert.equal(emotion.snapshot().history[0].mood,'curious')}

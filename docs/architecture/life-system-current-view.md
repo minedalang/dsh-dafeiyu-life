@@ -1372,7 +1372,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   ownerChoice164 -.->|原精确渠道选择| ownerPrivate166
   ownerPrivate166 -.->|仅自愿提议，非原账本| ownerMain164
   ownerPrivate166 -.->|原回读验证及回执| ownerDm164
-  lifeFeeling166["普通 Life／本地方向／独处／交流：同次可选 mood_update → 现有情绪账本；未知反应不机械映射"]
+  lifeFeeling166["自由意愿／普通 Life／本地方向／独处／交流：原返回说明可选 mood_update → 现有情绪账本；未知反应不机械映射"]
   ownerPrivate166 -.-> lifeFeeling166
 %% @code ownerPrivate166 | lib/autonomous-planner.mjs | const ownerSelfContext=
 %% @code ownerPrivate166 | lib/owner-contact-expression.mjs | export function parseOwnerContactExpression
@@ -2643,7 +2643,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   ownerChoice164 -.->|原精确渠道选择| ownerPrivate166
   ownerPrivate166 -.->|仅自愿提议，非原账本| ownerMain164
   ownerPrivate166 -.->|原回读验证及回执| ownerDm164
-  lifeFeeling166["普通 Life／本地方向／独处／交流：同次可选 mood_update → 现有情绪账本；未知反应不机械映射"]
+  lifeFeeling166["自由意愿／普通 Life／本地方向／独处／交流：原返回说明可选 mood_update → 现有情绪账本；未知反应不机械映射"]
   ownerPrivate166 -.-> lifeFeeling166
 %% @code ownerPrivate166 | lib/autonomous-planner.mjs | const ownerSelfContext=
 %% @code ownerPrivate166 | lib/owner-contact-expression.mjs | export function parseOwnerContactExpression
@@ -4065,7 +4065,7 @@ scopedWatch134 --> outbox
   ownerChoice164 -.->|原精确渠道选择| ownerPrivate166
   ownerPrivate166 -.->|仅自愿提议，非原账本| ownerMain164
   ownerPrivate166 -.->|原回读验证及回执| ownerDm164
-  lifeFeeling166["普通 Life／本地方向／独处／交流：同次可选 mood_update → 现有情绪账本；未知反应不机械映射"]
+  lifeFeeling166["自由意愿／普通 Life／本地方向／独处／交流：原返回说明可选 mood_update → 现有情绪账本；未知反应不机械映射"]
   ownerPrivate166 -.-> lifeFeeling166
 %% @code ownerPrivate166 | lib/autonomous-planner.mjs | const ownerSelfContext=
 %% @code ownerPrivate166 | lib/owner-contact-expression.mjs | export function parseOwnerContactExpression
@@ -5350,7 +5350,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   ownerChoice164 -.->|原精确渠道选择| ownerPrivate166
   ownerPrivate166 -.->|仅自愿提议，非原账本| ownerMain164
   ownerPrivate166 -.->|原回读验证及回执| ownerDm164
-  lifeFeeling166["普通 Life／本地方向／独处／交流：同次可选 mood_update → 现有情绪账本；未知反应不机械映射"]
+  lifeFeeling166["自由意愿／普通 Life／本地方向／独处／交流：原返回说明可选 mood_update → 现有情绪账本；未知反应不机械映射"]
   ownerPrivate166 -.-> lifeFeeling166
 %% @code ownerPrivate166 | lib/autonomous-planner.mjs | const ownerSelfContext=
 %% @code ownerPrivate166 | lib/owner-contact-expression.mjs | export function parseOwnerContactExpression
