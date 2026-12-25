@@ -747,3 +747,22 @@ test('local mixed free-thinking explicitly deepens without selecting an outside 
  assert.equal(result.result,'inner-life-considered',JSON.stringify(result));assert.equal(free,1);assert.equal(privateCalls,2)
  assert.equal(x.ownerCalls,0);assert.equal(x.planner.status().lifeRuns,3)
 })
+
+
+test('local menu-free private stage receives the existing owner relationship projection, without owner contact or deep private reads',async t=>{
+ let calls=0
+ const last='2026-12-10T09:20:00.000Z',context={lastIdleConsiderationAt:last,unverifiedNotifications:2}
+ const x=plannerFixture(t,{ready:()=>({eligible:true,idleEligible:true,idleSourceKey:SCOPE+':idle:2026-12-11',channelContext:context}),extra:{
+  getLocalInnerExperiences:()=>null,
+  invokeMotivation:async p=>{
+   calls++;assert.match(p,/【已知主人交流概况】/);assert.ok(p.includes(last))
+   assert.ok(p.indexOf(last)<p.indexOf('【自主思考接续】'))
+   assert.doesNotMatch(p,/owner-idle|talk_to_owner/)
+   return '{"next":"rest"}'
+  }
+ },answer:()=>assert.fail('free rest has no menu')})
+ const result=await x.planner.tick()
+ assert.equal(result.result,'voluntary-rest');assert.equal(calls,1);assert.equal(x.ownerCalls,0);assert.equal(x.modelCalls,0)
+ assert.equal(x.planner.status().lifeRuns,1)
+ assert.doesNotMatch(JSON.stringify(x.traces),new RegExp(last.replaceAll('.','\\.')))
+})

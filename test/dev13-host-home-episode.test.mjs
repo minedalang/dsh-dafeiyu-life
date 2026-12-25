@@ -3485,6 +3485,8 @@ for(const scenario of ['verified','failed-receipt','skipped-without-proof','mode
 
 test('intention-first terminal verified video can have a final private thought without another action choice',()=>temp(async dir=>{
  let r,motivationCalls=0,actions=0
+ const {createEmotionalState}=await import('../lib/emotional-state.mjs')
+ const emotions=createEmotionalState({dataDir:dir,now:()=>T})
  const note='纸飞机越过一张木桌后落下',terminal='那一刻让我想起自己以前的好奇心',long='愿意慢慢了解纸飞机与生活中的空气流动'
  r=rig(dir,{native:true,thoughtSupport:true,visual:{...validVisual,perceptionHandoff:{video:{...validVisual.perceptionHandoff.video,modelDescription:note}}},
   // The fixture commits the genuine visual receipt before simulating an
@@ -3495,10 +3497,18 @@ test('intention-first terminal verified video can have a final private thought w
    const ep=data.intentions.find(x=>x.id===id);ep.status='completed';ep.episodeStatus='completed'
    writeFileSync(file,JSON.stringify(data)+'\n')
   },
-  searchMemory:{invokeMotivation:async p=>{
-   motivationCalls++;if(p.includes(note)){assert.ok(r.store.hasVerifiedVideoVisual(BV,scope));return JSON.stringify({current_thought:terminal,intention_updates:[{op:'retain',text:long}]})}
-   return '{}'
-  }},
+  searchMemory:{getLifeState:()=>emotions.snapshot({includeHistory:false}),
+   recordLifePrivateFeeling:({feeling,eventKey,isCurrent})=>{assert.ok(isCurrent());return emotions.update({...feeling,source:'life-reflection',eventKey})},
+   invokeMotivation:async p=>{
+    motivationCalls++;if(p.includes(note)){
+     assert.ok(r.store.hasVerifiedVideoVisual(BV,scope))
+     const fresh=JSON.parse(p.split('不可由此推断真实交流结果。')[1].split('\n')[0])
+     assert.equal(fresh.verifiedExperience.kind,'visual-observation');assert.ok(fresh.visual.notes.includes(note))
+     assert.match(p,/当前没有预留紧接着的动作菜单/)
+     return JSON.stringify({current_thought:terminal,intention_updates:[{op:'retain',text:long}],mood_update:{mood:'curious',intensity:2}})
+    }
+    return '{}'
+   }},
   primaryChoice:()=>({action:'browse_home'}),
   onContinuationPrompt:(_p,_a,id)=>{actions++;assert.ok(actions<=2,'a closed Episode cannot offer another action');return actions===1?{action:'inspect_exploration',id,bvid:BV}:{action:'observe_video',id,bvid:BV,viewDepth:'standard'}}
  })
@@ -3507,6 +3517,7 @@ test('intention-first terminal verified video can have a final private thought w
  assert.ok(result.continuation.episodeCompleted);assert.equal(actions,2);assert.equal(motivationCalls,4);assert.equal(result.thoughtReceipt.status,'saved');assert.deepEqual(r.store.retainedThoughts(scope).map(r=>r.text),[long]) // initial intention, verified home, metadata, terminal visual
  assert.equal(r.planner.inspectInstantThought().text,terminal);assert.equal(r.planner.inspectInstantThought().phase,'experience')
  assert.equal(r.events.status().videoStartsToday,1)
+ assert.equal(emotions.snapshot().history.length,1);assert.equal(emotions.snapshot().history[0].mood,'curious')
 }))
 
 for(const mode of ['verified','unknown'])test('intention-first can think after a fully verified write bundle but never treats an uncertain child as success: '+mode,()=>temp(async dir=>{
@@ -3517,7 +3528,17 @@ for(const mode of ['verified','unknown'])test('intention-first can think after a
  writer.cancelBundle=()=>{}
  r=rig(dir,{native:true,thoughtSupport:true,visual:{...validVisual,perceptionHandoff:{video:{...validVisual.perceptionHandoff.video,modelDescription:note}}},searchMemory:{
   getLifePublicWriteVoice:()=> '同一角色',executeLifeWrite:writer,startLifeWriteBundle:(...a)=>r.store.startWriteBundle(...a),recordLifeWriteBundleChild:(...a)=>r.store.recordWriteBundleChild(...a),
-  invokeMotivation:async p=>{freeCalls++;if(!p.includes('"actions":["collect_video","comment_video"]'))return '{}';terminalCalls++;assert.equal(writes,2);assert.match(p,/verified-public-action/);return JSON.stringify({current_thought:terminal})}
+  invokeMotivation:async p=>{
+   freeCalls++;if(!p.includes('"actions":["collect_video","comment_video"]'))return '{}'
+   terminalCalls++;assert.equal(writes,2);assert.match(p,/当前没有预留紧接着的动作菜单/)
+   const fresh=JSON.parse(p.split('不可由此推断真实交流结果。')[1].split('\n')[0])
+   assert.equal(fresh.verifiedExperience.kind,'verified-public-action')
+   assert.equal(fresh.visual,undefined,'cached visual is not a fresh write experience')
+   assert.equal(fresh.discussion,undefined)
+   const background=JSON.parse(p.split('不是刚才的新观察）：')[1].split('\n')[0])
+   assert.ok(background.priorVisualObservation.notes.includes(note))
+   return JSON.stringify({current_thought:terminal})
+  }
  },hostReply:(p,max,n)=>{
   if(p.startsWith('【Life 独立公开措辞】'))return JSON.stringify({parameters:[{action:'collect_video',folderTitle:'纸飞机'},{action:'comment_video',text:'这些细节真有意思'}]})
   if(n===0)return '{"action":"browse_home"}'
@@ -4606,4 +4627,68 @@ for(const lane of ['ordinary','episode'])for(const mode of ['revise','release','
   else {assert.equal(rows[0].id,oldId);assert.equal(rows[0].text,mode==='unchanged'?old:next)}
   for(const text of [old,next,fragment,oldSummary,newSummary])assert.ok(!JSON.stringify([publicQueries,result,r.planner.status()]).includes(text))
  }finally{gateway.close()}
+}))
+
+
+test('menu-free cognition sees actual last feeling time before directions and independently settles both private sidecars before choosing ordinary life',()=>temp(async dir=>{
+ const {createEmotionalState}=await import('../lib/emotional-state.mjs')
+ let clock=T-3*86400000,calls=0
+ const emotions=createEmotionalState({dataDir:dir,now:()=>clock})
+ assert.ok(emotions.update({mood:'warm',intensity:2,source:'life-reflection',eventKey:'a'.repeat(32)}).ok)
+ const previousAt=new Date(clock).toISOString();clock=T
+ const long='以后想留意不同的自然声音'
+ const r=rig(dir,{native:true,thoughtSupport:true,now:()=>clock,primary:'skip',searchMemory:{
+  getLifeState:()=>emotions.snapshot({includeHistory:false}),
+  recordLifePrivateFeeling:({feeling,eventKey,isCurrent})=>{assert.ok(isCurrent());return emotions.update({...feeling,eventKey,source:'life-reflection'})},
+  invokeMotivation:async p=>{
+   calls++;assert.ok(p.includes('上次实际情绪账本更新时间：'+(calls===1?previousAt:new Date(T).toISOString())))
+   assert.ok(p.includes('距本轮 '+(calls===1?4320:6)+' 分钟'))
+   assert.ok(p.indexOf('【先理解自己】')<p.indexOf('本轮已有生活候选初次筛选'))
+   assert.ok(p.indexOf('mood_update')<p.indexOf('【自主思考接续】'))
+   if(calls===1)return JSON.stringify({next:'choose_life',mood_update:{mood:'curious',intensity:2},intention_updates:[{op:'retain',text:long}]})
+   assert.ok(p.includes(long));return JSON.stringify({next:'rest'})
+  }
+ },hostReply:p=>{
+  assert.ok(p.includes(long));assert.match(p,/"mood":"curious"/)
+  return '{"action":"skip"}'
+ }})
+ const first=await r.planner.tick({force:true})
+ assert.equal(first.result,'voluntary-rest');assert.equal(first.thoughtReceipt.status,'saved')
+ assert.equal(r.modelCalls,1);assert.equal(r.planner.status().lifeRuns,2)
+ assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),[long]);assert.equal(emotions.snapshot().history.length,2)
+ clock+=6*60_000
+ const second=await r.planner.tick({force:true})
+ assert.equal(second.result,'voluntary-rest');assert.equal(calls,2);assert.equal(r.modelCalls,1)
+ assert.equal(emotions.snapshot().history.length,2,'omission is not another emotion event')
+ assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),[long]);assert.equal(r.planner.status().lifeRuns,3)
+}))
+
+
+test('continuing private thought reuses the same actual experience, not a second observation or automatically repeated feeling',()=>temp(async dir=>{
+ const {createEmotionalState}=await import('../lib/emotional-state.mjs')
+ const emotions=createEmotionalState({dataDir:dir,now:()=>T})
+ const note='叶片在一阵风中轻轻晃动',idea='愿意以后仔细留意自然里的小变化'
+ let experienceCalls=0
+ const r=rig(dir,{native:true,thoughtSupport:true,visual:{...validVisual,perceptionHandoff:{video:{...validVisual.perceptionHandoff.video,modelDescription:note}}},
+  primaryChoice:()=>({action:'browse_home'}),searchMemory:{
+   getLifeState:()=>emotions.snapshot({includeHistory:false}),
+   recordLifePrivateFeeling:({feeling,eventKey,isCurrent})=>{assert.ok(isCurrent());return emotions.update({...feeling,source:'life-reflection',eventKey})},
+   invokeMotivation:async p=>{
+    if(!p.includes(note))return '{"next":"choose_life"}'
+    experienceCalls++
+    if(experienceCalls===1){
+     assert.doesNotMatch(p,/不是又发生了一次/)
+     return JSON.stringify({next:'think',mood_update:{mood:'calm',intensity:2},intention_updates:[{op:'retain',text:idea}]})
+    }
+    assert.equal(experienceCalls,2);assert.match(p,/不是又发生了一次/);assert.ok(p.includes(idea))
+    assert.match(p,/"mood":"calm"/)
+    return '{"next":"rest"}'
+   }
+  }})
+ const result=await r.planner.tick({force:true})
+ assert.equal(experienceCalls,2);assert.equal(result.continuation.reason,'fish-chose-rest')
+ assert.equal(r.calls.filter(x=>x==='visual').length,1);assert.equal(r.modelCalls,3)
+ assert.equal(emotions.snapshot().history.length,1)
+ assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),[idea])
+ assert.equal(r.planner.status().lifeRuns,8)
 }))
