@@ -1,8 +1,8 @@
 # 大肥鱼 · 未来版本路线图
 
-**当前正式开发交付 2.8.7-dev.7** · [本地工作台与跨题练习](architecture/2.8.7-workbench.md) · [版本亮点](release/RELEASE_NOTES_v2.8.7.md) · [使用与升级](release/2.8.7-user-upgrade-guide.md) · [开发总账](release/2.8.7-development-scope.md#本地作品与跨题练习正式开发交付) · [验收清单](release/2.8.7-release-checklist.md)
+**当前正式开发交付 2.8.7-dev.8** · [本地工作台与跨题练习](architecture/2.8.7-workbench.md) · [版本亮点](release/RELEASE_NOTES_v2.8.7.md) · [使用与升级](release/2.8.7-user-upgrade-guide.md) · [开发总账](release/2.8.7-development-scope.md#恢复文档与本地生活可靠性正式开发交付) · [验收清单](release/2.8.7-release-checklist.md)
 
-本次交付可安装验收。文字和画布分别授权，支持跨次读回、复盘和恢复。下一阶段要验证跨日自然度、实际送达和长时运行，再扩展独立作品管理与外部反馈。完整桌宠客户端和新平台独立规划。正式发行仍待签认，releaseReady:false。
+本次交付恢复面向普通用户的战略转向、体验入口、容量变化和待完成清单；在原工作台权限及模型路线上修复私稿撤权与故障识别，跨日续作、想法与感受关联、大容量合成验证通过。下一阶段优先实机跨日自然度、真实送达、低内存及长时运行，再扩展独立作品管理与外部反馈。独立 DSH 桌宠插件与新平台仍在规划。正式发行仍待签认，releaseReady:false。
 
 ## 历史记录
 

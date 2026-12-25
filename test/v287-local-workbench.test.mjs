@@ -62,7 +62,10 @@ test('invalid work, forged evidence, stale grants, damaged objects and foreign p
  assert.ok(w.offer(scope).save({...draft,useMethodFrom:7},live).ok)
  assert.equal(read().works[0].latest.appliedMethod,undefined)
  const dir=join(stateDir,'local-workbench',scope),head=JSON.parse(readFileSync(join(dir,'index.json'))).heads.text
+ const offered=w.offer(scope)
+ assert.equal(offered.current(),true)
  writeFileSync(join(dir,head+'.json'),'{}')
+ assert.equal(offered.current(),false,'same index cannot authorize dispatch of damaged draft')
  assert.equal(read().works[0].unreadable,true)
  assert.doesNotMatch(w.offer(scope).prompt,/kind=text/)
  assert.match(w.offer(scope).prompt,/kind=drawing/)
@@ -122,4 +125,33 @@ test('restore is limited to the verified recent chain and does not replay a feel
  assert.equal(read().works[0].latest.restoredFrom,3)
  assert.equal(read().works[0].latest.mood,undefined)
  assert.equal(read().works[0].earlier[0].mood.mood,'warm')
+})
+
+test('management projection joins only live current-scope thought and respects disabled emotion without changing saved work',async t=>{
+ const {w,stateDir,grant}=setup(t)
+ const {createLifeOpportunities,retainedThoughtReference}=await import('../lib/life-opportunities.mjs')
+ const ledger=createLifeOpportunities({stateDir,getCredential:()=>null,getAccountTag:()=>'',getThoughtScope:()=>scope})
+ const text='想多观察风和云'
+ assert.ok(ledger.updateThoughts({accountTag:scope,offered:[],updates:[{op:'retain',text}],isCurrent:live}).ok)
+ const item=ledger.retainedThoughts(scope)[0]
+ grant()
+ assert.ok(w.offer(scope,{withMood:true}).save(draft,live,{thoughtLink:'retained',retainedRef:retainedThoughtReference(scope,item.id)},{mood:'curious',intensity:2}).ok)
+ const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const start=source.indexOf("    if(path==='/api/bili-duty/local-workbench')"),end=source.indexOf('    const localThoughtAccess=',start)
+ const cfg={emotionSystemEnabled:true}
+ const handler=vm.runInNewContext('(async(path,req,res)=>{'+source.slice(start,end)+'})',{
+  explicitManagementIntent,localWorkbench:w,lifeOpportunities:ledger,retainedThoughtReference,
+  autonomousPlanner:{inspectLocalPractice:()=>null},refreshCfg:()=>{},localOwnerThoughtReadScope:()=>scope,
+  integrationAvailable:live,accountBinding:{generation:()=>1},localOwnerThoughtReadiness:s=>({localLifePlansRevision:s+'-rev'}),
+  cfg,isLocalLifeScope:live,sendJson:(_,status,body)=>({status,body})})
+ const read=async()=>{const r=await handler('/api/bili-duty/local-workbench',{method:'GET',headers:{host:'localhost','x-dafeiyu-management-intent':'1'},socket:{remoteAddress:'127.0.0.1'}})
+  assert.equal(r.status,200);return r.body.works[0].latest}
+ let version=await read()
+ assert.equal(version.thought,text);assert.equal(version.thoughtRef,undefined);assert.equal(version.mood.mood,'curious')
+ cfg.emotionSystemEnabled=false
+ assert.equal((await read()).mood,undefined)
+ assert.ok(ledger.updateThoughts({accountTag:scope,offered:[item],updates:[{op:'release',id:item.id}],isCurrent:live}).ok)
+ version=await read()
+ assert.equal(version.thought,undefined);assert.equal(version.thoughtRef,undefined);assert.equal(version.body,draft.body)
+ assert.equal(w.inspect(scope).works[0].latest.mood.mood,'curious','read projection never rewrites saved work')
 })

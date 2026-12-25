@@ -5632,11 +5632,11 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     const work=()=>{if(!stillCurrent()||standalone&&!standaloneMemoryModelReady())throw sessionIntegrationPaused();return invokeMemoryPromptRaw(promptText,maxChars,{standalone,route,consolidation,privateLife,onRoute:value=>{attemptedRoute=value}})}
     try{const output=standalone?await lifeResourceScheduler.runOwnerMemory(work,{waitMs:20_000}):await lifeResourceScheduler.run({lane:'background',resources:{model:1},waitMs:20_000},work)
       if(!stillCurrent())throw sessionIntegrationPaused()
-      modelInvocationJournal.record({scene:route,trigger:'memory',expectedScope,durationMs:Date.now()-start,
+      modelInvocationJournal.record({scene:route,trigger:'memory',expectedScope,durationMs:Date.now()-start,admitted:Boolean(attemptedRoute),
         provider:attemptedRoute?.provider||'',
         model:attemptedRoute?.model||'',reasoningEffort:attemptedRoute?attemptedRoute.reasoningEffort??null:undefined})
       return output
-    }catch(error){modelInvocationJournal.record({scene:route,trigger:'memory',expectedScope,durationMs:Date.now()-start,
+    }catch(error){modelInvocationJournal.record({scene:route,trigger:'memory',expectedScope,durationMs:Date.now()-start,admitted:Boolean(attemptedRoute),
         provider:attemptedRoute?.provider||'',
         model:attemptedRoute?.model||'',reasoningEffort:attemptedRoute?attemptedRoute.reasoningEffort??null:undefined,error});throw error}
   }

@@ -6,7 +6,8 @@ const readme=readFileSync(new URL('../README.md',import.meta.url),'utf8')
 const workflow=readFileSync(new URL('../docs/development-workflow.md',import.meta.url),'utf8')
 const interaction=readFileSync(new URL('../docs/architecture/interaction-permission-contract.md',import.meta.url),'utf8')
 const releasedVersion=readme.match(/最近正式版：(\d+\.\d+\.\d+)/)?.[1]
-const releaseHeading=readme.split(/\r?\n/).find(line=>line.startsWith('## 🆕 '+releasedVersion))
+const targetVersion=readme.match(/目标正式版：(\d+\.\d+\.\d+)/)?.[1]||releasedVersion
+const releaseHeading=readme.split(/\r?\n/).find(line=>line.startsWith('## 🆕 '+targetVersion))
 
 test('README is a complete user homepage, not just this release changelog',()=>{
   const headings=['## ✨ 鱼鱼能做什么',releaseHeading,'## 🚀 开始使用','## 🔒 让自由有边界','## 🌱 未来规划：让生活更有故事','## ❤️ 致谢']
@@ -23,7 +24,8 @@ test('README is a complete user homepage, not just this release changelog',()=>{
   // Official-version source is not proof that every channel has completed distribution.
   assert.ok(readme.includes('最近正式版：'+releasedVersion),
     'README identifies the latest published release independently of a development build')
-  assert.ok(readme.includes('docs/release/RELEASE_NOTES_v'+releasedVersion+'.md'))
+  assert.ok(readme.includes('docs/release/RELEASE_NOTES_v'+targetVersion+'.md'))
+  if(targetVersion!==releasedVersion)assert.match(readme,/目标正式版：[^\n]+尚未发行签认/)
   assert.doesNotMatch(readme,/当前源码：.*仍是测试版本|2\.8\.2 开发预览/)
   assert.match(readme,/以 GitHub Release、npm 和 DSHMarket 的实际版本为准/,
     'verify actual channel availability independently of source version')
@@ -41,7 +43,7 @@ test('AGENTS retains mandatory user README editorial rule',()=>{
 
 
 test('2.8.3 user-facing feature introduction is honest and uses a self-contained SVG',()=>{
- if(releasedVersion!=='2.8.3')return;
+ if(targetVersion!=='2.8.3')return;
  const title='## 🆕 2.8.3：从独立功能走向统一生活';assert.ok(readme.indexOf(title)>readme.indexOf('## ✨ 鱼鱼能做什么'));assert.ok(readme.indexOf(title)<readme.indexOf('## 🚀 开始使用'));
  assert.match(readme,/\[🆕 2\.8\.3 版本亮点\]\(#-283从独立功能走向统一生活\)/);for(const feature of ['神经回忆场升级','看得见的视频感知','深浅双层记忆','更自然的联想回忆','分层存储与自动备份'])assert.ok(readme.includes(feature),feature);
  assert.match(readme,/聊天时也可以按意愿补看尚未看清的公开视频片段；跨聊天场景的完整体验仍待实机验收/);assert.ok(readme.length<12000, 'README remains concise while showing real user-facing dialogue examples');

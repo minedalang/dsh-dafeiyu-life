@@ -129,3 +129,16 @@ test('dev.9 independent production scope allows verified local memory but cannot
  await s.router.recall('platform configured memory only',100,{consolidation:true,isCurrent:()=>Boolean(scope())});assert.equal(s.requests.at(-1).model,'reflect-model')
  s.setMode('autonomous-life');assert.equal(scope(),null)
 })
+
+
+test('standalone memory records actual route admission separately from pre-dispatch rejection',async()=>{
+ const s=setup();s.setStandalone(true);s.setMode('memory-foundation')
+ await assert.rejects(s.router.recall('revoked before dispatch',100,{isCurrent:()=>false}),/session-integration-paused/)
+ assert.equal(s.requests.length,0);assert.equal(s.journal.at(-1).admitted,false)
+ s.setFail(true)
+ await assert.rejects(s.router.recall('provider rejected',100),/fixture provider error/)
+ assert.equal(s.requests.length,1);assert.equal(s.journal.at(-1).admitted,true)
+ s.setFail(false);await s.router.recall('recovered',100)
+ assert.equal(s.journal.at(-1).admitted,true)
+ assert.equal(s.journal.at(-1).error,undefined)
+})

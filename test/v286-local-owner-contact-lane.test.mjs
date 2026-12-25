@@ -22,10 +22,10 @@ const baseConfig=()=>({masterEnabled:true,autonomousPlannerEnabled:true,lifeAgen
   ownerContactStartHour:0,ownerContactEndHour:24,ownerContactCooldownMinutes:1,ownerContactDailyLimit:0,
   mainSessionId:'owner-session'})
 
-function plannerFixture(t,{answer='{"action":"talk_to_owner","id":"owner-idle","reason":"想和主人聊聊"}',onModel=()=>{},ready=true,extra={}}={}){
-  const dir=temp();t.after(()=>rmSync(dir,{recursive:true,force:true}))
+function plannerFixture(t,{answer='{"action":"talk_to_owner","id":"owner-idle","reason":"想和主人聊聊"}',onModel=()=>{},ready=true,extra={},stateDir=null,startAt=NOW}={}){
+  const dir=stateDir||temp();if(!stateDir)t.after(()=>rmSync(dir,{recursive:true,force:true}))
   const cfg=baseConfig(),calls=[],traces=[]
-  let scope=SCOPE,generation=4,modelCalls=0,ownerCalls=0,clock=NOW
+  let scope=SCOPE,generation=4,modelCalls=0,ownerCalls=0,clock=startAt
   const ledger=createLifeOpportunities({stateDir:dir,getCredential:()=>null,getAccountTag:()=>'',getThoughtScope:()=>scope,now:()=>clock})
   const planner=createAutonomousPlanner({dataDir:dir,now:()=>clock,getConfig:()=>cfg,getTodos:()=>{throw Error('local-only lane must not read platform TODOs')},
     getLifeAccountTag:()=>scope,getLifeAccountGeneration:()=>generation,
@@ -910,6 +910,7 @@ test('private local practice reopens across planners, carries verified mood only
   const result=await x.planner.tick()
   assert.equal(x.ownerCalls,0);assert.equal(x.modelCalls,1)
   assert.doesNotMatch(JSON.stringify(x.traces),/练习甲|先想好结构/)
+  if(result.practiceReceipt?.ok)assert.deepEqual(x.traces.filter(row=>row.kind==='local-practice').map(row=>row.code),['considering','saved'])
   return result
  }
  const answer={action:'consider_inner_life',practice:{kind:'text',title:'练习甲',body:'一场小雨',method:'先想好结构'},mood_update:{mood:'curious',intensity:2}}
@@ -940,7 +941,98 @@ test('activity projection is scoped, transient and distinguishes no proposal fro
   x.cfg.ownerSpontaneousChatEnabled=false
   await x.planner.tick()
   assert.deepEqual(x.planner.inspectLocalPractice(SCOPE),{at:NOW,state:failed?'interrupted':'no-draft'})
+  assert.deepEqual(x.traces.filter(row=>row.kind==='local-practice').map(row=>row.code),['considering',failed?'interrupted':'no-draft'])
+  assert.ok(x.traces.findIndex(row=>row.kind==='local-practice'&&row.code!=='considering')<x.traces.findIndex(row=>row.finish),'terminal activity evidence precedes trace finish')
   x.setGeneration(6)
   assert.equal(x.planner.inspectLocalPractice(SCOPE),null)
  }
+})
+
+
+test('revoked workbench response cannot turn a scope interruption into model backoff',async t=>{
+ const {createLifeWorkbench}=await import('../lib/life-workbench.mjs')
+ const stateDir=temp();t.after(()=>rmSync(stateDir,{recursive:true,force:true}))
+ const w=createLifeWorkbench({stateDir})
+ assert.ok(w.manage(SCOPE,{op:'permission',kind:'text',enabled:true,revision:0},()=>true).ok)
+ let calls=0
+ const x=plannerFixture(t,{extra:{
+  getLocalPractice:(s,opts)=>w.offer(s,opts),
+  invokeLocalModel:async(_prompt,_limit,{isCurrent})=>{
+   calls++;assert.equal(isCurrent(),true)
+   if(calls===1){
+    assert.ok(w.manage(SCOPE,{op:'permission',kind:'text',enabled:false,revision:1},()=>true).ok)
+    assert.equal(isCurrent(),false)
+    // Real production memory route throws this on a stale response.
+    throw Object.assign(Error('session-integration-paused'),{code:'session-integration-paused'})
+   }
+   assert.equal(isCurrent(),true)
+   return '{"action":"skip"}'
+  }
+ }})
+ x.cfg.ownerSpontaneousChatEnabled=false
+ const first=await x.planner.tick()
+ assert.equal(first.skipped,'local-scope-changed')
+ assert.equal(x.planner.inspectLocalPractice(SCOPE).state,'interrupted')
+ assert.equal(x.planner.status().modelFailureStreak,0)
+ assert.equal(x.planner.status().modelRetryAt,0)
+ assert.equal(x.planner.status().runs,1,'already offered call is not automatically refunded')
+ assert.equal(w.inspect(SCOPE).works[0].latest,null)
+ x.advance()
+ assert.equal((await x.planner.tick()).result,'voluntary-rest')
+ assert.equal(x.planner.status().runs,2)
+ assert.equal(x.ownerCalls,0)
+})
+
+test('workbench provider outage still backs off while unchanged grant remains current',async t=>{
+ const {createLifeWorkbench}=await import('../lib/life-workbench.mjs')
+ const stateDir=temp();t.after(()=>rmSync(stateDir,{recursive:true,force:true}))
+ const w=createLifeWorkbench({stateDir})
+ assert.ok(w.manage(SCOPE,{op:'permission',kind:'text',enabled:true,revision:0},()=>true).ok)
+ const x=plannerFixture(t,{extra:{
+  getLocalPractice:(s,opts)=>w.offer(s,opts),
+  invokeLocalModel:async(_prompt,_limit,{isCurrent})=>{
+   assert.equal(isCurrent(),true);throw Object.assign(Error('upstream unavailable'),{status:503})
+  }
+ }})
+ x.cfg.ownerSpontaneousChatEnabled=false
+ assert.equal((await x.planner.tick()).skipped,'model-call-failed')
+ assert.equal(x.planner.status().modelFailureStreak,1)
+ assert.ok(x.planner.status().modelRetryAt>NOW)
+ assert.equal((await x.planner.tick()).skipped,'model-backoff')
+ assert.equal(w.inspect(SCOPE).works[0].latest,null)
+})
+
+test('daily restart continues one voluntary practice and retains real method evidence, then can rest and release an interest',async t=>{
+ const {createLifeWorkbench}=await import('../lib/life-workbench.mjs')
+ const {retainedThoughtReference}=await import('../lib/life-opportunities.mjs')
+ const dir=temp();t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ const day=86400000,thought='想试试用声音描写不同天气',method='先记录声音，再描述环境'
+ const open=(at,answer)=>{const w=createLifeWorkbench({stateDir:dir,now:()=>at})
+  const x=plannerFixture(t,{stateDir:dir,startAt:at,ready:false,extra:{getLocalPractice:(scope,opts)=>w.offer(scope,opts),recordLifePrivateFeeling:()=>({ok:true})},answer})
+  x.cfg.ownerSpontaneousChatEnabled=false;x.cfg.emotionSystemEnabled=true
+  return {x,w}
+ }
+ const {x:first,w}=open(NOW,()=>JSON.stringify({action:'consider_inner_life',practice:{kind:'text',title:'雨天',body:'雨滴敲窗',method},intention_updates:[{op:'retain',text:thought}],mood_update:{mood:'curious',intensity:2}}))
+ assert.ok(w.manage(SCOPE,{op:'permission',kind:'text',enabled:true,revision:0},()=>true).ok)
+ assert.equal((await first.planner.tick()).practiceReceipt.number,1)
+ assert.equal(first.planner.status().lifeRuns,1)
+ const id=first.ledger.retainedThoughts(SCOPE)[0].id
+ const next=open(NOW+day,p=>{
+  assert.ok(p.includes(thought));assert.ok(p.includes(method));assert.ok(p.includes('historicalMood'))
+  const line=p.split('\n').find(x=>x.includes('thought_ref（仅本轮编号'))
+  const refs=JSON.parse(line.slice(line.indexOf('：[')+1,line.indexOf(']。')+1))
+  const retained=refs.find(r=>r.label==='上面保留想法列表第 1 条')
+  return JSON.stringify({action:'consider_inner_life',thought_ref:retained.ref,practice:{kind:'text',title:'雪夜',body:'雪落无声，脚步轻响',method,review:'声音少时需要留白',useMethodFrom:1}})
+ })
+ assert.equal((await next.x.planner.tick()).practiceReceipt.number,2)
+ assert.equal(next.x.planner.status().lifeRuns,1,'next day uses only its own normal slot')
+ const latest=next.w.inspect(SCOPE).works[0].latest
+ assert.equal(latest.appliedMethod,1)
+ assert.equal(latest.thoughtRef,retainedThoughtReference(SCOPE,id))
+ assert.equal(latest.mood,undefined)
+ const rest=open(NOW+2*day,()=>JSON.stringify({action:'skip',intention_updates:[{op:'release',id}]}))
+ assert.equal((await rest.x.planner.tick()).result,'voluntary-rest')
+ assert.equal(rest.x.ledger.retainedThoughts(SCOPE).length,0)
+ assert.equal(rest.w.inspect(SCOPE).works[0].latest.number,2)
+ assert.equal(rest.x.ownerCalls,0)
 })
