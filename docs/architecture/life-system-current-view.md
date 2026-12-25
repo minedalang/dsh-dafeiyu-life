@@ -1461,7 +1461,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   privateFormat172 -.-> receipt173
   solitudePlain173 -.-> receipt173
   receipt173 -.-> innerReceipt135
-  voluntaryReselect["深入后明确自愿 reselect_life；原账号/Session、时窗与剩余额度内重新扫描；最多一次，不自动执行"]
+  voluntaryReselect["深入后自愿 reselect_life 或合法经历思考 choose_life；原账号/Session、时窗与剩余额度内重新扫描；最多一次，不自动执行"]
   privateInner101 -.->|可选请求，不含行动目标| voluntaryReselect
   voluntaryReselect -.->|新鲜合法主菜单；独立决策轨迹| planner
   voluntaryReselect -.->|匿名请求及后继独立回执| receipt173
@@ -1725,6 +1725,39 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code livePublicRankNow | lib/memory-retriever.mjs | const socialContextAsync=
 %% @code liveReviewRankNow | lib/embedding-memory-index.mjs | export async function rankOwnerExperienceReview(
 %% @code liveReviewRankNow | index.js | return rankOwnerExperienceReview(
+
+%% 阶段四首批：原回忆组进入原合法私域自由意愿，实际交付后一次结算；非新经历。阶段三验收独立。
+  historicalRecallMotivationNow["原 Episode 公开回忆成功｜同一活体历史组｜原额度与时窗｜非新观察"]
+  historicalRecallMotivationNow -->|historicalRecall 原材料预算| voluntaryMotivationNow
+  historicalRecallMotivationNow -.->|完整实际交付后可自愿深化| privateInner101
+%% @code historicalRecallMotivationNow | lib/autonomous-planner.mjs | pendingMotivationRecall=recalled
+%% @code historicalRecallMotivationNow | lib/autonomous-planner.mjs | const groups=deliveredPublicRecallHistory(actual,publicRecallResults)
+
+  mainNativeImageDeliveryNow["绑定主 Session 合法图片｜宿主原生 Markdown 图片引用 / present｜实际像素待验"]
+%% @code mainNativeImageDeliveryNow | index.js | 【与主人分享图片】
+
+%% 阶段四续批：仅完整实际新经历交付接入已选独处；不重用观察引用或生成新回执。只读讨论窗口独立于写入证据。
+  verifiedExperienceDeepenNow["原新经历实际完整交付｜原私人作用域及评论短窗｜非新观察或权限"]
+  voluntaryMotivationNow -->|真实完整材料，原 next=deepen| verifiedExperienceDeepenNow
+  verifiedExperienceDeepenNow --> privateInner101
+%% @code verifiedExperienceDeepenNow | lib/autonomous-planner.mjs | const privateExperienceHandoff=
+%% @code verifiedExperienceDeepenNow | lib/autonomous-planner.mjs | const freshDiscussion=
+  ownerBudgetResetNow["主人同源确认｜原当天 lifeRuns 或 socialRuns＋runs｜原租约和账本锁｜不清真实调用"]
+  budgetLedgerResetNow["原全局共享预约账本｜原普通、社交与独立意愿字段"]
+  ownerBudgetResetNow -->|原子写入指定项，不唤醒| budgetLedgerResetNow
+  budgetLedgerResetNow -.->|原后续正常准入读取| voluntaryMotivationNow
+%% @code budgetLedgerResetNow | lib/autonomous-planner.mjs | const reserveCalls=
+%% @code budgetLedgerResetNow | lib/life-planner-atomic.mjs | export function withPlannerLedgerLock
+%% @code ownerBudgetResetNow | lib/autonomous-planner.mjs | const resetDailyBudget=
+%% @code ownerBudgetResetNow | index.js | /api/bili-duty/autonomous-planner/reset-budget
+%% @code ownerBudgetResetNow | lib/management-console.js | const resetLifeDailyBudget=
+
+%% 阶段四累计交付：原分支、终点、普通已核验行为的体验思考 choose_life 接入原一次重新选择，不重新执行原目标。
+  verifiedExperienceReselectNow["已核验经历后的自愿再选｜原实际结算/活体｜仅来源类别"]
+  voluntaryMotivationNow -->|原 next=choose_life| verifiedExperienceReselectNow
+  verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
+%% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
+%% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
 ```
 
 ## 二、八类候选细目
@@ -2748,7 +2781,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   privateFormat172 -.-> receipt173
   solitudePlain173 -.-> receipt173
   receipt173 -.-> innerReceipt135
-  voluntaryReselect["深入后明确自愿 reselect_life；原账号/Session、时窗与剩余额度内重新扫描；最多一次，不自动执行"]
+  voluntaryReselect["深入后自愿 reselect_life 或合法经历思考 choose_life；原账号/Session、时窗与剩余额度内重新扫描；最多一次，不自动执行"]
   privateInner101 -.->|可选请求，不含行动目标| voluntaryReselect
   voluntaryReselect -.->|新鲜合法主菜单；独立决策轨迹| planner
   voluntaryReselect -.->|匿名请求及后继独立回执| receipt173
@@ -3000,6 +3033,36 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code livePublicRankNow | lib/memory-retriever.mjs | const socialContextAsync=
 %% @code liveReviewRankNow | lib/embedding-memory-index.mjs | export async function rankOwnerExperienceReview(
 %% @code liveReviewRankNow | index.js | return rankOwnerExperienceReview(
+
+%% 阶段四首批：原回忆组进入原合法私域自由意愿，实际交付后一次结算；非新经历。阶段三验收独立。
+  historicalRecallMotivationNow["原 Episode 公开回忆成功｜同一活体历史组｜原额度与时窗｜非新观察"]
+  historicalRecallMotivationNow -->|historicalRecall 原材料预算| voluntaryMotivationNow
+  historicalRecallMotivationNow -.->|完整实际交付后可自愿深化| privateInner101
+%% @code historicalRecallMotivationNow | lib/autonomous-planner.mjs | pendingMotivationRecall=recalled
+%% @code historicalRecallMotivationNow | lib/autonomous-planner.mjs | const groups=deliveredPublicRecallHistory(actual,publicRecallResults)
+
+%% 阶段四续批：仅完整实际新经历交付接入已选独处；不重用观察引用或生成新回执。只读讨论窗口独立于写入证据。
+  verifiedExperienceDeepenNow["原新经历实际完整交付｜原私人作用域及评论短窗｜非新观察或权限"]
+  voluntaryMotivationNow -->|真实完整材料，原 next=deepen| verifiedExperienceDeepenNow
+  verifiedExperienceDeepenNow --> privateInner101
+%% @code verifiedExperienceDeepenNow | lib/autonomous-planner.mjs | const privateExperienceHandoff=
+%% @code verifiedExperienceDeepenNow | lib/autonomous-planner.mjs | const freshDiscussion=
+  ownerBudgetResetNow["主人同源确认｜原当天 lifeRuns 或 socialRuns＋runs｜原租约和账本锁｜不清真实调用"]
+  budgetLedgerResetNow["原全局共享预约账本｜原普通、社交与独立意愿字段"]
+  ownerBudgetResetNow -->|原子写入指定项，不唤醒| budgetLedgerResetNow
+  budgetLedgerResetNow -.->|原后续正常准入读取| voluntaryMotivationNow
+%% @code budgetLedgerResetNow | lib/autonomous-planner.mjs | const reserveCalls=
+%% @code budgetLedgerResetNow | lib/life-planner-atomic.mjs | export function withPlannerLedgerLock
+%% @code ownerBudgetResetNow | lib/autonomous-planner.mjs | const resetDailyBudget=
+%% @code ownerBudgetResetNow | index.js | /api/bili-duty/autonomous-planner/reset-budget
+%% @code ownerBudgetResetNow | lib/management-console.js | const resetLifeDailyBudget=
+
+%% 阶段四累计交付：原分支、终点、普通已核验行为的体验思考 choose_life 接入原一次重新选择，不重新执行原目标。
+  verifiedExperienceReselectNow["已核验经历后的自愿再选｜原实际结算/活体｜仅来源类别"]
+  voluntaryMotivationNow -->|原 next=choose_life| verifiedExperienceReselectNow
+  verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
+%% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
+%% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
 ```
 
 ## 三、可信回执与记忆闭环
@@ -4183,7 +4246,7 @@ scopedWatch134 --> outbox
   privateFormat172 -.-> receipt173
   solitudePlain173 -.-> receipt173
   receipt173 -.-> innerReceipt135
-  voluntaryReselect["深入后明确自愿 reselect_life；原账号/Session、时窗与剩余额度内重新扫描；最多一次，不自动执行"]
+  voluntaryReselect["深入后自愿 reselect_life 或合法经历思考 choose_life；原账号/Session、时窗与剩余额度内重新扫描；最多一次，不自动执行"]
   privateInner101 -.->|可选请求，不含行动目标| voluntaryReselect
   voluntaryReselect -.->|新鲜合法主菜单；独立决策轨迹| planner
   voluntaryReselect -.->|匿名请求及后继独立回执| receipt173
@@ -4447,6 +4510,36 @@ scopedWatch134 --> outbox
 %% @code livePublicRankNow | lib/memory-retriever.mjs | const socialContextAsync=
 %% @code liveReviewRankNow | lib/embedding-memory-index.mjs | export async function rankOwnerExperienceReview(
 %% @code liveReviewRankNow | index.js | return rankOwnerExperienceReview(
+
+%% 阶段四首批：原回忆组进入原合法私域自由意愿，实际交付后一次结算；非新经历。阶段三验收独立。
+  historicalRecallMotivationNow["原 Episode 公开回忆成功｜同一活体历史组｜原额度与时窗｜非新观察"]
+  historicalRecallMotivationNow -->|historicalRecall 原材料预算| voluntaryMotivationNow
+  historicalRecallMotivationNow -.->|完整实际交付后可自愿深化| privateInner101
+%% @code historicalRecallMotivationNow | lib/autonomous-planner.mjs | pendingMotivationRecall=recalled
+%% @code historicalRecallMotivationNow | lib/autonomous-planner.mjs | const groups=deliveredPublicRecallHistory(actual,publicRecallResults)
+
+%% 阶段四续批：仅完整实际新经历交付接入已选独处；不重用观察引用或生成新回执。只读讨论窗口独立于写入证据。
+  verifiedExperienceDeepenNow["原新经历实际完整交付｜原私人作用域及评论短窗｜非新观察或权限"]
+  voluntaryMotivationNow -->|真实完整材料，原 next=deepen| verifiedExperienceDeepenNow
+  verifiedExperienceDeepenNow --> privateInner101
+%% @code verifiedExperienceDeepenNow | lib/autonomous-planner.mjs | const privateExperienceHandoff=
+%% @code verifiedExperienceDeepenNow | lib/autonomous-planner.mjs | const freshDiscussion=
+  ownerBudgetResetNow["主人同源确认｜原当天 lifeRuns 或 socialRuns＋runs｜原租约和账本锁｜不清真实调用"]
+  budgetLedgerResetNow["原全局共享预约账本｜原普通、社交与独立意愿字段"]
+  ownerBudgetResetNow -->|原子写入指定项，不唤醒| budgetLedgerResetNow
+  budgetLedgerResetNow -.->|原后续正常准入读取| voluntaryMotivationNow
+%% @code budgetLedgerResetNow | lib/autonomous-planner.mjs | const reserveCalls=
+%% @code budgetLedgerResetNow | lib/life-planner-atomic.mjs | export function withPlannerLedgerLock
+%% @code ownerBudgetResetNow | lib/autonomous-planner.mjs | const resetDailyBudget=
+%% @code ownerBudgetResetNow | index.js | /api/bili-duty/autonomous-planner/reset-budget
+%% @code ownerBudgetResetNow | lib/management-console.js | const resetLifeDailyBudget=
+
+%% 阶段四累计交付：原分支、终点、普通已核验行为的体验思考 choose_life 接入原一次重新选择，不重新执行原目标。
+  verifiedExperienceReselectNow["已核验经历后的自愿再选｜原实际结算/活体｜仅来源类别"]
+  voluntaryMotivationNow -->|原 next=choose_life| verifiedExperienceReselectNow
+  verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
+%% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
+%% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -5484,7 +5577,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   privateFormat172 -.-> receipt173
   solitudePlain173 -.-> receipt173
   receipt173 -.-> innerReceipt135
-  voluntaryReselect["深入后明确自愿 reselect_life；原账号/Session、时窗与剩余额度内重新扫描；最多一次，不自动执行"]
+  voluntaryReselect["深入后自愿 reselect_life 或合法经历思考 choose_life；原账号/Session、时窗与剩余额度内重新扫描；最多一次，不自动执行"]
   privateInner101 -.->|可选请求，不含行动目标| voluntaryReselect
   voluntaryReselect -.->|新鲜合法主菜单；独立决策轨迹| menu
   voluntaryReselect -.->|匿名请求及后继独立回执| receipt173
@@ -5736,4 +5829,34 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code livePublicRankNow | lib/memory-retriever.mjs | const socialContextAsync=
 %% @code liveReviewRankNow | lib/embedding-memory-index.mjs | export async function rankOwnerExperienceReview(
 %% @code liveReviewRankNow | index.js | return rankOwnerExperienceReview(
+
+%% 阶段四首批：原回忆组进入原合法私域自由意愿，实际交付后一次结算；非新经历。阶段三验收独立。
+  historicalRecallMotivationNow["原 Episode 公开回忆成功｜同一活体历史组｜原额度与时窗｜非新观察"]
+  historicalRecallMotivationNow -->|historicalRecall 原材料预算| voluntaryMotivationNow
+  historicalRecallMotivationNow -.->|完整实际交付后可自愿深化| privateInner101
+%% @code historicalRecallMotivationNow | lib/autonomous-planner.mjs | pendingMotivationRecall=recalled
+%% @code historicalRecallMotivationNow | lib/autonomous-planner.mjs | const groups=deliveredPublicRecallHistory(actual,publicRecallResults)
+
+%% 阶段四续批：仅完整实际新经历交付接入已选独处；不重用观察引用或生成新回执。只读讨论窗口独立于写入证据。
+  verifiedExperienceDeepenNow["原新经历实际完整交付｜原私人作用域及评论短窗｜非新观察或权限"]
+  voluntaryMotivationNow -->|真实完整材料，原 next=deepen| verifiedExperienceDeepenNow
+  verifiedExperienceDeepenNow --> privateInner101
+%% @code verifiedExperienceDeepenNow | lib/autonomous-planner.mjs | const privateExperienceHandoff=
+%% @code verifiedExperienceDeepenNow | lib/autonomous-planner.mjs | const freshDiscussion=
+  ownerBudgetResetNow["主人同源确认｜原当天 lifeRuns 或 socialRuns＋runs｜原租约和账本锁｜不清真实调用"]
+  budgetLedgerResetNow["原全局共享预约账本｜原普通、社交与独立意愿字段"]
+  ownerBudgetResetNow -->|原子写入指定项，不唤醒| budgetLedgerResetNow
+  budgetLedgerResetNow -.->|原后续正常准入读取| voluntaryMotivationNow
+%% @code budgetLedgerResetNow | lib/autonomous-planner.mjs | const reserveCalls=
+%% @code budgetLedgerResetNow | lib/life-planner-atomic.mjs | export function withPlannerLedgerLock
+%% @code ownerBudgetResetNow | lib/autonomous-planner.mjs | const resetDailyBudget=
+%% @code ownerBudgetResetNow | index.js | /api/bili-duty/autonomous-planner/reset-budget
+%% @code ownerBudgetResetNow | lib/management-console.js | const resetLifeDailyBudget=
+
+%% 阶段四累计交付：原分支、终点、普通已核验行为的体验思考 choose_life 接入原一次重新选择，不重新执行原目标。
+  verifiedExperienceReselectNow["已核验经历后的自愿再选｜原实际结算/活体｜仅来源类别"]
+  voluntaryMotivationNow -->|原 next=choose_life| verifiedExperienceReselectNow
+  verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
+%% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
+%% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
 ```

@@ -176,3 +176,22 @@ test('ordinary model ledger allows the 300th decision and blocks the 301st, not 
  assert.equal(calls,1,JSON.stringify(first));assert.equal(planner.status().lifeRuns,300)
  assert.equal((await planner.tick({force:true})).skipped,'quota');assert.equal(calls,1)
 }))
+
+
+test('manual social reset permits the original scheduler to reserve again without clearing ordinary or actual call history',()=>withDir(async dir=>{
+ const r=make(dir,{lifeLimit:1})
+ const day=r.planner.status().day
+ writeFileSync(join(dir,'autonomous-planner.json'),JSON.stringify({version:1,willingnessBillingVersion:2,day,
+   lifeRuns:1,socialRuns:24,runs:25,willingnessRuns:2,lastAt:AT,recent:[]}))
+ r.events.offer({kind:'dm-received',platform:'bilibili',sourceKey:'reset-budget-dm'})
+ assert.equal((await r.planner.tick({socialWake:true})).skipped,'social-quota')
+ assert.equal(r.modelCalls,0)
+ const result=r.planner.resetDailyBudget({route:'social',day,used:24,confirm:true})
+ assert.equal(result.ok,true)
+ assert.equal(r.modelCalls,0)
+ assert.equal((await r.planner.tick({socialWake:true})).result,'social-signal-considered')
+ assert.equal(r.modelCalls,1)
+ assert.deepEqual([r.planner.status().lifeRuns,r.planner.status().socialRuns,r.planner.status().runs,r.planner.status().willingnessRuns],[1,1,2,2])
+ assert.equal(r.planner.status().lastAt,AT)
+ assert.equal(r.planner.resetDailyBudget({route:'social',day,used:24,confirm:true}).reason,'budget-reset-stale')
+}))

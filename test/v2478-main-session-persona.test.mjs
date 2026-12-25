@@ -104,3 +104,25 @@ test('主 Session 与 Life 插件明确属于同一主体，并能按需读取�
   assert.match(memory,/include_private_recognition/)
   assert.match(memory,/仅本主人主 Session 可返回私密历史观察/)
 })
+
+
+test('主 Session 的实际身份装配保留宿主图片展示说明，普通模式和本地模式不以视频分镜为前提',()=>{
+ const dir=temp(),f=fakeAgent(),index=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ // Exercise the actual production identity callback through the existing mounted prompt.
+ const start=index.indexOf('    getIdentityPrompt: () => {'),end=index.indexOf('    getRetriever: () => memoryRetriever',start)
+ assert.ok(start>=0&&end>start)
+ const identity=new Function('lifeVoiceContext','return ({'+index.slice(start,end)+'}).getIdentityPrompt')(()=> '鱼'.repeat(8500))
+ const memory=createLongTermMemory({dataDir:dir,dshHome:dir,agents:{get:()=>f.agent,list:()=>[f.agent]},getConfig:()=>({mainSessionId:'abc',mainSessionMemoryEnabled:true}),defineTool,getIdentityPrompt:identity})
+ try{
+  memory.start()
+  const msg={role:'user',content:'你画一幅简笔画发给我看看吧'}
+  f.handlers['agent/inbox/inserted']?.({message:msg});f.handlers['agent/inbox/claimed']?.({message:msg,turn:1})
+  const prompt=f.sections.find(x=>x.name==='dafeiyu-main-identity').text()
+  assert.match(prompt,/自己画的图、已合法获得且允许向主人展示的其他图片/)
+  assert.match(prompt,/!\[小画\]\(<图片的真实绝对路径>\)/)
+  assert.match(prompt,/present 交付原件/);assert.match(prompt,/SVG 等是否内联由宿主决定/)
+  assert.match(prompt,/保存文件不等于图片已在聊天显示/)
+  assert.match(prompt,/原观察缓存、私密读取及 B站图片分享仍走各自原有授权工具/)
+  assert.equal(f.tools.some(x=>x.name==='dafeiyu_share_image'),false,'no unrestricted local path tool')
+ }finally{memory.stop();rmSync(dir,{recursive:true,force:true})}
+})

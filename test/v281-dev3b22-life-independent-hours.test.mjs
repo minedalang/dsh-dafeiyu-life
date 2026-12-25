@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {lifeSettingsV2,planLifeSettingsV2,inLifeActivityWindow,nextLifeActivityWindow,planBackupLifeSettings,assertLegacyLifeSettingsPatchCompatible} from '../lib/life-settings-control.mjs'
 const config=()=>({masterEnabled:true,lifeAgentMode:'active',peakValley:false,autonomousPlannerEnabled:true,
-  autonomousPlannerMinutes:10,autonomousPlannerDailyLimit:250,autonomousPlannerStartHour:9,autonomousPlannerEndHour:23,
+  autonomousPlannerMinutes:10,autonomousPlannerDailyLimit:300,autonomousPlannerStartHour:9,autonomousPlannerEndHour:23,
   videoAgentMinIntervalMinutes:15,videoAgentReadTargetPerRound:8,videoAgentPickTargetPerRound:5,autonomousSocialAttentionDailyLimit:240,socialAutoSend:true})
 const plan=(cfg,rest={})=>planLifeSettingsV2(cfg,{schemaVersion:2,mode:'active',pace:'lively',revision:lifeSettingsV2(cfg).revision,previewOnly:true,...rest})
 test('independent hours change leaves lively pace and Video Agent unchanged',()=>{
@@ -11,6 +11,16 @@ test('independent hours change leaves lively pace and Video Agent unchanged',()=
  const r=plan(c,{schedule:{startHour:7,endHour:21}})
  assert.deepEqual(r.patch,{autonomousPlannerStartHour:7,autonomousPlannerEndHour:21})
  assert.equal(r.after.pace,'lively')
+ assert.deepEqual(c,before)
+})
+test('saved legacy 250-call pace retains its exact cap when only hours change',()=>{
+ const c={...config(),autonomousPlannerDailyLimit:250},before=structuredClone(c)
+ const current=lifeSettingsV2(c)
+ assert.equal(current.pace,'legacy-lively-250')
+ const r=plan(c,{pace:current.pace,schedule:{startHour:7,endHour:21}})
+ assert.deepEqual(r.patch,{autonomousPlannerStartHour:7,autonomousPlannerEndHour:21})
+ assert.equal(r.after.pace,'legacy-lively-250')
+ assert.equal(r.after.budget.dailyLimit,250)
  assert.deepEqual(c,before)
 })
 test('quiet/natural/lively preset changes never overwrite the owner-chosen hours',()=>{

@@ -807,11 +807,12 @@ test('CP3 attention transition retains the original public recall quota without 
 
 // CP3-C: non-visual branches use the original reflection/expressive services.
 // Gateway and durable ledgers are real; model answers and platform are offline.
-for(const mode of ['completed','after-metadata','not-ready','revoked','roundtrip','invalid','model-failure','manual'])test('CP3 nonvisual attention: original reflection '+mode,()=>temp(async dir=>{
+for(const mode of ['completed','after-metadata','not-ready','revoked','roundtrip','invalid','model-failure','manual','choose','think-choose','choose-quota','choose-revoked'])test('CP3 nonvisual attention: original reflection '+mode,()=>temp(async dir=>{
  const {createLifeReflection}=await import('../lib/life-reflection.mjs')
  const {preparePrivateLifeEvent}=await import('../lib/life-private-policy.mjs')
  const thought='有空想整理以前生活里的一些感受',secret='主人私下提起的独特学习经历'
- let auto=true,reflectionCalls=0,started=0,epoch=0,modelPrompt='',r,beforeWake=[],postReflection=0
+ let auto=true,reflectionCalls=0,started=0,epoch=0,modelPrompt='',r,beforeWake=[],postReflection=0,reselectionCalls=0
+ const choosing=['choose','think-choose','choose-quota','choose-revoked'].includes(mode)
  const getConfig=()=>({mainSessionMemoryEnabled:true,mainSessionMemoryAutoBili:true,mainSessionReflectionAuto:auto,mainSessionReflectionMinCandidates:2,mainSessionMemoryHalfLifeDays:30})
  const gateway=createLifeMemoryGateway({dataDir:dir,getConfig,getAccountTag:()=>scope,now:()=>T})
  try{
@@ -820,7 +821,14 @@ for(const mode of ['completed','after-metadata','not-ready','revoked','roundtrip
   assert.ok(privateRow)
   const reflection=createLifeReflection({dataDir:dir,getConfig,getAccountTag:()=>scope,getAccountEpoch:()=>epoch,memoryGateway:gateway,now:()=>T,logger:{warn(){}},commitMemories:()=>({added:0,rows:[]}),invokeModel:async p=>{reflectionCalls++;modelPrompt=p;if(mode==='model-failure')throw Error('offline model unavailable');return JSON.stringify({memories:[],note:'本批经历没有形成新认识'})}})
   gateway.recordEvents([...publicRows,privateRow]);reflection.addEvents([...(mode==='not-ready'?publicRows.slice(0,1):publicRows),privateRow])
-  r=rig(dir,{native:true,choices:mode==='after-metadata'?['inspect_exploration','reflect']:['reflect'],seedThoughts:[thought],primaryChoice:()=>({action:'browse_home'}),searchMemory:{getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req),invokeMotivation:async p=>{if(p.includes('reflection-branch-completed')){postReflection++;assert.ok(!p.includes(secret));return JSON.stringify({current_thought:"反思后想慢慢理解以前的生活"})}return "{}"},reflectionStatus:()=>reflection.status(),reflect:async options=>{started++;return reflection.reflect({origin:'life',isCurrent:options.isCurrent})}},onContinuationPrompt:(prompt,action,id,revokeGeneration)=>{
+  r=rig(dir,{native:true,choices:mode==='after-metadata'?['inspect_exploration','reflect']:['reflect'],seedThoughts:[thought],primaryChoice:()=>({action:'browse_home'}),searchMemory:{getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req),...(mode==='choose-revoked'?{getLifeAccountGeneration:()=>epoch}:{}),invokeMotivation:async p=>{if(p.includes('reflection-branch-completed')){postReflection++;assert.ok(!p.includes(secret));
+    if(mode==='choose-quota')r.cfg.autonomousPlannerDailyLimit=r.planner.status().lifeRuns
+    if(mode==='choose-revoked')epoch++
+    return JSON.stringify({current_thought:"反思后想慢慢理解以前的生活",...(choosing?{next:mode==='think-choose'&&postReflection===1?'think':'choose_life'}:{})})
+   }return "{}"},reflectionStatus:()=>reflection.status(),reflect:async options=>{started++;return reflection.reflect({origin:'life',isCurrent:options.isCurrent})}},onContinuationPrompt:(prompt,action,id,revokeGeneration)=>{
+   if(prompt.includes('刚才真实经历后的自主思考中')){
+    reselectionCalls++;assert.ok(choosing);assert.ok(prompt.includes('反思后想慢慢理解以前的生活'));assert.ok(!prompt.includes(secret));assert.doesNotMatch(prompt,/刚才独处之后/);return {action:'skip'}
+   }
    const menu=JSON.parse(prompt.split('当前合法行动菜单：').at(-1).split('\n【自己选择保留的想法')[0]);const option=menu.find(x=>x.action==='reflect')
    assert.equal(Boolean(option),!['not-ready','manual'].includes(mode));if(mode!=='manual')assert.ok(prompt.includes(thought));if(mode==='manual')assert.doesNotMatch(prompt,/intention_updates/);else assert.match(prompt,/仅内部生活理解/)
    if(mode==='not-ready'||mode==='manual')return {action:'stop',stopReasonCode:'rest'}
@@ -834,12 +842,19 @@ for(const mode of ['completed','after-metadata','not-ready','revoked','roundtrip
   const result=mode==='manual'?await r.planner.startManualVideo():await r.planner.tick()
   const original=r.store.intentions({includeClosed:true,limit:20}).find(x=>x.sourceId===READ)
   assert.ok(original);assert.equal(original.episodeSteps,mode==='after-metadata'?2:1);assert.notEqual(original.status,'completed');assert.notEqual(original.status,'abandoned');assert.deepEqual(r.calls,mode==='after-metadata'?['home','metadata']:['home'])
-  assert.equal(started,['completed','after-metadata','model-failure'].includes(mode)?1:0);assert.equal(reflectionCalls,started);assert.equal(postReflection,['completed','after-metadata'].includes(mode)?1:0)
-  if(['completed','after-metadata'].includes(mode)){
-   assert.equal(result.continuation.reason,'reflection-branch-completed',JSON.stringify(result));assert.equal(result.continuation.executed,mode==='after-metadata'?1:0);assert.deepEqual(r.events.peek().filter(e=>e.kind==='exploration-ready').map(e=>e.id),beforeWake);assert.equal(reflection.status().reviewedNoMemory,2);assert.equal(reflection.status().pending,1)
+  assert.equal(started,(['completed','after-metadata','model-failure'].includes(mode)||choosing)?1:0);assert.equal(reflectionCalls,started);assert.equal(postReflection,mode==='think-choose'?2:(['completed','after-metadata'].includes(mode)||choosing)?1:0)
+  if(['completed','after-metadata'].includes(mode)||choosing){
+   assert.equal(result.continuation.reason,'reflection-branch-completed',JSON.stringify(result));assert.equal(result.continuation.executed,mode==='after-metadata'?1:0);const remainingWake=r.events.peek().filter(e=>e.kind==='exploration-ready').map(e=>e.id);if(['choose','think-choose'].includes(mode))assert.ok(remainingWake.every(id=>beforeWake.includes(id)),'the fresh choice may settle but must not produce a new wake');else assert.deepEqual(remainingWake,beforeWake);assert.equal(reflection.status().reviewedNoMemory,2);assert.equal(reflection.status().pending,1)
    assert.match(modelPrompt,/真实公开经历甲/);assert.ok(!modelPrompt.includes(secret));assert.ok(!modelPrompt.includes(thought));assert.ok(!modelPrompt.includes('不应传入反思模型的私密动机'))
-   assert.ok(buildLifeTimeline({now:T,lifeDecisions:r.events.status().timeline}).some(x=>x.detail.includes('取得反思完成回执')))
+   if(mode!=='choose-revoked')assert.ok(buildLifeTimeline({now:T,lifeDecisions:r.events.status().timeline}).some(x=>x.detail.includes('取得反思完成回执')))
   }else if(mode==='model-failure'||mode==='revoked')assert.equal(result.continuation.reason,'reflection-branch-not-completed',JSON.stringify(result))
+  if(choosing){
+   assert.equal(reselectionCalls,['choose','think-choose'].includes(mode)?1:0,JSON.stringify(result))
+   if(['choose','think-choose'].includes(mode))assert.equal(result.reselection?.result,'voluntary-rest',JSON.stringify(result))
+   if(mode==='choose-quota')assert.equal(result.reselection?.skipped,'quota',JSON.stringify(result))
+   if(mode==='choose-revoked')assert.equal(result.reselection,undefined)
+   assert.equal(reflectionCalls,1,'a new menu must not replay the completed branch')
+  }
   if(mode==='model-failure')assert.equal(reflection.status().pending,3)
   if(mode!=='manual')assert.equal(r.store.retainedThoughts(scope)[0].text,thought)
  }finally{gateway.close()}
@@ -3464,9 +3479,9 @@ test('manual ordinary consideration with no candidate and empty retained thought
  assert.equal(r.planner.inspectInstantThought().text,'只是想安静地待一会儿');assert.equal(r.external,0)
 }))
 
-for(const scenario of ['verified','failed-receipt','skipped-without-proof','model-failure-after-receipt'])test('intention-first non-Episode verified action has a final independent inner opportunity: '+scenario,()=>temp(async dir=>{
+for(const scenario of ['verified','failed-receipt','skipped-without-proof','model-failure-after-receipt','choose'])test('intention-first non-Episode verified action has a final independent inner opportunity: '+scenario,()=>temp(async dir=>{
  const first='想整理最近的经历',after='整理后对自己的习惯有了新的认识'
- let calls=0,reflected=0
+ let calls=0,reflected=0,newChoices=0
  const r=innerLifeRig(dir,{seed:false,extra:{
   reflectionStatus:()=>({canAutoReflect:true}),
   reflect:async()=>{reflected++;return scenario==='failed-receipt'?{ok:false}:scenario==='skipped-without-proof'?{ok:true,skipped:'account-scope-unavailable'}:{ok:true,receiptId:'reflection-run:fixture'}},
@@ -3475,16 +3490,16 @@ for(const scenario of ['verified','failed-receipt','skipped-without-proof','mode
    assert.equal(reflected,1);assert.ok(p.includes('"verifiedExperience":{"action":"reflect","result":"completed"}'))
    assert.doesNotMatch(p,/"action":"skip"|【本轮真正允许的动作/)
    if(scenario==='model-failure-after-receipt')throw Error('provider failed after receipt')
-   return JSON.stringify({current_thought:after})
-  }},reply:({p})=>{assert.ok(p.includes(first));return {action:'reflect'}}})
+   return JSON.stringify({current_thought:after,...(scenario==='choose'?{next:'choose_life'}:{})})
+  }},reply:({p})=>{if(p.includes('刚才真实经历后的自主思考中')){newChoices++;assert.ok(p.includes(after));assert.doesNotMatch(p,/刚才独处之后/);return {action:'skip'}}assert.ok(p.includes(first));return {action:'reflect'}}})
  const result=await r.planner.tick({force:true})
  assert.equal(result.action,'reflect',JSON.stringify(result));assert.equal(result.result,scenario==='failed-receipt'?'skipped':'completed',JSON.stringify(result))
- assert.equal(calls,['failed-receipt','skipped-without-proof'].includes(scenario)?1:2);assert.equal(reflected,1);assert.equal(r.planner.inspectInstantThought().text,scenario==='verified'?after:first)
- assert.equal(r.store.retainedThoughts(scope).length,0);assert.equal(r.planner.status().lifeRuns,calls+1)
+ assert.equal(calls,['failed-receipt','skipped-without-proof'].includes(scenario)?1:2);assert.equal(reflected,1);assert.equal(r.planner.inspectInstantThought().text,['verified','choose'].includes(scenario)?after:first)
+ assert.equal(r.store.retainedThoughts(scope).length,0);assert.equal(r.planner.status().lifeRuns,calls+1+newChoices);assert.equal(newChoices,scenario==='choose'?1:0);if(scenario==='choose')assert.equal(result.reselection?.result,'voluntary-rest')
 }))
 
-test('intention-first terminal verified video can have a final private thought without another action choice',()=>temp(async dir=>{
- let r,motivationCalls=0,actions=0
+for(const mode of ['omit','choose'])test('intention-first terminal verified video can have a final private thought: '+mode,()=>temp(async dir=>{
+ let r,motivationCalls=0,actions=0,newChoices=0
  const {createEmotionalState}=await import('../lib/emotional-state.mjs')
  const emotions=createEmotionalState({dataDir:dir,now:()=>T})
  const note='纸飞机越过一张木桌后落下',terminal='那一刻让我想起自己以前的好奇心',long='愿意慢慢了解纸飞机与生活中的空气流动'
@@ -3505,18 +3520,18 @@ test('intention-first terminal verified video can have a final private thought w
      const fresh=JSON.parse(p.split('不可由此推断真实交流结果。')[1].split('\n')[0])
      assert.equal(fresh.verifiedExperience.kind,'visual-observation');assert.ok(fresh.visual.notes.includes(note))
      assert.match(p,/当前没有预留紧接着的动作菜单/)
-     return JSON.stringify({current_thought:terminal,intention_updates:[{op:'retain',text:long}],mood_update:{mood:'curious',intensity:2}})
+     return JSON.stringify({current_thought:terminal,intention_updates:[{op:'retain',text:long}],mood_update:{mood:'curious',intensity:2},...(mode==='choose'?{next:'choose_life'}:{})})
     }
     return '{}'
    }},
   primaryChoice:()=>({action:'browse_home'}),
-  onContinuationPrompt:(_p,_a,id)=>{actions++;assert.ok(actions<=2,'a closed Episode cannot offer another action');return actions===1?{action:'inspect_exploration',id,bvid:BV}:{action:'observe_video',id,bvid:BV,viewDepth:'standard'}}
+  onContinuationPrompt:(p,_a,id)=>{if(p.includes('刚才真实经历后的自主思考中')){newChoices++;assert.ok(p.includes(terminal));assert.ok(!p.includes('刚才独处之后'));return {action:'skip'}}actions++;assert.ok(actions<=2,'a closed Episode cannot offer another action');return actions===1?{action:'inspect_exploration',id,bvid:BV}:{action:'observe_video',id,bvid:BV,viewDepth:'standard'}}
  })
  const result=await r.planner.tick({force:true})
  assert.equal(result.action,'browse_home',JSON.stringify(result));assert.equal(result.continuation.reason,'no-current-intention')
  assert.ok(result.continuation.episodeCompleted);assert.equal(actions,2);assert.equal(motivationCalls,4);assert.equal(result.thoughtReceipt.status,'saved');assert.deepEqual(r.store.retainedThoughts(scope).map(r=>r.text),[long]) // initial intention, verified home, metadata, terminal visual
  assert.equal(r.planner.inspectInstantThought().text,terminal);assert.equal(r.planner.inspectInstantThought().phase,'experience')
- assert.equal(r.events.status().videoStartsToday,1)
+ assert.equal(r.events.status().videoStartsToday,1);assert.equal(newChoices,mode==='choose'?1:0);if(mode==='choose')assert.equal(result.reselection?.result,'voluntary-rest')
  assert.equal(emotions.snapshot().history.length,1);assert.equal(emotions.snapshot().history[0].mood,'curious')
 }))
 
@@ -4691,4 +4706,98 @@ test('continuing private thought reuses the same actual experience, not a second
  assert.equal(emotions.snapshot().history.length,1)
  assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),[idea])
  assert.equal(r.planner.status().lifeRuns,8)
+}))
+
+
+// Real historical recall, original model budget, no fabricated new viewing or action receipt.
+for(const mode of ['rest','choose','think','deepen','revoked','forgotten','quota','miss'])test('voluntary episode recall reaches original private cognition: '+mode,()=>temp(async dir=>{
+ let memoryClock=T
+ const cfg={...config(),mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:30}
+ const gateway=createLifeMemoryGateway({dataDir:dir,getConfig:()=>cfg,getAccountTag:()=>scope,now:()=>memoryClock})
+ const note='海岸岩石上真实记录的潮水涨落',idea='还想留意潮水的节奏'
+ let r,id,recalls=0,post=0,choices=0,recalled=0,valid=true,deep=0
+ try{
+  assert.equal(gateway.recordEvents([{kind:'watch',key:'video-explore:historical-cognition',bvid:OTHER,title:'潮水涨落',at:T-1000,accountTag:scope,experience:{source:'bili-life',metadata:true,vision:true,evidenceSchema:'life-video-evidence/v1',visualReceipt:{source:'low-resolution-preview',frameCount:2},visualSceneNotes:[note]}}]).added,1)
+  const retriever=createMemoryRetriever({getMemories:()=>[],getConfig:()=>cfg,now:()=>memoryClock,getEpisodes:(q,o)=>gateway.recall({query:q,...o}),getEpisodeCandidates:o=>gateway.semanticCandidates(o),getVisualExperiences:o=>gateway.recentVisualExperienceContext(o)})
+  const live=({accountTag,rows})=>valid&&retriever.validateContextualVisualRecall({accountTag,rows})
+  r=rig(dir,{native:true,thoughtSupport:true,primaryChoice:()=>({action:'resume_episode',id}),searchMemory:{
+   canLifeRecallPublicVideo:()=>valid,validateLifeVideoMemory:live,
+   getRecentLifeVideoMemory:async o=>{if(o.recentFallback===false&&o.queries?.length){recalls++;return mode==='miss'?[]:retriever.contextualVisualRecall(o)}return []},
+   observeLifeVideoMemory:o=>{assert.ok(live(o));assert.equal(o.rows[0].bvid,OTHER);recalled++},
+   invokeMotivation:async p=>{
+    if(!p.includes('"historicalRecall"'))return '{"next":"choose_life"}'
+    post++;assert.ok(p.includes(note),p);assert.match(p,/不是新观看/);assert.doesNotMatch(p,/"verifiedExperience"|observationFeelingSources/)
+    if(mode==='revoked')valid=false
+    if(mode==='forgotten')memoryClock+=400*86400000
+    return JSON.stringify({next:mode==='choose'?'choose_life':mode==='deepen'?'deepen':mode==='think'&&post===1?'think':'rest',...(post===1?{intention_updates:[{op:'retain',text:idea}]}:{})})
+   }
+  },onContinuationPrompt:p=>{
+   if(p.startsWith('【Life 公开回忆独立准备】'))return {recallQueries:['潮水涨落']}
+   if(p.startsWith('【Life 自主选择后的私域独处】')){deep++;assert.ok(p.includes(note),p);return {action:'consider_inner_life',next:'rest'}}
+   choices++
+   if(choices===1)return {action:'recall_public_experience',id,recallQueries:['潮水涨落']}
+   if(mode==='choose'||mode==='quota')assert.ok(p.includes(note),p)
+   if(mode==='miss')assert.match(p,/not-found/)
+   return {action:'stop',stopReasonCode:'rest'}
+  }})
+  id=r.store.beginHomeDiscovery(READ,candidates,scope).id
+  if(mode==='quota')r.cfg.autonomousPlannerDailyLimit=4
+  const out=await r.planner.tick({force:true})
+  assert.equal(recalls,1,JSON.stringify(out));assert.equal(post,mode==='think'?2:['miss','quota'].includes(mode)?0:1,JSON.stringify(out));assert.equal(recalled,['miss','revoked','forgotten'].includes(mode)?0:1)
+  assert.equal(choices,['choose','miss','quota'].includes(mode)?2:1);assert.equal(deep,mode==='deepen'?1:0)
+  assert.equal(out.continuation.executed,0);assert.deepEqual(r.calls,[])
+  assert.equal(r.store.intentions({includeClosed:true,limit:20}).find(x=>x.id===id).episodeSteps,1)
+  assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),['miss','revoked','forgotten','quota'].includes(mode)?[]:[idea])
+  assert.equal(r.planner.status().lifeRuns,r.modelCalls+post+1)
+ }finally{gateway.close()}
+}))
+
+for(const mode of ['deepen','thought-then-deepen','revoked'])test('fresh verified visual reaches voluntarily chosen solitude without a second observation: '+mode,()=>temp(async dir=>{
+ const note='窗外嫩绿色树叶在真实画面中晃动'
+ let experienceCalls=0,deepCalls=0,generation=0
+ const r=rig(dir,{native:true,thoughtSupport:true,visual:{...validVisual,perceptionHandoff:{video:{...validVisual.perceptionHandoff.video,modelDescription:note}}},
+  primaryChoice:()=>({action:'browse_home'}),searchMemory:{
+   getLifeAccountGeneration:()=>generation,
+   invokeMotivation:async p=>{
+    if(!p.includes(note))return '{"next":"choose_life"}'
+    experienceCalls++
+    if(mode==='revoked')generation++
+    return JSON.stringify({next:mode==='thought-then-deepen'&&experienceCalls===1?'think':'deepen'})
+   }
+  },onContinuationPrompt:p=>{
+   if(!p.startsWith('【Life 自主选择后的私域独处】'))return undefined
+   deepCalls++
+   const line=p.split('\n').find(x=>x.startsWith('【同轮自主思考已实际交付的经历】'))
+   assert.ok(line?.includes(note),p)
+   assert.match(line,/不是新发生的体验/);assert.doesNotMatch(line,/observation_ref|observationFeelingSources/)
+   return {action:'consider_inner_life',next:'rest'}
+  }})
+ const result=await r.planner.tick({force:true})
+ assert.equal(experienceCalls,mode==='thought-then-deepen'?2:1,JSON.stringify(result))
+ assert.equal(deepCalls,mode==='revoked'?0:1)
+ assert.equal(r.calls.filter(x=>x==='visual').length,1)
+ if(mode!=='revoked')assert.equal(result.continuation.reason,'inner-life-considered')
+ assert.equal(r.store.retainedThoughts(scope).length,0)
+}))
+
+test('fresh verified public discussion reaches voluntarily chosen solitude without a second read',()=>temp(async dir=>{
+ let r,id,readCalls=0,deepCalls=0,post=0
+ const snippet='我也喜欢纸飞机掠过窗边的那一幕'
+ r=rig(dir,{native:true,homeEnabled:false,thoughtSupport:true,primaryChoice:()=>({action:'resume_episode',id}),searchMemory:{
+  canLifeParticipateDiscussion:()=>true,
+  executeVideoDiscussion:async(bvid,tag,current)=>{assert.ok(current());readCalls++;return {ok:true,verified:true,bvid,count:1,comments:[{rpid:'123',mid:'321',content:snippet}]}},
+  inspectLifeVideoDiscussion:(...args)=>r.store.inspectVideoDiscussion(...args),
+  prepareLifeSelectedDiscussion:async()=>({ok:true,rows:[],progress:{}}),
+  invokeMotivation:async p=>{if(!p.includes(snippet))return '{"next":"choose_life"}';post++;return '{"next":"deepen"}'}
+ },onContinuationPrompt:p=>{
+  if(p.startsWith('【Life 自主选择后的私域独处】')){
+    deepCalls++;const line=p.split('\n').find(x=>x.startsWith('【同轮自主思考已实际交付的经历】'))
+    assert.ok(line?.includes(snippet),p);return {action:'consider_inner_life',next:'rest'}
+  }
+  return {action:'inspect_video_discussion',id,bvid:BV}
+ }})
+ id=r.store.beginVideoObservation(verifiedVideoObservation({source:'comment-interest',sourceId:'comment:'+READ,bvid:BV,title:'实际核验标题',at:T,accountTag:scope}),scope).id
+ const result=await r.planner.tick({force:true})
+ assert.equal(readCalls,1,JSON.stringify(result));assert.equal(post,1,JSON.stringify(result));assert.equal(deepCalls,1,JSON.stringify(result))
+ assert.equal(result.continuation.reason,'inner-life-considered')
 }))
