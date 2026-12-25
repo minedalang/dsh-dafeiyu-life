@@ -167,8 +167,8 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  {type:'action-result',action:'observe_video',result:'verified',at:at(8),actionRef},
  {type:'context-evidence',kind:'retained-thought-lifecycle',code:'released',retainedRef:releasedRef,at:at(6),text:'FORGOTTEN'}]}}]);
  assert.match(ids['life-panorama-instant-status'].textContent,/已保存重启检查点/);
- hover('retained-r');const retainedLink=find('flow-'+retainedRef+'-'+actionRef);assert.ok(retainedLink);assert.equal(retainedLink.attrs.visibility,'visible');
- chart.listeners.click({target:{closest:()=>find('retained-r')}});assert.match(ids['life-panorama-detail-content'].textContent,/精确的观察/);assert.match(ids['life-panorama-detail-content'].textContent,/从即时想法修订长期想法/);assert.equal(allNodes(chart).filter(el=>el.attrs.class==='pan-instant-transition').length,1);ids['life-panorama-detail-dialog'].close();
+ hover('revised-r');const retainedLink=find('flow-'+retainedRef+'-'+actionRef);assert.ok(retainedLink);assert.equal(retainedLink.attrs.visibility,'visible');
+ chart.listeners.click({target:{closest:()=>find('revised-r')}});assert.match(ids['life-panorama-detail-content'].textContent,/精确的观察/);assert.match(ids['life-panorama-detail-content'].textContent,/从即时想法修订长期想法/);assert.equal(allNodes(chart).filter(el=>el.attrs.class==='pan-instant-transition').length,1);ids['life-panorama-detail-dialog'].close();
  const released=find('retained-history-'+releasedRef+'-'+at(6)+'-released');assert.ok(released);chart.listeners.click({target:{closest:()=>released}});assert.match(ids['life-panorama-detail-content'].textContent,/正文不还原/);assert.doesNotMatch(ids['life-panorama-detail-content'].textContent,/FORGOTTEN/);ids['life-panorama-detail-dialog'].close();
 
  // Actual production DOM: intermediate retained revision, separate
@@ -199,7 +199,7 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  ui.setFlow([{steps:fixture}]);
  const intermediate=find('retained-history-'+retainedRef+'-'+at(35)+'-revised');
  assert.ok(intermediate,'an intermediate committed revision is a visible real endpoint');
- assert.ok(find('revised-r'),'latest revision remains on the active row');
+ assert.ok(find('revised-r'),'latest revision remains a real event node');
  const retainedOrigin=find('retained-origin-'+retainedRef+'-'+at(35)+'-revised');
  const retainedSource=find('retained-source-'+retainedRef+'-'+childA);
  const priorChoice=find('flow-'+retainedRef+'-'+actualRef),contextLink=find('flow-'+childB+'-'+contextRef);
@@ -258,7 +258,7 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  ui.setFlow([]);ui.setDiary([{id:'video-a',at:at(10),type:'life-visual',label:'视频观察',title:'精确的观察'},{id:'video-b',at:at(20),type:'life-visual',label:'视频观察',title:'别的观察'},{at:at(60),type:'life-consider',label:'主动交流',title:'主 Session 已受理',detail:'未确认送达'},{at:at(90),type:'life-read',title:'公开资料'},{at:at(45),type:'video',dateOnly:true,title:'不绘制'}]);ui.setThoughts(retained,instant);ids['life-panorama-now'].listeners.click();
  hover('created-r');assert.match(tip.textContent,/修订前正文未保留/);assert.doesNotMatch(tip.textContent,/当前版本/)
  hover('revised-r');assert.match(tip.textContent,/当前版本/)
- const currentVersion=hover('retained-r');assert.match(tip.textContent,/当前版本/);assert.ok(currentVersion.children.some(e=>e.tagName==='rect'&&e.attrs['pointer-events']==='all'))
+ const currentVersion=find('revised-r');assert.ok(currentVersion.children.some(e=>e.tagName==='rect'&&e.attrs['pointer-events']==='all'));assert.equal(find('retained-r'),undefined,'no persistent version segment');assert.ok(!currentVersion.children.some(e=>e.tagName==='line'),'revision is a point, not a line')
  blur();const keyboardTarget=find('instant-current');chart.listeners.focusin({target:{closest:()=>keyboardTarget}});assert.match(tip.textContent,/即时念头/)
  chart.listeners.keydown({key:'Escape'});assert.equal(tip.hidden,true);assert.equal(tip.textContent,'')
  assert.match(chart.textContent,/行为/);assert.doesNotMatch(chart.textContent,/不绘制/);assert.match(ids['life-panorama-status'].textContent,/已读取/)
@@ -413,7 +413,10 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
    ...oldFan.flatMap(row=>choose(weekInstant,row.actionRef,row.at-500,{thoughtLink:'retained',retainedRef:weekRef})),
    ...choose(weekInstant,weekRecentAction,at(3),{thoughtLink:'retained',retainedRef:weekRef}),
    ...choose(weekInstant,freshRef,at(2),{thoughtLink:'instant'})]}]);
- assert.ok(find('retained-week'),'old still-retained thought track remains visible');
+ assert.equal(find('retained-week'),undefined,'still-retained old thought does not occupy a track');
+ assert.equal(find('created-week'),undefined,'creation is genuinely outside the current window');
+ const oldUse=find('retained-use-'+weekRef+'-'+at(7)+'-referenced');
+ assert.ok(oldUse,'actual recent reference is a local event, not a seven-day line');
  assert.ok(find('instant-history-'+weekInstant));
  assert.equal(find('instant-history-'+oldReleasedRef),undefined);
  assert.ok(find('instant-release-'+oldReleasedRef),'a real in-window release survives cropping its original thought');
@@ -424,7 +427,8 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  assert.equal(chart.querySelectorAll('[data-pan-key]').filter(e=>e.dataset.panKey.startsWith('flow-')&&e.attrs.visibility==='visible').length,1,'historical fan does not contribute a single default line');
  assert.equal(find('retained-source-'+weekRef+'-'+weekInstant),undefined);
  assert.equal(find('flow-'+weekRef+'-'+weekRecentAction),undefined);
- hover('retained-week');assert.equal(find('flow-'+weekRef+'-'+weekRecentAction),undefined);blur();
+ hover('retained-use-'+weekRef+'-'+at(7)+'-referenced');assert.match(tip.textContent,/长期想法仍有效/);assert.equal(find('flow-'+weekRef+'-'+weekRecentAction),undefined);blur();
+ chart.listeners.click({target:{closest:()=>oldUse}});assert.match(content.textContent,/长期想法仍有效/);assert.match(content.textContent,/今天的行为/);modal.close();
  outside.listeners.click();
  assert.ok(find('retained-source-'+weekRef+'-'+weekInstant));
  assert.ok(find('flow-'+weekRef+'-'+weekRecentAction));
@@ -549,11 +553,23 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  ui.setThoughts(retained,{...instant,text:'新的即时想法',at:at(3)});assert.equal(tip.hidden,false);assert.match(tip.textContent,/新的即时想法/);assert.doesNotMatch(tip.textContent,/真实经历之后的即时念头/)
  ui.setThoughts(null);assert.equal(tip.hidden,true);assert.equal(tip.textContent,'');assert.equal(find('instant-current'),undefined);assert.match(ids['life-panorama-instant-status'].textContent,/暂不可读/);hitTestAfterRedraw=false
  const dense=Array.from({length:12},(_,i)=>({id:'dense-'+i,text:'密集正文 '+i+' '.repeat(5)+'想法内容'.repeat(50),createdAt:at(5)+i,updatedAt:at(5)+i+10}))
- ui.setThoughts(dense,{state:'none'});assert.equal(ids['life-panorama-expand'].hidden,false);assert.doesNotMatch(chart.textContent,/密集正文/)
- ids['life-panorama-expand'].listeners.click();assert.equal(chart.querySelectorAll('[data-pan-key]').filter(e=>e.dataset.panKey.startsWith('retained-dense-')).length,12);assert.doesNotMatch(chart.textContent,/密集正文/)
- const nearCreated=hover('created-dense-0'),nearRevised=hover('revised-dense-0');assert.notEqual(nearCreated.children.at(-1).attrs.cy,nearRevised.children.at(-1).attrs.y);assert.match(tip.textContent,/密集正文 0/)
- blur();ids['life-panorama-expand'].listeners.click()
- ui.setThoughts(retained,instant);hover('retained-r');ui.setThoughts([]);assert.equal(tip.hidden,true);assert.equal(tip.textContent,'');assert.doesNotMatch(chart.textContent,/当前版本/);assert.doesNotMatch(history.textContent,/当前版本/)
+ ui.setThoughts([],{state:'none'});const emptyHeight=chart.attrs.viewBox;
+ ui.setThoughts(Array.from({length:120},(_,i)=>({id:'dormant-'+i,text:'旧想法 '+i,createdAt:at(600)+i,updatedAt:at(600)+i})),{state:'none'});
+ assert.equal(chart.attrs.viewBox,emptyHeight,'120 dormant retained thoughts add zero chart height');
+ const retainedMarkers=()=>chart.querySelectorAll('[data-pan-key]').filter(e=>e.attrs['data-retained-event-count']);
+ assert.equal(retainedMarkers().length,0);assert.doesNotMatch(chart.textContent,/旧想法/);
+ assert.equal(ids['life-panorama-expand'],undefined,'all-tracks expansion is retired; original attention page manages the ledger');
+ ui.setThoughts(dense,{state:'none'});assert.doesNotMatch(chart.textContent,/密集正文/);
+ const events=retainedMarkers(),cluster=events.find(e=>Number(e.attrs['data-retained-event-count'])>1);
+ assert.ok(cluster,'simultaneous events are grouped');assert.equal(events.reduce((n,e)=>n+Number(e.attrs['data-retained-event-count']),0),24,'no event is dropped by grouping');
+ assert.ok(events.length<24);assert.ok(events.every(e=>!e.dataset.panKey.startsWith('retained-dense-')));
+ chart.listeners.click({target:{closest:()=>cluster}});
+ assert.equal(content.querySelectorAll('.life-panorama-retained-open').length,Number(cluster.attrs['data-retained-event-count']),'every grouped event can be opened individually');
+ assert.match(content.textContent,/修订前正文未保留/);
+ content.querySelector('.life-panorama-retained-open').listeners.click();assert.match(content.textContent,/想法|正文未保留/);modal.close();
+ chart.listeners.click({target:{closest:()=>cluster}});ui.setThoughts([],{state:'none'});
+ assert.equal(modal.open,false,'ledger invalidation closes the cluster detail');assert.doesNotMatch(content.textContent,/密集正文/);
+ buttons[1].listeners.click();ids['life-panorama-now'].listeners.click();ui.setThoughts(retained,instant);hover('revised-r');ui.setThoughts([]);assert.equal(tip.hidden,true);assert.equal(tip.textContent,'');assert.doesNotMatch(chart.textContent,/当前版本/);assert.doesNotMatch(history.textContent,/当前版本/)
  ui.setMood(null);ui.setDiary(null);assert.match(ids['life-panorama-snapshot-action'].textContent,/暂不可读/);assert.equal(ui.journalVisible(at(60)),false)
  assert.ok(maxHistoryConcurrent<=4,'chart and story share bounded in-flight calls');
  outside.listeners.click();ui.clear();assert.equal(outside.attrs['aria-pressed'],'false');assert.match(ids['life-panorama-status'].textContent,/等待真实记录/);assert.equal(history.hidden,true);assert.ok(filters>0)
