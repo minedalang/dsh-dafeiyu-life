@@ -1,6 +1,10 @@
 # 技术架构索引
 
-**当前正式开发交付 2.8.7-dev.8** · [本地工作台与跨题练习](2.8.7-workbench.md) · [版本亮点](../release/RELEASE_NOTES_v2.8.7.md) · [使用与升级](../release/2.8.7-user-upgrade-guide.md) · [开发总账](../release/2.8.7-development-scope.md#恢复文档与本地生活可靠性正式开发交付) · [验收清单](../release/2.8.7-release-checklist.md)
+**当前正式开发交付 2.8.7-dev.9** · [生活节奏与作品对照](../release/2.8.7-development-scope.md#生活节奏与作品对照正式开发交付) · [使用与升级](../release/2.8.7-user-upgrade-guide.md) · [待验收](../release/2.8.7-release-checklist.md)。已包含前序记忆容量降负工作，尚待长期实机、低内存和送达验收。releaseReady:false。
+
+### 之前的交付与检查点
+
+**此前正式开发交付 2.8.7-dev.8** · [本地工作台与跨题练习](2.8.7-workbench.md) · [版本亮点](../release/RELEASE_NOTES_v2.8.7.md) · [使用与升级](../release/2.8.7-user-upgrade-guide.md) · [开发总账](../release/2.8.7-development-scope.md#恢复文档与本地生活可靠性正式开发交付) · [验收清单](../release/2.8.7-release-checklist.md)
 
 本次交付恢复面向普通用户的战略转向、体验入口、容量变化和待完成清单；在原工作台权限及模型路线上修复私稿撤权与故障识别，跨日续作、想法与感受关联、大容量合成验证通过。下一阶段优先实机跨日自然度、真实送达、低内存及长时运行，再扩展独立作品管理与外部反馈。独立 DSH 桌宠插件与新平台仍在规划。正式发行仍待签认，releaseReady:false。
 

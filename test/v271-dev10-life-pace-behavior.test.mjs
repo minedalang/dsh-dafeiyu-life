@@ -9,9 +9,9 @@ import {createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
 import {createLifeAgentEvents} from '../lib/life-agent-events.mjs'
 const A='a'.repeat(16),START=Date.parse('2026-11-06T08:00:00')
 const profiles={
-  quiet:{autonomousPlannerMinutes:30,autonomousPlannerDailyLimit:160,videoAgentMinIntervalMinutes:30},
-  natural:{autonomousPlannerMinutes:15,autonomousPlannerDailyLimit:200,videoAgentMinIntervalMinutes:20},
-  lively:{autonomousPlannerMinutes:10,autonomousPlannerDailyLimit:300,videoAgentMinIntervalMinutes:15},
+  quiet:{autonomousPlannerMinutes:30,autonomousPlannerDailyLimit:240,videoAgentMinIntervalMinutes:30},
+  natural:{autonomousPlannerMinutes:15,autonomousPlannerDailyLimit:480,videoAgentMinIntervalMinutes:20},
+  lively:{autonomousPlannerMinutes:10,autonomousPlannerDailyLimit:720,videoAgentMinIntervalMinutes:15},
   legacy:{autonomousPlannerMinutes:30,autonomousPlannerDailyLimit:20},
 }
 const cfg=pace=>({masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active',

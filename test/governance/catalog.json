@@ -3972,6 +3972,20 @@
       "newCheck": "assert.match(client,/aria-label':'2\\.8\\.7 版本亮点/)",
       "date": "2026-12-25",
       "reason": "2.8.7 正式版首页与设置亮点同步，2.8.6 特性和图文改在历史页核对，原有权限、压缩和真实接收限制继续验证。"
+    },
+    {
+      "file": "dev15-safe-lively-defaults.test.mjs",
+      "oldCheck": "assert.equal(a.budget.dailyLimit,200)",
+      "newCheck": "assert.equal(a.budget.dailyLimit,480)",
+      "date": "2026-12-25",
+      "reason": "普通预约按实际多步决策调整，新装自然档每天 480 次，旧值保留并增加旧页面仅改社交或时段的回归。"
+    },
+    {
+      "file": "dev15-safe-lively-defaults.test.mjs",
+      "oldCheck": "assert.equal(c.autonomousPlannerDailyLimit, 200)",
+      "newCheck": "assert.equal(c.autonomousPlannerDailyLimit, 480)",
+      "date": "2026-12-25",
+      "reason": "普通预约按实际多步决策调整，新装自然档每天 480 次，旧值保留并增加旧页面仅改社交或时段的回归。"
     }
   ]
 }

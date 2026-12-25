@@ -130,6 +130,8 @@
 | 配置视频感知和语音 | AI 模型 / 视频视觉感知 |
 | 备份或排查问题 | 备份与运行诊断 |
 
+**一天的次数很快用完？** 在「鱼鱼正在做 → 生活节奏与整体方案」看普通生活预约余额。一轮可能先想、再查看材料、再决定是否继续，每一步都可能用掉预约。安静、自然、活跃分别为 30 分钟 / 240 次、15 分钟 / 480 次、10 分钟 / 720 次。前者是最短间隔，后者是每日上限。旧配置保留，重选方案、预览并保存后才调整。增加额度可能增加模型费用，想单独调次数可用自定义。
+
 ## 🔒 让自由有边界
 
 鱼鱼可以自然聊起当前账号真实公开的经历，私下交流和不同账号记忆仍隔离。认识你不等于获得更多操作权限；平台操作需要授权，未知发送结果不会自动重试。模型和视频可能产生费用及资源消耗，遇限流请等待。
@@ -152,9 +154,11 @@
 
 ## 🧩 桌宠开放平台（开发中）
 
-未来希望鱼鱼能走进桌面、3D 房间和社区桌宠，换一种陪伴方式也还是同一条鱼。管理中心已有预告页，尚不能连接实际桌宠或第三方客户端。
+独立的「海风书房」预览包已经能在浏览器离线查看大肥鱼和 3D 房间。解压后打开 `Dafeiyu.html`，拖动可换角度，也能播放待机、招手、鞠躬、环顾和欢呼。模型与动作可在 Blender 继续编辑。
 
-[生态示意图](docs/architecture/assets/life-open-platform-ecosystem.svg) · [未来的 3D 小房间](docs/architecture/assets/life-open-platform-future-world.svg) · [开放平台早期路线（以现行规划为准）](docs/architecture/assets/life-open-platform-roadmap.svg) · [桌宠开放平台预告](docs/open-platform/README.md)。计划优先验证独立 DSH 桌宠插件中的 WebGL/Three.js 预览与真实活动联动。仅当宿主不足以承载透明置顶桌面窗口时，再考虑配套 EXE；实际宿主 3D 能力尚未验收，时间未定。
+预览包单独提供，未读取生活记录或连接本插件。管理中心已有预告页，尚不能连接实际桌宠或第三方客户端。接下来先完善坐姿、伏案和动作过渡，再验证独立桌宠窗口的性能与社区桌宠兼容性。
+
+[生态示意图](docs/architecture/assets/life-open-platform-ecosystem.svg) · [未来的 3D 小房间](docs/architecture/assets/life-open-platform-future-world.svg) · [开放平台早期路线（以现行规划为准）](docs/architecture/assets/life-open-platform-roadmap.svg) · [桌宠开放平台预告](docs/open-platform/README.md)。DSH 宿主中的 WebGL 支持与真实活动联动仍待验证。
 
 ## 🌱 未来规划：让生活更有故事
 
@@ -173,7 +177,7 @@
 
 ![从观察到练习、真实作品、反馈与技能迁移（规划示意）](docs/architecture/assets/life-learning-workbench-plan.svg)
 
-目前可体验本地文字练习和折线草图。独立桌宠、3D 居所、专业工具实操与新社交渠道仍在规划中。[未来计划](docs/ROADMAP.md) · [桌宠建模与云端交接](docs/open-platform/blender-handoff.md)
+目前可体验本地文字练习和折线草图。常驻桌宠、与生活联动的 3D 居所、专业工具实操与新社交渠道仍在规划中。[未来计划](docs/ROADMAP.md) · [桌宠建模与云端交接](docs/open-platform/blender-handoff.md)
 
 ## ❤️ 致谢
 

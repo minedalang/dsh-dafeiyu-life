@@ -19,7 +19,7 @@ test('ordinary daily budget above 288 is accepted, projected, restored, and old 
  assert.equal(lifeSettingsV2(old).pace,'legacy-lively-250')
  assert.deepEqual(plan(old).patch,{})
  const lively=plan(old,{pace:'lively',paceSelected:true})
- assert.equal(lively.patch.autonomousPlannerDailyLimit,300)
+ assert.equal(lively.patch.autonomousPlannerDailyLimit,720)
  for(const dailyLimit of [289,300,99999,Number.MAX_SAFE_INTEGER]){
   const r=plan(cfg,{pace:'custom',advanced:{minutes:10,dailyLimit}})
   const saved={...cfg,...r.patch}
@@ -172,4 +172,25 @@ test('production pace control prefills a draft, then manual edit switches to cus
  assert.equal(body.confirm,'APPLY_LIFE_SETTINGS_V2')
  assert.equal(plan.after.budget.socialAttentionDailyLimit,1200)
  assert.match(describeLifeDiff(plan.changed),/社交契机考虑预算：24 → 1200 次\/日/)
+})
+
+test('former tiers preserve every saved value on hours-only updates and require a new selection for higher ceilings',()=>{
+ for(const [pace,minutes,old,limit,social,video,reads,picks] of [
+   ['quiet',30,160,240,60,30,3,3],['natural',15,200,480,150,20,5,5],['lively',10,300,720,240,15,8,5]]){
+  const before={...cfg,autonomousPlannerMinutes:minutes,autonomousPlannerDailyLimit:old,autonomousSocialAttentionDailyLimit:social,
+   videoAgentMinIntervalMinutes:video,videoAgentReadTargetPerRound:reads,videoAgentPickTargetPerRound:picks}
+  assert.equal(lifeSettingsV2(before).pace,'legacy-287-'+pace)
+  for(const name of [pace,'legacy-287-'+pace]){
+   assert.deepEqual(plan(before,{pace:name,paceSelected:false,schedule:{startHour:8,endHour:23}}).patch,{autonomousPlannerStartHour:8})
+  }
+  const selected=plan(before,{pace,paceSelected:true})
+  assert.deepEqual(selected.patch,{autonomousPlannerDailyLimit:limit})
+  assert.equal(selected.after.pace,pace)
+  assert.equal(planBackupLifeSettings({...before,...selected.patch},before).patch.autonomousPlannerDailyLimit,old)
+  assert.throws(()=>plan({...before,...selected.patch},{pace:'legacy-287-'+pace}),/旧版活跃度/)
+  const paused={...before,lifeAgentMode:'off',autonomousPlannerEnabled:false}
+  assert.deepEqual(plan(paused,{pace,paceSelected:false}).patch,{})
+  assert.deepEqual(plan(paused,{pace,paceSelected:true}).patch,{autonomousPlannerDailyLimit:limit})
+  assert.equal(lifeSettingsV2({...before,videoAgentMinIntervalMinutes:47}).pace,'custom')
+ }
 })

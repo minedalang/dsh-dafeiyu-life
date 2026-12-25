@@ -113,3 +113,25 @@ test('production console reset handler confirms, sends exact selected used and r
  assert.equal(btns['life-reset-social'].disabled,true)
  await handler.resetLifeDailyBudget('social');assert.equal(requests.length,2)
 })
+
+test('life meter distinguishes remaining reservations, depleted, disabled and unverified ledgers',async()=>{
+ const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
+ const source=js.slice(js.indexOf('  let lifeBudgetSnapshot=null'),js.indexOf("  $('life-decision-refresh').addEventListener"))
+ const fields={},$=id=>fields[id]??={}
+ let limit=480,used=251,broken=false
+ const request=async path=>{
+  if(broken)throw Error('offline')
+  if(path==='/life-agent/settings-v2')return {settings:{budget:{dailyLimit:limit}}}
+  if(path==='/autonomous-planner')return {ok:true,day,lifeRuns:used,runs:used,socialRuns:0,runLease:{ok:true}}
+  return {daily:{available:true,behaviorDecision:253}}
+ }
+ const refresh=new Function('$','request','mobileViewOnly','guidePreview',source+'\nreturn refreshLifeDecisionMeter')($,request,false,false)
+ for(const [n,count,expected] of [[480,251,'251 / 480 · 余 229'],[200,200,'200 / 200 · 已用尽'],[160,200,'200 / 160 · 已用尽'],[0,0,'0 / 0 · 已停用'],[null,1,'暂不可核验'],[480,null,'暂不可核验']]){
+  limit=n;used=count;await refresh()
+  assert.equal($('life-decision-usage').textContent,expected)
+  assert.equal($('life-call-behavior').textContent,'253')
+ }
+ broken=true;await refresh()
+ assert.equal($('life-decision-usage').textContent,'无法读取模型预约')
+ assert.equal($('life-reset-ordinary').disabled,true)
+})

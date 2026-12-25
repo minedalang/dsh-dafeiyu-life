@@ -18,17 +18,17 @@ test('new pace values are explicit and saved legacy presets are never silently m
     autonomousPlannerMinutes:30,autonomousPlannerDailyLimit:20,autonomousPlannerStartHour:9,autonomousPlannerEndHour:23,peakValley:false}
   assert.equal(lifeSettingsV2(config).pace,'legacy-lively')
   assert.deepEqual(settings(config,'legacy-lively',true).patch,{})
-  assert.deepEqual(settings(config,'lively',false).patch,{autonomousPlannerMinutes:10,autonomousPlannerDailyLimit:300,autonomousSocialAttentionDailyLimit:240,videoAgentMinIntervalMinutes:15,videoAgentReadTargetPerRound:8,videoAgentPickTargetPerRound:5})
-  assert.deepEqual(settings(config,'natural').patch,{autonomousPlannerMinutes:15,autonomousPlannerDailyLimit:200,autonomousSocialAttentionDailyLimit:150,videoAgentMinIntervalMinutes:20,videoAgentReadTargetPerRound:5,videoAgentPickTargetPerRound:5})
-  assert.deepEqual(settings(config,'quiet').patch,{autonomousPlannerDailyLimit:160,autonomousSocialAttentionDailyLimit:60,videoAgentMinIntervalMinutes:30,videoAgentReadTargetPerRound:3,videoAgentPickTargetPerRound:3})
+  assert.deepEqual(settings(config,'lively',false).patch,{autonomousPlannerMinutes:10,autonomousPlannerDailyLimit:720,autonomousSocialAttentionDailyLimit:240,videoAgentMinIntervalMinutes:15,videoAgentReadTargetPerRound:8,videoAgentPickTargetPerRound:5})
+  assert.deepEqual(settings(config,'natural').patch,{autonomousPlannerMinutes:15,autonomousPlannerDailyLimit:480,autonomousSocialAttentionDailyLimit:150,videoAgentMinIntervalMinutes:20,videoAgentReadTargetPerRound:5,videoAgentPickTargetPerRound:5})
+  assert.deepEqual(settings(config,'quiet').patch,{autonomousPlannerDailyLimit:240,autonomousSocialAttentionDailyLimit:60,videoAgentMinIntervalMinutes:30,videoAgentReadTargetPerRound:3,videoAgentPickTargetPerRound:3})
   assert.throws(()=>settings(config,'legacy-quiet'),/只允许保留/)
   assert.equal(config.autonomousPlannerDailyLimit,20)
 })
 test('saved 2.8.2 presets remain unchanged until the user selects a new plan',()=>{
  for(const [minutes,dailyLimit,oldName,newName,newValues] of [
-  [80,50,'legacy-282-quiet','quiet',[30,160]],
-  [30,100,'legacy-282-natural','natural',[15,200]],
-  [10,200,'legacy-282-lively','lively',[10,300]]]){
+  [80,50,'legacy-282-quiet','quiet',[30,240]],
+  [30,100,'legacy-282-natural','natural',[15,480]],
+  [10,200,'legacy-282-lively','lively',[10,720]]]){
   const cfg={masterEnabled:true,lifeAgentMode:'active',autonomousPlannerEnabled:true,
    autonomousPlannerMinutes:minutes,autonomousPlannerDailyLimit:dailyLimit,peakValley:false}
   assert.equal(lifeSettingsV2(cfg).pace,oldName)
