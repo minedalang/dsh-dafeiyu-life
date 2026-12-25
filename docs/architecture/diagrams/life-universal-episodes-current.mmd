@@ -1315,3 +1315,10 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   practiceScope["本地作品版本 · 撤权中断不当作供应商故障 · 不生成平台 Episode 或外发"]
   localOwnerChoiceEpisode286 --> practiceScope
 %% @code practiceScope | lib/life-workbench.mjs | export function createLifeWorkbench
+  platformPracticeNow["B站账号独立授权 · 自选深入独处，无认识修订候选 · 仅本机私稿"]
+  platformPracticeNow --> practiceScope
+%% @code platformPracticeNow | index.js | const platformWorkbenchScope=
+%% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=getPlatformPractice(
+  actionFeelingNow["已核验行动的自愿感受 · 精确来源复查与行动去重"]
+  actionFeelingNow --> lifeFeeling166
+%% @code actionFeelingNow | lib/autonomous-planner.mjs | const settleActionImprint=

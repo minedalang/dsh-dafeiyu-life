@@ -260,7 +260,7 @@ for(const mode of ['rest','think','choose','omit','bad-ref','cache','disable','s
  if(!['cache','switch','forgotten','resource-deferred'].includes(mode))assert.deepEqual(store.retainedThoughts(account).map(x=>x.text),[idea])
 })
 
-for(const mode of ['imprint','omit','wrong-ref','revoked'])test('verified metadata may leave an independent imprint before selecting another action: '+mode,async t=>{
+for(const mode of ['imprint','omit','wrong-ref','revoked','feeling','combined','forgotten-action','duplicate-ref'])test('verified metadata may leave an independent imprint before selecting another action: '+mode,async t=>{
  const f=fixture(t),cred={dedeuserid:'1234567',sessdata:'test'},account=discussionAccountTag(cred);f.switch(account)
  const store=createLifeOpportunities({stateDir:f.dir,getCredential:()=>cred,getInterestEvidence:()=>[{source:'interest-milestone',topic:'视频创意',stage:'growing',bvid:BV,at:new Date(T-60000).toISOString(),evidenceCount:4,evidenceDays:3}],now:()=>f.clock})
  const state=createEmotionalState({dataDir:f.dir,now:()=>f.clock});let actionEvent,calls=0,imprints=0,seen=0
@@ -278,16 +278,22 @@ for(const mode of ['imprint','omit','wrong-ref','revoked'])test('verified metada
    if(!refs.length)return '{"next":"choose_life"}'
    seen++;assert.equal(refs.length,1);assert.equal(refs[0].kind,'verified-action');assert.equal(refs[0].action,'read_video_metadata')
    if(mode==='revoked')f.cfg.mainSessionMemoryEnabled=false
-   return JSON.stringify({next:'rest',...(mode==='omit'?{}:{observation_feelings:[{observation_ref:mode==='wrong-ref'?'old':refs[0].observation_ref,emotion_imprint:.6}]})})
+   if(mode==='forgotten-action')f.time(T+400*86400000)
+   const signal={observation_ref:mode==='wrong-ref'?'old':refs[0].observation_ref,
+    ...(mode==='feeling'?{}:{emotion_imprint:.6}),...(mode==='imprint'?{}:{mood:'joyful',intensity:2,additional_feelings:[{mood:'warm',intensity:1}]})}
+   return JSON.stringify({next:'rest',...(mode==='omit'?{}:{observation_feelings:mode==='duplicate-ref'?[signal,signal]:[signal]})})
   },
   canLifeObserveVideo:()=>true,
   invokeModel:async()=>{calls++;assert.equal(calls,1);return JSON.stringify({action:'inspect_opportunity',id:store.list()[0].id})},
   executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
  const result=await planner.tick({force:true});assert.equal(seen,1,JSON.stringify(result));assert.equal(calls,1)
- assert.equal(imprints,mode==='imprint'?1:0)
+ const stamped=['imprint','combined'].includes(mode),changed=['feeling','combined'].includes(mode)
+ assert.equal(imprints,stamped?1:0)
  f.cfg.mainSessionMemoryEnabled=true
- assert.equal(f.g.decay().data.episodes.find(x=>x.key===actionEvent.key)?.emotionImprint,mode==='imprint'?.6:undefined)
- assert.equal(state.snapshot().history.length,0)
+ assert.equal(f.g.decay().data.episodes.find(x=>x.key===actionEvent.key)?.emotionImprint,stamped?.6:undefined)
+ const snap=createEmotionalState({dataDir:f.dir,now:()=>f.clock}).snapshot()
+ assert.equal(snap.history.length,changed?1:0)
+ if(changed){assert.equal(snap.mood,'joyful');assert.equal(snap.history[0].additionalFeelings[0].mood,'warm');assert.ok(snap.layers.shortTermValence>0)}
 })
 
 test('optional feeling cannot legalize another action or an unoffered field',()=>{
@@ -906,8 +912,8 @@ for(const engine of ['json','sqlite'])for(const imprint of [0,.8])test(`verified
 // The actual OwnerTodos transaction creates the children, and the real host
 // admission callback + coordinator + Gateway settle only the model-delivered
 // exact experience. The second child is a candidate, never a forced read.
-for(const testMode of ['normal','skim','private-skim','omit','duplicate','old-ref','cache','no-receipt','switch','emotion-off','forgotten','settlement-failure','terminal','overflow','legacy-parent','switch-parent-admission'])test('same-cycle search children exact feeling: '+testMode,async t=>{
- const mode=testMode==='private-skim'?'skim':testMode
+for(const testMode of ['normal','skim','private-skim','action-skim','omit','duplicate','old-ref','cache','no-receipt','switch','emotion-off','forgotten','settlement-failure','terminal','overflow','legacy-parent','switch-parent-admission'])test('same-cycle search children exact feeling: '+testMode,async t=>{
+ const mode=['private-skim','action-skim'].includes(testMode)?'skim':testMode
  const {createOwnerTodoEngine}=await import('../lib/owner-todos.mjs')
  const {createLifeMemoryCoordinator}=await import('../lib/life-memory-coordinator.mjs')
  const {verifiedLifeActionEvent}=await import('../lib/life-action-memory.mjs')
@@ -926,7 +932,7 @@ for(const testMode of ['normal','skim','private-skim','omit','duplicate','old-re
  const view=(prompt,marker)=>{const line=prompt.split('\n').find(x=>x.startsWith(marker));return line?JSON.parse(line.slice(marker.length)):null}
  f.observation(99)
  const planner=createAutonomousPlanner({dataDir:f.dir,now:()=>f.clock,getConfig:()=>f.cfg,getTodos:()=>todos.list({includeClosed:true,limit:500}),getLifeAccountTag:f.account,getLifeAccountGeneration:()=>generation,
-  ...(testMode==='private-skim'?{recordLifePrivateFeeling:({feeling,eventKey,isCurrent})=>{assert.ok(isCurrent());return state.update({...feeling,eventKey,source:'life-reflection'})}}:{}),
+  ...(['private-skim','action-skim'].includes(testMode)?{recordLifePrivateFeeling:({feeling,eventKey,isCurrent})=>{assert.ok(isCurrent());return state.update({...feeling,eventKey,source:'life-reflection'})}}:{}),
   ...(['normal','overflow'].includes(mode)?{getRetainedThoughts:scope=>store.retainedThoughts(scope),updateRetainedThoughts:request=>store.updateThoughts(request)}:{}),
   getLifeIntentions:()=>store.continuations(),beginCompletedVideoTodo:(...a)=>store.beginCompletedVideoTodo(...a),recordLifeVideoVisual:(...a)=>store.recordVideoVisual(...a),hasVerifiedLifeVideoVisual:(...a)=>store.hasVerifiedVideoVisual(...a),
   onVerifiedRead:async proof=>{proofs.push(verifiedLifeActionEvent(proof));const admitted=await remember(proof);if(mode==='switch-parent-admission'&&proofs.length===1){generation++;f.switch(B);f.switch(account)}return mode==='legacy-parent'&&proofs.length===1?{ok:true}:admitted},
@@ -956,6 +962,7 @@ for(const testMode of ['normal','skim','private-skim','omit','duplicate','old-re
     if(mode==='switch'){generation++;f.switch(B);f.switch(account)}
     if(mode==='emotion-off')f.cfg.emotionSystemEnabled=false
     if(mode==='forgotten')f.time(T+400*86400000)
+    if(testMode==='action-skim')return JSON.stringify({action:'skip',observation_feelings:[{observation_ref:childRef,mood:'warm',intensity:2}]})
     if(testMode==='private-skim'){assert.match(prompt,/【可选当前模拟感受】/);return JSON.stringify({action:'skip',mood_update:{mood:'calm',intensity:1}})}
     const signal={observation_ref:childRef,emotion_imprint:.7,...(mode==='normal'?{mood:'curious',intensity:2}:{})}
     const observation_feelings=mode==='omit'?[]:mode==='old-ref'?[{observation_ref:parentRef,emotion_imprint:.9}]:mode==='duplicate'?[signal,signal]:childRef?[signal]:[]
@@ -972,7 +979,7 @@ for(const testMode of ['normal','skim','private-skim','omit','duplicate','old-re
   return
  }
  if(mode==='normal')assert.deepEqual(limits,[4097,4097,4097])
- if(mode==='skim')assert.deepEqual(limits,testMode==='private-skim'?[4097,4097,4097]:[1000,800,800])
+ if(mode==='skim')assert.deepEqual(limits,['private-skim','action-skim'].includes(testMode)?[4097,4097,4097]:[1000,800,800])
  if(mode==='switch-parent-admission'){assert.equal(result.diagnosticCode,'life-account-changed');assert.equal(calls,1);assert.equal(reads,1);assert.equal(actionSettles,0);assert.equal(videoSettles,0);assert.equal(todos.list({includeClosed:true,limit:500}).find(x=>x.id===parent.id)?.status,'done');assert.equal(f.g.decay().data.episodes.find(e=>e.key===proofs[0]?.key)?.emotionImprint,undefined);return}
  assert.equal(calls,mode==='terminal'?2:3,JSON.stringify(result));assert.equal(reads,2)
  assert.equal(todos.list({includeClosed:true,limit:500}).find(x=>x.id===children[0].id)?.status,'done')
@@ -985,6 +992,7 @@ for(const testMode of ['normal','skim','private-skim','omit','duplicate','old-re
  assert.equal(actionSettles,mode==='legacy-parent'?0:testMode==='skim'?2:1)
  assert.equal(videoSettles,['normal','legacy-parent','forgotten','settlement-failure'].includes(mode)?1:0)
  assert.equal(state.snapshot().history.some(x=>x.source==='video-model'),mode==='normal')
+ if(testMode==='action-skim'){assert.equal(state.snapshot().history.length,1);assert.equal(state.snapshot().mood,'warm')}
  if(testMode==='private-skim'){assert.equal(state.snapshot().history[0]?.source,'life-reflection');assert.equal(state.snapshot().history[0]?.mood,'calm')}
  if(mode==='normal'){for(const [i,prompt] of thoughtPrompts.entries()){if(i===0)assert.match(prompt,/仅新增，不提供已有想法或引用/);else assert.doesNotMatch(prompt,/intention_updates/);assert.ok(!prompt.includes(thought)&&!prompt.includes(otherThought))}assert.deepEqual(store.retainedThoughts(account),[])}
 })
@@ -1301,7 +1309,7 @@ test('SQLite grouped actual observation admission and exact zero imprint use the
 
 // Non-social public Life continuation: a verified read can inform current
 // mood without requiring a fresh visual receipt or a social interaction.
-for(const mode of ['normal','primary','omit','malformed','invalid','switch','disable','disabled','both','imprint-only'])test('non-social continuation reaches the unified current emotional ledger: '+mode,async t=>{
+for(const mode of ['normal','primary','omit','malformed','invalid','switch','disable','disabled','both','imprint-only','action-feeling','action-and-imprint','bad-action-ref','lost-action-source','late-action-switch','late-action-disabled'])test('non-social continuation reaches the unified current emotional ledger: '+mode,async t=>{
  const f=fixture(t),cred={dedeuserid:'1234567',sessdata:'test'},account=discussionAccountTag(cred);f.switch(account)
  if(mode==='disabled')f.cfg.emotionSystemEnabled=false
  const store=createLifeOpportunities({stateDir:f.dir,getCredential:()=>cred,getInterestEvidence:()=>[{source:'interest-milestone',topic:'视频创意',stage:'growing',bvid:BV,at:new Date(T-60000).toISOString(),evidenceCount:4,evidenceDays:3}],now:()=>f.clock})
@@ -1316,7 +1324,7 @@ for(const mode of ['normal','primary','omit','malformed','invalid','switch','dis
   recordOpportunityDecision:(...a)=>store.decide(...a),beginInspectedOpportunity:(...a)=>store.beginInspectedOpportunity(...a),executeOpportunityRead:async()=>({ok:true,bvid:BV,title:'真实公开视频'}),
   pauseLifeExploration:(...a)=>store.pauseExploration(...a),
   onVerifiedRead:proof=>{actionEvent=verifiedLifeActionEvent(proof);assert.ok(actionEvent);assert.equal(f.g.recordEvents([actionEvent]).added,1);return Object.defineProperty({ok:true},'actionEvent',{value:actionEvent})},
-  inspectActionImprintSource:opts=>f.g.inspectActionImprintSource(opts),
+  inspectActionImprintSource:opts=>mode==='lost-action-source'&&calls===2?null:f.g.inspectActionImprintSource(opts),
   recordActionImprint:opts=>{imprints++;return f.g.recordActionImprint(opts)},
   recordLifePrivateFeeling:({scope,generation:epoch,feeling,eventKey,isCurrent})=>{assert.equal(scope,account);assert.equal(epoch,generation);assert.ok(isCurrent());updates++;return state.update({...feeling,eventKey,source:'life-reflection'})},
   invokeModel:async prompt=>{
@@ -1331,17 +1339,22 @@ for(const mode of ['normal','primary','omit','malformed','invalid','switch','dis
    if(mode==='disable')f.cfg.emotionSystemEnabled=false
    const source=prompt.split('【本轮已独立核验的实际行动】')[1]?.split('\n')[0]
    const ref=source?JSON.parse(source).observation_ref:'unoffered'
+   if(mode==='late-action-switch')generation++
+   if(mode==='late-action-disabled')f.cfg.emotionSystemEnabled=false
+   if(['action-feeling','action-and-imprint','bad-action-ref','lost-action-source','late-action-switch','late-action-disabled'].includes(mode))
+    return JSON.stringify({action:'stop',observation_feelings:[{observation_ref:mode==='bad-action-ref'?'missing':ref,mood:'curious',intensity:2,...(mode==='action-and-imprint'?{emotion_imprint:.4}:{})}]})
    return JSON.stringify({action:mode==='invalid'?'not_a_real_action':'stop',
     ...(['omit','primary','imprint-only','disabled'].includes(mode)?{}:{mood_update:mode==='malformed'?{mood:'warm',intensity:99}:{mood:'curious',intensity:2}}),
     ...(['both','imprint-only'].includes(mode)?{observation_feelings:[{observation_ref:ref,emotion_imprint:.6}]}:{})})
   },executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
  const result=await planner.tick({force:true})
  assert.equal(calls,mode==='invalid'?3:2,JSON.stringify(result))
- const accepted=['normal','primary'].includes(mode)
+ const accepted=['normal','primary','action-feeling','action-and-imprint'].includes(mode)
  assert.equal(updates,accepted?1:0,JSON.stringify(result))
  assert.equal(state.snapshot().history.filter(x=>x.source==='life-reflection').length,accepted?1:0)
  assert.equal(state.snapshot().history.filter(x=>x.source==='video-model').length,0)
- assert.equal(imprints,mode==='imprint-only'?1:0)
+ assert.equal(imprints,['imprint-only','action-and-imprint'].includes(mode)?1:0)
+ if(mode.startsWith('action-'))assert.ok(traces.list().runs[0].thoughtFlow.events.some(x=>x.kind==='action-private-feeling'&&x.code==='recorded'))
  if(['normal','omit','malformed','both','imprint-only'].includes(mode)){const codes=traces.list().runs[0].thoughtFlow.events.filter(x=>x.kind==='continuation-private-feeling').map(x=>x.code);assert.deepEqual(codes,['offered',mode==='normal'?'recorded':mode==='omit'?'omitted':mode==='imprint-only'?'observation-route':'format-rejected'])}
  if(accepted){const reloaded=createEmotionalState({dataDir:f.dir,now:()=>f.clock});assert.equal(reloaded.snapshot().history[0].mood,'curious');assert.equal(reloaded.snapshot().history[0].intensity,2)}
 })

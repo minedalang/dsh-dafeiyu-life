@@ -7,6 +7,7 @@ import {createMainSessionRecovery} from '../lib/main-session-recovery.mjs'
 import {createMainSessionSource} from '../lib/main-session-source.mjs'
 import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
 import {createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
+import {createLifeWorkbench} from '../lib/life-workbench.mjs'
 import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
 import {createLifeDecisionTrace} from '../lib/life-decision-trace.mjs'
 import {buildLifeTimeline} from '../lib/life-timeline.mjs'
@@ -328,7 +329,7 @@ test('latest exact expression can be recalled again without changing the origina
 
 // Real observer -> durable reference -> the actual host adapter -> real
 // Planner and original retained-thought store. Model/host events are isolated.
-for(const mode of ['autonomous-life','memory-foundation'])for(const variant of ['retain-repeat','skip','contact','budget','no-source','late-revoked','late-replaced','quiet',...(mode==='autonomous-life'?['recognition']:[])])test('owner expression in an existing private Planner step: '+mode+'/'+variant,async()=>{
+for(const mode of ['autonomous-life','memory-foundation'])for(const variant of ['retain-repeat','skip','contact','budget','no-source','late-revoked','late-replaced','quiet',...(mode==='autonomous-life'?['recognition','practice','practice-revoked']:[])])test('owner expression in an existing private Planner step: '+mode+'/'+variant,async()=>{
  const secret='我以前自主表达过一个蓝色雨伞的奇思，想着慢慢理解雨中的声音。',summary='有空继续留意雨声的变化。'
  const x=make({mode,followup:(msg,emit)=>{begin(emit,msg);assistant(emit,secret);end(emit)}})
  try{
@@ -343,6 +344,8 @@ for(const mode of ['autonomous-life','memory-foundation'])for(const variant of [
   x.session.deriveMessages=async()=>{reads++;if(variant==='no-source')throw Error('unavailable');return originalRead()}
   const store=createLifeOpportunities({stateDir:x.dir,getCredential:()=>null,getAccountTag:()=>mode==='autonomous-life'?x.getAccount():'',getThoughtScope:()=>tag,now:()=>clock})
   const seed='原来就有的独处想法。'
+  const work=createLifeWorkbench({stateDir:x.dir}),practice=variant.startsWith('practice'),draft={kind:'text',title:'风声',body:'风吹过稻田。'}
+  if(practice)assert.ok(work.manage(tag,{kind:'text',op:'permission',enabled:true,revision:0},()=>true).ok)
   assert.ok(store.updateThoughts({accountTag:tag,offered:[],updates:[{op:'retain',text:seed}],isCurrent:()=>true}).ok)
   const host=readFileSync(new URL('../index.js',import.meta.url),'utf8'),a=host.indexOf('    getLifeOwnerExpressionRecall:'),b=host.indexOf('    getLocalInnerExperiences:',a)
   assert.ok(a>=0&&b>a)
@@ -356,6 +359,7 @@ for(const mode of ['autonomous-life','memory-foundation'])for(const variant of [
    getOwnerChatReadiness:()=>variant==='quiet'?{eligible:false}:{eligible:true,idleEligible:true,mainAvailable:true,idleSourceKey:x.bridge.idleContactCandidate(tag).sourceKey},
    canLifeSearchPublicTopic:()=>mode==='autonomous-life'&&variant!=='quiet',
    getRetainedThoughts:s=>store.retainedThoughts(s),hasRetainedThoughts:s=>store.hasRetainedThoughts(s),updateRetainedThoughts:r=>store.updateThoughts(r),
+   getPlatformPractice:(s,options)=>work.offer(s,{...options,platform:true}),
    ...adapter,executeRead:forbidden,updateTodo:forbidden,reflect:forbidden,
    runOwnerChat:async()=>{ownerCalls++;return {ok:true,queued:true,delivered:false}},runLifeCapability:forbidden,
    ...(variant==='recognition'?{getLifeQuietOwnerExperiences:()=>({rows:[{summary:'原来获准的认识'}],recognitionOffers:[{id:'existing-recognition',text:'原来获准的认识'}],isCurrent:()=>true,
@@ -364,12 +368,14 @@ for(const mode of ['autonomous-life','memory-foundation'])for(const variant of [
    invokeModel:async prompt=>{
     modelCount++
     const privateStep=prompt.startsWith('【Life 自主选择后的私域独处】')
+    assert.equal(prompt.includes('【自由工作台】'),practice&&privateStep)
     if(!privateStep){assert.ok(!prompt.includes(secret));return JSON.stringify(variant==='contact'?{action:'talk_to_owner',id:'owner-idle'}:{action:variant==='skip'?'skip':'consider_inner_life',...(variant==='skip'?{}:{deepen_inner_life:true})})}
     privateCount++
     assert.equal(prompt.includes(secret),!['no-source','recognition'].includes(variant))
+    if(variant==='practice-revoked')assert.ok(work.manage(tag,{kind:'text',op:'permission',enabled:false,revision:1},()=>true).ok)
     if(variant==='late-revoked')cfg.ownerSpontaneousChatEnabled=false
     if(variant==='late-replaced')x.emit('user/message',x.messages[0],{op:'replace',startSeq:0,endSeq:1})
-    return JSON.stringify({action:'consider_inner_life',...(variant==='recognition'?{recognition_update:{op:'revise',id:'existing-recognition',text:'自己的新理解'}}:{}),...(privateCount===1?{intention_updates:[{op:'retain',text:summary}]}:{})})
+    return JSON.stringify({action:'consider_inner_life',...(practice?{practice:draft}:{}),...(variant==='recognition'?{recognition_update:{op:'revise',id:'existing-recognition',text:'自己的新理解'}}:{}),...(privateCount===1?{intention_updates:[{op:'retain',text:summary}]}:{})})
    }})
   const first=await planner.tick()
   const expanded=!['skip','contact','budget','quiet'].includes(variant)
@@ -378,7 +384,12 @@ for(const mode of ['autonomous-life','memory-foundation'])for(const variant of [
   assert.equal(reads,expanded&&variant!=='recognition'?1:0)
   assert.equal(ownerCalls,variant==='contact'?1:0);assert.equal(recognitionWrites,variant==='recognition'?1:0)
   assert.equal(external,0)
-  assert.equal(store.retainedThoughts(tag).some(r=>r.text===summary),expanded&&!['late-revoked','late-replaced'].includes(variant))
+  assert.equal(store.retainedThoughts(tag).some(r=>r.text===summary),expanded&&!['late-revoked','late-replaced','practice-revoked'].includes(variant))
+  if(practice){
+   assert.equal(work.inspect(tag).works[0].latest?.body,variant==='practice'?draft.body:undefined)
+   assert.ok(!JSON.stringify(traces).includes(draft.body))
+   assert.ok(!JSON.stringify(planner.status()).includes(draft.body))
+  }
   if(variant==='retain-repeat'){
    clock+=600000
    const second=await planner.tick()

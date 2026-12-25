@@ -287,7 +287,7 @@ import { createMemoryRetriever,publicVisualAssociationContext,offerDeliveredLife
 import {createEmbeddingRuntimeManager} from './lib/embedding-runtime-manager.mjs'
 import {createLocalVisionModelManager,getLocalVisionModel,getLocalVisionTestImage} from './lib/local-vision-model-manager.mjs'
 import {createEmbeddingMemoryIndex,visualParentIndexRows,refreshOwnerExperienceVectors,rankOwnerExperienceReview,rankOwnerExperienceRecall} from './lib/embedding-memory-index.mjs'
-import {verifiedLifeActionEvent,confirmedPublicCommentProof,publicCommentReceiptProof,publicCommentWordsEvent,confirmedCommentWords,confirmedDmLinkProofs,verifiedDynamicPostProof,verifiedOwnerDmActionProof,verifiedOwnerPlatformActionProof,verifiedOwnerTodoActionProof,isOwnerExperienceRead,verifiedOwnerDirectReadProof} from './lib/life-action-memory.mjs'
+import {LIFE_ACTION_NAMES,verifiedLifeActionEvent,confirmedPublicCommentProof,publicCommentReceiptProof,publicCommentWordsEvent,confirmedCommentWords,confirmedDmLinkProofs,verifiedDynamicPostProof,verifiedOwnerDmActionProof,verifiedOwnerPlatformActionProof,verifiedOwnerTodoActionProof,isOwnerExperienceRead,verifiedOwnerDirectReadProof} from './lib/life-action-memory.mjs'
 import {verifiedShareMemoryEvents} from './lib/confirmed-video-share.mjs'
 import { createLifeReflection } from './lib/life-reflection.mjs'
 import {createActivityFeed} from './lib/activity-feed.mjs'
@@ -4419,6 +4419,19 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   const localOwnerThoughtReadScope=()=>!platformReady()&&!disasterPending()&&!migrationPending()&&cfg.mainSessionMemoryEnabled===true?(localOwnerResumeScope()||(localLifeExplicit()?localLifeResumeScope():'')):''
   const localOwnerThoughtReadiness=(scope=localOwnerThoughtReadScope())=>({localLifePlansReady:Boolean(scope),localLifePlansRevision:scope?createHash('sha256').update('local-life-plan:'+scope).digest('hex').slice(0,24):''})
 
+  // Same workbench ledger, separate namespace and grants for each verified platform account.
+  const platformWorkbenchScope=()=>{
+    try{
+      if(!platformReady()||!integrationAvailable()||sessionIntegration.getCapabilities()?.autonomous!==true||
+        disasterPending()||migrationPending()||cfg.mainSessionMemoryEnabled!==true)return ''
+      const tag=trustedLifeAccountTag()
+      return tag?createHash('sha256').update('platform-workbench:'+tag).digest('hex').slice(0,16):''
+    }catch{return ''}
+  }
+  const platformWorkbenchRevision=(scope=platformWorkbenchScope())=>scope?createHash('sha256')
+    .update(JSON.stringify(['platform-workbench',scope,accountBinding.generation(),automaticSession.capture().revision])).digest('hex').slice(0,24):''
+  const platformPracticeActive=()=>cfg.masterEnabled===true&&cfg.lifeAgentMode==='active'&&cfg.autonomousPlannerEnabled===true&&getSessionIntegration().mode==='autonomous-life'
+
   const isLocalOwnerContactScope=scope=>Boolean(scope&&scope===localOwnerContactScope()&&!platformReady())
   // Cross-activity causal context; the existing memories and platform ledgers
   // remain authoritative. This does not introduce another scheduler or writer.
@@ -5674,7 +5687,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       route==='reflection'?'background':route==='videoSummary'?'background':route==='behaviorDecision'?'continuation':'exploration'
     let attemptedRoute
     try{const output=await lifeResourceScheduler.run({lane,resources:{model:1},waitMs:lane==='social'?15_000:25_000},
-      ()=>{if(!automaticSession.current()||accountBinding.generation()!==epoch||trustedLifeAccountTag()!==expectedScope)throw sessionIntegrationPaused();return invokeInteractionPromptRaw(promptText,maxChars,{...options,onRoute:route=>{attemptedRoute=route}})})
+      ()=>{if(!automaticSession.current()||accountBinding.generation()!==epoch||trustedLifeAccountTag()!==expectedScope||options.practiceCurrent&&!options.practiceCurrent())throw sessionIntegrationPaused();return invokeInteractionPromptRaw(promptText,maxChars,{...options,onRoute:route=>{attemptedRoute=route}})})
       // Provider work already started: discard a stale response, without treating it as an unstarted/refundable admission.
       if(!automaticSession.current()||accountBinding.generation()!==epoch||trustedLifeAccountTag()!==expectedScope)throw Error('life-model-result-scope-changed')
       modelInvocationJournal.record({scene:route==='videoSummary'?'video-summary':route,trigger,expectedScope,durationMs:Date.now()-start,purpose:options.decisionPurpose,admitted:Boolean(attemptedRoute),
@@ -8856,6 +8869,16 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   }
   const localWorkbench=createLifeWorkbench({stateDir})
   const autonomousPlanner=createAutonomousPlanner({
+    getPlatformPractice:(tag,options)=>{
+      const scope=platformWorkbenchScope()
+      if(!scope||tag!==trustedLifeAccountTag()||!platformPracticeActive())return null
+      const revision=platformWorkbenchRevision(scope)
+      const offer=localWorkbench.offer(scope,{...options,platform:true})
+      if(!offer)return null
+      const current=()=>platformPracticeActive()&&revision===platformWorkbenchRevision()&&automaticSession.current()
+      return {prompt:offer.prompt,current:()=>current()&&offer.current(),
+        save:(draft,live,mood)=>offer.save(draft,()=>live()&&current(),{},mood)}
+    },
     getLocalPractice:(scope,options)=>isLocalLifeScope(scope)?localWorkbench.offer(scope,options):null,
     automaticSession,
     // Completion follow-ups are read-only candidates in the ordinary Life
@@ -8879,14 +8902,14 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     getAcceptedActionReservations:()=>currentLifePlans({readOnly:true}),
     getRelationshipHint:uid=>{try{return existingRelationshipIndex()?.preferenceHint(uid,relationshipOptions())||null}catch{return null}},
     getLifeState:()=>emotionalState.snapshot({includeHistory:false}),
-    recordLifePrivateFeeling:({scope,generation,feeling,eventKey,isCurrent})=>{
+    recordLifePrivateFeeling:({scope,generation,feeling,eventKey,isCurrent,action})=>{
       try{
         refreshCfg()
         if(isCurrent()!==true||accountBinding.generation()!==generation||cfg.masterEnabled!==true||
           cfg.lifeAgentMode!=='active'||cfg.autonomousPlannerEnabled!==true||cfg.emotionSystemEnabled===false||
           !(isLocalLifeScope(scope)?localLifeScope()===scope:
             platformReady()&&automaticSession.current()&&!accountBinding.status().blocked&&trustedLifeAccountTag()===scope))return {ok:false,reason:'scope-changed'}
-        return emotionalState.update({...feeling,source:'life-reflection',eventKey})
+        return emotionalState.update({...feeling,source:'life-reflection',eventKey,summary:action?LIFE_ACTION_NAMES[action]||'':''})
       }catch{return {ok:false,reason:'emotion-unavailable'}}
     },
     getSubagentEpisodeContext:(agent,sourceRef='')=>lifeSubagentHandoff({agent,episodes:universalLifeEpisodes,sourceRef}),
@@ -9472,7 +9495,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     recordLifeVideoSpeechReceipt:(id,proof,tag)=>lifeOpportunities.recordVideoSpeechReceipt(id,proof,tag),
     hasVerifiedLifeVideoVisual:(bvid,tag)=>lifeOpportunities.hasVerifiedVideoVisual(bvid,tag),
     recheckWillingness:task=>dualContextAgency.assessReadExecution({task}),
-    invokeModel:(prompt,maxChars)=>invokeInteractionPrompt(prompt,maxChars,{modelRoute:'behaviorDecision'}),
+    invokeModel:(prompt,maxChars,practiceCurrent)=>invokeInteractionPrompt(prompt,maxChars,{modelRoute:'behaviorDecision',practiceCurrent}),
     invokeMotivation:(prompt,maxChars)=>invokeInteractionPrompt(prompt,maxChars,{modelRoute:'behaviorDecision'}),
     invokeLocalModel:invokeLocalLifePlannerDecision,
     invokeLocalMotivation:invokeLocalLifePlannerDecision,
@@ -10685,10 +10708,13 @@ logger:{warn:m=>log('社交意图：'+m)}
         return sendJson(res,403,{ok:false,error:'仅允许本机管理中心查看或调整工作台'},headers)
       try{
         refreshCfg()
-        const scope=localOwnerThoughtReadScope(),generation=accountBinding.generation()
-        const current=()=>integrationAvailable()&&Boolean(scope)&&scope===localOwnerThoughtReadScope()&&generation===accountBinding.generation()
+        const local=localOwnerThoughtReadScope()
+        const scope=local||platformWorkbenchScope(),generation=accountBinding.generation()
+        const identity=local?localOwnerThoughtReadiness(scope).localLifePlansRevision:platformWorkbenchRevision(scope)
+        const current=()=>integrationAvailable()&&Boolean(scope)&&generation===accountBinding.generation()&&
+          (local?scope===localOwnerThoughtReadScope():identity===platformWorkbenchRevision())
         if(!current())return sendJson(res,409,{ok:false,error:'本地身份不可用，请检查绑定与重启状态'},headers)
-        const {localLifePlansRevision}=localOwnerThoughtReadiness(scope)
+        const localLifePlansRevision=identity
         if(req.method==='POST'){
           const body=await readBody(req)
           refreshCfg()
@@ -10704,14 +10730,14 @@ logger:{warn:m=>log('社交意图：'+m)}
         if(linked.length){
           // Only display the current ledger text. A release removes this join.
           let rows=[]
-          try{rows=lifeOpportunities.status({localOnly:true}).retainedThoughts||[]}catch{}
+          try{if(local)rows=lifeOpportunities.status({localOnly:true}).retainedThoughts||[]}catch{}
           for(const v of linked){
             v.thought=rows.find(row=>retainedThoughtReference(scope,row.id)===v.thoughtRef)?.text
             delete v.thoughtRef
           }
         }
-        const active=isLocalLifeScope(scope)
-        const activity=autonomousPlanner.inspectLocalPractice(scope)
+        const active=local?isLocalLifeScope(scope):platformPracticeActive()
+        const activity=autonomousPlanner.inspectLocalPractice(local||trustedLifeAccountTag())
         if(!current())throw Error('scope')
         return sendJson(res,200,{ok:true,localLifePlansRevision,active,activity,...snapshot},headers)
       }catch{return sendJson(res,409,{ok:false,error:'工作台暂不可读，请保留原件并重新核对状态'},headers)}
@@ -13293,7 +13319,7 @@ logger:{warn:m=>log('社交意图：'+m)}
 
     if(req.method==='GET' && path==='/api/bili-duty/onboarding/status'){
       refreshCfg()
-      return sendJson(res,200,{...firstStart.status(),sessionIntegration:sessionIntegration.status(),capabilities:sessionIntegration.capabilityStatus(),mainDependencyUpdate:mainDependencyUpdateStatus(),localMemoryReady:localMemoryReady(),platformReady:platformReady(),...localOwnerThoughtReadiness(),memoryFoundationReady:memoryFoundation(),standaloneMemoryModelReady:standaloneMemoryModelReady(),memoryModelEnabled:cfg.mainSessionMemorySemanticEnabled===true,memoryModelReady:sessionMemoryCapabilityReady()})
+      return sendJson(res,200,{...firstStart.status(),sessionIntegration:sessionIntegration.status(),capabilities:sessionIntegration.capabilityStatus(),mainDependencyUpdate:mainDependencyUpdateStatus(),localMemoryReady:localMemoryReady(),platformReady:platformReady(),...localOwnerThoughtReadiness(),platformWorkbenchRevision:platformWorkbenchRevision(),memoryFoundationReady:memoryFoundation(),standaloneMemoryModelReady:standaloneMemoryModelReady(),memoryModelEnabled:cfg.mainSessionMemorySemanticEnabled===true,memoryModelReady:sessionMemoryCapabilityReady()})
     }
     if(req.method==='GET' && path==='/api/bili-duty/onboarding/capabilities'){
       refreshCfg()
@@ -13796,7 +13822,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         const localScope=!issue&&!pending?localLifeResumeScope():''
         return {issue,ready,masterAvailable,localScope,scope:String(accountBinding.generation())+':'+trustedLifeAccountTag()}
       }
-      const state=(context=controlContext())=>({...runtimeControls(cfg,context.scope,context.ready,context.masterAvailable,{localScope:context.localScope}),semanticIssue:firstStart.status().firstGuidePending?'':context.issue,disasterPending:disasterPending(),...localOwnerThoughtReadiness(),pauseStatus:masterPauseStatus(),episodicMigration})
+      const state=(context=controlContext())=>({...runtimeControls(cfg,context.scope,context.ready,context.masterAvailable,{localScope:context.localScope}),semanticIssue:firstStart.status().firstGuidePending?'':context.issue,disasterPending:disasterPending(),...localOwnerThoughtReadiness(),platformWorkbenchRevision:platformWorkbenchRevision(),pauseStatus:masterPauseStatus(),episodicMigration})
       if(req.method==='GET')return sendJson(res,200,{ok:true,...state()})
       try{
         const body=await readBackupBody(req,2048),context=controlContext(),current=state(context)

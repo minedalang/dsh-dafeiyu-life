@@ -471,7 +471,7 @@ for(const mode of ['send','skip','forgotten-before-dispatch','account-changed-be
  const bridge=h.make(),source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  const begin=source.indexOf('    runOwnerChat:async('),end=source.indexOf('    // The planner can prioritize',begin)
  assert.ok(begin>=0&&end>begin)
- const host=new Function('cfg','refreshCfg','isLocalOwnerContactScope','trustedLifeAccountTag','accountBinding','mainSessionBridge','return ({'+source.slice(begin,end)+'}).runOwnerChat')(cfg,()=>{},()=>false,()=>account,{generation:()=>1},bridge)
+ const host=new Function('platformReady','cfg','refreshCfg','isLocalOwnerContactScope','trustedLifeAccountTag','accountBinding','mainSessionBridge','return ({'+source.slice(begin,end)+'}).runOwnerChat')(()=>true,cfg,()=>{},()=>false,()=>account,{generation:()=>1},bridge)
  const planner=createAutonomousPlanner({dataDir:dir,getConfig:()=>cfg,now:()=>at,getLifeAccountTag:()=>account,getLifeEvents:()=>[],getLifeEventStatus:()=>({}),getTodos:()=>[],
   getRecentLifeVideoMemory:o=>r.contextualVisualRecall(o),validateLifeVideoMemory:o=>r.validateContextualVisualRecall(o),
   getOwnerChatReadiness:()=>{const idle=bridge.idleContactCandidate(scope);return {...idle,mainAvailable:idle.eligible,idleEligible:idle.eligible,idleSourceKey:idle.sourceKey}},
@@ -527,7 +527,7 @@ for(const mode of ['send','expanded-exact','skip','cooldown','forgotten-before-m
  if(mode==='forgotten-before-model'){clock+=30*86400000;assert.ok(journal.peek().some(e=>e.id===cue.id))}
  const retriever=createMemoryRetriever({getMemories:()=>[],getConfig:()=>cfg,now:()=>clock,getEpisodeCandidates:o=>gateway.semanticCandidates(o),getVisualExperiences:o=>gateway.recentVisualExperienceContext(o)})
  const bridge=h.make(),begin=source.indexOf('    runOwnerChat:async('),end=source.indexOf('    // The planner can prioritize',begin)
- const host=new Function('cfg','refreshCfg','isLocalOwnerContactScope','trustedLifeAccountTag','accountBinding','mainSessionBridge','lifeAgentEvents','return ({'+source.slice(begin,end)+'}).runOwnerChat')(cfg,()=>{},()=>false,()=>account,{generation:()=>1},bridge,journal)
+ const host=new Function('platformReady','cfg','refreshCfg','isLocalOwnerContactScope','trustedLifeAccountTag','accountBinding','mainSessionBridge','lifeAgentEvents','return ({'+source.slice(begin,end)+'}).runOwnerChat')(()=>true,cfg,()=>{},()=>false,()=>account,{generation:()=>1},bridge,journal)
  if(mode==='cooldown'){const prior=scope+':'+ 'f'.repeat(24);assert.equal(bridge.reserveOwnerContact({sourceKey:prior,channel:'main'}).ok,true);assert.equal(bridge.settleOwnerContact({sourceKey:prior,status:'queued'}).ok,true)}
  const planner=createAutonomousPlanner({dataDir:dir,getConfig:()=>cfg,now:()=>plannerClock,getLifeAccountTag:()=>account,getLifeEvents:()=>journal.peek(),getLifeEventStatus:()=>journal.status(),getTodos:()=>[],settleLifeEvents:(ids,why)=>journal.settle(ids,why),offerLifeWake:e=>journal.offer(e),
   getRecentLifeVideoMemory:o=>retriever.contextualVisualRecall(o),validateLifeVideoMemory:o=>retriever.validateContextualVisualRecall(o),
@@ -563,7 +563,7 @@ for(const mode of ['send','skip','disabled','disabled-generation-before-dispatch
  assert.ok(start>=0&&begin>start&&end>begin)
  const binding={generation:()=>generation,status:()=>({blocked:false})}
  const publicWords=new Function('refreshCfg','cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeMemory','return ({'+source.slice(start,begin)+'}).getLifePublicWords')(()=>{},cfg,binding,()=>account,{current:()=>true},gateway)
- const host=new Function('cfg','refreshCfg','isLocalOwnerContactScope','trustedLifeAccountTag','accountBinding','mainSessionBridge','return ({'+source.slice(begin,end)+'}).runOwnerChat')(cfg,()=>{},()=>false,()=>account,binding,bridge)
+ const host=new Function('platformReady','cfg','refreshCfg','isLocalOwnerContactScope','trustedLifeAccountTag','accountBinding','mainSessionBridge','return ({'+source.slice(begin,end)+'}).runOwnerChat')(()=>true,cfg,()=>{},()=>false,()=>account,binding,bridge)
  const noHistory=['disabled','disabled-generation-before-dispatch','stale-history'].includes(mode)
  if(mode.startsWith('disabled'))cfg.mainSessionMemoryEnabled=false
  if(mode==='emotion-disabled')cfg.emotionSystemEnabled=false
@@ -634,7 +634,7 @@ for(const [mode,branch] of [...['send','skip','unsettled','zero-yield','deleted-
  const binding={generation:()=>generation,status:()=>({blocked:false})},bridge=h.make()
  const {getLifeReflectionContext:adapter,getLifePrivateRecognitionContexts:privateAdapter}=new Function('refreshCfg','cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeReflection','longTermMemory','lifeMemory','return ({'+source.slice(start,end)+'})')(()=>{},cfg,binding,()=>account,{current:()=>true},reflection,memory,gateway)
  const hostStart=source.indexOf('    runOwnerChat:async(',end),hostEnd=source.indexOf('    // The planner can prioritize',hostStart)
- const host=new Function('cfg','refreshCfg','isLocalOwnerContactScope','trustedLifeAccountTag','accountBinding','mainSessionBridge','return ({'+source.slice(hostStart,hostEnd)+'}).runOwnerChat')(cfg,()=>{},()=>false,()=>account,binding,bridge)
+ const host=new Function('platformReady','cfg','refreshCfg','isLocalOwnerContactScope','trustedLifeAccountTag','accountBinding','mainSessionBridge','return ({'+source.slice(hostStart,hostEnd)+'}).runOwnerChat')(()=>true,cfg,()=>{},()=>false,()=>account,binding,bridge)
  const remove=()=>assert.equal(memory.remove(saved[0].id),true)
  if(mode==='unsettled'){const ledger=JSON.parse(readFileSync(reflection.file,'utf8'));const row=ledger.candidates.find(r=>r.memoryIds?.includes(saved[0].id));assert.ok(row);row.status='pending';writeFileSync(reflection.file,JSON.stringify(ledger))}
  if(mode==='deleted-before-model')remove()
@@ -714,7 +714,7 @@ for(const mode of ['send','rest','forgotten-before-dispatch','generation-before-
  const start=source.indexOf('    getLifePublicWords:('),begin=source.indexOf('    runOwnerChat:async(',start),end=source.indexOf('    // The planner can prioritize',begin)
  const binding={generation:()=>gen,status:()=>({blocked:false})}
  const publicWords=new Function('refreshCfg','cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeMemory','return ({'+source.slice(start,begin)+'}).getLifePublicWords')(()=>{},cfg,binding,()=>scope,{current:()=>true},gateway)
- const host=new Function('cfg','refreshCfg','isLocalOwnerContactScope','trustedLifeAccountTag','accountBinding','mainSessionBridge','lifeAgentEvents','return ({'+source.slice(begin,end)+'}).runOwnerChat')(cfg,()=>{},()=>false,()=>scope,binding,bridge,journal)
+ const host=new Function('platformReady','cfg','refreshCfg','isLocalOwnerContactScope','trustedLifeAccountTag','accountBinding','mainSessionBridge','lifeAgentEvents','return ({'+source.slice(begin,end)+'}).runOwnerChat')(()=>true,cfg,()=>{},()=>false,()=>scope,binding,bridge,journal)
  const planner=createAutonomousPlanner({dataDir:h.dir,getConfig:()=>cfg,now:()=>clock,getLifeAccountTag:()=>scope,getLifeAccountGeneration:()=>gen,
   getLifeEvents:()=>journal.peek(),getLifeEventStatus:()=>journal.status(),settleLifeEvents:(...a)=>journal.settle(...a),getTodos:()=>[],
   getLifePublicWords:publicWords,getLifeQuietOwnerExperiences:()=>assert.fail('mixed menu must not read private experiences'),

@@ -6,6 +6,7 @@ import {join} from 'node:path'
 import {deliverOrdinaryOwnerDm} from '../lib/owner-idle-dm.mjs'
 import {createAutonomousPlanner,plannerActionMenu,validateOfferedLifeAction} from '../lib/autonomous-planner.mjs'
 import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
+import {LIFE_ACTION_NAMES} from '../lib/life-action-memory.mjs'
 import {createEmotionalState} from '../lib/emotional-state.mjs'
 import {createLifeWillingness} from '../lib/life-willingness.mjs'
 const scope='a'.repeat(16),clock=new Date(2026,11,20,12).getTime(),key=scope+':idle:2026-12-20'
@@ -238,9 +239,11 @@ test('production index adapter records only live current owner or solitude feeli
  let generation=3,live=true,blocked=false,platform=true
  const host=readFileSync(new URL('../index.js',import.meta.url),'utf8'),a=host.indexOf('    recordLifePrivateFeeling:'),b=host.indexOf('    getSubagentEpisodeContext:',a)
  assert.ok(a>=0&&b>a)
- const local='local:fixture',adapter=new Function('refreshCfg','accountBinding','cfg','isLocalLifeScope','localLifeScope','platformReady','automaticSession','trustedLifeAccountTag','emotionalState','return ({'+host.slice(a,b)+'})')(()=>{}, {generation:()=>generation,status:()=>({blocked})},cfg,s=>s===local,()=>local,()=>platform,{current:()=>true},()=>scope,emotionalState)
- const record=(s,seq,eventKey)=>adapter.recordLifePrivateFeeling({scope:s,generation:seq,feeling:{mood:'warm',intensity:1},eventKey:Buffer.from(eventKey).toString('hex').padEnd(32,'0'),isCurrent:()=>live})
- assert.equal(record(scope,3,'fixture1').ok,true)
+ const local='local:fixture',adapter=new Function('refreshCfg','accountBinding','cfg','isLocalLifeScope','localLifeScope','platformReady','automaticSession','trustedLifeAccountTag','emotionalState','LIFE_ACTION_NAMES','return ({'+host.slice(a,b)+'})')(()=>{}, {generation:()=>generation,status:()=>({blocked})},cfg,s=>s===local,()=>local,()=>platform,{current:()=>true},()=>scope,emotionalState,LIFE_ACTION_NAMES)
+ const record=(s,seq,eventKey,action)=>adapter.recordLifePrivateFeeling({scope:s,action,generation:seq,feeling:{mood:'warm',intensity:1},eventKey:Buffer.from(eventKey).toString('hex').padEnd(32,'0'),isCurrent:()=>live})
+ assert.equal(record(scope,3,'fixture1','read_public_search').ok,true)
+ assert.equal(record(scope,3,'fixture1','read_public_search').duplicate,true)
+ assert.equal(emotionalState.snapshot().history[0].summary,LIFE_ACTION_NAMES.read_public_search)
  blocked=true;assert.equal(record(scope,3,'fixture2').ok,false);blocked=false
  generation++;assert.equal(record(scope,3,'fixture3').ok,false)
  platform=false;assert.equal(record(scope,4,'fixture4').ok,false)

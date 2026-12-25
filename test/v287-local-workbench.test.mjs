@@ -210,3 +210,55 @@ test('two months of alternating private work survive daily reopen, independent r
  assert.equal(art.latest.number,60)
  assert.deepEqual(w.inspect(other).works.map(row=>row.latest),[null,null])
 })
+
+test('platform workbench uses the real account projection, independent grants and stale response guards',async t=>{
+ const {createHash}=await import('node:crypto')
+ const {w,grant}=setup(t)
+ assert.ok(grant().ok)
+ assert.ok(w.offer(scope).save(draft,live).ok)
+ let account=scope,epoch=1,revision=10,ready=true
+ const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const between=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a)))
+ const ctx={createHash,explicitManagementIntent,localWorkbench:w,autonomousPlanner:{inspectLocalPractice:()=>null},
+  cfg:{masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active',mainSessionMemoryEnabled:true},
+  platformReady:()=>ready,sessionIntegration:{getCapabilities:()=>({autonomous:true})},trustedLifeAccountTag:()=>account,
+  accountBinding:{generation:()=>epoch},automaticSession:{capture:()=>({revision}),current:live},
+  integrationAvailable:live,getSessionIntegration:()=>({mode:'autonomous-life'}),disasterPending:()=>false,migrationPending:()=>false,
+  refreshCfg:()=>{},localOwnerThoughtReadScope:()=>'',readBody:req=>req.body(),sendJson:(_,status,body)=>({status,body})}
+ const js=between('  const platformWorkbenchScope=','  const isLocalOwnerContactScope=')+
+  '\n;({revision:platformWorkbenchRevision,'+between('    getPlatformPractice:','    getLocalPractice:')+
+  'handle:async(path,req,res)=>{'+between("    if(path==='/api/bili-duty/local-workbench')",'    const localThoughtAccess=')+'}})'
+ const api=vm.runInNewContext(js,ctx)
+ const call=(body,ip='127.0.0.1')=>api.handle('/api/bili-duty/local-workbench',{method:body?'POST':'GET',body,
+  headers:{host:'localhost','x-dafeiyu-management-intent':'1'},socket:{remoteAddress:ip}})
+ const initial=await call()
+ assert.equal(initial.status,200)
+ assert.equal(initial.body.localLifePlansRevision,api.revision())
+ assert.equal(initial.body.works[0].latest,null)
+ assert.equal(initial.body.works[0].enabled,false)
+ assert.equal(api.getPlatformPractice(account,{}),null)
+ assert.equal((await call(null,'10.0.0.2')).status,403)
+ const enable={kind:'text',op:'permission',revision:0,enabled:true,localLifePlansRevision:api.revision()}
+ assert.equal((await call(()=>enable)).status,200)
+ const first=api.getPlatformPractice(account,{})
+ assert.ok(first.current());assert.ok(!first.prompt.includes(draft.body))
+ assert.ok(first.save({...draft,body:'秋日里一只小船。'},live).ok)
+ const next=api.getPlatformPractice(account,{})
+ assert.ok(next.prompt.includes('一只小船'))
+ assert.equal((await call(()=>{account=other;return {...enable,revision:2}})).status,409)
+ assert.equal(next.current(),false)
+ assert.equal(next.save(draft,live).ok,false)
+ assert.equal((await call()).body.works[0].latest,null)
+ assert.equal((await call(()=>enable)).status,409)
+ account=scope;epoch++
+ assert.equal((await call(()=>({...enable,revision:2}))).status,409)
+ assert.equal((await call()).body.works[0].latest.body,'秋日里一只小船。')
+ const active=api.getPlatformPractice(account,{})
+ revision++
+ assert.equal(active.current(),false)
+ ctx.cfg.mainSessionMemoryEnabled=false
+ assert.equal((await call()).status,409)
+ ctx.cfg.mainSessionMemoryEnabled=true;ready=false
+ assert.equal((await call()).status,409)
+ assert.equal(w.inspect(scope).works[0].latest.body,draft.body)
+})

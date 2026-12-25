@@ -113,15 +113,27 @@ test('A10 local plans read the exact private view, never invoke platform loaders
  const env={tabNames:['firststart','plans','life-agent','life','home'],onboarding:state,$:id=>elements[id],node:mk,add:(p,...rows)=>rows.forEach(x=>p.appendChild(x)),formatLocalTime:String,request:async(path,body)=>{requests.push([path,body]);return response},document:{querySelector:()=>button},syncFavoriteNav(){},switchTab:tab=>routes.push(tab),active:'plans'}
  const a=js.indexOf('  let localPlanRead=0;'),b=js.indexOf('  const loadLifeOpportunities=',a)
  const loader=js.match(/plans:s=>localPlansAvailable\(onboarding\)\?loadLocalLifePlans\(undefined,s\):Promise\.all\(\[loadOwnerTodos\(undefined,s\),loadLifeOpportunities\(undefined,s\)\]\)/)[0].slice(6)
- const {allowed,load,control}=runInNewContext(js.slice(from,to)+js.slice(a,b)+`\n({allowed:tabAvailable,load:${loader},control:syncLocalPlanControl})`,env)
+ const workbench=js.slice(js.indexOf('  const resetPlanView='),js.indexOf('  let workbenchEpoch='))
+ const resets=[]
+ Object.assign(env,{Event,lifePlansFilter:'todo',lifePlansSource:{},lastOwnerTodos:{},lifePlansSourceState:'ready',lifePlansTodoState:'ready',renderUnifiedLifePlans(){}})
+ for(const id of ['workbench-panel','plans-search','plans-matches','platform-workbench-slot'])elements[id]=mk()
+ elements['workbench-panel'].dispatchEvent=e=>resets.push(e.type)
+ for(const id of ['local-life-plans','platform-workbench-slot'])elements[id].insertBefore=el=>{el.parentElement=elements[id]}
+ elements['plans-search'].value='旧的查询'
+ const {allowed,load,control}=runInNewContext(js.slice(from,to)+workbench+js.slice(a,b)+`\n({allowed:tabAvailable,load:${loader},control:syncLocalPlanControl})`,env)
  assert.equal(allowed('plans',state),true);assert.equal(allowed('life-agent',state),false);assert.equal(allowed('plans',{...state,localLifePlansReady:false}),false)
  await load({check(){}});assert.deepEqual(requests,[['/life-opportunities',undefined]]);assert.equal(elements['local-life-plans-list'].children[0].children[0].textContent,'合成本地想法')
  response={ok:true,accountReady:true,localOnly:false,retainedThoughts:[{id:'old',text:'不应显示的平台记录'}]}
  await load({check(){}});assert.deepEqual(elements['local-life-plans-list'].children,[]);assert.match(elements['local-life-plans-status'].textContent,/暂不可用/)
  response={ok:true,accountReady:false,localOnly:true,localLifePlansRevision:'old',retainedThoughts:[{id:'t-2',text:'当前 Session 的想法',createdAt:1000,updatedAt:2000}]};await load({check(){}})
  control({localLifePlansReady:true,localLifePlansRevision:'new'});assert.deepEqual(elements['local-life-plans-list'].children,[]);assert.deepEqual(routes,['plans'])
+ assert.equal(elements['workbench-panel'].parentElement,elements['local-life-plans'])
+ assert.equal(elements['plans-search'].value,'')
+ assert.deepEqual(resets,['workbench-reset'])
  await load({check(){}});assert.deepEqual(elements['local-life-plans-list'].children,[],'old-scope response must not reappear');
  control({localLifePlansReady:false,localLifePlansRevision:''});assert.equal(button.hidden,true);assert.equal(elements['local-life-plans'].hidden,true);assert.equal(routes.at(-1),'firststart')
+ assert.deepEqual(resets,['workbench-reset','workbench-reset'])
+ assert.equal(elements['workbench-panel'].parentElement,elements['platform-workbench-slot'])
  assert.match(html,/panel-plans\[data-local-only="true"\]>:not\(#local-life-plans\)\{display:none!important\}/)
  assert.match(host,/getThoughtReadScope:localOwnerThoughtReadScope/);assert.match(host,/Boolean\(localOwnerThoughtReadScope\(\)\)&&explicitManagementIntent\(req\)/)
 })

@@ -13,15 +13,18 @@ const compile=(start,end,expr,deps)=>{const a=source.indexOf(start),b=source.ind
 
 test('Planner passes the original silence source to the actual host; a newer eligible turn cannot substitute for it',async t=>{
  const dir=mkdtempSync(join(tmpdir(),'life-silence-source-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
- let current=old,queued=0,chosen,change=true
+ let current=old,queued=0,chosen,change=true,platform=true
  const cfg=config(),mainSessionBridge={mainSilenceCandidate:()=>({eligible:true,sourceKey:current}),initiateOwnerChat:async({sourceKey,isCurrent})=>{assert.equal(isCurrent(),true);assert.equal(sourceKey,current);queued++;return {ok:true,queued:true}}}
  const callback=compile('    runOwnerChat:async(','    // The planner can prioritize',s=>'return ({'+s+'}).runOwnerChat',{
-  cfg,refreshCfg(){},isLocalOwnerContactScope:()=>false,trustedLifeAccountTag:()=>scope,accountBinding:{generation:()=>1},mainSessionBridge
+  cfg,refreshCfg(){},platformReady:()=>platform,isLocalOwnerContactScope:()=>false,trustedLifeAccountTag:()=>scope,accountBinding:{generation:()=>1},mainSessionBridge
  })
  const make=()=>createAutonomousPlanner({dataDir:dir,now:()=>at,getConfig:()=>cfg,getLifeAccountTag:()=>scope,getLifeAccountGeneration:()=>1,getLifeEvents:()=>[],getLifeEventStatus:()=>({}),getTodos:()=>[],getOwnerChatReadiness:()=>({eligible:true,mainAvailable:true,idleEligible:false,silenceEligible:true,silenceSourceKey:current}),
   runOwnerChat:async args=>{chosen=args;return callback(args)},invokeModel:async()=>{if(change)current=newer;return JSON.stringify({action:'talk_to_owner',id:'owner-silence',reason:'想接着聊'})},reflectionStatus:()=>({canAutoReflect:false,pending:0}),executeRead:async()=>assert.fail('not a read'),updateTodo:()=>assert.fail('not a todo'),reflect:()=>assert.fail('not reflection')})
  const rejected=await make().tick({force:true});assert.equal(chosen.silenceSourceKey,old);assert.equal(rejected.result,'owner-chat-blocked');assert.equal(queued,0)
  change=false;const accepted=await make().tick({force:true});assert.equal(chosen.silenceSourceKey,newer);assert.equal(accepted.result,'owner-chat-queued');assert.equal(queued,1)
+ platform=false
+ assert.equal((await callback(chosen)).reason,'account-or-permission-changed')
+ assert.equal(queued,1)
 })
 
 function friendFixture(mode){

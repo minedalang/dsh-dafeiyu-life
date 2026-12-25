@@ -1762,6 +1762,13 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   practiceLocal["独处工作台 · 文字与折线画布 · 已授予版本复核"]
   localPlannerLane286 --> practiceLocal
 %% @code practiceLocal | index.js | const localWorkbench=createLifeWorkbench
+  platformPracticeNow["B站账号独立授权 · 自选深入独处，无认识修订候选 · 仅本机私稿"]
+  platformPracticeNow --> practiceLocal
+%% @code platformPracticeNow | index.js | const platformWorkbenchScope=
+%% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=getPlatformPractice(
+  actionFeelingNow["已核验行动的自愿感受 · 精确来源复查与行动去重"]
+  actionFeelingNow --> lifeFeeling166
+%% @code actionFeelingNow | lib/autonomous-planner.mjs | const settleActionImprint=
 ```
 
 ## 二、八类候选细目
@@ -3070,6 +3077,13 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   practiceOffer["无联系候选 · 同次独处可自选练习 · 派发复核"]
   localOwnerDecision286 --> practiceOffer
 %% @code practiceOffer | lib/autonomous-planner.mjs | practice=getLocalPractice(
+  platformPracticeNow["B站账号独立授权 · 自选深入独处，无认识修订候选 · 仅本机私稿"]
+  platformPracticeNow --> practiceOffer
+%% @code platformPracticeNow | index.js | const platformWorkbenchScope=
+%% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=getPlatformPractice(
+  actionFeelingNow["已核验行动的自愿感受 · 精确来源复查与行动去重"]
+  actionFeelingNow --> lifeFeeling166
+%% @code actionFeelingNow | lib/autonomous-planner.mjs | const settleActionImprint=
 ```
 
 ## 三、可信回执与记忆闭环
@@ -4550,6 +4564,13 @@ scopedWatch134 --> outbox
   practiceLedger["私稿索引提交 · 版本回执和当时的感受 · 无正文诊断"]
   localOwnerDecisionReceipt286 --> practiceLedger
 %% @code practiceLedger | lib/life-workbench.mjs | function commit(current,kind,entry)
+  platformPracticeNow["B站账号独立授权 · 自选深入独处，无认识修订候选 · 仅本机私稿"]
+  platformPracticeNow --> practiceLedger
+%% @code platformPracticeNow | index.js | const platformWorkbenchScope=
+%% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=getPlatformPractice(
+  actionFeelingNow["已核验行动的自愿感受 · 精确来源复查与行动去重"]
+  actionFeelingNow --> lifeFeeling166
+%% @code actionFeelingNow | lib/autonomous-planner.mjs | const settleActionImprint=
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -5872,4 +5893,11 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   practiceScope["本地作品版本 · 撤权中断不当作供应商故障 · 不生成平台 Episode 或外发"]
   localOwnerChoiceEpisode286 --> practiceScope
 %% @code practiceScope | lib/life-workbench.mjs | export function createLifeWorkbench
+  platformPracticeNow["B站账号独立授权 · 自选深入独处，无认识修订候选 · 仅本机私稿"]
+  platformPracticeNow --> practiceScope
+%% @code platformPracticeNow | index.js | const platformWorkbenchScope=
+%% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=getPlatformPractice(
+  actionFeelingNow["已核验行动的自愿感受 · 精确来源复查与行动去重"]
+  actionFeelingNow --> lifeFeeling166
+%% @code actionFeelingNow | lib/autonomous-planner.mjs | const settleActionImprint=
 ```
