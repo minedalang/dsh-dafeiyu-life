@@ -172,3 +172,41 @@ test('verified history compares content to the current head without leaking chan
  assert.doesNotMatch(w.offer(scope).prompt,/changedFields/)
  assert.equal(read().revision,revision+1)
 })
+
+test('two months of alternating private work survive daily reopen, independent revocation and a restore at the history boundary',t=>{
+ const {stateDir,grant}=setup(t)
+ grant();grant('drawing')
+ for(let day=1;day<=60;day++){
+  const w=createLifeWorkbench({stateDir,now:()=>Date.UTC(2026,0,day)})
+  const text={...draft,title:'风'+day}
+  const art={...drawing,body:[[[0,0],[day,day],[256,0]]]}
+  assert.ok(w.offer(scope).save(text,live).ok)
+  const held=w.offer(scope)
+  if(day===30){
+   assert.ok(grant('drawing',false).ok)
+   assert.equal(held.current(),false)
+   assert.equal(held.save(art,live).ok,false)
+   assert.equal(w.inspect(scope).works[1].latest.number,29)
+   assert.doesNotMatch(w.offer(scope).prompt,/小舟/)
+   assert.ok(grant('drawing').ok)
+   assert.equal(held.current(),false)
+  }
+  assert.ok(w.offer(scope).save(art,live).ok)
+  for(const row of w.inspect(scope).works){
+   assert.equal(row.latest.number,day)
+   assert.equal(row.earlier.length,Math.min(day-1,7))
+   if(day>1)assert.deepEqual(row.earlier[0].changedFields,[row.kind==='text'?'title':'body'])
+  }
+ }
+ const w=createLifeWorkbench({stateDir})
+ const revision=w.inspect(scope).revision
+ const restore=number=>w.manage(scope,{op:'restore',kind:'text',number,revision},live)
+ assert.equal(restore(52).ok,false)
+ assert.equal(restore(53).ok,true)
+ assert.equal(restore(54).reason,'conflict')
+ const [text,art]=w.inspect(scope).works
+ assert.equal(text.latest.title,'风53')
+ assert.equal(text.latest.number,61)
+ assert.equal(art.latest.number,60)
+ assert.deepEqual(w.inspect(other).works.map(row=>row.latest),[null,null])
+})
