@@ -6,6 +6,8 @@ import {join} from 'node:path'
 import {createEmbeddingMemoryIndex,ownerExperienceIndexRows,refreshOwnerExperienceVectors,rankOwnerExperienceReview,rankOwnerExperienceRecall} from '../lib/embedding-memory-index.mjs'
 import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
 import {prepareGeneralExperience} from '../lib/life-general-experience.mjs'
+import {preparePrivateLifeEvent} from '../lib/life-private-policy.mjs'
+import {migrateEpisodicAuthority} from '../lib/episodic-cutover.mjs'
 import {createMemoryRetriever} from '../lib/memory-retriever.mjs'
 import {memoryNeuralProjection,neuralProjectionKey,revalidateOwnerExperienceCorpus} from '../lib/memory-neural-projection.mjs'
 
@@ -94,4 +96,59 @@ test('explicit recall keeps lexical results when embedding is disabled during fi
  let enabled=true
  const result=await rankOwnerExperienceRecall({index:{status:()=>({ready:true}),search:async()=>({ready:true,items:[{id:'episode:'+semantic.id}]})},query:'学习',limit:2,recall:()=>[lexical],isCurrent:()=>true,isEmbeddingEnabled:()=>enabled,getCorpus:ids=>{if(ids)enabled=false;return [semantic]}})
  assert.deepEqual(result,[lexical])
+})
+
+
+test('主人后台经历语义候选在原向量开关关闭时回退当前词法候选，而非旧语义排名',async()=>{
+ const id='e-'+'a'.repeat(18),other='e-'+'b'.repeat(18),candidate={id,kind:'experience',stage:'clear',summary:'仅语义命中'}
+ const lexical={id:other,kind:'experience',stage:'clear',summary:'当前词法命中'}
+ let enabled=true,calls=0,phase='search'
+ const getCorpus=ids=>{if(ids&&phase==='final')enabled=false;return [candidate]}
+ const index={status:()=>({ready:true}),search:async()=>{calls++;if(phase==='search')enabled=false;return {ready:true,items:[{id:'episode:'+id,score:.9}]}}}
+ const run=()=>rankOwnerExperienceReview({index,query:'回顾',isCurrent:()=>true,isEmbeddingEnabled:()=>enabled,getCorpus,review:ids=>ids===null?[lexical]:[candidate]})
+ assert.deepEqual(await run(),[lexical]);assert.equal(calls,1)
+ enabled=true;phase='final';assert.deepEqual(await run(),[lexical]);assert.equal(calls,2)
+ enabled=true;phase='normal';assert.deepEqual(await run(),[candidate,lexical]);assert.equal(calls,3)
+ enabled=false;assert.deepEqual(await run(),[lexical]);assert.equal(calls,3)
+})
+
+
+for(const engine of ['json','sqlite'])test('真实好友私密经历、局部向量库与原衰减/撤权联合验证 '+engine,async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'dsh-private-vector-live-'))
+ let owner=A,epoch=1,clock=Date.UTC(2026,11,4),enabled=true,mode='normal',g,index
+ let documents=[],calls=0,work=[]
+ const document='共同交流了折叠纸船的过程，觉得一步一步完成很有趣'
+ const settings=()=>({...cfg(),mainSessionMemoryEmbeddingEnabled:enabled,mainSessionMemoryAutoBili:true})
+ const open=()=>createLifeMemoryGateway({dataDir:dir,getConfig:settings,getAccountTag:()=>owner,now:()=>clock,onEpisodeStageChanged:ids=>{if(index)work.push(index.removeVisualParents(ids,{includeEpisode:true}))},onEpisodesRemoved:ids=>{if(index)work.push(index.removeVisualParents(ids,{includeEpisode:true}))}})
+ const add=(uid,accountTag,id,semanticSummary)=>preparePrivateLifeEvent({source:'friend-dm',role:'friend',uid,accountTag,eventId:id,semanticSummary,text:'今天进行了真实交流',at:clock})
+ try{
+  g=open()
+  const events=[add('456',A,'own',document),add('789',A,'friend','对方分享了陶艺绘画的创作过程'),add('456',B,'account','一起讨论星空观察与天文知识的发现过程')]
+  assert.ok(events.every(Boolean));assert.equal(g.recordEvents(events).added,3)
+  if(engine==='sqlite'){g.close();assert.equal(migrateEpisodicAuthority({dataDir:dir,checkExclusive:()=>true}).ok,true);g=open()}
+  const provider={embedDocuments:async rows=>{documents.push(...rows);return rows.map(()=>[1,0])},embedQuery:async()=>[1,0]}
+  index=createEmbeddingMemoryIndex({dataDir:dir,provider,dimension:2,modelId:'private-fixture'})
+  assert.equal((await index.sync([])).ok,true)
+  const retriever=createMemoryRetriever({getConfig:settings,getMemories:()=>[],getAssociationScope:()=>({accountTag:owner,epoch}),
+   getEpisodes:(query,opts)=>g.recall({...opts,query}),getEpisodeCandidates:opts=>g.semanticCandidates(opts),
+   getPrivateInsights:opts=>g.privateInsights(opts),getPrivateInsightCandidates:opts=>g.privateInsightCandidates(opts),
+   semanticSearch:async(query,rows,opts)=>{calls++;const ranked=await index.search(query,rows,opts)
+     if(mode==='disable')enabled=false
+     if(mode==='switch'){owner=B;epoch++;owner=A;epoch++}
+     if(mode==='fade'){clock+=30*DAY;g.decay()}
+     return ranked
+   }})
+  const get=(query,extra={})=>retriever.privateContextAsync({uid:'456',role:'friend',query,withReceipt:true,...extra})
+  // The actual local provider only receives the already authorized candidate.
+  const first=await get('手工制作');assert.match(first.text,/折叠纸船/);assert.equal(first.validateRecall(),true)
+  assert.deepEqual(documents,[document]);assert.equal(index.status().indexed,1);assert.equal(calls,1)
+  assert.equal((await get('手工制作',{uid:'000'})),'')
+  mode='disable';assert.equal(await get('手工制作'),'');assert.equal(calls,2)
+  enabled=true;mode='switch';assert.equal(await get('手工制作'),'');assert.equal(first.validateRecall(),false)
+  mode='normal';const live=await get('纸船');assert.match(live.text,/折叠纸船/);assert.equal(live.validateRecall(),true)
+  mode='fade';const faded=await get('手工制作');assert.equal(faded,'');assert.equal(live.validateRecall(),false)
+  await Promise.all(work.splice(0));assert.equal(index.status().indexed,0)
+  const remaining=g.semanticCandidates({domain:'bili-dm',role:'friend',actorUid:'456',kinds:['private-social']})
+  assert.equal(remaining.length,1);assert.equal(remaining[0].stage,'fuzzy');assert.doesNotMatch(remaining[0].summary,/折叠纸船/)
+ }finally{await Promise.allSettled(work);g?.close();await rm(dir,{recursive:true,force:true})}
 })

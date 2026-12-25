@@ -175,3 +175,109 @@ test('私密向量排名等待期间同一 ID 阶段和正文改变，不使用�
  const result=await retriever.privateContextAsync({uid:'123',role:'friend',query:'私密经历'})
  assert.match(result,/真实当前内容/);assert.doesNotMatch(result,/旧私密内容|模糊新印象/)
 })
+
+
+test('私密词法回忆保留活体降质印象，但失效向量排名不再给它优先位置',async()=>{
+ const fresh={id:'fresh',summary:'木船制作 木船模型',stage:'clear',kind:'private-social'}
+ const old={id:'same',summary:'原先清晰的木船细节',stage:'clear',kind:'private-social'}
+ const faded={...old,summary:'模糊的交流印象',stage:'fuzzy'}
+ let rows=[old,fresh]
+ const r=createMemoryRetriever({getMemories:()=>[],getConfig:()=>({mainSessionMemoryEnabled:true,mainSessionMemoryEmbeddingEnabled:true}),
+  getEpisodes:()=>rows,getEpisodeCandidates:({ids}={})=>rows.filter(row=>!ids||ids.includes(row.id)),
+  semanticSearch:async()=>{rows=[faded,fresh];return {ready:true,items:[{id:'episode:same',score:.99}]}}})
+ const result=await r.privateContextAsync({uid:'123',role:'friend',query:'木船制作'})
+ assert.match(result,/^- 木船制作 木船模型\n- 模糊的交流印象$/)
+})
+
+test('私密认识修正后可按原词法回忆，但不继承旧正文的向量次序',async()=>{
+ const first={id:'first',text:'我逐渐理解木船制作'}
+ const old={id:'same',text:'我曾理解木船模型'}
+ const revised={...old,text:'我对话题有了新的认识'}
+ let rows=[old,first]
+ const r=createMemoryRetriever({getMemories:()=>[],getConfig:()=>({mainSessionMemoryEnabled:true,mainSessionMemoryEmbeddingEnabled:true}),
+  getPrivateInsights:()=>rows,getPrivateInsightCandidates:()=>rows,
+  semanticSearch:async()=>{rows=[revised,first];return {ready:true,items:[{id:'private-insight:same',score:.99}]}}})
+ const result=await r.privateContextAsync({uid:'123',role:'friend',query:'木船制作'})
+ assert.match(result,/^- 我逐渐理解木船制作\n- 我对话题有了新的认识$/)
+})
+
+test('私密向量在途关闭使用当前词法回退，不提供只由旧向量选中的内容',async()=>{
+ let embedding=true
+ const lexical={id:'local',summary:'木船制作的当前记忆',stage:'clear',kind:'private-social'}
+ const semantic={id:'semantic',summary:'仅旧向量找到的记录',stage:'clear',kind:'private-social'}
+ const r=createMemoryRetriever({getMemories:()=>[],getConfig:()=>({mainSessionMemoryEnabled:true,mainSessionMemoryEmbeddingEnabled:embedding}),
+  getEpisodes:()=>[lexical],getEpisodeCandidates:({ids}={})=>[lexical,semantic].filter(row=>!ids||ids.includes(row.id)),
+  semanticSearch:async()=>{embedding=false;return {ready:true,items:[{id:'episode:semantic',score:.99}]}}})
+ assert.equal(await r.privateContextAsync({uid:'123',role:'friend',query:'木船制作'}),'- '+lexical.summary)
+})
+
+test('时间约束私密召回在向量开关关闭后保留日期限制与原时间次序',async()=>{
+ let embedding=true,calls=0
+ const row=(id,at)=>({id,summary:id,at,stage:'clear',kind:'private-social'})
+ const rows=[row('较早经历','2026-11-06T10:00:00Z'),row('较新经历','2026-11-06T12:00:00Z'),row('不合日期','2026-11-05T12:00:00Z')]
+ const r=createMemoryRetriever({getMemories:()=>[],getConfig:()=>({mainSessionMemoryEnabled:true,mainSessionMemoryEmbeddingEnabled:embedding}),
+  getEpisodeCandidates:()=>rows,now:()=>Date.parse('2026-11-07T12:00:00Z'),getTimeZone:()=>'UTC',
+  semanticSearch:async()=>{calls++;embedding=false;return {ready:true,items:[{id:'episode:较早经历',score:.99}]}}})
+ const result=await r.privateContextAsync({uid:'123',role:'friend',query:{intent:'topic_recall',queries:['交流','经历'],time:{relative:'yesterday'},kinds:['private-social']}})
+ assert.equal(result,'- 较新经历\n- 较早经历');assert.equal(calls,1)
+})
+
+test('私密在途检索不能在账号切换并切回后交付原授权代际的结果',async()=>{
+ let epoch=1
+ const row={id:'same',summary:'合法当前私下经历',stage:'clear',kind:'private-social'}
+ const r=createMemoryRetriever({getMemories:()=>[],getConfig:()=>({mainSessionMemoryEnabled:true,mainSessionMemoryEmbeddingEnabled:true}),
+  getAssociationScope:()=>({accountTag:'a'.repeat(16),epoch}),getEpisodes:()=>[row],getEpisodeCandidates:()=>[row],
+  semanticSearch:async()=>{epoch+=2;return {ready:true,items:[{id:'episode:same',score:.99}]}}})
+ assert.equal(await r.privateContextAsync({uid:'123',role:'friend',query:'私下经历',withReceipt:true}),'')
+})
+
+test('私密交付收据随原账号代际失效，保持原独立私信记忆开关边界',async()=>{
+ let epoch=1,enabled=true
+ const row={id:'same',summary:'合法当前私下经历',stage:'clear',kind:'private-social'}
+ const r=createMemoryRetriever({getMemories:()=>[],getConfig:()=>({mainSessionMemoryEnabled:enabled}),getAssociationScope:()=>({accountTag:'a'.repeat(16),epoch}),
+  getEpisodes:()=>[row],getEpisodeCandidates:()=>[row]})
+ const get=()=>r.privateContextAsync({uid:'123',role:'friend',query:'私下经历',withReceipt:true})
+ const receipt=await get();assert.equal(receipt.text,'- '+row.summary);assert.equal(receipt.validateRecall(),true)
+ epoch+=2;assert.equal(receipt.validateRecall(),false)
+ const fresh=await get();assert.equal(fresh.validateRecall(),true)
+ enabled=false;assert.equal(fresh.validateRecall(),true);assert.equal((await get()).text,'- '+row.summary)
+})
+
+
+for(const channel of ['owner-search','public-social','main-session'])test('向量在途同 ID 长期正文修订，旧排名不能使无关新正文入选 '+channel,async()=>{
+ let rows=[{id:'m-one',text:'喜欢海边散步',source:'owner-public-approved',visibility:'public',publicApproved:true,importance:.8}]
+ const r=createMemoryRetriever({getMemories:()=>rows,getConfig:()=>({mainSessionMemoryEnabled:true,mainSessionMemoryEmbeddingEnabled:true}),
+  semanticSearch:async()=>{rows=[{...rows[0],text:'喜欢森林徒步'}];return {ready:true,items:[{id:'memory:m-one',score:.99}]}}})
+ if(channel==='owner-search')assert.deepEqual((await r.ownerSearchAsync('海边散步')).items,[])
+ else if(channel==='public-social')assert.equal(await r.socialContextAsync('海边散步',{actorUid:'123',role:'friend'}),'')
+ else assert.doesNotMatch((await r.retrieve('海边散步','manual')).context,/森林徒步/)
+})
+
+test('两条主人结构化回忆在向量关闭时不以先前词条的向量排名提供无关认识',async()=>{
+ let enabled=true,turn=0
+ const r=createMemoryRetriever({getMemories:()=>[{id:'m-one',text:'翻阅天文书籍',source:'owner-manual',importance:.8}],getConfig:()=>({mainSessionMemoryEnabled:true,mainSessionMemoryEmbeddingEnabled:enabled}),
+  semanticSearch:async()=>{turn++;if(turn===2)enabled=false;return {ready:true,items:[{id:'memory:m-one',score:.99}]}}})
+ const req={intent:'topic_recall',queries:['木船制作','工艺技巧'],kinds:['long-term']}
+ const owner=await r.ownerSearchAsync(req);assert.deepEqual(owner.items,[]);assert.notEqual(owner.usedEmbedding,true);assert.equal(turn,2)
+ enabled=true;turn=0
+ const main=await r.retrieve(req,'manual');assert.equal(main.context,'');assert.equal(main.usedEmbedding,false);assert.equal(turn,2)
+})
+
+
+test('主 Session 后续合法通用经历查询等待中修订旧语义记忆，交付时重新核验实际正文',async()=>{
+ let rows=[{id:'m-one',text:'喜欢海边散步',source:'owner-manual',importance:.8}]
+ const r=createMemoryRetriever({getMemories:()=>rows,getSelfMemories:()=>[],getConfig:()=>({mainSessionMemoryEnabled:true,mainSessionMemoryEmbeddingEnabled:true}),
+  getAssociationScope:()=>({accountTag:'a'.repeat(16),epoch:1}),getOwnerExperienceRecall:async()=>{rows=[{...rows[0],text:'喜欢森林徒步'}];return []},
+  semanticSearch:async()=>({ready:true,items:[{id:'memory:m-one',score:.99}]})})
+ const result=await r.retrieve('海边散步','manual',{includeSelf:true})
+ assert.doesNotMatch(result.context,/森林徒步|海边散步/)
+})
+
+test('修订后词法真正相关的当前长期认识仍能正常提供，不需要重新向量化',async()=>{
+ let rows=[{id:'m-one',text:'喜欢海边散步',source:'owner-manual',importance:.8}]
+ let calls=0
+ const r=createMemoryRetriever({getMemories:()=>rows,getConfig:()=>({mainSessionMemoryEnabled:true,mainSessionMemoryEmbeddingEnabled:true}),
+  semanticSearch:async()=>{calls++;rows=[{...rows[0],text:'散步时喜欢观察海边的小鸟'}];return {ready:true,items:[{id:'memory:m-one',score:.99}]}}})
+ const result=await r.retrieve('海边散步','manual')
+ assert.match(result.context,/观察海边的小鸟/);assert.doesNotMatch(result.context,/喜欢海边散步/);assert.equal(calls,1)
+})

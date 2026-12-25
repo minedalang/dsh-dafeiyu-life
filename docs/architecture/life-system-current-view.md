@@ -1710,6 +1710,21 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code lifeVoluntaryDetailNow | lib/autonomous-planner.mjs | const topicSelected=Object.hasOwn(recallRequest,'recallQuery')
 %% @code lifeScopedDetailReceiptNow | lib/life-memory-gateway.mjs | if(relevance&&ownerSession!==true)matching=matching.filter
 %% @code lifeScopedDetailReceiptNow | lib/autonomous-planner.mjs | if(innerOnly||typeof revisitVideo!=='function'
+
+%% 跨渠道活体语义回忆：同一原向量候选的正文/阶段接续，账号代际与当前开关，失败沿原词法或时间回退；无新增索引权限。
+  livePrivateRankNow["好友/主人私信私域活体回忆｜同联系人｜原账号代际收据｜开关关闭回退"]
+  liveOwnerRankNow["主人普通/结构化回忆与私信查询｜精确正文/阶段｜原时间约束｜当前向量开关"]
+  livePublicRankNow["公开社交｜原公开安全材料｜精确正文/阶段｜旧排名失效回退"]
+  liveReviewRankNow["主人后台经历整理｜原 clear 候选｜关闭/失效回到原词法候选"]
+  liveOwnerRankNow -.-> ownerRecall180
+  liveOwnerRankNow -.-> ownerVideoSeedNow
+%% @code livePrivateRankNow | lib/memory-retriever.mjs | const privateContextAsync=
+%% @code liveOwnerRankNow | lib/memory-retriever.mjs | const retrieveStructured=
+%% @code liveOwnerRankNow | lib/memory-retriever.mjs | const ownerSearchAsync=
+%% @code liveOwnerRankNow | lib/memory-retriever.mjs | const embeddingTexts=
+%% @code livePublicRankNow | lib/memory-retriever.mjs | const socialContextAsync=
+%% @code liveReviewRankNow | lib/embedding-memory-index.mjs | export async function rankOwnerExperienceReview(
+%% @code liveReviewRankNow | index.js | return rankOwnerExperienceReview(
 ```
 
 ## 二、八类候选细目
@@ -2970,6 +2985,21 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code lifeVoluntaryDetailNow | lib/autonomous-planner.mjs | const topicSelected=Object.hasOwn(recallRequest,'recallQuery')
 %% @code lifeScopedDetailReceiptNow | lib/life-memory-gateway.mjs | if(relevance&&ownerSession!==true)matching=matching.filter
 %% @code lifeScopedDetailReceiptNow | lib/autonomous-planner.mjs | if(innerOnly||typeof revisitVideo!=='function'
+
+%% 跨渠道活体语义回忆：同一原向量候选的正文/阶段接续，账号代际与当前开关，失败沿原词法或时间回退；无新增索引权限。
+  livePrivateRankNow["好友/主人私信私域活体回忆｜同联系人｜原账号代际收据｜开关关闭回退"]
+  liveOwnerRankNow["主人普通/结构化回忆与私信查询｜精确正文/阶段｜原时间约束｜当前向量开关"]
+  livePublicRankNow["公开社交｜原公开安全材料｜精确正文/阶段｜旧排名失效回退"]
+  liveReviewRankNow["主人后台经历整理｜原 clear 候选｜关闭/失效回到原词法候选"]
+  liveOwnerRankNow -.-> ownerRecall180
+  liveOwnerRankNow -.-> ownerVideoSeedNow
+%% @code livePrivateRankNow | lib/memory-retriever.mjs | const privateContextAsync=
+%% @code liveOwnerRankNow | lib/memory-retriever.mjs | const retrieveStructured=
+%% @code liveOwnerRankNow | lib/memory-retriever.mjs | const ownerSearchAsync=
+%% @code liveOwnerRankNow | lib/memory-retriever.mjs | const embeddingTexts=
+%% @code livePublicRankNow | lib/memory-retriever.mjs | const socialContextAsync=
+%% @code liveReviewRankNow | lib/embedding-memory-index.mjs | export async function rankOwnerExperienceReview(
+%% @code liveReviewRankNow | index.js | return rankOwnerExperienceReview(
 ```
 
 ## 三、可信回执与记忆闭环
@@ -4402,6 +4432,21 @@ scopedWatch134 --> outbox
 %% @code lifeVoluntaryDetailNow | lib/autonomous-planner.mjs | const topicSelected=Object.hasOwn(recallRequest,'recallQuery')
 %% @code lifeScopedDetailReceiptNow | lib/life-memory-gateway.mjs | if(relevance&&ownerSession!==true)matching=matching.filter
 %% @code lifeScopedDetailReceiptNow | lib/autonomous-planner.mjs | if(innerOnly||typeof revisitVideo!=='function'
+
+%% 跨渠道活体语义回忆：同一原向量候选的正文/阶段接续，账号代际与当前开关，失败沿原词法或时间回退；无新增索引权限。
+  livePrivateRankNow["好友/主人私信私域活体回忆｜同联系人｜原账号代际收据｜开关关闭回退"]
+  liveOwnerRankNow["主人普通/结构化回忆与私信查询｜精确正文/阶段｜原时间约束｜当前向量开关"]
+  livePublicRankNow["公开社交｜原公开安全材料｜精确正文/阶段｜旧排名失效回退"]
+  liveReviewRankNow["主人后台经历整理｜原 clear 候选｜关闭/失效回到原词法候选"]
+  liveOwnerRankNow -.-> ownerRecall180
+  liveOwnerRankNow -.-> ownerVideoSeedNow
+%% @code livePrivateRankNow | lib/memory-retriever.mjs | const privateContextAsync=
+%% @code liveOwnerRankNow | lib/memory-retriever.mjs | const retrieveStructured=
+%% @code liveOwnerRankNow | lib/memory-retriever.mjs | const ownerSearchAsync=
+%% @code liveOwnerRankNow | lib/memory-retriever.mjs | const embeddingTexts=
+%% @code livePublicRankNow | lib/memory-retriever.mjs | const socialContextAsync=
+%% @code liveReviewRankNow | lib/embedding-memory-index.mjs | export async function rankOwnerExperienceReview(
+%% @code liveReviewRankNow | index.js | return rankOwnerExperienceReview(
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -5676,4 +5721,19 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code lifeVoluntaryDetailNow | lib/autonomous-planner.mjs | const topicSelected=Object.hasOwn(recallRequest,'recallQuery')
 %% @code lifeScopedDetailReceiptNow | lib/life-memory-gateway.mjs | if(relevance&&ownerSession!==true)matching=matching.filter
 %% @code lifeScopedDetailReceiptNow | lib/autonomous-planner.mjs | if(innerOnly||typeof revisitVideo!=='function'
+
+%% 跨渠道活体语义回忆：同一原向量候选的正文/阶段接续，账号代际与当前开关，失败沿原词法或时间回退；无新增索引权限。
+  livePrivateRankNow["好友/主人私信私域活体回忆｜同联系人｜原账号代际收据｜开关关闭回退"]
+  liveOwnerRankNow["主人普通/结构化回忆与私信查询｜精确正文/阶段｜原时间约束｜当前向量开关"]
+  livePublicRankNow["公开社交｜原公开安全材料｜精确正文/阶段｜旧排名失效回退"]
+  liveReviewRankNow["主人后台经历整理｜原 clear 候选｜关闭/失效回到原词法候选"]
+  liveOwnerRankNow -.-> ownerRecall180
+  liveOwnerRankNow -.-> ownerVideoSeedNow
+%% @code livePrivateRankNow | lib/memory-retriever.mjs | const privateContextAsync=
+%% @code liveOwnerRankNow | lib/memory-retriever.mjs | const retrieveStructured=
+%% @code liveOwnerRankNow | lib/memory-retriever.mjs | const ownerSearchAsync=
+%% @code liveOwnerRankNow | lib/memory-retriever.mjs | const embeddingTexts=
+%% @code livePublicRankNow | lib/memory-retriever.mjs | const socialContextAsync=
+%% @code liveReviewRankNow | lib/embedding-memory-index.mjs | export async function rankOwnerExperienceReview(
+%% @code liveReviewRankNow | index.js | return rankOwnerExperienceReview(
 ```
