@@ -1,7 +1,7 @@
 import {createStudyActivity} from '../lib/study-session-activity.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,readFileSync,rmSync,writeFileSync,cpSync,symlinkSync,mkdirSync} from 'node:fs'
+import {mkdtempSync,readFileSync,rmSync,writeFileSync,cpSync,symlinkSync,mkdirSync,existsSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import vm from 'node:vm'
@@ -134,6 +134,22 @@ test('management route requires explicit loopback intent, same identity after bo
  assert.equal((await post({...readImage,localLifePlansRevision:'other'})).status,409)
  assert.equal((await post({op:'removeOwnerImage',revision:6,id})).status,200)
  assert.equal((await post({...readImage,revision:7})).status,409)
+})
+test('clearing a study project removes the project from the indexed workspace',t=>{
+ const {w,read,stateDir}=setup(t)
+ assert.ok(w.manage(scope,{op:'studyPermission',key:'enabled',enabled:true,revision:read().revision},live).ok)
+ const suggested=w.manage(scope,{op:'suggest',title:'奶蛙参考',goal:'练习圆肚子',revision:read().revision},live)
+ assert.ok(suggested.ok)
+ const tiny='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aGl8AAAAASUVORK5CYII='
+ assert.ok(w.manage(scope,{op:'ownerImage',id:suggested.id,data:tiny,revision:read().revision},live).ok)
+ const row=read().study.projects[0]
+ const ownerPath=join(stateDir,'local-workbench',scope,'projects',String(row.id),'owner-'+row.ownerPicture.hash+'.png')
+ assert.equal(existsSync(ownerPath),true)
+ const cleared=w.manage(scope,{op:'clear',id:row.id,revision:read().revision},live)
+ assert.equal(cleared.ok,true)
+ assert.equal(cleared.removedProject.id,row.id)
+ assert.equal(read().study.projects.length,0)
+ assert.equal(existsSync(ownerPath),false)
 })
 
 test('restore is limited to the verified recent chain and does not replay a feeling',t=>{

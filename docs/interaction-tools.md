@@ -1,6 +1,6 @@
 # 交互场景与工具能力指南
 
-## 主会话补充学习参考（2.8.7-dev.30）
+## 主会话补充学习参考（2.8.7-dev.31）
 
 在绑定的 DSH 主会话中发单张公开角色或物件参考图，并写明原课题名。模型可以在原学习建议工具或 learning 联动中给出准确 project_title、reference_label、reference_features 和 save_image。主会话只传意图，原图只能取自这一轮真实附件。status 为 attached 表示已接回原课题，只有 imageState 为 stored 才确认原图。未开启留图可在「鱼鱼的技能 → 学习设置」打开后重发。无法读取时直接在课题「资料」补图。详见[使用指南](release/2.8.7-user-upgrade-guide.md)。
 

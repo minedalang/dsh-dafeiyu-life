@@ -792,6 +792,14 @@ test('主会话追加奶蛙参考，原题待定与练习不重置，多张图�
  assert.ok(x.manage({op:'removeOwnerImage',id:r.id,position:2}).ok)
  assert.throws(()=>read(2));assert.equal(read(1),expressionJpeg.toString('base64'))
 })
+test('只有图片的主人消息也能建立当前学习建议并保存附图',async t=>{
+ const x=setup(t),main=session(t,x);x.enable()
+ main.insert('', 'user', [picture])
+ const saved=await main.submit({...proposal,title:'奶蛙图片练习',save_image:true})
+ assert.equal(saved.ok,true)
+ assert.equal(saved.imageState,'stored')
+ assert.equal(x.row().ownerPicture.type,'png')
+})
 test('同名歧义和暂停不新建，不启用被关闭的留图，准确标题可定位已有建议',t=>{
  const x=setup(t);x.enable()
  const a=x.manage({op:'suggest',title:'学习绘制奶蛙',goal:'对照画法'})
