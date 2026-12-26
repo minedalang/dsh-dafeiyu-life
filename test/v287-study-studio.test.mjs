@@ -62,7 +62,7 @@ function session(t,x,writeSelfExperience,getAttachmentService){
    const message={id:'m'+(++i),role:'user',source:{kind},content:[{type:'text',text},...parts]}
    handlers['agent/inbox/inserted']({message});handlers['agent/inbox/claimed']({message:{...message,content:[{type:'text',text},...claimedParts]},turn:i})
  }
- return {insert,remember:args=>tools.dafeiyu_remember.execute(args,{agent}),submit:(args=proposal)=>tools.dafeiyu_study_suggest.execute(args,{agent}),
+ return {insert,remember:args=>tools.dafeiyu_remember.execute(args,{agent}),submit:(args=proposal,signal)=>tools.dafeiyu_study_suggest.execute(args,{agent,signal}),
   end:()=>handlers['session/event'](agent.session,{type:'turn/end',data:{turn:i}}),
   recall:()=>tools.dafeiyu_life_recall.execute({query:'奶蛙',include_private_recognition:true},{agent})}
 }
@@ -822,8 +822,8 @@ test('同名歧义和暂停不新建，不启用被关闭的留图，准确标�
 test('仅从插入与认领一致的当前附件取字节，暂停留图或换轮拒绝读取或提交',async t=>{
  const x=setup(t);x.enable()
  let calls=0,change=false
- const main=session(t,x,recorded,()=>({readImage:async(ref,context)=>{
-   calls++;assert.equal(context.sessionId,'main');assert.equal(ref.attachmentId,'a')
+ const main=session(t,x,recorded,()=>({readImage:async(ref,signal)=>{
+   calls++;assert.equal(signal,undefined);assert.equal(ref.attachmentId,'a')
    if(change)main.end()
    return Buffer.from(tiny,'base64')
  }}))
@@ -953,4 +953,88 @@ test('日常意愿进入独处，无主人布置时自主选题、取材、定�
  assert.deepEqual(x.row().routine.route,['gallery.collect','vision.locate'])
  assert.equal(x.read().study.projects.length,1)
  assert.equal(existsSync(join(x.stateDir,'comment-memes')),false)
+})
+
+test('DSH 原生附件回读使用取消信号，奶蛙补图与重发均留在原题',async t=>{
+ const x=setup(t);x.enable()
+ const controller=new AbortController(),seen=[]
+ const main=session(t,x,recorded,()=>({readImage:async(ref,signal)=>{
+   seen.push(signal)
+   signal?.throwIfAborted()
+   return {ref:{...ref},data:new Uint8Array(Buffer.from(tiny,'base64'))}
+ }}))
+ const title='学习绘制奶蛙',args={title,goal:'练习体型和神态',project_title:title,...reference}
+ const {id}=x.manage({op:'suggest',title,goal:'原来目标'})
+ const part={type:'image',attachment:{attachmentId:'opaque-id',mediaType:'image/png',bytes:68,width:1,height:1}}
+ for(const text of ['这两只奶蛙可以看看','']){
+   main.insert(text,'user',[part])
+   const r=await main.submit(args,controller.signal)
+   assert.equal(r.imageState,'stored',JSON.stringify(r))
+   assert.equal(r.status,'attached');assert.equal(r.id,id)
+   assert.equal(r.reused,text?undefined:true)
+   assert.equal(x.book.ownerImage(scope,{id,revision:x.read().revision},live).data,tiny)
+ }
+ assert.deepEqual(seen,[controller.signal,controller.signal])
+ assert.equal(x.row().goal,'原来目标');assert.equal(x.row().otherPictures,undefined)
+ assert.equal(x.read().study.projects.length,1)
+})
+test('DSH 回执错配、取消、撤权和格式问题不留图，故障摘要可在原题补图后消除',async t=>{
+ const x=setup(t);x.enable()
+ const ref={attachmentId:'secret-opaque-id',mediaType:'image/png',bytes:68,width:1,height:1}
+ const data=Buffer.from(tiny,'base64')
+ let mode,calls=0
+ const cancel=new AbortController()
+ const main=session(t,x,recorded,()=>mode==='absent'?{}:{readImage:async()=>{
+   calls++
+   if(mode==='throw')throw Error('private disk location')
+   if(mode==='abort')cancel.abort()
+   if(mode==='revoke')x.grant('sessionImages',false)
+   return {ref:{...ref,...mode},data}
+ }})
+ const submit=(attachment=ref,signal)=>{
+   main.insert(ask,'user',[{type:'image',attachment}])
+   return main.submit({...proposal,...reference},signal)
+ }
+ mode='throw'
+ const failed=await submit()
+ assert.equal(failed.imageIssue,'attachment-unavailable')
+ assert.equal(x.row().sessionImageIssue,failed.imageIssue)
+ assert.doesNotMatch(JSON.stringify([failed,x.row()]),/secret-opaque-id|private disk/)
+ assert.ok(x.manage({op:'guide',id:failed.id,term:'',guidance:'',reference:{label:'奶蛙',features:'黄色'}}).ok)
+ assert.equal(x.row().sessionPictureRequested,true)
+ for(mode of [{width:2},{height:2},{mediaType:'image/jpeg'},{attachmentId:'b'},{bytes:69}]){
+   assert.equal((await submit()).imageIssue,'attachment-mismatch')
+   assert.equal(x.row().ownerPicture,undefined)
+ }
+ mode='absent'
+ assert.equal((await submit()).imageIssue,'attachment-service-missing')
+ mode='valid'
+ assert.equal((await submit({...ref,bytes:600001})).imageIssue,'oversize')
+ assert.equal((await submit({...ref,mediaType:'image/webp'})).imageIssue,'unsupported-format')
+ assert.equal(calls,6)
+ const n=x.row().number
+ mode='abort';assert.equal((await submit(ref,cancel.signal)).reason,'revoked')
+ mode='revoke';assert.equal((await submit()).reason,'revoked')
+ assert.equal(x.row().number,n)
+ assert.equal(x.row().ownerPicture,undefined)
+ x.grant('sessionImages')
+ mode='valid'
+ main.insert(ask,'user',[{type:'image',attachment:ref}])
+ const saved=await main.remember({...learning,...reference,project_title:proposal.title})
+ assert.equal(saved.study.imageState,'stored');assert.equal(saved.study.id,failed.id)
+ assert.equal(x.row().sessionImageIssue,undefined);assert.equal(x.row().sessionPictureRequested,undefined)
+})
+test('已有配置保留子开关的明确关闭，重新开启主会话联动恢复两项，不联动网页搜索',t=>{
+ const x=setup(t);x.enable()
+ for(const key of ['sessionImages','subjects','internet'])assert.ok(x.grant(key,false).ok)
+ const restart=()=>createLifeSkillLearning({stateDir:x.stateDir}).inspect(scope).study
+ assert.equal(restart().inbox,true);assert.equal(restart().sessionImages,false)
+ assert.ok(x.grant('inbox',false).ok);assert.equal(restart().subjects,false)
+ assert.ok(x.grant('inbox').ok)
+ assert.equal(restart().sessionImages,true);assert.equal(restart().subjects,true)
+ assert.equal(restart().internet,false)
+ assert.ok(x.grant('publicSources',false).ok)
+ assert.equal(restart().web,false);assert.equal(restart().library,false)
+ assert.ok(x.grant('publicSources').ok)
+ assert.equal(restart().web,true);assert.equal(restart().library,true)
 })

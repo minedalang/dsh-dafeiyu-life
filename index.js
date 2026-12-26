@@ -10898,7 +10898,7 @@ logger:{warn:m=>log('社交意图：'+m)}
             studyActivity.resolve(identity,body.replayToken,trustedLifeAccountTag()):null
           const result=localSkillLearning.manage(scope,body,current,source)
           if(result.reason==='replay-expired')return sendJson(res,409,{ok:false,error:'这次回放已过期、不可核验或授权已变化。请取消附图或重新观看。'},headers)
-          if(result.cleanupPending)return sendJson(res,409,{ok:false,error:'已移出课题，原图清理未完成。请刷新并检查本机目录权限。'},headers)
+          if(result.cleanupPending&&!['clear','retryCleanup'].includes(body.op))return sendJson(res,409,{ok:false,error:'已移出课题，原图清理未完成。请刷新并检查本机目录权限。'},headers)
           if(!result.ok)return sendJson(res,409,{ok:false,error:result.reason==='conflict'?'学习记录或授权已有变更，请刷新核对':result.reason==='capacity'?'技能学习容量已满，原记录保留':result.reason==='invalid'?'请检查长度、隐私内容和公开检索词格式':'操作未确认，请刷新核对授权和原稿'},headers)
         }
         const snapshot=localSkillLearning.inspect(scope)

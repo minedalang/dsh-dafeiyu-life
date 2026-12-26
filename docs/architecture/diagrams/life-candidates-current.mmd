@@ -1302,7 +1302,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
   practiceOffer["自主技能学习 · 按权限发现工具，跨题按步复用与调整"]
-  ownerStudyInput["主会话待核参考 · 可接受、调整、推迟或放下"]
+  ownerStudyInput["主会话待核参考 · 留图失败仍能考虑文字，接受或推迟由鱼鱼选择"]
+%% @code ownerStudyInput | lib/long-term-memory.mjs | async function readStudyImage(service,ref,signal)
   ownerStudyInput --> practiceOffer
 %% @code ownerStudyInput | lib/long-term-memory.mjs | function sendStudy(args,exec,automatic=false)
 %% @code ownerStudyInput | lib/life-skill-learning.mjs | function fromSession(scope,args,request,current,source={})

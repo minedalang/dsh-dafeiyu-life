@@ -1763,7 +1763,8 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
   practiceLocal["自主选题与能力组合 · 取材、认知、创作、复看与表达素材库"]
-  ownerStudyInput["主会话按题补充参考 · 待核文字与获准的多张本机图"]
+  ownerStudyInput["主会话同轮附件回读 · 待核文字和本机图按题分存"]
+%% @code ownerStudyInput | lib/long-term-memory.mjs | async function readStudyImage(service,ref,signal)
   ownerStudyInput --> practiceLocal
 %% @code ownerStudyInput | lib/long-term-memory.mjs | function sendStudy(args,exec,automatic=false)
 %% @code ownerStudyInput | lib/life-skill-learning.mjs | function fromSession(scope,args,request,current,source={})
@@ -3097,7 +3098,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
   practiceOffer["自主技能学习 · 按权限发现工具，跨题按步复用与调整"]
-  ownerStudyInput["主会话待核参考 · 可接受、调整、推迟或放下"]
+  ownerStudyInput["主会话待核参考 · 留图失败仍能考虑文字，接受或推迟由鱼鱼选择"]
+%% @code ownerStudyInput | lib/long-term-memory.mjs | async function readStudyImage(service,ref,signal)
   ownerStudyInput --> practiceOffer
 %% @code ownerStudyInput | lib/long-term-memory.mjs | function sendStudy(args,exec,automatic=false)
 %% @code ownerStudyInput | lib/life-skill-learning.mjs | function fromSession(scope,args,request,current,source={})
@@ -4604,7 +4606,8 @@ scopedWatch134 --> outbox
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
   practiceLedger["课题首记、角色与多视角证据 · 同参考复盘，远程失败分项记录"]
-  ownerStudyInput["经历、关联课题和存图分项回执 · 当前修订按序读图"]
+  ownerStudyInput["关联与存图分别回执 · 清理先移出索引，未完成可重试"]
+%% @code ownerStudyInput | lib/life-skill-learning.mjs | function cleanup(current,onlyId)
   ownerStudyInput --> practiceLedger
 %% @code ownerStudyInput | lib/long-term-memory.mjs | function sendStudy(args,exec,automatic=false)
 %% @code ownerStudyInput | lib/life-skill-learning.mjs | function fromSession(scope,args,request,current,source={})
@@ -5953,7 +5956,8 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
   practiceScope["独处按本轮能力自选组合 · 新材料重绑定，失效即停"]
-  ownerStudyInput["主会话交接 · 待核文字和人工确认分开"]
+  ownerStudyInput["主会话交接 · 留图、文字核对与真实练习经历分开"]
+%% @code ownerStudyInput | lib/long-term-memory.mjs | async function readStudyImage(service,ref,signal)
   ownerStudyInput --> practiceScope
 %% @code ownerStudyInput | lib/long-term-memory.mjs | function sendStudy(args,exec,automatic=false)
 %% @code ownerStudyInput | lib/life-skill-learning.mjs | function fromSession(scope,args,request,current,source={})

@@ -1474,7 +1474,8 @@ scopedWatch134 --> outbox
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
   practiceLedger["课题首记、角色与多视角证据 · 同参考复盘，远程失败分项记录"]
-  ownerStudyInput["经历、关联课题和存图分项回执 · 当前修订按序读图"]
+  ownerStudyInput["关联与存图分别回执 · 清理先移出索引，未完成可重试"]
+%% @code ownerStudyInput | lib/life-skill-learning.mjs | function cleanup(current,onlyId)
   ownerStudyInput --> practiceLedger
 %% @code ownerStudyInput | lib/long-term-memory.mjs | function sendStudy(args,exec,automatic=false)
 %% @code ownerStudyInput | lib/life-skill-learning.mjs | function fromSession(scope,args,request,current,source={})

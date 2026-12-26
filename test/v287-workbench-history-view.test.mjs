@@ -50,7 +50,7 @@ test('skills filters by goal, guidance and status without searching private sour
  assert.deepEqual(matches(rows,'','active'),[a])
  assert.deepEqual(matches(rows,'hidden','all'),[])
 })
-test('desktop selection and mobile selector share numeric project identity and clear on scope changes',()=>{
+test('desktop selection and mobile selector share numeric project identity and clear on scope changes',async()=>{
  const node=(tag,text='',kind='')=>({
   tag,text,kind,children:[],dataset:{},classList:{add(){}},listeners:{},
   appendChild(el){this.children.push(el)},replaceChildren(...items){this.children=items},
@@ -59,12 +59,13 @@ test('desktop selection and mobile selector share numeric project identity and c
  })
  const add=(el,...items)=>{for(const item of items)if(item)el.appendChild(item);return el}
  const mount=node('main')
- const context={node,add,btn:text=>node('button',text),info:text=>node('p',text),skillLearningContent:mount,mobileViewOnly:false}
+ const actions=[]
+ const context={node,add,btn:(text,click)=>Object.assign(node('button',text),{click}),info:text=>node('p',text),skillLearningContent:mount,mobileViewOnly:false}
  const render=vm.runInNewContext(studioBlock+'\nrenderStudy',context)
  const data={projects:[51,22].map(id=>({id,status:'active',title:'学习'+id,goal:'目标',sources:[]}))}
  const find=(root,predicate)=>predicate(root)?root:root.children.map(el=>find(el,predicate)).find(Boolean)
  const draw=scope=>{
-  mount.replaceChildren();render(data,true,()=>{},()=>true,scope,4)
+  mount.replaceChildren();render(data,true,x=>actions.push(x),()=>true,scope,4)
   const choices=find(mount,el=>el.tag==='select')
   const list=find(mount,el=>el.kind==='studio-list')
   return {choices,list}
@@ -75,12 +76,16 @@ test('desktop selection and mobile selector share numeric project identity and c
  assert.equal(list.children[1]['aria-pressed'],'true')
  assert.equal(draw('a').list.children[1]['aria-pressed'],'true')
  assert.equal(draw('b').list.children[0]['aria-pressed'],'true')
- Object.assign(data,{enabled:true,sessionImages:true})
+ Object.assign(data,{enabled:true,sessionImages:true,cleanupPending:1})
+ Object.assign(data.projects[0],{sessionPictureRequested:true,sessionImageMessage:'宿主读取附件失败。'})
  Object.assign(data.projects[0],{frames:[{}],ownerPicture:{size:80},otherPictures:[{size:90}]})
  draw('b')
  const sources=find(mount,el=>el.dataset.section==='sources')
  assert.equal(sources.text,'资料 · 3')
  sources.listeners.click()
+ assert.ok(find(mount,el=>el.text.includes('宿主读取附件失败')))
+ await find(mount,el=>el.text==='重试清理').click()
+ assert.deepEqual(plain(actions),[{op:'retryCleanup'}])
  assert.ok(find(mount,el=>el.text.startsWith('本机参考图 2')))
  assert.ok(find(mount,el=>el.text==='查看 1 张分镜'))
  assert.equal(find(mount,el=>el.text==='还没有收录资料'),undefined)

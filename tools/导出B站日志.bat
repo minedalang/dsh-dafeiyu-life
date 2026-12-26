@@ -1530,7 +1530,12 @@ for trigger,sizes in life_prompt_sizes.items():
 def study_coverage():
     totals = dict(scopes=0, unreadableScopes=0, listed=0, readable=0, unreadable=0,
                   sessionSuggestions=0, pendingReview=0, textReferences=0,
-                  storedOwnerImages=0, missingOwnerImages=0, accepted=0, deferred=0, declined=0)
+                  storedOwnerImages=0, missingOwnerImages=0, accepted=0, deferred=0, declined=0,
+                  pendingImageRequests=0, imageIssues={}, pendingProjectCleanup=0, practiced=0, transferred=0,
+                  awaitingDecision=0, adjusted=0, latestLookup={})
+    image_issues = {'disabled','multiple-images','unsupported-format','oversize','unsupported-or-oversize',
+                    'attachment-only','attachment-changed','attachment-service-missing','attachment-unavailable',
+                    'attachment-mismatch','missing-data','missing-or-invalid'}
     if exclude_private:
         return None
     base = root / 'local-workbench'
@@ -1559,6 +1564,9 @@ def study_coverage():
             totals['unreadableScopes'] += 1
             continue
         totals['scopes'] += 1
+        pending = index.get('projectCleanup')
+        if isinstance(pending, list):
+            totals['pendingProjectCleanup'] += len(pending)
         for entry in heads:
             totals['listed'] += 1
             try:
@@ -1582,9 +1590,30 @@ def study_coverage():
             totals['textReferences'] += int(bool(row.get('reference')))
             for k,v in [('accepted','accept'),('deferred','defer'),('declined','decline')]:
                 totals[k] += int(choice == v)
-            if row.get('ownerPicture'):
+            totals['awaitingDecision'] += int(choice == 'pending')
+            totals['adjusted'] += int(choice == 'adjust')
+            lookup = row.get('lookup')
+            if isinstance(lookup, dict):
+                outcome = lookup.get('status')
+                if outcome in ('busy','full','duplicate','received','empty','unavailable','deferred','declined','private'):
+                    outcomes = totals['latestLookup']
+                    outcomes[outcome] = outcomes.get(outcome, 0) + 1
+            if row.get('sessionPictureRequested') is True:
+                totals['pendingImageRequests'] += 1
+                issue = row.get('sessionImageIssue')
+                if not isinstance(issue, str) or issue not in image_issues:
+                    issue = 'unknown'
+                issues = totals['imageIssues']
+                issues[issue] = issues.get(issue, 0) + 1
+            step = row.get('step')
+            if isinstance(step, dict):
+                totals['practiced'] += 1
+                totals['transferred'] += int(isinstance(step.get('transfer'), dict))
+            pictures = [row['ownerPicture']] if row.get('ownerPicture') else []
+            if pictures and isinstance(row.get('otherPictures'), list):
+                pictures.extend(row['otherPictures'][:7])
+            for meta in pictures:
                 try:
-                    meta = row['ownerPicture']
                     fmt, key = meta['type'], meta['hash']
                     if fmt not in ('jpeg','png') or not re.fullmatch('[0-9a-f]{64}',key):
                         raise ValueError()

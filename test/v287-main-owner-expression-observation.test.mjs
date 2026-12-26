@@ -542,6 +542,10 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
   for(const key of ['enabled','inbox','sessionImages'])assert.ok(work.manage(id,{op:'studyPermission',key,enabled:true,revision:work.inspect(id).revision},()=>true).ok)
   const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aGl8AAAAASUVORK5CYII='
   assert.ok(work.fromSession(id,{title:'色彩',goal:'PRIVATE EXPRESSION',reference_label:'某角色',reference_features:'蓝色',save_image:true},'参考形象',()=>true,{data:png}).ok)
+  const extra={title:'色彩',goal:'PRIVATE EXPRESSION',project_title:'色彩',save_image:true}
+  const other=Buffer.concat([Buffer.from('ffd8ff','hex'),Buffer.alloc(20),Buffer.from('ffd9','hex')]).toString('base64')
+  assert.equal(work.fromSession(id,extra,'补图',()=>true,{data:other}).imageState,'stored')
+  assert.equal(work.fromSession(id,extra,'再试',()=>true,{issue:'attachment-unavailable'}).imageState,'unavailable')
   writeFileSync(join(duty,'duty.log'),[
     'DM poll failed: 私信会话列表结构不完整，保留上次发现位置',
     'DM poll failed: 私信会话列表结构不完整，保留上次发现位置; talker_id类型=number, 格式有效=true, 安全整数=true, UID形态=zero-number; 零UID结构=session_type:1,system_msg_type:positive,can_fold:one,unread_count:zero,last_msg:object,PRIVATE_ID:private,system_msg_type:PRIVATE_ID；校验失败=talker_id [scanSource=discovery]',
@@ -607,7 +611,14 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
    const summary=JSON.parse(readFileSync(file,'utf8'))
    assert.equal(summary.privateEvidenceOccurrences['owner-expression-recall/offered-after-choice'],1)
    assert.equal(summary.skillLearningHeadCoverage.sessionSuggestions,1)
-   assert.equal(summary.skillLearningHeadCoverage.storedOwnerImages,1)
+   assert.equal(summary.skillLearningHeadCoverage.storedOwnerImages,2)
+   assert.equal(summary.skillLearningHeadCoverage.pendingImageRequests,1)
+   assert.deepEqual(summary.skillLearningHeadCoverage.imageIssues,{'attachment-unavailable':1})
+   assert.equal(summary.skillLearningHeadCoverage.missingOwnerImages,0)
+   assert.equal(summary.skillLearningHeadCoverage.pendingProjectCleanup,0)
+   assert.equal(summary.skillLearningHeadCoverage.awaitingDecision,1)
+   assert.equal(summary.skillLearningHeadCoverage.practiced,0)
+   assert.deepEqual(summary.skillLearningHeadCoverage.latestLookup,{})
    assert.equal(summary.skillLearningHeadCoverage.pendingReview,1)
    assert.doesNotMatch(JSON.stringify(summary),/某角色|蓝色|iVBOR|dddddddddddddddd/)
    assert.doesNotMatch(JSON.stringify(summary),/PRIVATE EXPRESSION/)
