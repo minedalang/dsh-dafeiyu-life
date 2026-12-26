@@ -424,3 +424,21 @@ test('独处自选组合检索与独立原稿，按真实回执留方法，跨�
  assert.equal(read().study.projects[0].artifact.draftOrigin.number,1)
  assert.equal((await save({id:b.id,use:{tool:'file.read',input:'no'}})).ok,false)
 })
+
+test('按当下的练习找回较远的方法，真实迁移后仍能撤掉来源',async t=>{
+ const {book,grant,save,manage,read}=setup(t);grant()
+ const {id}=await save({...seed,method:'用停顿区分长短音'})
+ for(const title of ['学配色','辨认星座','练画羽毛','调整光线','练习描边']){
+   assert.ok((await save({...seed,title,method:'换个方向先试试'})).ok)
+ }
+ const target=await save({...seed,title:'练习朗读'})
+ const now=query=>book.offer(scope,{query})
+ assert.doesNotMatch(now('').prompt,/用停顿区分长短音/)
+ const ranked=now('长短音怎么读')
+ assert.match(ranked.prompt,/用停顿区分长短音/)
+ const result=await ranked.study({kind:'study',id:target.id,note:'在重音前停一停',next:'换一行再试',transferFrom:id,review:'如果停太久就断句了'},live)
+ assert.ok(result.ok,JSON.stringify(result))
+ assert.equal(read().study.projects[0].step.transfer.id,id)
+ assert.ok(manage({op:'pause',id}).ok)
+ assert.doesNotMatch(now('长短音怎么读').prompt,/用停顿区分长短音/)
+})

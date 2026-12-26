@@ -48,13 +48,14 @@ function setup(t,extra={}){
 }
 function session(t,x,writeSelfExperience,getAttachmentService){
  const handlers={},tools={}
- const agent={session:{id:'main',snapshotEvents:()=>[]},ctx:{
+ const agent={session:{id:'main',snapshotEvents:()=>[],requestHeader:()=>({config:{provider:'mock',model:'image'}})},ctx:{
    on:(key,fn)=>{handlers[key]=fn;return ()=>{}},systemPrompt:{section(){},context(){}},
    tools:{register(spec){tools[spec.name]=spec;return ()=>{}}}}}
  const mem=createLongTermMemory({dataDir:x.stateDir,dshHome:x.stateDir,agents:{get:()=>agent,list:()=>[agent]},
    getConfig:()=>({mainSessionId:'main',mainSessionMemoryEnabled:true}),defineTool:x=>x,
    captureRecallObservation:()=>({accountTag:account,epoch:1}),getOwnerPrivateRecognitionRecall:()=>[],
-   getStudyRecognition:(query,current)=>x.book.characterRecall(scope,query,current),
+   getStudyRecognition:(query,current)=>query==='展示表情'?x.book.skillRecall(scope,query,current,{owner:true,stickers:true}):x.book.characterRecall(scope,query,current),
+   getStudySticker:(asset,current)=>x.book.stickerFrame(scope,asset,current),
    writeSelfExperience,getAttachmentService,sessionImagesEnabled:()=>x.book.sessionImagesEnabled(scope),submitStudy:(args,request,current,source)=>x.book.fromSession(scope,args,request,current,source),logger:{warn(){}}})
  mem.start();t.after(()=>mem.stop())
  let i=0
@@ -64,7 +65,9 @@ function session(t,x,writeSelfExperience,getAttachmentService){
  }
  return {insert,remember:args=>tools.dafeiyu_remember.execute(args,{agent}),submit:(args=proposal,signal)=>tools.dafeiyu_study_suggest.execute(args,{agent,signal}),
   end:()=>handlers['session/event'](agent.session,{type:'turn/end',data:{turn:i}}),
-  recall:()=>tools.dafeiyu_life_recall.execute({query:'奶蛙',include_private_recognition:true},{agent})}
+  share:stickerRef=>tools.dafeiyu_share_sticker.execute({stickerRef},{agent}),
+  render:r=>tools.dafeiyu_share_sticker.output.render({},r),
+  recall:(query='奶蛙')=>tools.dafeiyu_life_recall.execute({query,include_private_recognition:true},{agent})}
 }
 test('bound human suggestion through review, query, verified capture, recall, drawing, revision, cold copy and subsequent encounter',async t=>{
  const x=setup(t),main=session(t,x)
@@ -901,10 +904,27 @@ test('表情习作从选主体、真实裁剪配字、视觉复看、改版到�
    read:async()=>({ok:true,matches:[]}),isCurrent:live})
  assert.equal(candidates.extendedWrites[0].label,'自己做的表情 · 开心大笑 · '+caption)
  assert.equal(candidates.extendedWrites[0].detail.name,result.expression.name)
+ const images=[],main=session(t,x,null,name=>name==='llm'?{resolveModelInfo:async()=>({inputModalities:['image']})}:{
+   saveImages:async rows=>{images.push(...rows);return [{attachmentId:'local-id',mediaType:'image/jpeg',bytes:rows[0].data.length,width:100,height:100}]}})
+ main.insert('可以看看你做的表情吗')
+ const getRef=async()=>{const found=await main.recall('展示表情');assert.ok(found.ok,JSON.stringify(found));return found.privateRecognitions[0].stickerRef}
+ const ref=await getRef()
+ assert.ok(ref)
+ assert.equal((await main.share('forged')).ok,false)
+ const shown=await main.share(ref)
+ assert.ok(shown.ok,JSON.stringify(shown));assert.equal(shown.deliveryConfirmed,false)
+ assert.equal(main.render(shown)[1].type,'image')
+ assert.deepEqual(images[0].data,readFileSync(path))
+ assert.equal((await main.share(ref)).ok,false)
+ main.insert('再看看');const old=await getRef()
+ main.end();main.insert('下一轮');assert.equal((await main.share(old)).ok,false)
+ const stale=await getRef()
  assert.equal((await act('withdraw',{path})).ok,false)
  assert.equal((await act('withdraw')).research,'received');assert.equal(existsSync(path),false)
  assert.equal(x.row().expression.stage,'ready')
  assert.deepEqual(published(),[])
+ assert.equal((await main.share(stale)).ok,false)
+ assert.equal(images.length,1)
  assert.equal((await act('save')).research,'received')
  writeFileSync(path,expressionJpeg)
  assert.match(x.offer().prompt,/"inLibrary":false/)
@@ -1046,4 +1066,94 @@ test('已有配置保留子开关的明确关闭，重新开启主会话联动�
  assert.equal(restart().web,false);assert.equal(restart().library,false)
  assert.ok(x.grant('publicSources').ok)
  assert.equal(restart().web,true);assert.equal(restart().library,true)
+})
+
+test('anonymous visual evidence compares actual unrelated boards, survives restart, retracts on correction',async t=>{
+ const calls=[]
+ const x=setup(t,{vision:async input=>{
+  calls.push(input)
+  return {subjects:[{features:'两侧翅膀像小扇子',doubt:'尾部遮挡',cell:1,box:[20,20,800,900]}],unidentified:[1],
+    ...(input.images.length===2?{comparison:{subject:1,verdict:'similar',evidence:'两侧的三段扇形折痕相似'}}:{})}
+ }})
+ x.enable()
+ const first=x.gallery()
+ const receipt=await x.offer().study({kind:'study',title:'扇子翅膀',goal:'看看不同角度的折痕',collect:1,notice:true},live,null,live)
+ assert.ok(receipt.ok,JSON.stringify(receipt))
+ assert.equal(x.row().unidentified[0].count,1)
+ x.gallery()
+ assert.equal((await x.save({collect:1,notice:true})).research,'received')
+ assert.equal(calls[1].images.length,1)
+ const second=x.gallery(account,'BV1abc234568')
+ assert.equal((await x.save({collect:1})).research,'received')
+ assert.equal((await x.save({locate:{frame:3,compare:{project:receipt.id,frame:1,subject:1}}})).research,'received')
+ assert.deepEqual(calls[2].images,[second.bytes,first.bytes])
+ assert.match(studyVisionPrompt(calls[2]),/第二张是另一视频/)
+ assert.equal(x.row().reference,undefined)
+ assert.match(x.offer().prompt,/无名形象线索/)
+ const reopened=createLifeSkillLearning({stateDir:x.stateDir})
+ assert.deepEqual(reopened.inspect(scope).study.projects[0].unidentified.map(v=>v.count),[2,1,2])
+ const recall=reopened.characterRecall(scope,'扇子一样的翅膀',live)
+ assert.equal(recall.length,1)
+ assert.match(recall[0].summary,/2 个不同视频/)
+ assert.deepEqual(reopened.characterRecall(scope,'水晶鞋',live),[])
+ assert.equal(x.manage({op:'forgetSighting',id:receipt.id,frame:1}).ok,true)
+ assert.equal(recall.validateRecall(),false)
+ assert.deepEqual(x.row().unidentified.map(v=>v.count),[1,1])
+ assert.equal(x.row().frames.length,3)
+ assert.equal(x.grant('visualRecognition',false).ok,true)
+ assert.deepEqual(x.row().unidentified,[])
+})
+
+test('method directory reuses reviewed techniques without disclosing notes or stale revisions',async t=>{
+ const {createInteractionBatcher}=await import('../lib/interaction-batch.mjs')
+ const x=setup(t);x.start()
+ const method='先轻轻点出反差，再用一句短句收尾'
+ const ask=(q,current=live)=>x.book.skillRecall(scope,q,current,{publicOnly:true})
+ assert.ok((await x.save({note:'私下练习记录',method,review:'收尾有点长',next:'下次减字'})).ok)
+ assert.deepEqual(ask('收尾'),[])
+ assert.match(x.book.skillRecall(scope,'收尾',live,{owner:true})[0].summary,/收尾有点长/)
+ const id=x.row().id
+ assert.ok(x.manage({op:'shareMethod',id,enabled:true}).ok)
+ const offered=ask('短句')
+ assert.deepEqual(offered,[method])
+ const seen=[]
+ const batcher=createInteractionBatcher({delayMs:1,getPersona:()=>'肥鱼',expressionSkills:ask,invoke:async prompt=>{
+   seen.push(prompt)
+   return JSON.stringify({items:[{id:'0',action:'reply',reply:'听起来挺有意思的～',mood:'curious',intensity:1}]})
+ }})
+ t.after(()=>batcher.stop())
+ const pending=[]
+ for(const kind of ['dm','comment']){
+   const reply=await batcher.generate({kind,role:'owner',canSkip:true,socialAutonomy:kind==='dm',lifeCommentMessages:kind==='comment',trigger:'incoming',uid:'1234',verifiedCommentSource:true,text:'你能说个短句吗',messages:['短句']})
+   assert.ok(seen.at(-1).includes(method))
+   assert.equal(reply.validateRevisit(),true)
+   pending.push(reply)
+   assert.doesNotMatch(seen.at(-1),/私下练习记录|收尾有点长/)
+ }
+ assert.ok((await x.save({note:'新的练习',method,review:'更好了',next:'继续'})).ok)
+ assert.equal(offered.validateRecall(),false)
+ for(const reply of pending)assert.equal(reply.validateRevisit(),false)
+ assert.deepEqual(ask('收尾'),[])
+ assert.ok(x.manage({op:'shareMethod',id,enabled:true}).ok)
+ assert.ok(x.manage({op:'shareMethod',id,enabled:false}).ok)
+ assert.deepEqual(ask('收尾'),[])
+})
+
+test('同图搬运、不同主体、歧义和补充确认不会叠加为独立的外形依据',async()=>{
+ const {encounterDirectory,recordEncounter}=await import('../lib/study-encounters.mjs')
+ const subject={features:'尾部有三角花纹',doubt:'背面不可见',box:[20,20,800,900]}
+ const row=(id,c,bvid)=>({id,at:id,status:'active',frames:[{hash:c.repeat(64),bvid}],
+  sightings:[{hash:c.repeat(64),entry:1,subjects:[subject]}]})
+ const first=row(1,'a','A'),copy=row(2,'a','B'),second=row(3,'b','C')
+ const index=encounterDirectory([first,copy])
+ assert.equal(index.cards.length,1)
+ assert.equal(index.choose(first.frames[0]),undefined)
+ const target=index.choose(second.frames[0]).ref
+ for(const verdict of ['different','uncertain','similar']){
+   second.sightings[0].pair={target,subject:1,comparison:{verdict,evidence:'比较尾部花纹'}}
+   assert.deepEqual(encounterDirectory([first,copy,second]).cards.map(c=>c.count),verdict==='similar'?[2,2]:[1,1])
+ }
+ assert.equal(recordEncounter({subjects:[subject]},first.frames[0],first,null,()=>12).sightings,undefined)
+ first.anchor=first.frames[0].hash
+ assert.deepEqual(encounterDirectory([copy,first,second]).cards.map(c=>c.count),[1])
 })

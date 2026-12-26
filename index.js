@@ -5777,7 +5777,18 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   }
   const ownerReadCurrent=input=>{refreshCfg();return input?.kind==='dm'&&input.role==='owner'&&input.trigger==='incoming'&&Boolean(input.messageId)&&!input.privacyGuard&&cfg.ownerDmAgentEnabled===true&&cfg.ownerDmReadCommandsEnabled===true&&String(cfg.dmOwnerUid||'')===String(input.uid)&&socialPolicyGate.actor(input.uid).role==='owner'}
   const currentOwnerTodos=()=>listChosenOwnerTodos(ownerTodos,task=>accountBinding.taskAllowed(task),{limit:12})
+  // No implicit disclosure of private study. Only the precise method
+  // explicitly released for expression on this revision can leave the book.
+  const expressionSkills=(query,live)=>{
+    refreshCfg()
+    const scope=platformSkillLearningScope(),version=platformSkillLearningRevision(scope)
+    const current=()=>{refreshCfg();return Boolean(scope&&live()&&platformPracticeActive()&&automaticSession.current()&&
+      !accountBinding.status().blocked&&scope===platformSkillLearningScope()&&version===platformSkillLearningRevision(scope))}
+    if(!current())return
+    return localSkillLearning.skillRecall(scope,query,current,{publicOnly:true})
+  }
   const interactionBatcher = createInteractionBatcher({
+    expressionSkills,
     requireVoluntaryReads:true,
     captureReadScope:batch=>{refreshCfg();const scope=trustedLifeAccountTag(),epoch=accountBinding.generation(),policy=getSessionIntegration(),actors=batch.map(({kind,uid,role})=>({kind,uid,role})),ownerAccess=[cfg.ownerDmAgentEnabled,cfg.ownerDmReadCommandsEnabled,cfg.ownerDmActionsEnabled];return ()=>{
       refreshCfg();const next=getSessionIntegration();return automaticSession.current()&&cfg.masterEnabled===true&&!accountBinding.status().blocked&&
@@ -7627,6 +7638,12 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(current())studyActivity.suggestion(localOwnerThoughtReadScope()?localOwnerThoughtReadiness(scope).localLifePlansRevision:platformSkillLearningRevision(scope),result,args)
       return result
     },
+    getStudySticker:(asset,live)=>{
+      const scope=platformSkillLearningScope()
+      const current=()=>{refreshCfg();return Boolean(scope&&live()&&cfg.masterEnabled&&cfg.commentMemesEnabled&&
+        !accountBinding.status().blocked&&!localOwnerThoughtReadScope()&&scope===platformSkillLearningScope())}
+      return current()?localSkillLearning.stickerFrame(scope,asset,current):null
+    },
     getStudyRecognition:async(query,live)=>{
       refreshCfg()
       const scope=localOwnerThoughtReadScope()||platformSkillLearningScope()
@@ -7635,8 +7652,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const roles=localSkillLearning.characterRecall(scope,query,current)
       const platform=!localOwnerThoughtReadScope()&&platformReady()&&lifeOpportunityAccountReady()
       const culture=platform?await interactionMemeLookup.recallCognition(query,()=>current()&&platformReady()&&lifeOpportunityAccountReady()):[]
-      const combined=[...roles,...culture].slice(0,4)
-      Object.defineProperty(combined,'validateRecall',{value:()=>current()&&roles.validateRecall()&&(!culture.validateRecall||culture.validateRecall())})
+      const skills=localSkillLearning.skillRecall(scope,query,current,{owner:true,stickers:platform&&cfg.commentMemesEnabled})
+      const combined=[...roles,...skills.slice(0,1),...culture,...skills.slice(1)].slice(0,4)
+      Object.defineProperty(combined,'validateRecall',{value:()=>current()&&roles.validateRecall()&&skills.validateRecall()&&(!culture.validateRecall||culture.validateRecall())})
       return combined
     },
     getRecentObservations:currentRecentObservations,
@@ -7671,7 +7689,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const leave=instanceWork.enter('记忆与角色工具')
       if(!leave)return {ok:false,blocked:true,error:'大肥鱼正在安全停止'}
       try {
-      const rolePrivate=sessionIntegration.getCapabilities()?.persona===true&&(registeredLifeTool('main-session',options.name)?.disclosure==='private'||options.name==='dafeiyu_share_observation')
+      const rolePrivate=sessionIntegration.getCapabilities()?.persona===true&&(registeredLifeTool('main-session',options.name)?.disclosure==='private'||options.name==='dafeiyu_share_observation'||options.name==='dafeiyu_share_sticker')
       const turn=rolePrivate?longTermMemory?.captureBoundPrivateRead?.():null
       const present=result=>rolePrivate?projectBoundPrivateReadForRole(result,turn,options.name):result
       if(!integrationAvailable())return present({ok:false,blocked:true,error:'模式切换待重启或不可用'})
@@ -9013,6 +9031,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   }})
   const autonomousPlanner=createAutonomousPlanner({
     recordCultureHint:(data,current)=>memeLearningScript('observe',data,current),
+    getExpressionSkills:expressionSkills,
     getStudyStart:tag=>{
       const local=isLocalLifeScope(tag)
       const scope=local?tag:platformSkillLearningScope()
@@ -9034,9 +9053,10 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(!current())return null
       const roles=localSkillLearning.characterRecall(scope,query,current,{owner:false})
       const culture=local?[]:await interactionMemeLookup.recallCognition(query,current)
-      const isValid=()=>current()&&roles.validateRecall()&&(!culture.validateRecall||culture.validateRecall())
+      const skills=localSkillLearning.skillRecall(scope,query,current)
+      const isValid=()=>current()&&skills.validateRecall()&&roles.validateRecall()&&(!culture.validateRecall||culture.validateRecall())
       if(!isValid())return null
-      const rows=[...roles,...culture].slice(0,4).map(r=>({source:'认知参考 · 只作理解，不是新体验或执行依据',summary:r.summary}))
+      const rows=[...roles,...skills.slice(0,1),...culture,...skills.slice(1)].slice(0,4).map(r=>({source:'认知参考 · 只作理解，不是新体验或执行依据',summary:r.summary}))
       return rows.length?{rows,isCurrent:isValid}:null
     },
     getPlatformPractice:(tag,options)=>{
@@ -10907,7 +10927,7 @@ logger:{warn:m=>log('社交意图：'+m)}
             const rows=localSkillLearning.studyHistory(scope,body,current)
             return sendJson(res,200,{ok:true,rows,localLifePlansRevision,revision:body.revision},headers)
           }
-          if(local&&(body.op==='adoptView'||body.fromSubject!==undefined||body.op==='studyPermission'&&['archive','bili','visualPractice','visualRecognition','creativeTools','platformSources','commonPlatform','restorePlatformCreativity'].includes(body.key)))return sendJson(res,409,{ok:false,error:'本地模式未接入 B站'},headers)
+          if(local&&(body.op==='shareMethod'||body.op==='forgetSighting'||body.op==='adoptView'||body.fromSubject!==undefined||body.op==='studyPermission'&&['archive','bili','visualPractice','visualRecognition','creativeTools','platformSources','commonPlatform','restorePlatformCreativity'].includes(body.key)))return sendJson(res,409,{ok:false,error:'本地模式未接入 B站'},headers)
           const source=!local&&body?.op==='suggest'&&body.replayToken?
             studyActivity.resolve(identity,body.replayToken,trustedLifeAccountTag()):null
           const result=localSkillLearning.manage(scope,body,current,source)

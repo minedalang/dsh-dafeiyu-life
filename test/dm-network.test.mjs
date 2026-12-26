@@ -346,6 +346,8 @@ test('dev144 successful authorized private content remains available in both mod
   ['dafeiyu_life_recall',{ok:true,recallPage:true,fragments:[{content:'真实细节'}],nextCursor:'original-signed-cursor',hasMore:true},'fragments'],
   ['dafeiyu_todo_list',{ok:true,items:[{id:'task',status:'open',updatedAt:42}]},'items'],
   ['dafeiyu_observation_detail',{ok:true,id:'observation',file:'focus-00.jpg',imageBytesVerified:true,previousDescriptions:[{text:'真实画面'}]},'previousDescriptions'],
+  ['dafeiyu_life_recall',{ok:true,privateRecognitions:[{summary:'自制表情',stickerRef:'本轮引用'}]},'privateRecognitions'],
+  ['dafeiyu_share_sticker',{ok:true,attachmentPrepared:true,deliveryConfirmed:false,attachment:{attachmentId:'sticker',mediaType:'image/jpeg',bytes:42,width:1,height:1}},'attachment'],
   ['dafeiyu_share_observation',{ok:true,attachmentPrepared:true,deliveryConfirmed:false,attachment:{attachmentId:'host',mediaType:'image/jpeg',bytes:42,width:1,height:1}},'attachment'],
   ['bili_favorite_content',{media_id:123,has_more:true,medias:[{bvid:'BV1WW411h7dP'}]},'medias'],
   ['bili_home_recommendations',{ok:true,source:'homepage_recommend',videos:[{title:'真实推荐'}],api:'internal'},'videos']

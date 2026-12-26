@@ -1763,6 +1763,10 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
   practiceLocal["自主选题与能力组合 · 取材、认知、创作、复看与表达素材库"]
+  anonymousVisual34["无名形象只记局部证据 · 撤回重算"]
+  practiceLocal --> anonymousVisual34
+%% @code anonymousVisual34 | lib/study-encounters.mjs | export function encounterDirectory
+%% @code anonymousVisual34 | lib/life-study-studio.mjs | async function locate(frame,pick,bytes)
   lifeCuriosity33["自选问题与留念分别结算 · 眼熟和词义受证据约束"]
   practiceLocal --> lifeCuriosity33
 %% @code lifeCuriosity33 | lib/autonomous-planner.mjs | const interestOpen=
@@ -3102,6 +3106,10 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
   practiceOffer["自主技能学习 · 按权限发现工具，跨题按步复用与调整"]
+  skillDirectory34["按当前问题寻找方法 · 选一步再练或放下"]
+  practiceOffer --> skillDirectory34
+%% @code skillDirectory34 | lib/skill-directory.mjs | export function relatedSkills
+%% @code skillDirectory34 | lib/life-skill-learning.mjs | function skillRecall
   lifeSkills33["可先立题再练习 · 已发布作品按语境进入原评论菜单"]
   practiceOffer --> lifeSkills33
 %% @code lifeSkills33 | lib/life-study.mjs | function interest(draft,current)
@@ -4614,6 +4622,10 @@ scopedWatch134 --> outbox
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
   practiceLedger["课题首记、角色与多视角证据 · 同参考复盘，远程失败分项记录"]
+  skillImages34["保存无名证据 · 同轮引用重新核验后准备附件"]
+  practiceLedger --> skillImages34
+%% @code skillImages34 | lib/study-encounters.mjs | export function recordEncounter
+%% @code skillImages34 | lib/life-skill-learning.mjs | function stickerFrame
   lifeObservations33["公开评论表情转码去重 · 讨论只存短语，原课题不迁移"]
   practiceLedger --> lifeObservations33
 %% @code lifeObservations33 | lib/life-skill-learning.mjs | function publicStickerCollector
@@ -5968,6 +5980,10 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
   practiceScope["独处按本轮能力自选组合 · 新材料重绑定，失效即停"]
+  skillReuse34["当前授权方法可供回复构思 · 主人回忆独立读取"]
+  practiceScope --> skillReuse34
+%% @code skillReuse34 | lib/skill-directory.mjs | export function approvedMethod
+%% @code skillReuse34 | lib/interaction-batch.mjs | const decisionEffect=
   lifeReuse33["跨片旧印象仅供比较 · 选图复核文件与原写入授权"]
   practiceScope --> lifeReuse33
 %% @code lifeReuse33 | lib/autonomous-planner.mjs | const comparisons=actualExperience

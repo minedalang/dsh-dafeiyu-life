@@ -5591,4 +5591,73 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 #skill-learning-content .studio-editor details{margin-block:12px}
 #skill-learning-content .studio-editor input[type=file]{margin-bottom:10px}
 #skill-learning-content .studio-hero .studio-caption{max-width:65%}
+/* Project notebook. Local to the skills panel, including container breakpoints. */
+#skill-learning-content .studio-detail{container:atelier / inline-size;--gap:16px;--line:color-mix(in srgb,var(--action) 22%,var(--stroke));overflow-wrap:anywhere;background:linear-gradient(135deg,var(--desk-mist),transparent 64%) no-repeat,var(--panel);background-size:100% 150px,auto}
+#skill-learning-content .studio-detail .studio-topic{gap:12px;align-items:center;justify-content:flex-start}
+#skill-learning-content .studio-topic>div:first-child{flex:1 1 190px}
+#skill-learning-content .studio-topic h3{font-size:23px;letter-spacing:.015em;margin-top:7px}
+#skill-learning-content .studio-state{display:inline-flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:3px 10px;color:var(--action);font-weight:650;font-size:12px}
+#skill-learning-content .studio-state:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+#skill-learning-content .studio-detail .studio-topic button{min-height:36px;font-size:13px;padding:7px 10px}
+#skill-learning-content .studio-topic>.studio-row button:last-child{color:var(--muted);background:none;border-color:transparent}
+#skill-learning-content .studio-topic>.studio-row button:last-child:hover{color:var(--danger,var(--ink));border-color:currentColor}
+#skill-learning-content .studio-detail .studio-goal{line-height:1.75;margin:8px 0 18px}
+#skill-learning-content .studio-detail .studio-tabs{background:var(--page);padding:4px;border-radius:13px;gap:4px;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--stroke)}
+#skill-learning-content .studio-detail .studio-tabs button{font-size:14px;min-height:40px;border:1px solid transparent;border-radius:10px;padding:7px 3px;line-height:1.4}
+#skill-learning-content .studio-detail .studio-tabs [aria-pressed=true]{background:var(--panel);color:var(--action);border-color:var(--line);box-shadow:0 2px 5px #0721450c}
+#skill-learning-content .studio-detail :is(button,input,a,summary):focus-visible{outline:2px solid var(--action);outline-offset:2px}
+#skill-learning-content .studio-content{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap);line-height:1.75;font-size:15px}
+#skill-learning-content .studio-content>*{min-width:0;margin-block:0}
+#skill-learning-content .studio-content>p{margin:0}
+#skill-learning-content .studio-content>.studio-row{justify-content:space-between}
+#skill-learning-content .studio-content :is(.studio-source,.studio-guidance,.studio-next,.studio-notebook){margin:0;padding:17px 20px;border-radius:15px;border:1px solid var(--stroke);background:var(--panel)}
+#skill-learning-content .studio-content :is(.studio-source,.studio-guidance)>.studio-caption:first-child{display:block;color:var(--action);font-weight:650;margin-bottom:7px}
+#skill-learning-content .studio-content :is(.studio-work,.studio-next){background:linear-gradient(105deg,var(--desk-mist),var(--panel));border-color:var(--line)}
+#skill-learning-content .studio-content .studio-next{border-left:4px solid var(--action)}
+#skill-learning-content .studio-notebook>.studio-row,.studio-uploads>.studio-row{justify-content:space-between;padding-bottom:12px;border-bottom:1px solid var(--stroke)}
+#skill-learning-content .studio-notebook>.studio-caption{color:var(--action);margin-top:16px}
+#skill-learning-content .studio-notebook p:last-child{margin-bottom:0}
+#skill-learning-content .studio-content h4{font-size:16px;letter-spacing:.02em}
+#skill-learning-content .studio-section{display:flex;gap:9px;align-items:center}
+#skill-learning-content .studio-section:before{content:"";background:var(--action);width:4px;height:16px;border-radius:2px}
+#skill-learning-content .studio-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:14px 0;border:1px solid var(--line);border-radius:14px;background:var(--desk-mist)}
+#skill-learning-content .studio-metrics>div{display:flex;gap:14px;align-items:center;justify-content:center}
+#skill-learning-content .studio-metrics>div+div{border-inline-start:1px solid var(--line)}
+#skill-learning-content .studio-metrics strong{color:var(--action);font-size:22px;font-variant-numeric:tabular-nums;line-height:1.3}
+#skill-learning-content .studio-release{padding:12px 15px;border-radius:12px;background:var(--page)}
+#skill-learning-content .studio-shelf{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));gap:12px}
+#skill-learning-content .studio-shelf .studio-source p+p{margin-top:8px;color:var(--muted);font-size:14px}
+#skill-learning-content .studio-shelf strong{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+#skill-learning-content .studio-work a{display:inline-block;margin-top:12px;font-size:13px;font-weight:650}
+#skill-learning-content .studio-file{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:13px 0}
+#skill-learning-content .studio-file:last-child{padding-bottom:0}
+#skill-learning-content .studio-file+.studio-file{border-top:1px dashed var(--line)}
+#skill-learning-content .studio-file>.studio-caption{flex:1 1 210px;line-height:1.7}
+#skill-learning-content .studio-file>.studio-caption:has(+input){flex-basis:100%}
+#skill-learning-content .studio-file input[type=file]{min-width:0;flex:1 1 218px;max-width:100%;padding:8px;border:1px dashed var(--line);background:var(--page);font-size:13px}
+#skill-learning-content .studio-file>div:not(:empty){flex-basis:100%;text-align:center}
+#skill-learning-content .studio-file img{max-height:370px;object-fit:contain;border-radius:12px}
+#skill-learning-content .studio-content .study-history>div{padding:0 0 15px 24px;margin-left:7px;border-color:var(--line)}
+#skill-learning-content .studio-content .study-history>div:before{width:10px;height:10px;left:-6px;top:7px;background:var(--action);box-shadow:0 0 0 4px var(--desk-mist)}
+#skill-learning-content .studio-content .study-history>div:last-child{padding-bottom:0;border-left-color:transparent}
+#skill-learning-content .study-history>div>.studio-row:first-child{justify-content:space-between;margin-bottom:10px}
+#skill-learning-content .study-history>div>.studio-caption{margin-top:8px;color:var(--action)}
+#skill-learning-content .study-history>div p{margin:5px 0;font-size:14px}
+#skill-learning-content .study-history>div+div{padding-top:0}
+@container atelier (max-width:650px){
+ #skill-learning-content .studio-detail .studio-topic>div:first-child{flex-basis:100%}
+ #skill-learning-content .studio-detail .studio-topic{gap:8px}
+ #skill-learning-content .studio-metrics>div{flex-direction:column;gap:5px}
+ #skill-learning-content .studio-detail .studio-tabs button{font-size:13px}
+ #skill-learning-content .studio-file>.studio-caption{flex-basis:100%}
+}
+@container atelier (max-width:455px){
+ #skill-learning-content .studio-detail .studio-tabs{grid-auto-flow:row;grid-template-columns:1fr 1fr}
+ #skill-learning-content .studio-topic>.studio-row{gap:5px}
+ #skill-learning-content .studio-detail .studio-topic button{padding:7px;font-size:12px;min-height:40px}
+ #skill-learning-content .studio-content{--gap:12px;font-size:14px}
+ #skill-learning-content .studio-content :is(.studio-source,.studio-guidance,.studio-next,.studio-notebook){padding:14px}
+ #skill-learning-content .studio-file>input[type=file]{flex-basis:100%}
+ #skill-learning-content .studio-metrics strong{font-size:19px}
+}
 </style>

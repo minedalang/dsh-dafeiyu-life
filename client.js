@@ -163,7 +163,7 @@ window.__ModuleLoader__.load({
     // The host's generic tool row prints image metadata, not pixels. Own only
     // our share tool's card; use the Session-scoped host loader, never a file
     // path, an attachment ID supplied by model text, or a new HTTP route.
-    function ObservationImage({attachment,loadImage}){
+    function ObservationImage({attachment,loadImage,sticker=false}){
       const [attempt,retry]=React.useState(0)
       const [state,setState]=React.useState({status:'loading'})
       React.useEffect(()=>{
@@ -177,20 +177,20 @@ window.__ModuleLoader__.load({
       },[attachment,loadImage,attempt])
       const current=state.attachment===attachment&&state.loadImage===loadImage&&state.attempt===attempt
       if(current&&state.status==='error')return h('div',{role:'status'},'图片未能加载。',h('button',{type:'button','data-bd-btn':'',onClick:()=>retry(n=>n+1)},'重试预览'))
-      if(!current||state.status!=='ready')return h('p',{role:'status'},'正在加载已分享的观察图片…')
-      return h('img',{src:state.url,alt:'大肥鱼分享的视频观察图片',style:{display:'block',maxWidth:'100%',maxHeight:'60vh',width:'auto',height:'auto',objectFit:'contain',borderRadius:8},onError:()=>setState(previous=>previous===state?{...state,status:'error',url:undefined}:previous)})
+      if(!current||state.status!=='ready')return h('p',{role:'status'},'正在加载已分享的图片…')
+      return h('img',{src:state.url,alt:sticker?'大肥鱼分享的自制表情':'大肥鱼分享的视频观察图片',style:{display:'block',maxWidth:'100%',maxHeight:'60vh',width:'auto',height:'auto',objectFit:'contain',borderRadius:8},onError:()=>setState(previous=>previous===state?{...state,status:'error',url:undefined}:previous)})
     }
-    function ObservationShareToolRow({phase,block,callId,loadImage,inspect}){
+    function ObservationShareToolRow({phase,block,callId,loadImage,inspect,sticker=false}){
       const result=phase==='result'
       const content=result&&Array.isArray(block?.content)?block.content:[]
       const images=content.filter(part=>part?.type==='image'&&part.attachment)
       const attachment=result&&block&&!block.isError&&images.length===1?images[0].attachment:null
       return h('section',{'data-dafeiyu-observation-share':'',style:{padding:'8px 0',maxWidth:'100%',overflowWrap:'anywhere'}},
         h('div',{style:{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}},
-          h('strong',null,'大肥鱼 · 分享观察图片'),
+          h('strong',null,sticker?'大肥鱼 · 自制表情':'大肥鱼 · 分享观察图片'),
           typeof inspect==='function'?h('button',{type:'button','data-bd-btn':'',onClick:inspect},'查看工具回执'):null),
         !result?h('p',{role:'status'},'等待分享结果…'):attachment&&typeof loadImage==='function'?
-          h(ObservationImage,{key:callId+':'+attachment.attachmentId,attachment,loadImage}):
+          h(ObservationImage,{key:callId+':'+attachment.attachmentId,attachment,loadImage,sticker}):
           h('p',{role:'status'},attachment?'当前客户端未提供会话图片加载能力。':'本次没有可展示的图片。'),
         result&&content.some(part=>part?.type==='text')?h('details',null,h('summary',null,'分享回执'),
           h('pre',{style:{whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontSize:'0.85em'}},content.filter(part=>part?.type==='text').map(part=>part.text).join('\n'))):null)
@@ -217,10 +217,11 @@ window.__ModuleLoader__.load({
         const key=JSON.stringify([data.step,String(rawId)])
         const calls=new Map(state.calls)
         if(event.type==='tool/call'){
-          if(data.name==='dafeiyu_share_observation')calls.set(key,true)
+          if(['dafeiyu_share_observation','dafeiyu_share_sticker'].includes(data.name))calls.set(key,data.name)
           else calls.delete(key)
           return {...state,calls}
         }
+        const sticker=calls.get(key)==='dafeiyu_share_sticker'
         if(event.type!=='tool/result'||event.surfaceOp!=='append'||!calls.delete(key))return state
         const message=data.message
         const parts=Array.isArray(message?.content)?message.content.filter(part=>part?.type==='image'):[]
@@ -231,7 +232,7 @@ window.__ModuleLoader__.load({
         // Keep only the host's documented attachment coordinates, never text or URLs.
         const attachment={attachmentId:a.attachmentId,mediaType:a.mediaType,bytes:a.bytes,width:a.width,height:a.height}
         if(state.images.some(item=>item.key===key||item.attachment.attachmentId===attachment.attachmentId))return {...state,calls}
-        return {...state,calls,images:[...state.images,{key,attachment}]}
+        return {...state,calls,images:[...state.images,{key,attachment,...(sticker?{sticker:true}:{})}]}
       },
       buildLocationData({state},scope,previous){
         if(scope!=='turn'||!state||!state.images.length)return null
@@ -247,9 +248,9 @@ window.__ModuleLoader__.load({
         const images=turn?.data?.get?.(observationShareKey)
         if(typeof sessionId!=='string'||!sessionId||!Array.isArray(images)||!images.length)return null
         return h('section',{'data-dafeiyu-observation-tail':'',style:{display:'flex',flexDirection:'column',gap:10,margin:'10px 0',maxWidth:'100%',minWidth:0}},
-          ...images.map(({key,attachment})=>h('figure',{key:JSON.stringify([sessionId,key,attachment.attachmentId]),style:{margin:0,maxWidth:'100%'}},
-            h(ObservationImage,{attachment,loadImage}),
-            h('figcaption',{style:{fontSize:'0.8em',opacity:0.8,marginTop:5}},'大肥鱼分享的观察图片 · 视频采样画面'))))
+          ...images.map(({key,attachment,sticker})=>h('figure',{key:JSON.stringify([sessionId,key,attachment.attachmentId]),style:{margin:0,maxWidth:'100%'}},
+            h(ObservationImage,{attachment,loadImage,sticker}),
+            h('figcaption',{style:{fontSize:'0.8em',opacity:0.8,marginTop:5}},sticker?'大肥鱼分享的自制表情':'大肥鱼分享的观察图片 · 视频采样画面'))))
       }
       ctx.effect(()=>conversation.events.register(observationShareDefinition),'dsh-dafeiyu-life: observation turn data')
       slots.inject('conversation.chat.turnTail',()=>{
@@ -1931,6 +1932,9 @@ window.__ModuleLoader__.load({
         try{slots.inject('tool.call.toolview',()=>slots.register({
           name:'tool.call.toolview',key:'dafeiyu_share_observation',
         },ObservationShareToolRow))}catch{/* optional host slot */}
+        try{slots.inject('tool.call.toolview',()=>slots.register({
+          name:'tool.call.toolview',key:'dafeiyu_share_sticker',
+        },props=>h(ObservationShareToolRow,{...props,sticker:true})))}catch{/* optional host slot */}
 
         // Optional list contribution. Keep the existing settings/tool card even
         // if an older host has no conversation event or image service.

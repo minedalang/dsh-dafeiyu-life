@@ -427,3 +427,14 @@ test('after exact completion of online idle contact the next eligible opportunit
   assert.equal((await h.bridge.initiateOwnerChat({sourceKey:next.sourceKey,eventKind:'self-initiated'})).reason,'source-used')
  }finally{h.close()}
 })
+
+test('自制表情使用独立工具卡和同一轮次末尾，不把回忆或重复附件当新图',()=>{
+ const {definition:def,registered}=observationTailHarness()
+ assert.equal(typeof registered.get('dafeiyu_share_sticker'),'function')
+ const data=shareTurnFold(def,[startShareTurn(),shareCall('a','dafeiyu_life_recall'),shareResult('a'),
+  shareCall('b','dafeiyu_share_sticker'),shareResult('b'),shareResult('b')])
+ assert.equal(data.value.length,1)
+ assert.equal(data.value[0].sticker,true)
+ const tail=registered.get('conversation.chat.turnTail')({sessionId:'main',turn:{data:new Map([[data.key,data.value]])}})
+ assert.match(tail.children[0].children[1].children[0],/自制表情/)
+})
