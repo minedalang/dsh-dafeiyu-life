@@ -110,4 +110,31 @@ class MemeMemoryTests(unittest.TestCase):
         self.assertEqual(json.loads(out)['total'],0)
         self.assertFalse((self.home/'meme-memory.sqlite3').exists())
 
+    def test_catalog_filters_before_paging_and_finds_old_alias(self):
+        def admin(action='catalog', **payload):
+            cmd = [sys.executable, str(ROOT/'lib/meme-memory-admin.py'), str(self.home),
+                   action, json.dumps(payload, ensure_ascii=False)]
+            return json.loads(subprocess.check_output(cmd))
+
+        db = self.home/'meme-memory.sqlite3'
+        self.assertEqual(admin(view='roles')['entries'], [])
+        self.assertFalse(db.exists())
+        self.assertTrue(admin('add', name='老角色', aliases='Straße', meaning='早期设定',
+                              kind='角色', confidence='有文字依据')['ok'])
+        with sqlite3.connect(db) as conn:
+            conn.executemany("""INSERT INTO memes
+                (key,name,aliases,kind,meaning,confidence,created_at,updated_at,review_status)
+                VALUES (?,?, '',?,'公开说明','有文字依据','2099','2099',?)""",
+                [(str(i),'角色'+str(i),'角色','approved') for i in range(50)] +
+                [('p','未批准','角色','pending'),('s','新系列','系列','approved'),
+                 ('m','流行梗','梗','approved'),('r','已拒绝','系列','rejected')])
+        first = admin(view='roles')
+        self.assertEqual((first['matched'],len(first['entries'])),(51,50))
+        self.assertEqual(first['entries'][0]['name'],'角色49')
+        self.assertEqual([e['name'] for e in admin(view='roles',offset=50)['entries']],['老角色'])
+        self.assertEqual(admin(view='roles',q='STRASSE')['entries'][0]['name'],'老角色')
+        self.assertEqual([e['name'] for e in admin(view='works')['entries']],['新系列'])
+        self.assertEqual(admin(view='culture')['matched'],55)
+        self.assertEqual(admin(view='roles',q='%')['matched'],0)
+
 if __name__=='__main__': unittest.main()

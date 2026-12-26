@@ -1316,3 +1316,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   expressionChoice19["自选公开分镜收录 · 可没有课题 · 原视觉许可"]
   practiceOffer --> expressionChoice19
 %% @code expressionChoice19 | lib/life-study-studio.mjs | export function studioOffer
+
+  firstFrame20["自选近期公开分镜立题 · 无有效画面不建空题"]
+  practiceOffer --> firstFrame20
+%% @code firstFrame20 | lib/life-study.mjs | if(!result.capture)return {notCaptured:true,lookup:result.lookup}

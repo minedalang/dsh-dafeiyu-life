@@ -562,3 +562,87 @@ test('without a project, fish may collect a verified recent public expression wi
  assert.doesNotMatch(local.prompt,/collectExpression:\{/)
  assert.equal((await local.study({kind:'study',collectExpression:{recent:1}},live,undefined,live)).ok,false)
 })
+
+test('日常公开分镜可自主立题，过期和撤权不留空题，跨重启可定位、记笔记和续作',async t=>{
+ const x=setup(t);x.enable();x.gallery()
+ const draft={kind:'study',title:'侧面速写',goal:'试着找到面部角度',collect:1}
+ const expired=x.offer();assert.match(expired.prompt,/只在核验并保存原图后立题/)
+ x.expire()
+ assert.equal((await expired.study(draft,live)).ok,false)
+ assert.equal(x.read().study.projects.length,0)
+ const g=x.gallery(),stale=x.offer();x.grant('archive',false)
+ assert.equal((await stale.study(draft,live)).reason,'revoked')
+ assert.equal((await x.offer().study(draft,live)).ok,false)
+ x.grant('archive')
+ assert.equal((await x.offer().study({...draft,note:'不能伪造练习'},live)).ok,false)
+ assert.equal((await x.offer().study({...draft,collect:99},live)).ok,false)
+ assert.equal(x.read().study.projects.length,0)
+ const r=await x.offer().study(draft,live)
+ assert.ok(r.ok,JSON.stringify(r));assert.equal(r.research,'received')
+ assert.equal(x.row().origin,'self');assert.equal(x.row().step,undefined)
+ assert.equal(x.image().jpeg,g.bytes.toString('base64'))
+ assert.equal((await x.offer().study(draft,live)).reason,'unchanged')
+ const reopened=createLifeWorkbench({stateDir:x.stateDir,vision:async()=>({subjects:[{cell:1,box:[20,40,640,800],features:'蓝帽',doubt:'背光'}]})})
+ const act=p=>reopened.offer(scope,{platform:true,account}).study({kind:'study',id:r.id,...p},live,null,live)
+ assert.equal((await act({locate:{frame:1}})).research,'received')
+ assert.equal(x.row().recognitionView.subjects[0].features,'蓝帽')
+ assert.ok((await act(attempt)).ok)
+ assert.equal(x.row().progress.attempts,1);assert.equal(x.row().frames.length,1)
+ assert.deepEqual(reopened.offerStudyStart(scope).overview,{open:1,invitations:0,attempts:1,questions:0})
+})
+test('用已登记别名确认同版新主图保留名称、版本和别名',async t=>{
+ const x=setup(t);const {id}=x.start()
+ const reference={label:'奶蛙',edition:'画册甲',features:'浅色的帽子',aliases:['小白蛙']}
+ assert.ok(x.manage({op:'guide',id,term:'',guidance:'',reference}).ok)
+ x.gallery();await x.save({collect:1});await x.save({observe:{frame:1,label:'小白蛙'}})
+ assert.equal(x.manage({op:'confirmCard',id}).ok,true)
+ assert.deepEqual(x.row().reference,{...reference,features:'测试特征，蓝色小帽'})
+ assert.equal(x.row().anchor,x.row().frames[0].hash)
+})
+
+test('private standalone expression records its own receipt and a duplicate is not a second success',async t=>{
+ const {createAutonomousPlanner}=await import('../lib/autonomous-planner.mjs')
+ const {createLifeOpportunities}=await import('../lib/life-opportunities.mjs')
+ const x=setup(t,{vision:async()=>({usable:true,label:'快乐挥手',box:[0,0,800,800],cell:2}),
+   cropExpression:async()=>expressionJpeg})
+ x.enable();x.gallery()
+ const cfg={masterEnabled:true,lifeAgentMode:'active',mainSessionId:'home',ownerSpontaneousChatEnabled:true,
+  autonomousPlannerEnabled:true,mainSessionMemoryEnabled:true,mainSessionMemorySemanticEnabled:true,
+  autonomousPlannerMinutes:5,autonomousPlannerDailyLimit:36,autonomousSocialAttentionDailyLimit:0,
+  autonomousPlannerStartHour:0,autonomousPlannerEndHour:24,interactionRepliesEnabled:false,homeRecommendationsEnabled:false,
+  ownerContactPreset:'custom',ownerContactCooldownMinutes:1,ownerContactStartHour:0,ownerContactEndHour:24}
+ let clock=new Date(2026,11,18,12).getTime()
+ const now=()=>clock
+ const store=createLifeOpportunities({stateDir:x.stateDir,getCredential:()=>null,getAccountTag:()=>account,getThoughtScope:()=>account,now})
+ assert.ok(store.updateThoughts({accountTag:account,offered:[],updates:[{op:'retain',text:'想观察绘画里的明暗变化。'}],isCurrent:live}).ok)
+ const forbidden=()=>{throw Error('unwanted external operation')}
+ const planner=createAutonomousPlanner({dataDir:x.stateDir,getConfig:()=>cfg,now,getTodos:()=>[],executeRead:forbidden,updateTodo:forbidden,reflect:forbidden,
+  getLifeAccountTag:()=>account,getLifeAccountGeneration:()=>1,canLifeSearchPublicTopic:live,
+  getRetainedThoughts:s=>store.retainedThoughts(s),hasRetainedThoughts:s=>store.hasRetainedThoughts(s),
+  updateRetainedThoughts:r=>store.updateThoughts(r),getPlatformPractice:s=>s===account?x.offer():null,
+  studyAvailable:live,invokeModel:async prompt=>{
+   if(!prompt.startsWith('【Life 自主选择后的私域独处】')){
+     assert.doesNotMatch(prompt,/奶蛙|表情速写|蓝色小帽/)
+     return JSON.stringify({action:'consider_inner_life',deepen_inner_life:true})
+   }
+   return JSON.stringify({action:'consider_inner_life',practice:{kind:'study',collectExpression:{recent:1}}})
+  }})
+ for(const [state,expression] of [['saved','received'],['unchanged','duplicate']]){
+   const result=await planner.tick()
+   assert.deepEqual(planner.inspectLocalPractice(account),{at:clock,state,expression},JSON.stringify(result))
+   assert.equal(planner.inspectLocalPractice(other),null)
+   clock+=600000
+ }
+ assert.deepEqual(x.read().study.projects,[])
+})
+
+test('同句指定版本只限定同名候选，英文别名可跨大小写和全角查询',t=>{
+ const x=setup(t);x.enable();x.grant('inbox')
+ for(const [label,edition,alias] of [['青蛙','原版','Frog'],['青蛙','新版','Frog'],['白兔','绘本','Bunny']]){
+   assert.ok(x.manage({op:'suggest',title:edition,goal:'比较轮廓',reference:{label,edition,aliases:[alias],features:'圆眼睛'}}).ok)
+ }
+ const result=x.book.characterRecall(scope,'新版ＦＲＯＧ和bunny',live)
+ assert.equal(result.length,2)
+ assert.match(JSON.stringify(result),/白兔/);assert.doesNotMatch(JSON.stringify(result),/原版/)
+ x.grant('inbox',false);assert.equal(result.validateRecall(),false)
+})

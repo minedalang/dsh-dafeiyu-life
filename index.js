@@ -8996,7 +8996,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         Boolean(scope)&&tag===trustedLifeAccountTag()&&platformPracticeActive()&&scope===platformWorkbenchScope()&&revision===platformWorkbenchRevision(scope)
       if(!current())return null
       const offer=localWorkbench.offerStudyStart(scope)
-      return offer&&{empty:offer.empty,full:offer.full,save:(draft,live)=>offer.save(draft,()=>current()&&live())}
+      return offer&&{empty:offer.empty,full:offer.full,overview:offer.overview,save:(draft,live)=>offer.save(draft,()=>current()&&live())}
     },
     studyAvailable:scope=>localWorkbench.studyEnabled(isLocalLifeScope(scope)?scope:
       scope&&scope===trustedLifeAccountTag()&&platformPracticeActive()?platformWorkbenchScope():''),
@@ -10878,7 +10878,7 @@ logger:{warn:m=>log('社交意图：'+m)}
             const rows=localWorkbench.studyHistory(scope,body,current)
             return sendJson(res,200,{ok:true,rows,localLifePlansRevision,revision:body.revision},headers)
           }
-          if(local&&(body.fromSubject!==undefined||body.op==='studyPermission'&&['archive','bili','visualPractice','visualRecognition','creativeTools','platformSources'].includes(body.key)))return sendJson(res,409,{ok:false,error:'本地模式未接入 B站'},headers)
+          if(local&&(body.op==='adoptView'||body.fromSubject!==undefined||body.op==='studyPermission'&&['archive','bili','visualPractice','visualRecognition','creativeTools','platformSources'].includes(body.key)))return sendJson(res,409,{ok:false,error:'本地模式未接入 B站'},headers)
           const source=!local&&body?.op==='suggest'&&body.replayToken?
             studyActivity.resolve(identity,body.replayToken,trustedLifeAccountTag()):null
           const result=localWorkbench.manage(scope,body,current,source)
@@ -11382,7 +11382,12 @@ logger:{warn:m=>log('社交意图：'+m)}
         : operation === 'edit' ? JSON.stringify({id,name:body.name,aliases:body.aliases,meaning:body.meaning,kind:body.kind,confidence:body.confidence})
         : operation === 'review' ? JSON.stringify({id,status:body.status})
         : String(id)
-      const commandArgs = [py, stateDir, operation, mutation ? data : keyword]
+      const view=mutation?null:url.searchParams.get('view'),offset=mutation?0:Number(url.searchParams.get('offset')??0)
+      if(!mutation&&view!==null&&(!['roles','works','culture'].includes(view)||!Number.isSafeInteger(offset)||offset<0))
+        return sendJson(res,400,{ok:false,error:'请检查认知分类或页码'})
+      const commandArgs = !mutation&&view!==null?
+        [py,stateDir,'catalog',JSON.stringify({view,offset,q:String(url.searchParams.get('q')||'').slice(0,64)})]:
+        [py,stateDir,operation,mutation?data:keyword]
       const result = await new Promise(resolve => {
         const finishMutation=mutation?interactionMemeLookup.beginMutation():()=>{}
         let child

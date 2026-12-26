@@ -21,8 +21,8 @@ function rig(platform){
  return {ui,context,requests,routes,$,flat,data}
 }
 test('first-level workbench and cognition, old route maps to cognition, thought-first visible default',()=>{
- assert.match(html,/data-tab="workbench"[^>]*>自由工作台/)
- assert.match(html,/data-tab="meme"[^>]*>鱼鱼的认知/)
+ assert.match(html,/data-tab="workbench"[^>]*>🎨 自由工作台/)
+ assert.match(html,/data-tab="meme"[^>]*>📚 鱼鱼的认知/)
  assert.doesNotMatch(html,/<button[^>]*data-tab="meme"[^>]*>梗与网络文化/)
  assert.match(html,/<section id="panel-workbench"[\s\S]*?id="workbench-panel"[\s\S]*?<\/section>/)
  assert.match(html,/data-life-plan-overview="thought" data-life-plan-filter="thought" aria-pressed="true"/)
@@ -31,7 +31,7 @@ test('first-level workbench and cognition, old route maps to cognition, thought-
 })
 test('role and work cards use real scoped rows, culture text retains uncertainty, deep link opens exact project',async()=>{
  const r=rig(true);await r.ui.load()
- assert.deepEqual(r.requests.map(v=>v[0]),['/local-workbench','/meme-memory?q='])
+ assert.deepEqual(r.requests.map(v=>v[0]),['/local-workbench','/meme-memory?view=roles&offset=0&q='])
  const root=r.$('cognition-cards'),text=r.flat(root).join('\n')
  assert.match(text,/蓝猫/);assert.match(text,/另一角色[\s\S]*待核实[\s\S]*尚非视觉档案/);assert.doesNotMatch(text,/损坏档案|不批准|水波原理/)
  r.$('cognition-search').value='小蓝';r.ui.render()
@@ -47,4 +47,40 @@ test('local view never queries old platform culture; stale response is dismissed
  let resolve;r.context.request=()=>new Promise(r=>resolve=r)
  const pending=r.ui.load();r.context.identity='new';r.ui.clear();resolve(r.data);await pending
  assert.equal(r.$('cognition-cards').children.length,0)
+})
+
+test('导航与权限刷新保持相同图标，移动只读可以筛选，写操作不进入豁免清单',()=>{
+ assert.match(html,/data-tab="plans"[^>]*>💭 鱼鱼的想法/)
+ assert.doesNotMatch(html,/#studio-open:before/)
+ assert.doesNotMatch(src,/✦ (鱼鱼的想法|本地想法)/)
+ assert.match(src,/localPlan\?'💭 本地想法':'💭 鱼鱼的想法'/)
+ const selector=src.match(/const mobileReadOnlySelector='([^']+)'/)[1]
+ assert.match(selector,/data-cognition-view/);assert.match(selector,/data-cognition-read/)
+ assert.doesNotMatch(selector,/cognition-create|adoptView/)
+})
+test('文化查询在服务端分页，先前的慢查询不能覆盖新搜索或跨身份展示',async()=>{
+ const r=rig(true)
+ const pending=[]
+ const block2=vm.runInNewContext(block+'\n({load:loadCognition,search:searchCognitionText,clear:clearCognition})',{...r.context,request:async(path)=>{
+   if(path==='/local-workbench')return r.data
+   return new Promise(resolve=>pending.push({path,resolve}))
+ }})
+ const first=block2.load();await new Promise(resolve=>setImmediate(resolve))
+ r.$('cognition-search').value='星星';const second=block2.search()
+ const entry=name=>({name,meaning:'文字线索',kind:'角色',review_status:'approved'})
+ assert.match(pending[1].path,/view=roles&offset=0&q=%E6%98%9F/)
+ pending[1].resolve({entries:[entry('星星甲')],matched:2});await second
+ pending[0].resolve({entries:[entry('星星错误')],matched:1});await first
+ const root=r.$('cognition-cards')
+ assert.match(r.flat(root).join(' '),/星星甲/);assert.doesNotMatch(r.flat(root).join(' '),/星星错误/)
+ const page=block2.search(true)
+ assert.match(pending[2].path,/offset=1/)
+ pending[2].resolve({entries:[entry('星星乙')],matched:2});await page
+ assert.match(r.flat(root).join(' '),/星星甲.*星星乙/)
+ r.$('cognition-search').value='STRASSE';const folded=block2.search()
+ pending[3].resolve({entries:[entry('Straße')],matched:1});await folded
+ assert.match(r.flat(root).join(' '),/Straße/)
+ const final=block2.search();r.context.identity='changed';block2.clear()
+ pending[4].resolve({entries:[entry('星星丙')],matched:1});await final
+ assert.equal(root.children.length,0)
 })

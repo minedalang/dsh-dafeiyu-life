@@ -1777,6 +1777,10 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   cognitionPage19["独立认知页 · 同域角色档案和批准文化文字资料"]
   practiceLocal --> cognitionPage19
 %% @code cognitionPage19 | lib/management-console.js | async function loadCognition
+
+  catalogPages20["角色与作品分页 · 旧资料保留原审核入口"]
+  practiceLocal --> catalogPages20
+%% @code catalogPages20 | lib/management-console.js | const searchCognitionText=async
 ```
 
 ## 二、八类候选细目
@@ -3100,6 +3104,10 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   expressionChoice19["自选公开分镜收录 · 可没有课题 · 原视觉许可"]
   practiceOffer --> expressionChoice19
 %% @code expressionChoice19 | lib/life-study-studio.mjs | export function studioOffer
+
+  firstFrame20["自选近期公开分镜立题 · 无有效画面不建空题"]
+  practiceOffer --> firstFrame20
+%% @code firstFrame20 | lib/life-study.mjs | if(!result.capture)return {notCaptured:true,lookup:result.lookup}
 ```
 
 ## 三、可信回执与记忆闭环
@@ -4595,6 +4603,10 @@ scopedWatch134 --> outbox
   expressionReceipt19["原图库 · 裁图成功才收录 · 去重 · 不发图"]
   practiceLedger --> expressionReceipt19
 %% @code expressionReceipt19 | lib/expression-materials.mjs | export function saveExpressionMaterial
+
+  reviewViews20["同域跨课题相遇 · 全量比对后由主人确认补充视角"]
+  practiceLedger --> reviewViews20
+%% @code reviewViews20 | lib/study-recognition.mjs | export function recognitionLinks
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -5932,4 +5944,8 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   cognitionRecall19["自选深入私域思考 · 同域认知输入"]
   practiceScope --> cognitionRecall19
 %% @code cognitionRecall19 | index.js | getLifeCognitionContext:async
+
+  privateCrop20["私域收录表情 · 重复与首次写入分别回执"]
+  practiceScope --> privateCrop20
+%% @code privateCrop20 | lib/autonomous-planner.mjs | traceStep('context-evidence',{kind:'expression-material',code:expression})
 ```

@@ -49,7 +49,7 @@ def main():
             raise ValueError('参数数量不正确')
         home=Path(sys.argv[1]).resolve()
         action=sys.argv[2]
-        if action not in ('list','delete','edit','review','add','interaction'):
+        if action not in ('list','catalog','delete','edit','review','add','interaction'):
             raise ValueError('不支持的操作')
         db=(home/'meme-memory.sqlite3').resolve()
         if not db.is_relative_to(home) or db.is_symlink():
@@ -66,7 +66,7 @@ def main():
                     evidence TEXT NOT NULL,noted_at TEXT NOT NULL, PRIMARY KEY(meme_id,bvid))''')
             conn.close()
         if not db.exists():
-            result({'ok':True,'total':0,'entries':[], 'deleted':False} if action=='list'
+            result({'ok':True,'total':0,'entries':[], 'deleted':False} if action in ('list','catalog')
                    else {'ok':False,'error':'梗知识库尚未创建，不能修改或审批不存在的条目'})
             return
         conn=sqlite3.connect(str(db),timeout=8)
@@ -85,12 +85,28 @@ def main():
                 # existing character budget, without depending on the Windows console codec.
                 sys.stdout.buffer.write(json.dumps({'ok':True,'entries':[dict(row) for row in rows]},ensure_ascii=False,separators=(',',':')).encode('utf-8'))
                 return
-            if action=='list':
-                query=clean(sys.argv[3][:40],40,required=False)
+            if action in ('list','catalog'):
+                # Filter before paging so a busy moderation queue never hides
+                # approved roles. Only the original moderation view sees drafts.
+                options=json.loads(sys.argv[3]) if action=='catalog' else {}
+                view=options.get('view','culture')
+                offset=options.get('offset',0)
+                if view not in ('roles','works','culture') or type(offset) is not int or offset<0:
+                    raise ValueError('无效分类或页码')
+                query=clean(options.get('q','' if action=='catalog' else sys.argv[3][:40]),64,required=False).casefold()
+                conn.create_function('fold',1,lambda value:(value or '').casefold())
+                where='(instr(fold(name),?)>0 OR instr(fold(aliases),?)>0 OR instr(fold(meaning),?)>0)'
+                if view=='roles':
+                    where+=" AND review_status='approved' AND kind='角色'"
+                elif view=='works':
+                    where+=" AND review_status='approved' AND kind NOT IN ('角色','梗')"
+                params=(query,query,query)
+                if not conn.in_transaction:
+                    conn.execute('BEGIN')
+                matched=conn.execute('SELECT COUNT(*) FROM memes WHERE '+where,params).fetchone()[0]
                 rows=conn.execute('''SELECT id,name,aliases,meaning,kind,confidence,updated_at,review_status FROM memes
-                    WHERE instr(name,?)>0 OR instr(aliases,?)>0 OR instr(meaning,?)>0
-                    ORDER BY CASE WHEN review_status='pending' THEN 0 ELSE 1 END,updated_at DESC LIMIT 50''',
-                    (query,query,query)).fetchall()
+                    WHERE '''+where+''' ORDER BY CASE WHEN review_status='pending' THEN 0 ELSE 1 END,
+                    updated_at DESC,id DESC LIMIT 50 OFFSET ?''',params+(offset,)).fetchall()
                 entries=[]
                 for row in rows:
                     item=dict(row)
@@ -99,7 +115,7 @@ def main():
                     item['visual_status']='低清预览线索（待核实）' if any(s['evidence_type']=='低清预览' for s in item['sources']) else '外观未知（未识图）'
                     entries.append(item)
                 counts={r['review_status']:r['n'] for r in conn.execute('SELECT review_status, COUNT(*) AS n FROM memes GROUP BY review_status')}
-                result({'ok':True,'total':sum(counts.values()),'counts':counts,'entries':entries})
+                result({'ok':True,'total':sum(counts.values()),'counts':counts,'entries':entries,'matched':matched,'offset':offset})
                 return
             if action=='add':
                 payload=json.loads(sys.argv[3])

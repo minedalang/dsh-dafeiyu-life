@@ -1330,3 +1330,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   cognitionRecall19["自选深入私域思考 · 同域认知输入"]
   practiceScope --> cognitionRecall19
 %% @code cognitionRecall19 | index.js | getLifeCognitionContext:async
+
+  privateCrop20["私域收录表情 · 重复与首次写入分别回执"]
+  practiceScope --> privateCrop20
+%% @code privateCrop20 | lib/autonomous-planner.mjs | traceStep('context-evidence',{kind:'expression-material',code:expression})

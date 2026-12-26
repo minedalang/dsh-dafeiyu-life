@@ -2499,6 +2499,23 @@ dialog[open]::backdrop{opacity:1}
 .cognition-card h3,.cognition-card p{margin:0}
 .cognition-card img{max-width:100%;max-height:340px;object-fit:contain;border-radius:10px}
 .cognition-card .toolbar{margin-top:auto}
+.cognition-finder{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:14px}
+.cognition-finder input{flex:1 1 260px;min-width:0}
+.cognition-finder :is(input,select),#meme-search{box-sizing:border-box;padding:10px 12px;max-width:100%;border-radius:10px;border:1px solid var(--stroke);font:inherit;color:var(--ink);background:var(--panel)}
+.cognition-grid{align-items:start}
+.cognition-grid .cognition-card{padding:18px;gap:10px}
+.cognition-card summary{cursor:pointer;color:var(--action);font-weight:600;line-height:1.6}
+.cognition-card details{border-top:1px solid var(--stroke);padding:10px 0 0}
+.cognition-card .cognition-source{background:var(--tint);padding:12px;border-radius:10px;display:grid;gap:8px;margin:8px 0}
+.cognition-card .cognition-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.cognition-card .cognition-pair :is(img,canvas){width:100%;height:auto;border-radius:8px}
+.cognition-card .cognition-kind{font-size:13px;font-weight:600;color:var(--action)}
+.cognition-card .cognition-kind[data-level="check"]{color:var(--muted)}
+#sticker-collected[aria-pressed=true]{background:var(--action);color:var(--panel)}
+#panel-stickers .sticker-origin{font-size:13px;color:var(--action);overflow-wrap:anywhere}
+#panel-meme .toolbar,#panel-stickers .toolbar{flex-wrap:wrap}
+#panel-meme .toolbar>*{max-width:100%;min-width:0}
+@media(max-width:520px){.cognition-tabs{gap:6px}.cognition-tabs button{padding:8px}.cognition-grid .cognition-card{padding:13px}}
 @media(max-width:900px){#management-shell #panel-plans #life-plan-hub .life-plan-overview{grid-template-columns:repeat(2,minmax(0,1fr))}#panel-plans [data-life-plan-overview=thought]{grid-column:1/-1}}
 </style>
 </head>
@@ -2533,9 +2550,9 @@ dialog[open]::backdrop{opacity:1}
 <div class="tab-cluster"><span class="tab-cluster-label">🏠 生活与成长</span>
 <button data-tab="life-agent" aria-selected="false">🐟 鱼鱼正在做</button>
 <button data-tab="life" aria-selected="false">🧠 鱼的记忆</button>
-<button data-tab="plans" aria-selected="false">✦ 鱼鱼的想法</button>
-<button data-tab="workbench" id="studio-open" aria-selected="false">自由工作台</button>
-<button data-tab="meme" aria-selected="false">鱼鱼的认知 <span id="meme-count" class="queue-badge" hidden></span></button>
+<button data-tab="plans" aria-selected="false">💭 鱼鱼的想法</button>
+<button data-tab="workbench" id="studio-open" aria-selected="false">🎨 自由工作台</button>
+<button data-tab="meme" aria-selected="false">📚 鱼鱼的认知 <span id="meme-count" class="queue-badge" hidden></span></button>
 
 <button data-tab="relationships" aria-selected="false">👥 逐渐熟悉的人</button>
 <button data-tab="personality" aria-selected="false">🌱 人格成长（开发中）</button></div>
@@ -2554,7 +2571,7 @@ dialog[open]::backdrop{opacity:1}
 <button data-tab="open-platform" aria-selected="false">🧩 桌宠开放平台（开发中）</button></div>
 <div class="tab-cluster"><span class="tab-cluster-label">🗂️ 知识与维护</span>
 
-<button data-tab="stickers" aria-selected="false">表达素材库</button>
+<button data-tab="stickers" aria-selected="false">🖼️ 表达素材库</button>
 <button data-tab="reports" aria-selected="false">系统状态与日志</button>
 <button data-tab="diagnostics" aria-selected="false">开发者工具</button>
 <button data-tab="backup" aria-selected="false">数据备份</button></div>
@@ -3507,39 +3524,39 @@ dialog[open]::backdrop{opacity:1}
 </section>
 <section id="panel-workbench" hidden>
   <details id="workbench-panel" class="life-subdetails">
-    <summary>自由工作台 <span>学习课题与进展</span></summary>
+    <summary>🎨 自由工作台</summary>
     <div class="toolbar"><button type="button" id="workbench-refresh">刷新进展</button><span id="workbench-status" role="status"></span></div>
     <div id="workbench-works"></div>
   </details>
 </section>
 <section id="panel-plans" hidden class="life-plans-page" data-local-only="false">
 <div id="local-life-plans" class="life-plan-hub" hidden aria-label="本地自主想法">
-  <div class="life-plan-hub-top"><div><h2>✦ 鱼鱼的本地想法</h2><p>这里记录当前本地会话中鱼鱼自主保留的想法。鱼鱼可以改变方向、暂时放下或继续探索。</p></div><button id="local-life-plans-refresh" type="button" class="life-action life-sky">刷新想法</button></div>
+  <div class="life-plan-hub-top"><div><h2>💭 鱼鱼的本地想法</h2><p>这里记录当前本地会话中鱼鱼自主保留的想法。鱼鱼可以改变方向、暂时放下或继续探索。</p></div><button id="local-life-plans-refresh" type="button" class="life-action life-sky">刷新想法</button></div>
 
   <p id="local-life-plans-status" class="muted" role="status">尚未读取</p>
   <div id="local-life-plans-list" class="life-plan-hub-grid" aria-live="polite"></div>
 </div>
 <div class="plans-heading">
-  <div><h2>鱼鱼的想法</h2><p id="life-plan-hub-total" role="status">正在读取…</p></div>
+  <div><h2>💭 鱼鱼的想法</h2><p id="life-plan-hub-total" role="status">正在读取…</p></div>
   <div class="life-plan-quick-actions"><button type="button" data-open-tab="life-agent">查看生活动态</button><button type="button" data-open-tab="workbench">自由工作台</button></div>
 </div>
 
 <div class="life-plan-hub" id="life-plan-hub" aria-label="统一生活意向面板">
   <div class="life-plan-overview" role="group" aria-label="生活记录分类，可点击查看">
     <button type="button" class="life-plan-overview-card" data-life-plan-overview="thought" data-life-plan-filter="thought" aria-pressed="true" aria-controls="life-plan-hub-grid">
-      <span class="life-plan-overview-head"><span class="life-plan-overview-symbol" aria-hidden="true">✦</span><span class="life-plan-overview-title">自主想法</span><span class="life-plan-overview-count" id="life-flow-thoughts">读取中</span></span>
+      <span class="life-plan-overview-head"><span class="life-plan-overview-symbol" aria-hidden="true">💭</span><span class="life-plan-overview-title">自主想法</span><span class="life-plan-overview-count" id="life-flow-thoughts">读取中</span></span>
       <span class="life-plan-overview-lead">鱼鱼自己想保留的事，不必完成</span>
     </button>
     <button type="button" class="life-plan-overview-card" data-life-plan-overview="intention" data-life-plan-filter="intention" aria-pressed="false" aria-controls="life-plan-hub-grid">
-      <span class="life-plan-overview-head"><span class="life-plan-overview-symbol" aria-hidden="true">◈</span><span class="life-plan-overview-title">自主探索</span><span class="life-plan-overview-count" id="life-flow-intentions">读取中</span></span>
+      <span class="life-plan-overview-head"><span class="life-plan-overview-symbol" aria-hidden="true">🧭</span><span class="life-plan-overview-title">自主探索</span><span class="life-plan-overview-count" id="life-flow-intentions">读取中</span></span>
       <span class="life-plan-overview-lead">已建立、尚可延续的探索方向</span>
     </button>
     <button type="button" class="life-plan-overview-card" data-life-plan-overview="todo" data-life-plan-filter="todo" aria-pressed="false" aria-controls="life-plan-hub-grid">
-      <span class="life-plan-overview-head"><span class="life-plan-overview-symbol" aria-hidden="true">▤</span><span class="life-plan-overview-title">以后处理的事</span><span class="life-plan-overview-count" id="life-flow-todos">读取中</span></span>
+      <span class="life-plan-overview-head"><span class="life-plan-overview-symbol" aria-hidden="true">📝</span><span class="life-plan-overview-title">以后处理的事</span><span class="life-plan-overview-count" id="life-flow-todos">读取中</span></span>
       <span class="life-plan-overview-lead">已经明确接下的事情</span>
     </button>
     <button type="button" class="life-plan-overview-card" data-life-plan-overview="materials" data-life-plan-filter="materials" aria-pressed="false" aria-controls="life-plan-hub-grid">
-      <span class="life-plan-overview-head"><span class="life-plan-overview-symbol" aria-hidden="true">✳</span><span class="life-plan-overview-title">生活材料</span><span class="life-plan-overview-count" id="life-flow-materials">读取中</span></span>
+      <span class="life-plan-overview-head"><span class="life-plan-overview-symbol" aria-hidden="true">💡</span><span class="life-plan-overview-title">生活材料</span><span class="life-plan-overview-count" id="life-flow-materials">读取中</span></span>
       <span class="life-plan-overview-lead">从已有经历中留下的线索与契机，不等于想做</span>
     </button>
   </div>
@@ -3550,7 +3567,8 @@ dialog[open]::backdrop{opacity:1}
     <span id="plans-matches" role="status"></span>
   </div>
   <div id="life-plan-hub-grid" class="life-plan-hub-grid" aria-live="polite"><div class="life-plan-empty">正在读取当前账号的生活记录…</div></div>
-  <div class="life-plan-hub-foot"><span>想法、探索与待办彼此独立、可以并存。生活材料只提供线索。</span>
+  <div class="life-plan-hub-foot"><span><span id="plans-context-note">鱼鱼可以保留、修改或放下自己的想法。</span></span>
+    <button type="button" data-life-plan-open="todo" id="plans-open-deferred" hidden>管理以后处理的事</button>
     <button type="button" data-life-plan-open="source">核对来源</button>
   </div>
 </div>
@@ -4160,7 +4178,7 @@ POST   /api/bili-duty/pet-bridge/v1/world/observations   # 面向未来 3D 世�
 </section>
 
 <section id="panel-meme" hidden>
-<div class="feature-intro"><div><h2>鱼鱼的认知</h2><p class="muted">角色参考、作品与网络文化来自鱼鱼的学习、公开观察及已核对的资料。</p></div></div>
+<div class="feature-intro"><div><h2>📚 鱼鱼的认知</h2></div></div>
 <div class="toolbar cognition-tabs" role="group" aria-label="认知分类">
 <button type="button" data-cognition-view="roles" data-view-only aria-pressed="true">角色档案</button>
 <button type="button" data-cognition-view="works" data-view-only aria-pressed="false">作品与知识</button>
@@ -4168,23 +4186,30 @@ POST   /api/bili-duty/pet-bridge/v1/world/observations   # 面向未来 3D 世�
 <button type="button" id="cognition-refresh" data-view-only>刷新</button>
 </div>
 <div id="cognition-study">
-<div class="toolbar"><label for="cognition-search">检索</label><input id="cognition-search" type="search" data-view-only placeholder="角色名、别名、作品、特征或课题" autocomplete="off"><span id="cognition-status" role="status"></span></div>
-<div id="cognition-cards" class="cognition-grid" aria-live="polite"></div>
+<div class="cognition-finder">
+  <input id="cognition-search" type="search" data-view-only aria-label="查找认识" maxlength="64" placeholder="搜索角色、别名、版本、特征或课题" autocomplete="off">
+  <select id="cognition-filter" data-view-only aria-label="筛选角色资料"><option value="all">全部资料</option><option value="confirmed">已确认参考</option><option value="check">待核对</option><option value="text">文字线索</option><option value="paused">暂停与历史</option></select>
+  <button type="button" id="cognition-create" hidden>新建角色档案</button>
 </div>
-<div id="cognition-culture" hidden><div class="feature-intro"><div><span class="live-badge" id="meme-learning-status">● 等待读取梗学习设置</span><h2>网络文化与线索</h2><p class="muted">大肥鱼在自主选择视频后收集标题线索，跨视频整理后可形成待核实知识；已有知识可供互动按需参考。待核实释义不是确定事实。</p></div></div><div class="toolbar"><h2 style="margin:0">已有文化认识</h2><input id="meme-search" data-view-only placeholder="搜索名称、别名、解释"><button id="meme-find">搜索</button></div><p class="muted" id="meme-stats">自动形成的梗知识需要跨视频证据；通用标题只作待核实线索，不会自动入库。随时可编辑或删除错误记录。</p><details id="meme-title-hints" class="card" style="margin:12px 0" hidden><summary><strong>待核实标题线索</strong> <span class="help-tip" title="例如 Day 1、经验开源仅是标题前缀，不会进入 AI 梗学习或变成梗知识；这里保留原 BV 供核对。">?</span> <span id="meme-title-hints-count" class="muted"></span></summary><p class="muted">这些只是真实标题线索，不代表已看过视频或形成了梗知识。</p><div id="meme-title-hints-list" class="records"></div></details><div class="grid" id="meme-list"></div>
+<p id="cognition-status" class="muted" role="status"></p>
+<div id="cognition-cards" class="cognition-grid" aria-live="polite"></div>
+<button type="button" data-view-only id="cognition-more" hidden>更多文字认识</button>
+</div>
+<div id="cognition-culture" hidden><div class="feature-intro"><div><span class="live-badge" id="meme-learning-status">● 等待读取梗学习设置</span></div></div><div class="toolbar"><input id="meme-search" type="search" maxlength="64" aria-label="搜索网络文化" data-view-only placeholder="搜索名称、别名、解释"><button id="meme-find" data-view-only>搜索</button></div><p class="muted" id="meme-stats">自动形成的梗知识需要跨视频证据；通用标题只作待核实线索，不会自动入库。随时可编辑或删除错误记录。</p><details id="meme-title-hints" class="card" style="margin:12px 0" hidden><summary><strong>待核实标题线索</strong> <span class="help-tip" title="例如 Day 1、经验开源仅是标题前缀，不会进入 AI 梗学习或变成梗知识；这里保留原 BV 供核对。">?</span> <span id="meme-title-hints-count" class="muted"></span></summary><p class="muted">这些只是真实标题线索，不代表已看过视频或形成了梗知识。</p><div id="meme-title-hints-list" class="records"></div></details><div class="grid" id="meme-list"></div>
+<div class="toolbar" id="culture-pager" hidden><button type="button" id="culture-prev" data-view-only>上一页</button><span id="culture-page" role="status"></span><button type="button" id="culture-next" data-view-only>下一页</button></div>
 <details class="card" style="margin-top:14px"><summary><strong>高级 · 认知线索与学习设置</strong></summary><h3>网络文化学习</h3><aside id="meme-transition-note" class="settings-section" style="margin:10px 0 14px"><h4>网络文化认知</h4><p class="muted">旧知识、来源和待核实标题仍保留。按需核对释义和误认，真实证据不足时保留疑问。</p></aside><label class="checkline"><input role="switch" class="ui-toggle" id="meme-auto-enabled" type="checkbox">启用梗知识检索、刷视频收集线索和跨视频反思</label><div class="toolbar"><button id="meme-auto-save" class="primary">保存学习开关</button></div></details><details class="card" style="margin-bottom:14px"><summary><strong>补充或纠正认知</strong></summary><h3>手动补充网络文化知识</h3><p class="muted">你手动保存后直接获批、可以被 AI 搜到；但“是否已批准”和“释义是否有证据”是两件事。没有可靠证据的梗会保留为待核实线索。</p>
 <div class="fields"><div><label for="meme-new-name">名称</label><input id="meme-new-name" maxlength="48" placeholder="例如 某个新梗"></div><div><label for="meme-new-aliases">别名（可选）</label><input id="meme-new-aliases" maxlength="140"></div>
 <div><label for="meme-new-kind">知识类别</label><select id="meme-new-kind"><option>梗</option><option>角色</option><option>人物</option><option>系列</option><option>其他</option></select></div><div><label for="meme-new-confidence">释义证据</label><select id="meme-new-confidence"><option value="待核实">待核实 · 只有线索</option><option value="有文字依据">有文字依据 · 已核对</option></select><small class="field-help">“待核实”仍可作为理解线索，但大肥鱼不能当成确定事实；“有文字依据”表示你核对过可靠的字幕、评论或来源。此选项不代替“批准使用”。</small></div></div>
 <label for="meme-new-meaning">释义（须由主人自行核对）</label><textarea id="meme-new-meaning" maxlength="220" placeholder="描述它是什么意思、适合什么语境"></textarea><div class="toolbar"><button id="meme-new-save" class="primary">新增并启用</button></div></details>
-<div class="settings-section" style="margin:13px 0"><h4>跨视频梗与网络文化反思</h4>
+<details class="card" style="margin:13px 0"><summary>查看跨视频学习进度</summary>
 <p class="muted">大肥鱼先在不同视频里积累真实线索，再由 AI 综合判断它是角色、二创系列、圈内称呼还是具体梗。仅有标题线索时至少需要三个不同 BV；存在字幕、评论等正文证据时至少需要两个不同 BV。满足数量不代表一定入库，仍须经 AI 判断与原证据核验；新知识以「待核实」等级保存，不需要人工批准。当前原生自动收集以已确认的视频标题为主，完整字幕、评论及画面梗观察尚未接通。</p>
 <div class="toolbar"><button id="meme-learning-run" class="primary">现在整理跨视频线索</button><button id="meme-learning-refresh">刷新线索进度</button></div>
-<p id="meme-reflection-status" class="muted">等待读取</p></div>
+<p id="meme-reflection-status" class="muted">等待读取</p></details>
 </div></section>
 <section id="panel-stickers" hidden>
-<div class="feature-intro"><div><h2>表达素材库</h2><p class="muted">鱼鱼可以在自主学习中，从自己刚遇见或已留存的公开分镜挑选表情素材，即使没有学习课题也可以。收录只保存本机图片，发送仍需原有权限。新增素材自动进入检索，无需维护规则。</p></div></div>
+<div class="feature-intro"><div><h2>🖼️ 表达素材库</h2><p class="muted">鱼鱼可以在自主学习中，从自己刚遇见或已留存的公开分镜挑选表情素材，即使没有学习课题也可以。收录只保存本机图片，发送仍需原有权限。新增素材自动进入检索，无需维护规则。</p></div></div>
 
-<div class="toolbar" style="margin-top:20px"><h2 style="margin:0">已收集的表达素材</h2><label for="sticker-folder-filter" style="margin:0">文件夹分类</label><select id="sticker-folder-filter" data-view-only aria-label="按文件夹筛选表情包"><option value="all">全部文件夹</option></select><input id="sticker-search" data-view-only placeholder="搜索表情、名称或分类"><button id="sticker-reload">刷新</button><button id="sticker-export-names">导出图片名称 TXT</button></div>
+<div class="toolbar" style="margin-top:20px"><button type="button" id="sticker-collected" data-view-only aria-pressed="false">自主收集</button><label for="sticker-folder-filter" style="margin:0">文件夹分类</label><select id="sticker-folder-filter" data-view-only aria-label="按文件夹筛选表情包"><option value="all">全部文件夹</option></select><input id="sticker-search" type="search" data-view-only placeholder="搜索表情、名称或分类"><button id="sticker-reload">刷新</button><button id="sticker-export-names">导出图片名称 TXT</button></div>
 <p id="sticker-summary" class="muted">正在读取…</p><div id="sticker-list" class="grid sticker-grid"></div><div class="toolbar" aria-label="表情包翻页" style="margin-top:16px"><button id="sticker-page-prev" disabled>上一页</button><span id="sticker-page-status" class="muted" aria-live="polite">第 1 / 1 页</span><button id="sticker-page-next" disabled>下一页</button></div>
 <p class="muted">重命名会影响后续匹配；删除不能撤销，建议先备份。</p>
 <details id="sticker-maintenance" class="card sticker-advanced"><summary><strong>高级维护 · 历史规则、导入导出</strong></summary><div class="card" style="margin-bottom:14px">
@@ -4370,7 +4395,29 @@ POST   /api/bili-duty/pet-bridge/v1/world/observations   # 面向未来 3D 世�
 <template id="setup-demo-health"><div class="setup-tour-demo" data-setup-tour-demo="health"><strong>记忆健康面板 · 演示数据</strong><p>可衰减经历容量：128 / 3,200</p><div class="setup-demo-meter"><span></span></div><p>清晰 100 · 模糊 20 · 残余印象 6 · 已遗忘 2</p><small>这里只说明统计含义，不代表当前真实记忆数量。</small></div></template>
 <style>
 #management-shell[data-setup-tour="true"]{pointer-events:none} .setup-tour-demo-target{position:relative}.setup-tour-demo-target>:not([data-setup-tour-demo]){display:none!important}.setup-tour-demo{grid-column:1/-1;width:100%;box-sizing:border-box;padding:16px;border:1px solid var(--stroke);border-radius:12px;background:var(--panel);color:var(--ink)}.setup-tour-demo svg{width:100%;height:auto;max-height:340px;display:block}.setup-tour-neural-demo{height:100%;min-height:300px;display:flex;flex-direction:column;justify-content:center;background:radial-gradient(ellipse at center,color-mix(in srgb,#9acbe7 18%,var(--panel)),var(--panel) 80%)}.setup-tour-neural-demo svg{flex:1;min-height:0}.setup-demo-meter{height:10px;border-radius:8px;background:var(--stroke);overflow:hidden}.setup-demo-meter span{display:block;width:4%;height:100%;background:#4b9e99}.setup-demo-flow{animation:setup-demo-flow 1s linear infinite}.setup-demo-pulse{transform-box:fill-box;transform-origin:center;animation:setup-demo-pulse 1.8s ease-in-out infinite}@keyframes setup-demo-flow{to{stroke-dashoffset:-34}}@keyframes setup-demo-pulse{50%{transform:scale(1.15);opacity:.75}}@media(prefers-reduced-motion:reduce){.setup-demo-flow,.setup-demo-pulse{animation:none!important}}.setup-tour-card{z-index:1000}
-</style></body></html>
+</style><style>
+#management-shell:has(:is(#panel-meme,#panel-stickers,#panel-workbench,#panel-plans):not([hidden])) #shared-life-banner{min-height:0;padding:12px 18px;gap:12px}
+#management-shell:has(:is(#panel-meme,#panel-stickers,#panel-workbench,#panel-plans):not([hidden])) #shared-life-banner .page-eyebrow{display:none}
+#management-shell:has(:is(#panel-meme,#panel-stickers,#panel-workbench,#panel-plans):not([hidden])) #shared-life-banner img{height:66px;width:62px}
+#management-shell:has(:is(#panel-meme,#panel-stickers,#panel-workbench,#panel-plans):not([hidden])) #shared-life-banner h2{font-size:16px;margin:0 0 3px}
+@media(min-width:760px){
+  #management-shell:has(:is(#panel-meme,#panel-stickers,#panel-workbench,#panel-plans):not([hidden])) #shared-life-banner .shared-life-copy{display:flex;flex-flow:row wrap;align-items:center;gap:12px}
+  #management-shell:has(:is(#panel-meme,#panel-stickers,#panel-workbench,#panel-plans):not([hidden])) #shared-life-status{flex:1 1 300px}
+}
+#management-shell #panel-plans #life-plan-hub .life-plan-overview{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 0}
+#management-shell #panel-plans #life-plan-hub .life-plan-overview-card{width:auto;min-height:40px;height:auto;flex:0 1 auto;border-radius:12px;padding:8px 12px}
+#management-shell #panel-plans #life-plan-hub .life-plan-overview-card .life-plan-overview-lead{display:none}
+#management-shell #panel-plans #life-plan-hub .life-plan-overview-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#management-shell #panel-plans #life-plan-hub .life-plan-overview-count{font-size:13px;line-height:1.5}
+#management-shell #panel-plans #life-plan-hub .life-plan-overview-card[aria-pressed=true]{background:var(--action);border-color:var(--action)}
+#management-shell #panel-plans #life-plan-hub .life-plan-overview-card[aria-pressed=true] span{color:var(--panel);background:transparent}
+#management-shell #panel-plans .life-plan-item[data-kind=thought] h4{line-height:1.75;font-weight:500;font-size:17px}
+@media(max-width:620px){
+  #management-shell #panel-plans #life-plan-hub .life-plan-overview-card{flex:1 1 44%;padding:6px}
+  #management-shell #panel-plans #life-plan-hub .life-plan-overview-head{gap:5px;justify-content:center}
+}
+</style>
+</body></html>
 
 <style>
 
@@ -5307,9 +5354,6 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 #management-shell .tabs .tab-cluster-label{color:var(--muted);letter-spacing:.04em}
 #management-shell .tabs .tab-cluster button{border-radius:9px;font-weight:550}
 #management-shell .tabs .tab-cluster button:is([aria-selected=true],[aria-current=page]){color:var(--action);background:var(--desk-mist);border-color:var(--action);font-weight:750}
-#management-shell .tabs #studio-open{background:var(--desk-mist);color:var(--action);border-color:transparent;font-weight:750}
-#management-shell .tabs #studio-open:before{content:"✦";margin-right:5px}
-#management-shell .tabs #studio-open:hover,#management-shell:has(#workbench-panel[open]) .tabs #studio-open{background:var(--action);color:var(--panel)}
 #management-shell[data-setup-wizard=true] #studio-open{display:none}
 #management-shell :is(button,summary,input,textarea,select,a):focus-visible{outline:2px solid var(--action);outline-offset:2px}
 @media(min-width:920px){
@@ -5451,9 +5495,10 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 }
 @media(min-width:1160px){
   #management-shell:not([data-setup-wizard=true]) .tabs[data-pinned=false][data-compact=false]:not([data-favorite-edit=true])>.tab-cluster:not(.tab-primary){
-    display:grid;grid-template-columns:128px 1fr 1fr 1.12fr 1fr 1.36fr 1.65fr;align-items:center;gap:4px
+    display:grid;grid-template-columns:124px 1fr 1fr 1fr 1fr 1fr 1.25fr 1.6fr;align-items:center;gap:4px
   }
   #management-shell .tabs[data-pinned=false][data-compact=false]>.tab-cluster:not(.tab-primary)>button{white-space:normal;min-width:0;text-align:left;padding-inline:10px;line-height:1.45}
+  #management-shell .tabs[data-pinned=false][data-compact=false]>.tab-cluster:not(.tab-primary)>button{padding-inline:6px}
   #management-shell .top:has(>#runtime-controls){grid-template-columns:minmax(0,1fr) 370px;gap:16px}
   #management-shell .top .top-actions .settings-finder{width:100%;max-width:100%}
   #management-shell #settings-finder-input{width:100%;padding-right:72px}

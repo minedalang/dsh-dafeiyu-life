@@ -88,7 +88,7 @@ test('主会话回执在零课题时可见，临时自述需明确提交，带�
  const root=node('main')
  const context={node,add,btn:(text,run)=>Object.assign(node('button',text),{run}),info:text=>node('p',text),
    formatLocalTime:String,workbenchWorks:root,mobileViewOnly:false}
- const render=vm.runInNewContext(studioBlock+'\nrenderStudy',context)
+ const render=vm.runInNewContext(studioBlock+'\nObject.assign(renderStudy,{role:()=>{studioView.draft={kind:\"role\"}}})',context)
  const find=(el,p)=>p(el)?el:el.children.map(x=>find(x,p)).find(Boolean)
  const byText=(s,el=root)=>find(el,x=>x.text===s)
  const saved=[]
@@ -132,4 +132,14 @@ test('主会话回执在零课题时可见，临时自述需明确提交，带�
  respond({recentActivity,localLifePlansRevision:'account',revision:3})
  await pending
  assert.ok(byText('没有搜索结果'));assert.equal(byText('带图提学习建议'),undefined)
+ render.role();draw(true)
+ const roleDialog=find(root,x=>x.tag==='dialog')
+ const save=byText('保存角色档案',roleDialog)
+ await save.listeners.click()
+ assert.equal(saved.length,2)
+ const fill=(label,value)=>{find(roleDialog,x=>x.tag==='label'&&x.children[0]?.text===label).children[1].value=value}
+ fill('角色名或自定义代号','小白蛙');fill('辨识特征与画法','戴一顶蓝帽')
+ await save.listeners.click()
+ assert.equal(saved[2].title,'小白蛙');assert.match(saved[2].goal,/辨认/)
+ assert.equal(saved[2].term,'');assert.equal(saved[2].reference.features,'戴一顶蓝帽')
 })

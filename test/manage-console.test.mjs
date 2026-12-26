@@ -34,7 +34,8 @@ test('manage HTML and JS are served from same DSH route without extra port or pr
    assert.match(h.headers['content-security-policy'],/script-src 'self'/)
    assert.match(h.headers['content-security-policy'],/img-src 'self'/,'same-origin image previews must be allowed by CSP')
    assert.match(h.text,/成长记忆/)
-   assert.match(h.text,/梗知识库/)
+   assert.match(h.text,/id="panel-meme"[\s\S]*?鱼鱼的认知[\s\S]*?网络文化[\s\S]*?id="meme-list"/)
+   assert.doesNotMatch(h.text,/data-tab="meme"[^>]*>梗知识库/)
    assert.match(h.text,/历史严格审核记录（只读/)
    assert.match(h.text,/manage\.js/)
    assert.match(h.text,/开发者工具/)
@@ -111,6 +112,13 @@ test('meme moderation invalid writes are rejected; empty library is safe',async(
    const listing=await fx.call('GET','meme-memory?q=奶蛙')
    assert.equal(listing.code,200)
    assert.equal(listing.json().total,0)
+   const roles=await fx.call('GET','meme-memory?view=roles&offset=0&q=奶蛙')
+   assert.equal(roles.code,200)
+   assert.deepEqual(roles.json().entries,[])
+   for(const query of ['view=roles&offset=-1','view=delete','view=works&offset=1.7']){
+     const error=await fx.call('GET','meme-memory?'+query)
+     assert.equal(error.code,400)
+   }
    const bad=await fx.call('POST','meme-memory/review',{id:-3,status:'approved'})
    assert.equal(bad.code,400)
  }finally{fx.close()}

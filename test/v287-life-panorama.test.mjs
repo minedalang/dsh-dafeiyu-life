@@ -84,6 +84,8 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  class Clock extends Date{static now(){return now}}
  const body=new Element('body');let hovered=null,hitTestAfterRedraw=false
  const ctx={document:{body,querySelector:sel=>body.querySelector(sel),createElementNS:(_,tag)=>new Element(tag),createDocumentFragment:()=>new Element('fragment'),querySelectorAll:()=>buttons,elementFromPoint:()=>hitTestAfterRedraw?ids['life-panorama-chart'].querySelectorAll('[data-pan-key]').find(el=>el.dataset.panKey===hovered?.dataset.panKey):hovered,activeElement:null},$:(id)=>ids[id],Date:Clock,requestAnimationFrame:fn=>{animationFrame=fn;return 1},node,add:(el,...child)=>{el.append(...child);return el},info:v=>node('p',v),window:{innerWidth:400,innerHeight:400,matchMedia:()=>({matches:true})},applyJournalFilter:()=>{filters++},loadPanoramaHistoryThought:ref=>{historyCalls.push(ref);historyConcurrent++;maxHistoryConcurrent=Math.max(maxHistoryConcurrent,historyConcurrent);return (deferred.has(ref)?new Promise(resolve=>historyResolvers.set(ref,resolve)):failedHistory.has(ref)?Promise.reject(Error('fixture failure')):Promise.resolve({thought:historyFixtures.get(ref)||null})).finally(()=>historyConcurrent--)},setTimeout:fn=>{expireHistory=fn;return 1},clearTimeout:()=>{expireHistory=null},message:s=>message=s,galleryForTimelineButton:b=>matching&&b.dataset.galleryId==='a'.repeat(32)?{id:b.dataset.galleryId,images:[{file:'fixture.jpg'}]}:null,openLifeGallery:r=>opened.push(r.id),closeLifeGallery:()=>opened.push('close')}
+ let resized
+ ctx.ResizeObserver=class{constructor(fn){resized=fn}observe(el){assert.equal(el,viewport)}}
  const ui=vm.runInNewContext(src.slice(start,end)+'\nlifePanorama',ctx)
  const chart=ids['life-panorama-chart'],history=ids['life-panorama-thought-history']
  const journalRows=[{id:'video-a',at:at(10),type:'life-visual',label:'视频观察',title:'精确的观察'},{id:'video-b',at:at(20),type:'life-visual',label:'视频观察',title:'别的观察'},{at:at(60),type:'life-consider',label:'主动交流',title:'主 Session 已受理',detail:'未确认送达'},{at:at(90),type:'life-read',title:'公开资料'},{at:at(45),type:'video',dateOnly:true,title:'不绘制'}];
@@ -244,7 +246,13 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  chart.listeners.click({target:{closest:()=>branchA}});blur();
  assert.equal(branchA.attrs['aria-pressed'],undefined);assert.equal(branchA.attrs['data-flow-active'],'false');assert.equal(branchB.attrs['data-flow-active'],'false');
  chart.listeners.keydown({key:'Enter',target:{closest:()=>branchA},preventDefault(){}});assert.equal(branchA.attrs['data-flow-active'],'false');
- const originalBounds=chart.getBoundingClientRect;chart.getBoundingClientRect=()=>({...originalBounds(),width:390});ui.render();
+ const originalBounds=chart.getBoundingClientRect;chart.getBoundingClientRect=()=>({...originalBounds(),width:390});
+ const resize=width=>resized([{contentRect:{width}}])
+ resize(400);const pendingResize=animationFrame
+ assert.equal(typeof pendingResize,'function')
+ resize(390);assert.equal(animationFrame,pendingResize);flushPan()
+ resize(390);assert.equal(animationFrame,null,'height-only resize does not draw again')
+ resize(0);assert.equal(animationFrame,null,'hidden chart stays idle')
  const narrow=find('transition-'+childA+'-'+childB),narrowPath=visiblePath(narrow).attrs.d;
  const xs=narrowPath.match(/-?\d+(?:\.\d+)?/g).filter((_,i)=>i%2===0).map(Number);
  assert.ok(xs.every(x=>x>=126&&x<=368),'narrow chart curves stay within the plot');
