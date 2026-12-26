@@ -509,3 +509,56 @@ test('同版多视角由主人选择，补充不覆盖主图，移除主图解�
  assert.equal(x.book.characterRecall(scope,'奶蛙',live).length,0)
  assert.ok(x.image().jpeg)
 })
+
+const expressionJpeg=Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAQABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD0CiiivmD1D//Z','base64')
+test('voluntary expression collection reuses verified public frame, actual crop and exclusive gallery receipts',async t=>{
+ const bytes=expressionJpeg
+ let mode='good',calls=0,crops=0,x,original
+ x=setup(t,{vision:async input=>{
+   assert.equal(input.task,'collectExpression');assert.match(studyVisionPrompt(input),/真人|聊天/)
+   assert.deepEqual(input.images,[original]);calls++
+   return mode==='decline'?{usable:false}:mode==='bad'?{usable:true,label:'../路径',box:[0,0,900,900],cell:1}:{usable:true,label:'开心大笑',box:[10,10,950,950],cell:1}
+ },cropExpression:async(input,loc,current)=>{
+   assert.deepEqual(input,original);assert.deepEqual(loc,{box:[10,10,950,950],grid:[2,1],cell:1});assert.ok(current());crops++
+   if(mode==='revoke')assert.ok(x.grant('archive',false).ok)
+   return bytes
+ }})
+ assert.ok(x.start().ok)
+ original=x.gallery().bytes
+ assert.equal((await x.save({collect:1})).research,'received')
+ assert.match(x.offer().prompt,/collectExpression/)
+ assert.equal((await x.save({collectExpression:{frame:2}})).ok,false)
+ const before=x.read().revision
+ assert.equal((await x.save({collectExpression:{frame:1}},()=>false)).research,'deferred')
+ assert.equal(x.read().revision,before+1);assert.equal(calls,0)
+ mode='decline';assert.equal((await x.save({collectExpression:{frame:1}})).research,'declined');assert.equal(crops,0)
+ mode='bad';assert.equal((await x.save({collectExpression:{frame:1}})).research,'unavailable');assert.equal(crops,0)
+ mode='good';const saved=await x.save({collectExpression:{frame:1}})
+ assert.equal(saved.research,'received');assert.equal(saved.expression.ok,true)
+ assert.match(saved.expression.name,/^自主收集\/开心大笑-BV/)
+ const file=join(x.stateDir,'comment-memes',saved.expression.name+'.jpg')
+ assert.deepEqual(readFileSync(file),bytes)
+ const {listCommentMemes}=await import('../lib/comment-meme-library.mjs')
+ assert.deepEqual(listCommentMemes(join(x.stateDir,'comment-memes')).names,[saved.expression.name])
+ assert.equal(x.row().lookup.provider,'collectExpression')
+ const again=await x.save({collectExpression:{frame:1}});assert.equal(again.research,'duplicate');assert.equal(again.expression.name,saved.expression.name)
+ mode='revoke';assert.equal((await x.save({collectExpression:{frame:1}})).ok,false)
+ assert.deepEqual(listCommentMemes(join(x.stateDir,'comment-memes')).names,[saved.expression.name])
+ assert.doesNotMatch(x.offer()?.prompt||'',/collectExpression:\{/);assert.equal((await x.save({collectExpression:{frame:1}})).ok,false)
+})
+
+test('without a project, fish may collect a verified recent public expression without creating a task',async t=>{
+ let x,source,calls=0
+ x=setup(t,{vision:async i=>{assert.deepEqual(i.images,[source]);calls++;return {usable:true,label:'快乐挥手',box:[0,0,800,800],cell:2}},
+   cropExpression:async(b,{cell},current)=>{assert.deepEqual(b,source);assert.equal(cell,2);assert.ok(current());return expressionJpeg}})
+ x.enable();source=x.gallery().bytes
+ const offer=x.offer();assert.match(offer.prompt,/不填 id/)
+ const before=x.read().revision
+ const result=await offer.study({kind:'study',collectExpression:{recent:1}},live,undefined,live)
+ assert.equal(result.ok,true);assert.equal(result.research,'received');assert.equal(calls,1)
+ assert.equal(x.read().revision,before);assert.deepEqual(x.read().study.projects,[])
+ assert.deepEqual(readFileSync(join(x.stateDir,'comment-memes',result.expression.name+'.jpg')),expressionJpeg)
+ const local=x.book.offer(scope,{platform:false})
+ assert.doesNotMatch(local.prompt,/collectExpression:\{/)
+ assert.equal((await local.study({kind:'study',collectExpression:{recent:1}},live,undefined,live)).ok,false)
+})

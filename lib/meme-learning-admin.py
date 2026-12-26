@@ -69,7 +69,7 @@ def operate(home,mode,payload=None):
     try:
         init_db(con)
         if mode=='observe':return observe(con,payload)
-        rows=[dict(r) for r in con.execute("SELECT * FROM meme_observations WHERE status='pending' ORDER BY id LIMIT 80")]
+        rows=[dict(r) for r in con.execute("SELECT * FROM meme_observations WHERE status='pending' ORDER BY id LIMIT 300")]
         if mode=='list':return {'ok':True,'rows':rows,'pending':con.execute("SELECT COUNT(*) FROM meme_observations WHERE status='pending'").fetchone()[0]}
         if mode!='commit':return {'ok':False,'error':'unsupported'}
         if not isinstance(payload,dict):return {'ok':False,'error':'invalid payload'}
@@ -84,7 +84,7 @@ def operate(home,mode,payload=None):
         except (TypeError,ValueError): cap=300
         with con:
             con.execute('BEGIN IMMEDIATE')
-            byid={r['id']:dict(r) for r in con.execute("SELECT * FROM meme_observations WHERE status='pending' ORDER BY id LIMIT 80")}
+            byid={r['id']:dict(r) for r in con.execute("SELECT * FROM meme_observations WHERE status='pending' ORDER BY id LIMIT 300")}
             for entry in entries:
                 if not isinstance(entry,dict):continue
                 ids=entry.get('observation_ids') or []

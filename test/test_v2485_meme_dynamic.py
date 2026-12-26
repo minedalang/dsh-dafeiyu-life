@@ -79,11 +79,11 @@ class V2485Test(unittest.TestCase):
         rows=self.meme.operate(self.home,'list')['rows']
         r=self.meme.operate(self.home,'commit',{'entries':[entry],'observations':rows})
         self.assertEqual((r['created'],r['reviewed']),(1,2))
-    def test_list_reports_full_pending_count_without_expanding_model_batch(self):
+    def test_list_reports_all_pending_rows_within_existing_capacity(self):
         with closing(sqlite3.connect(self.home/'meme-memory.sqlite3')) as c, c:
             c.executemany("INSERT INTO meme_observations(name,bvid,evidence,evidence_type,created_at) VALUES(?,?,?,?,?)",[(f'名称{i}',f'BV{i:010d}','真实标题','标题','2026-12-13') for i in range(90)])
         r=self.meme.operate(self.home,'list')
-        self.assertEqual(r['pending'],92);self.assertEqual(len(r['rows']),80)
+        self.assertEqual(r['pending'],92);self.assertEqual(len(r['rows']),92)
     def test_dynamic_disabled_no_publish(self):
         self.assertEqual(self.daily.publish(self.home,self.home/'no.json','今天又刷到美食视频，想分享一点感受。',1,False)['status'],'disabled')
         self.assertEqual(self.daily.publish(self.home,self.home/'no.json','今天又刷到美食视频，想分享一点感受。',1,True)['status'],'missing_credentials')

@@ -4848,3 +4848,15 @@ test('a private first note survives choose_life but never enters the following a
  assert.equal(r.modelCalls,1);assert.equal(result.result,'voluntary-rest')
  assert.equal(book.inspect(scope).study.projects[0].step.note,start.note)
 }))
+
+test('cognition recall enters only the already chosen private thought with no extra model round',()=>temp(async dir=>{
+ let reads=0,deep=0
+ const r=innerLifeRig(dir,{extra:{getOwnerChatReadiness:()=>({eligible:true,idleEligible:true}),getLifeCognitionContext:async({query,isCurrent})=>{
+  reads++;assert.match(query,/纸飞机/);assert.ok(isCurrent());return {rows:[{source:'认知参考',summary:'合成公开作品角色蓝帽形象'}],isCurrent}
+ }},reply:({p})=>{
+  if(p.startsWith('【Life 自主选择后的私域独处】')){deep++;assert.match(p,/合成公开作品角色蓝帽形象/);return {action:'consider_inner_life'}}
+  assert.doesNotMatch(p,/合成公开作品角色蓝帽形象/);return {action:'consider_inner_life',deepen_inner_life:true}
+ }})
+ await r.planner.tick()
+ assert.equal(reads,1);assert.equal(deep,1);assert.equal(r.calls,2);assert.equal(r.external,0)
+}))

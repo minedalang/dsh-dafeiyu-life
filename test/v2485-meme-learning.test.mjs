@@ -122,12 +122,12 @@ test('meme switch revoked during local snapshot read does not inject old knowled
 })
 
 
-test('meme management explains the planned transition without changing controls; actual save and refresh update both status projections',async()=>{
+test('network culture is inside cognition, preserves old sources and controls; actual save and refresh update both status projections',async()=>{
  const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
  const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8').replace(/\r\n/g,'\n')
  const panel=html.slice(html.indexOf('<section id="panel-meme"'),html.indexOf('<section id="panel-stickers"'))
- assert.match(panel,/id="meme-transition-note"[\s\S]*?2\.9\.2[\s\S]*?可能重构或替代/)
- assert.match(panel,/不会因这项规划自动关闭功能或清除数据/)
+ assert.match(panel,/鱼鱼的认知[\s\S]*?角色档案[\s\S]*?id="cognition-culture"[\s\S]*?id="meme-transition-note"/)
+ assert.match(panel,/旧知识、来源和待核实标题仍保留/)
  assert.match(panel,/仅有标题线索时至少需要三个不同 BV；存在字幕、评论等正文证据时至少需要两个不同 BV/)
  assert.match(panel,/等待读取梗学习设置/)
  for(const id of ['meme-auto-enabled','meme-auto-save','meme-new-save','meme-find','meme-learning-run','meme-learning-refresh'])assert.ok(panel.includes('id="'+id+'"'),id)

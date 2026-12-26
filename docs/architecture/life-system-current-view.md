@@ -1773,6 +1773,10 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   actionFeelingNow --> lifeFeeling166
 %% @code actionFeelingNow | lib/autonomous-planner.mjs | const settleActionImprint=
 %% @code practiceLocal | lib/life-study.mjs | export function studyBook
+
+  cognitionPage19["独立认知页 · 同域角色档案和批准文化文字资料"]
+  practiceLocal --> cognitionPage19
+%% @code cognitionPage19 | lib/management-console.js | async function loadCognition
 ```
 
 ## 二、八类候选细目
@@ -3092,6 +3096,10 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   actionFeelingNow --> lifeFeeling166
 %% @code actionFeelingNow | lib/autonomous-planner.mjs | const settleActionImprint=
 %% @code practiceOffer | lib/autonomous-planner.mjs | const planStudyTerms=
+
+  expressionChoice19["自选公开分镜收录 · 可没有课题 · 原视觉许可"]
+  practiceOffer --> expressionChoice19
+%% @code expressionChoice19 | lib/life-study-studio.mjs | export function studioOffer
 ```
 
 ## 三、可信回执与记忆闭环
@@ -4583,6 +4591,10 @@ scopedWatch134 --> outbox
   actionFeelingNow --> lifeFeeling166
 %% @code actionFeelingNow | lib/autonomous-planner.mjs | const settleActionImprint=
 %% @code practiceLedger | lib/life-study.mjs | function append(id,update,current)
+
+  expressionReceipt19["原图库 · 裁图成功才收录 · 去重 · 不发图"]
+  practiceLedger --> expressionReceipt19
+%% @code expressionReceipt19 | lib/expression-materials.mjs | export function saveExpressionMaterial
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -5916,4 +5928,8 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   actionFeelingNow --> lifeFeeling166
 %% @code actionFeelingNow | lib/autonomous-planner.mjs | const settleActionImprint=
 %% @code practiceScope | lib/life-study-sources.mjs | export async function readStudySource
+
+  cognitionRecall19["自选深入私域思考 · 同域认知输入"]
+  practiceScope --> cognitionRecall19
+%% @code cognitionRecall19 | index.js | getLifeCognitionContext:async
 ```

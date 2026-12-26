@@ -43,4 +43,18 @@ class V2499MemeEvidence(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             result=call(folder,'observe',{'videos':[{'bvid':'BVbad','title':'【奶蛙】'},{'bvid':'BV19SJi6VEj1','title':'【教程】普通教程'},{'bvid':'BV1ab2345678','title':'https://secret.example 【密码】'}]})
             self.assertEqual(result['added'],0)
+    def test_cross_video_evidence_after_first_80_rows_can_be_reviewed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            videos=[{'bvid':f'BV{i:010d}','title':f'【Day {i+1}】旧观察'} for i in range(81)]
+            videos.extend({'bvid':f'BV{i:010d}','title':'【柠檬兔】不同作品标题'} for i in range(81,84))
+            for i in range(0,len(videos),15):
+                call(folder,'observe',{'videos':videos[i:i+15]})
+            result=call(folder,'list')
+            self.assertEqual(len(result['rows']),84)
+            rows=[r for r in result['rows'] if r['name']=='柠檬兔']
+            self.assertEqual(len(rows),3)
+            result=call(folder,'commit',{'entries':[{'name':'柠檬兔','kind':'角色','meaning':'三个公开标题同名，具体形象仍需核实。','observation_ids':[r['id'] for r in rows]}],'observations':rows})
+            self.assertEqual(result['created'],1)
+            self.assertEqual(result['reviewed'],3)
+            self.assertEqual(call(folder,'list')['pending'],81)
 if __name__=='__main__':unittest.main()

@@ -72,7 +72,7 @@ test('完整备份包含表情包规则 JSON，但不会混入表情包素材目
   assert.equal(validateBackup(backup).count,1);assert.equal(validateBackup(backup).memeRules,1);assert.ok(Object.hasOwn(backup.files,'comment-meme-rules.json'));assert.ok(!Object.hasOwn(backup.files,'comment-memes/demo.png'))
  }finally{rmSync(dir,{recursive:true,force:true})}
  assert.match(h,/完整业务资料备份/)
- assert.match(h,/表情包图片可在「表情包管理」导出/)
+ assert.match(h,/表情包图片可在「表达素材库」导出/)
 })
 test('关于页作者姓名直接可点，不显示冗余访问字样',()=>{
  assert.match(client,/data-bd-author-link/)

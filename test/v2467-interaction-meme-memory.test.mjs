@@ -167,3 +167,20 @@ test('real owner moderation route cannot return a previously approved snapshot a
   assert.deepEqual(logs.info,[]);assert.deepEqual(logs.warnings,[]);
  }finally{await rm(dir,{recursive:true,force:true})}
 });
+
+test('private cognition reuses approved culture snapshot, no logging owner query, revokes delivered results',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'fish-cognition-'))
+ try{
+  await writeFile(join(dir,'meme-memory.sqlite3'),'data')
+  let enabled=true,current=true,logs=0,reads=0
+  const lookup=createInteractionMemeLookup({dataDir:dir,isEnabled:()=>enabled,readEntries:async()=>{reads++;return [...memes,{name:'未审私话',meaning:'不可交付',review_status:'pending'}]},logger:{info(){logs++},warn(){}}})
+  const rows=await lookup.recallCognition('鱼来',()=>current)
+  assert.equal(rows.length,1);assert.match(rows[0].summary,/公开文化认识.*鱼来/);assert.equal(rows.validateRecall(),true)
+  assert.deepEqual(await lookup.recallCognition('未审私话',()=>current),[])
+  assert.equal(logs,0);assert.equal(reads,1)
+  const done=lookup.beginMutation();assert.equal(rows.validateRecall(),false);assert.deepEqual(await lookup.recallCognition('鱼来',()=>current),[]);done()
+  const fresh=await lookup.recallCognition('鱼来',()=>current);assert.equal(fresh.validateRecall(),true)
+  current=false;assert.equal(fresh.validateRecall(),false);assert.deepEqual(await lookup.recallCognition('鱼来',()=>current),[])
+  current=true;enabled=false;assert.equal(fresh.validateRecall(),false)
+ }finally{await rm(dir,{recursive:true,force:true})}
+})

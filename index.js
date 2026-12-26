@@ -7605,11 +7605,17 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(current())studyActivity.suggestion(localOwnerThoughtReadScope()?localOwnerThoughtReadiness(scope).localLifePlansRevision:platformWorkbenchRevision(scope),result,args)
       return result
     },
-    getStudyRecognition:(query,live)=>{
+    getStudyRecognition:async(query,live)=>{
       refreshCfg()
       const scope=localOwnerThoughtReadScope()||platformWorkbenchScope()
       const current=()=>Boolean(scope&&cfg.masterEnabled===true&&live()&&scope===(localOwnerThoughtReadScope()||platformWorkbenchScope()))
-      return current()?localWorkbench.characterRecall(scope,query,current):[]
+      if(!current())return []
+      const roles=localWorkbench.characterRecall(scope,query,current)
+      const platform=!localOwnerThoughtReadScope()&&platformReady()&&lifeOpportunityAccountReady()
+      const culture=platform?await interactionMemeLookup.recallCognition(query,()=>current()&&platformReady()&&lifeOpportunityAccountReady()):[]
+      const combined=[...roles,...culture].slice(0,4)
+      Object.defineProperty(combined,'validateRecall',{value:()=>current()&&roles.validateRecall()&&(!culture.validateRecall||culture.validateRecall())})
+      return combined
     },
     getRecentObservations:currentRecentObservations,
     getObservationFrame:currentObservationFrame,
@@ -8906,6 +8912,15 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       automaticSession.current()&&cfg.visionEnabled===true&&!accountBinding.status().blocked
   }
   const localWorkbench=createLifeWorkbench({stateDir,
+    cropExpression:async(bytes,location,live)=>{
+      const mode=resolvedVisionMode(),modelId=cfg.visionLocalModel,epoch=videoVisionState?.epoch,tag=trustedLifeAccountTag()
+      const current=()=>studyVisualCurrent(live)&&videoVisionCurrent(epoch)&&resolvedVisionMode()===mode&&cfg.visionLocalModel===modelId&&tag===trustedLifeAccountTag()
+      if(!current())return null
+      const python=productionVisionPython({mode,mainPython:cfg.pythonPath||'python',selectedVisionPython:mode==='independent_local'?'':selectHealthyVisionPython().path})
+      if(!python)return null
+      const result=await instanceWork.run(()=>pauseableHostModels.run(signal=>cropStudyImage(bytes,location,{python,cwd:stateDir,signal,env:storagePyEnv()})),'表达素材局部裁剪')
+      return current()?result:null
+    },
     watch:async(bvid,live)=>{
       const accountTag=trustedLifeAccountTag(),epoch=videoVisionState?.epoch
       const current=()=>studyVisualCurrent(live)&&accountTag===trustedLifeAccountTag()&&videoVisionCurrent(epoch)
@@ -8985,6 +9000,19 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     },
     studyAvailable:scope=>localWorkbench.studyEnabled(isLocalLifeScope(scope)?scope:
       scope&&scope===trustedLifeAccountTag()&&platformPracticeActive()?platformWorkbenchScope():''),
+    getLifeCognitionContext:async({scope:tag,query,isCurrent})=>{
+      const local=isLocalLifeScope(tag),scope=local?tag:platformWorkbenchScope()
+      const epoch=accountBinding.generation(),integration=automaticSession.capture().revision
+      const current=()=>isCurrent()===true&&epoch===accountBinding.generation()&&integration===automaticSession.capture().revision&&
+        (local?isLocalLifeScope(tag):Boolean(scope)&&tag===trustedLifeAccountTag()&&scope===platformWorkbenchScope()&&platformPracticeActive())
+      if(!current())return null
+      const roles=localWorkbench.characterRecall(scope,query,current,{owner:false})
+      const culture=local?[]:await interactionMemeLookup.recallCognition(query,current)
+      const isValid=()=>current()&&roles.validateRecall()&&(!culture.validateRecall||culture.validateRecall())
+      if(!isValid())return null
+      const rows=[...roles,...culture].slice(0,4).map(r=>({source:'认知参考 · 只作理解，不是新体验或执行依据',summary:r.summary}))
+      return rows.length?{rows,isCurrent:isValid}:null
+    },
     getPlatformPractice:(tag,options)=>{
       const scope=platformWorkbenchScope()
       if(!scope||tag!==trustedLifeAccountTag()||!platformPracticeActive())return null

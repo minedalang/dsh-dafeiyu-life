@@ -1,5 +1,7 @@
 # 当前测试入口（2.8.7）
 
+dev.19 定向回归主要入口：`node --test test/v287-cognition-ui.test.mjs test/v287-study-studio.test.mjs test/v2467-interaction-meme-memory.test.mjs test/dev13-host-home-episode.test.mjs test/v2495-main-session-tools.test.mjs test/v271-dev77-plans-realtime-ui.test.mjs`。覆盖一级路由、统一认知视图与旧权限、无题收录、资产去重、撤权和回执、批准文化查找、私域思考入口、提醒不建重复事项。首次扩大回归 1088/1091，通过更新旧 UI 位置/名称断言复跑；两个新夹具中间失败分别为建议需真实接受、撤权后历史记录仍在但不能提供新收录的断言口径，修正后通过。668 项第二轮及 1208 项扩大定向回归通过；不是全量。Python 跨视频证据与裁剪首轮 23/24，旧列表 80 条断言与已批准的 300 条容量读取冲突，更新此断言，不改变模型输入上限，复跑 24/24。导航权限变更补充复跑 11/11。禁止用视觉夹具声称实际模型识别准确或真实宿主已完成。
+
 dev.18 新增首记接续、无变化回执和隔离检验，入口为 `node --test test/dev13-host-home-episode.test.mjs test/v287-open-study.test.mjs test/v287-life-panorama.test.mjs test/v287-main-owner-expression-observation.test.mjs`。角色、对照及三路适配器沿用下方专项。
 
 dev.17 角色再认专项 `node --test test/v287-study-recognition.test.mjs`，实际 Pillow 局部裁剪 `python -m unittest discover -s test -p test_v287_study_image_crop.py`。测试使用生成几何图或隔离回放/模型夹具，覆盖全档案分批、跨域、区域越界、原图不变、冻结作品、撤权与旧结果失效，以及生产页面投影。Python 需原 B站依赖中的 Pillow；不访问外部平台，不调用真实模型。

@@ -2485,7 +2485,23 @@ dialog[open]::backdrop{opacity:1}
 #plugin-status .ps-life-current strong{font-size:16px}
 #plugin-status .ps-life-current p{margin:4px 0 0}
 </style>
-<style>.life-panorama-hover{position:fixed;z-index:9999;box-sizing:border-box;max-width:min(420px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:hidden;overflow-wrap:anywhere;white-space:pre-wrap;pointer-events:none;background:#263d39;color:#fff;padding:12px 14px;border-radius:10px;font-size:13px;line-height:1.55;box-shadow:0 4px 16px #0003}.life-panorama-hover[hidden]{display:none!important}#panel-life-agent .title-line .life-panorama-jump{margin:0 0 0 8px;vertical-align:middle}</style></head>
+<style>.life-panorama-hover{position:fixed;z-index:9999;box-sizing:border-box;max-width:min(420px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:hidden;overflow-wrap:anywhere;white-space:pre-wrap;pointer-events:none;background:#263d39;color:#fff;padding:12px 14px;border-radius:10px;font-size:13px;line-height:1.55;box-shadow:0 4px 16px #0003}.life-panorama-hover[hidden]{display:none!important}#panel-life-agent .title-line .life-panorama-jump{margin:0 0 0 8px;vertical-align:middle}</style>
+<style>
+#management-shell #panel-plans #life-plan-hub .life-plan-overview{grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr))}
+#panel-plans [data-life-plan-overview=thought]{border-color:var(--action);background:var(--panel)}
+#panel-plans [data-life-plan-overview=thought] .life-plan-overview-title{font-size:18px}
+#panel-plans [data-life-plan-overview]:not([data-life-plan-overview=thought]) .life-plan-overview-lead{display:none}
+#panel-workbench #workbench-panel{margin:0;background:transparent;border:0;padding:0}
+#panel-workbench #workbench-panel>summary{padding:5px 0}
+.cognition-tabs button[aria-pressed=true]{background:var(--action);color:var(--panel);border-color:var(--action)}
+.cognition-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;margin:12px 0 20px}
+.cognition-card{display:flex;flex-direction:column;gap:9px;min-width:0;overflow-wrap:anywhere}
+.cognition-card h3,.cognition-card p{margin:0}
+.cognition-card img{max-width:100%;max-height:340px;object-fit:contain;border-radius:10px}
+.cognition-card .toolbar{margin-top:auto}
+@media(max-width:900px){#management-shell #panel-plans #life-plan-hub .life-plan-overview{grid-template-columns:repeat(2,minmax(0,1fr))}#panel-plans [data-life-plan-overview=thought]{grid-column:1/-1}}
+</style>
+</head>
 <body><main class="wrap" id="management-shell" data-platform="checking" data-platform-ready="false">
 <div class="manage-return-bar" hidden><a class="button mobile-back" href="/" aria-label="返回 DSH 主界面">← 返回 DSH 主界面</a><span class="muted">在 DSH 内打开时，请使用此按钮返回聊天；窗口 × 仅关闭或隐藏窗口。</span></div>
 <header class="top"><div><h1 id="workspace-title">🐳 大肥鱼 · DSH 生活系统</h1><p class="muted" id="workspace-description">管理中心 · 生活成长、B站探索与社交、角色设置及数据维护</p></div><div class="top-actions"><div class="settings-finder" role="search"><label for="settings-finder-input">查找设置</label><input id="settings-finder-input" type="search" placeholder="搜索设置或工作台…" autocomplete="off" aria-controls="settings-finder-results" aria-expanded="false"><div id="settings-finder-results" class="settings-finder-results" role="listbox" hidden></div></div></div><div id="runtime-controls" role="group" aria-label="运行总控" hidden><button id="runtime-master" type="button" role="switch" aria-checked="false" aria-pressed="false" disabled>🐳 大肥鱼总开关 · 未知</button><button id="runtime-pause-details" type="button" hidden>查看停止流程</button><button id="runtime-life" type="button" aria-pressed="false" disabled>自主生活 · 未知</button><button id="runtime-replies" type="button" aria-pressed="false" disabled>互动回复 · 未知</button><button id="runtime-vision" type="button" aria-pressed="false" disabled>视频感知 · 未知</button></div></header>
@@ -2511,13 +2527,15 @@ dialog[open]::backdrop{opacity:1}
 <button data-tab="home" aria-selected="false">Session 接入</button>
 <button data-tab="firststart" aria-selected="false">🚀 快速设置</button>
 <button type="button" data-favorite-tab="models">AI 模型</button>
-<button type="button" id="studio-open" hidden>自由工作台</button>
+
 <span id="management-nav-favorites" class="nav-favorites"></span>
 <button type="button" id="management-nav-customize" aria-pressed="false" title="拖动分类入口到常用栏；原入口保留，× 仅移除快捷方式">⚙ 常用设置</button></div>
 <div class="tab-cluster"><span class="tab-cluster-label">🏠 生活与成长</span>
 <button data-tab="life-agent" aria-selected="false">🐟 鱼鱼正在做</button>
 <button data-tab="life" aria-selected="false">🧠 鱼的记忆</button>
-<button data-tab="plans" aria-selected="false">🧭 鱼鱼想做</button>
+<button data-tab="plans" aria-selected="false">✦ 鱼鱼的想法</button>
+<button data-tab="workbench" id="studio-open" aria-selected="false">自由工作台</button>
+<button data-tab="meme" aria-selected="false">鱼鱼的认知 <span id="meme-count" class="queue-badge" hidden></span></button>
 
 <button data-tab="relationships" aria-selected="false">👥 逐渐熟悉的人</button>
 <button data-tab="personality" aria-selected="false">🌱 人格成长（开发中）</button></div>
@@ -2535,8 +2553,8 @@ dialog[open]::backdrop{opacity:1}
 <button data-tab="polling" aria-selected="false">消息感知</button>
 <button data-tab="open-platform" aria-selected="false">🧩 桌宠开放平台（开发中）</button></div>
 <div class="tab-cluster"><span class="tab-cluster-label">🗂️ 知识与维护</span>
-<button data-tab="meme" aria-selected="false">梗与网络文化 <span id="meme-count" class="queue-badge" hidden></span></button>
-<button data-tab="stickers" aria-selected="false">表情包管理</button>
+
+<button data-tab="stickers" aria-selected="false">表达素材库</button>
 <button data-tab="reports" aria-selected="false">系统状态与日志</button>
 <button data-tab="diagnostics" aria-selected="false">开发者工具</button>
 <button data-tab="backup" aria-selected="false">数据备份</button></div>
@@ -3055,7 +3073,7 @@ dialog[open]::backdrop{opacity:1}
       <p class="backup-footnote">每日自动备份与手动业务备份保存相同内容，默认只保留最近两天；手动备份不会自动删除。</p>
     </section>
     <p class="backup-footnote">自动备份鱼鱼当前使用的业务数据，不复制可重新安装的模型、程序或临时文件。登录信息不随备份转移。</p>
-    <p class="backup-footnote">私密经历可使用「人生记忆」单独保存，表情包图片可在「表情包管理」导出。备份中可能含个人信息，请保存在自己的电脑上，不要公开分享。</p>
+    <p class="backup-footnote">私密经历可使用「人生记忆」单独保存，表情包图片可在「表达素材库」导出。备份中可能含个人信息，请保存在自己的电脑上，不要公开分享。</p>
   </div>
   <div class="backup-more-grid">
     <details class="backup-fold backup-restore-fold" id="backup-recovery-tools">
@@ -3487,25 +3505,28 @@ dialog[open]::backdrop{opacity:1}
 
 
 </section>
-<section id="panel-plans" hidden class="life-plans-page" data-local-only="false">
-<div id="local-life-plans" class="life-plan-hub" hidden aria-label="本地自主想法">
-  <div class="life-plan-hub-top"><div><h2>✦ 鱼鱼的本地想法</h2><p>这里记录当前本地会话中的学习课题和自主想法。鱼鱼可以改变方向、暂时放下或继续探索。</p></div><button id="local-life-plans-refresh" type="button" class="life-action life-sky">刷新想法</button></div>
+<section id="panel-workbench" hidden>
   <details id="workbench-panel" class="life-subdetails">
     <summary>自由工作台 <span>学习课题与进展</span></summary>
     <div class="toolbar"><button type="button" id="workbench-refresh">刷新进展</button><span id="workbench-status" role="status"></span></div>
     <div id="workbench-works"></div>
   </details>
+</section>
+<section id="panel-plans" hidden class="life-plans-page" data-local-only="false">
+<div id="local-life-plans" class="life-plan-hub" hidden aria-label="本地自主想法">
+  <div class="life-plan-hub-top"><div><h2>✦ 鱼鱼的本地想法</h2><p>这里记录当前本地会话中鱼鱼自主保留的想法。鱼鱼可以改变方向、暂时放下或继续探索。</p></div><button id="local-life-plans-refresh" type="button" class="life-action life-sky">刷新想法</button></div>
+
   <p id="local-life-plans-status" class="muted" role="status">尚未读取</p>
   <div id="local-life-plans-list" class="life-plan-hub-grid" aria-live="polite"></div>
 </div>
 <div class="plans-heading">
-  <div><h2>鱼鱼想做</h2><p id="life-plan-hub-total" role="status">正在读取…</p></div>
-  <div class="life-plan-quick-actions"><button type="button" data-open-tab="life-agent">查看生活动态</button><button type="button" data-life-plan-open="todo">管理待办</button></div>
+  <div><h2>鱼鱼的想法</h2><p id="life-plan-hub-total" role="status">正在读取…</p></div>
+  <div class="life-plan-quick-actions"><button type="button" data-open-tab="life-agent">查看生活动态</button><button type="button" data-open-tab="workbench">自由工作台</button></div>
 </div>
-<div id="platform-workbench-slot"></div>
+
 <div class="life-plan-hub" id="life-plan-hub" aria-label="统一生活意向面板">
   <div class="life-plan-overview" role="group" aria-label="生活记录分类，可点击查看">
-    <button type="button" class="life-plan-overview-card" data-life-plan-overview="thought" data-life-plan-filter="thought" aria-pressed="false" aria-controls="life-plan-hub-grid">
+    <button type="button" class="life-plan-overview-card" data-life-plan-overview="thought" data-life-plan-filter="thought" aria-pressed="true" aria-controls="life-plan-hub-grid">
       <span class="life-plan-overview-head"><span class="life-plan-overview-symbol" aria-hidden="true">✦</span><span class="life-plan-overview-title">自主想法</span><span class="life-plan-overview-count" id="life-flow-thoughts">读取中</span></span>
       <span class="life-plan-overview-lead">鱼鱼自己想保留的事，不必完成</span>
     </button>
@@ -3514,7 +3535,7 @@ dialog[open]::backdrop{opacity:1}
       <span class="life-plan-overview-lead">已建立、尚可延续的探索方向</span>
     </button>
     <button type="button" class="life-plan-overview-card" data-life-plan-overview="todo" data-life-plan-filter="todo" aria-pressed="false" aria-controls="life-plan-hub-grid">
-      <span class="life-plan-overview-head"><span class="life-plan-overview-symbol" aria-hidden="true">▤</span><span class="life-plan-overview-title">已接待办</span><span class="life-plan-overview-count" id="life-flow-todos">读取中</span></span>
+      <span class="life-plan-overview-head"><span class="life-plan-overview-symbol" aria-hidden="true">▤</span><span class="life-plan-overview-title">以后处理的事</span><span class="life-plan-overview-count" id="life-flow-todos">读取中</span></span>
       <span class="life-plan-overview-lead">已经明确接下的事情</span>
     </button>
     <button type="button" class="life-plan-overview-card" data-life-plan-overview="materials" data-life-plan-filter="materials" aria-pressed="false" aria-controls="life-plan-hub-grid">
@@ -3523,7 +3544,7 @@ dialog[open]::backdrop{opacity:1}
     </button>
   </div>
   <div id="life-plan-hub-filter" class="life-plan-hub-filters" role="group" aria-label="筛选生活记录">
-    <button type="button" data-life-plan-filter="current" aria-pressed="true">当前全部</button>
+    <button type="button" data-life-plan-filter="current" aria-pressed="false">全部活动</button>
     <button type="button" data-life-plan-filter="history" aria-pressed="false">历史与待核实</button>
     <input id="plans-search" type="search" data-view-only autocomplete="off" placeholder="搜索内容、来源或状态" aria-label="在当前分类中搜索内容、来源或状态">
     <span id="plans-matches" role="status"></span>
@@ -3533,18 +3554,18 @@ dialog[open]::backdrop{opacity:1}
     <button type="button" data-life-plan-open="source">核对来源</button>
   </div>
 </div>
-<details class="life-plan-admin" id="life-plan-admin"><summary>更多操作与来源核对 <span>需要时再展开</span></summary><div class="life-plan-admin-inner">
+<details class="life-plan-admin" id="life-plan-admin"><summary>已接事项与历史来源 <span>需要时再展开</span></summary><div class="life-plan-admin-inner">
 <nav class="life-plan-tool-switch" aria-label="生活事项管理方式">
-<button type="button" data-life-plan-tool="todo" aria-pressed="true">📝 管理待办</button>
+<button type="button" data-life-plan-tool="todo" aria-pressed="true">📝 以后处理的事</button>
 <button type="button" data-life-plan-tool="source" aria-pressed="false">🔎 来源与历史</button>
 </nav>
 <div id="life-now-todos" class="life-now-todos">
-<div id="life-todo-section" class="settings-section life-section"><div class="toolbar"><h4 style="margin:0">📝 已接待办</h4><span id="owner-todo-status" class="live-badge">● 正在整理待办</span><button id="owner-todo-refresh" class="life-action life-sky">刷新待办</button><button id="owner-todo-remind" type="button" class="life-action life-green">提醒鱼鱼考虑待办</button></div>
+<div id="life-todo-section" class="settings-section life-section"><div class="toolbar"><h4 style="margin:0">📝 已接下、以后处理的 B站事项</h4><span id="owner-todo-status" class="live-badge">● 正在整理待办</span><button id="owner-todo-refresh" class="life-action life-sky">刷新待办</button><button id="owner-todo-remind" type="button" class="life-action life-green">提醒鱼鱼考虑待办</button></div>
 <p id="owner-todo-intake-status" class="muted" role="status" hidden>待办识别诊断仅供内部查看。</p>
 <p class="muted" id="autonomous-planner-next" role="status">预计下次自动决策：读取中…</p><p class="muted">鱼鱼自己决定接不接受建议，何时行动，也可以延期。提醒只触发一次有额度的考虑，不强制执行。</p><div class="todo-overview" id="owner-todo-overview" aria-live="polite"><span>正在读取待办…</span></div>
 <div class="todo-filter" role="group" aria-label="查看待办状态"><button id="owner-todo-filter-active" type="button" aria-pressed="true" class="is-selected">进行中</button><button id="owner-todo-filter-all" type="button" aria-pressed="false">全部</button><button id="owner-todo-filter-finished" type="button" aria-pressed="false">已结束</button></div>
 <p class="muted">优先顺序会参考关系、等待时间和鱼鱼的意愿，但她仍可自由决定。</p><div id="owner-todo-list" class="records records-scroll tall"></div><div class="toolbar" style="margin-top:10px"><button type="button" id="owner-todo-prev" class="life-action" disabled>上一页</button><span class="muted" id="owner-todo-page-info" aria-live="polite">第 1 页</span><button type="button" id="owner-todo-next" class="life-action" disabled>下一页</button></div>
-<details class="life-subdetails todo-create"><summary>＋ 手动添加一件事</summary><div class="inset"><h4>新增只读待办</h4><div class="fields"><div><label for="owner-todo-type">要做什么</label><select id="owner-todo-type"><option value="watch_video">看看指定视频</option><option value="inspect_my_space">看看我自己的空间投稿</option><option value="inspect_creator_videos">看看某位 UP 主的投稿</option><option value="search_videos">搜索视频主题</option><option value="check_notifications">检查 B站通知</option></select></div><div><label for="owner-todo-target">目标（BV 号 / UID / 关键词）</label><input id="owner-todo-target" maxlength="120" placeholder="根据任务类型填写"></div><div><label for="owner-todo-title">待办名称（可留空）</label><input id="owner-todo-title" maxlength="120" placeholder="例如：有空看看这个推荐"></div></div><div class="toolbar" style="margin-top:10px"><button id="owner-todo-add" class="life-action life-green">加入待办</button><span class="muted">点赞、收藏、关注等写入任务建议直接在主 Session 明确提出，由大肥鱼绑定准确目标与授权。</span></div></div>
+<details class="life-subdetails todo-create"><summary>＋ 手动登记延后处理的 B站事项</summary><div class="inset"><h4>新增以后处理的只读事项</h4><p class="muted">现在能完成的事可以直接做。准确时刻的提醒、重复提醒由宿主定时器负责，这里不重复登记。</p><div class="fields"><div><label for="owner-todo-type">要做什么</label><select id="owner-todo-type"><option value="watch_video">看看指定视频</option><option value="inspect_my_space">看看我自己的空间投稿</option><option value="inspect_creator_videos">看看某位 UP 主的投稿</option><option value="search_videos">搜索视频主题</option><option value="check_notifications">检查 B站通知</option></select></div><div><label for="owner-todo-target">目标（BV 号 / UID / 关键词）</label><input id="owner-todo-target" maxlength="120" placeholder="根据任务类型填写"></div><div><label for="owner-todo-title">待办名称（可留空）</label><input id="owner-todo-title" maxlength="120" placeholder="例如：有空看看这个推荐"></div></div><div class="toolbar" style="margin-top:10px"><button id="owner-todo-add" class="life-action life-green">加入待办</button><span class="muted">点赞、收藏、关注等写入任务建议直接在主 Session 明确提出，由大肥鱼绑定准确目标与授权。</span></div></div>
 </details>
 <p class="muted">🌿 新的自主生活节奏由「<a href="?tab=life-agent#life-settings-v2-panel" data-open-tab="life-agent">Life 自主生活</a>」统一管理，旧谷时视频定时器已退役。</p>
 <details class="life-subdetails todo-settings contextual-settings" id="settings-todo"><summary>⚙️ 回访授权与高级设置</summary><p class="muted">完成待办后是否联系原请求者，需独立授权；这不会改变鱼鱼的生活活跃度。</p>
@@ -3915,7 +3936,7 @@ dialog[open]::backdrop{opacity:1}
 <div class="feature-intro"><div><h2>💬 最近评论</h2><p>这里查看鱼鱼的评论提交回执及独立公开可见性复核。回复授权统一仍在本页保存；也可以从「社交互动」首页一键跳到对应设置。</p></div></div>
 <details class="settings-section comment-meme-fold" id="comments-meme-settings">
 <summary><span>🖼️ 评论梗图及调试</span><small>梗图权限与选择原因 · 点击展开设置</small></summary>
-<div class="comment-meme-body"><p class="setting-note">本地图片库在「表情包管理」页面；此处仅控制梗图授权和调试。</p>
+<div class="comment-meme-body"><p class="setting-note">本地图片库在「表达素材库」页面；此处仅控制梗图授权和调试。</p>
 <label class="checkline"><input role="switch" class="ui-toggle" id="models-comment-memes" type="checkbox">评论时允许鱼鱼自主选择本地表情包</label>
 <label class="checkline"><input role="switch" class="ui-toggle" id="models-comment-memes-debug" type="checkbox">记录表情包选择原因（调试用）</label>
 <p class="muted">不改变评论发送权限和额度。</p><div class="toolbar"><button id="models-memes-save" class="primary" type="button">保存评论梗图设置</button></div>
@@ -4138,18 +4159,35 @@ POST   /api/bili-duty/pet-bridge/v1/world/observations   # 面向未来 3D 世�
   </div>
 </section>
 
-<section id="panel-meme" hidden><div class="feature-intro"><div><span class="live-badge" id="meme-learning-status">● 等待读取梗学习设置</span><h2>梗知识库</h2><p class="muted">大肥鱼在自主选择视频后收集标题线索，跨视频整理后可形成待核实知识；已有知识可供互动按需参考。待核实释义不是确定事实。</p></div></div><div class="card" style="margin-bottom:14px"><h3>梗与网络文化学习</h3><aside id="meme-transition-note" class="settings-section" aria-labelledby="meme-transition-title" style="margin:10px 0 14px"><h4 id="meme-transition-title">阶段性功能 · 未来认知学习</h4><p class="muted">当前梗学习是 2.8.x 的阶段性功能。未来 2.9.x（路线图暂定 2.9.2）的角色认知与统一认知学习，将探索对作品、人物、角色、网络文化和知识的统一理解，可能重构或替代本功能。</p><p class="muted">当前仍可正常使用、编辑和备份已有知识；不会因这项规划自动关闭功能或清除数据。未来的兼容、迁移方式及上线时间待当期设计与验证。</p></aside><label class="checkline"><input role="switch" class="ui-toggle" id="meme-auto-enabled" type="checkbox">启用梗知识检索、刷视频收集线索和跨视频反思</label><div class="toolbar"><button id="meme-auto-save" class="primary">保存梗学习开关</button></div></div><div class="card" style="margin-bottom:14px"><h3>主人手动补充梗知识</h3><p class="muted">你手动保存后直接获批、可以被 AI 搜到；但“是否已批准”和“释义是否有证据”是两件事。没有可靠证据的梗会保留为待核实线索。</p>
+<section id="panel-meme" hidden>
+<div class="feature-intro"><div><h2>鱼鱼的认知</h2><p class="muted">角色参考、作品与网络文化来自鱼鱼的学习、公开观察及已核对的资料。</p></div></div>
+<div class="toolbar cognition-tabs" role="group" aria-label="认知分类">
+<button type="button" data-cognition-view="roles" data-view-only aria-pressed="true">角色档案</button>
+<button type="button" data-cognition-view="works" data-view-only aria-pressed="false">作品与知识</button>
+<button type="button" data-cognition-view="culture" data-view-only aria-pressed="false" id="cognition-culture-tab">网络文化</button>
+<button type="button" id="cognition-refresh" data-view-only>刷新</button>
+</div>
+<div id="cognition-study">
+<div class="toolbar"><label for="cognition-search">检索</label><input id="cognition-search" type="search" data-view-only placeholder="角色名、别名、作品、特征或课题" autocomplete="off"><span id="cognition-status" role="status"></span></div>
+<div id="cognition-cards" class="cognition-grid" aria-live="polite"></div>
+</div>
+<div id="cognition-culture" hidden><div class="feature-intro"><div><span class="live-badge" id="meme-learning-status">● 等待读取梗学习设置</span><h2>网络文化与线索</h2><p class="muted">大肥鱼在自主选择视频后收集标题线索，跨视频整理后可形成待核实知识；已有知识可供互动按需参考。待核实释义不是确定事实。</p></div></div><div class="toolbar"><h2 style="margin:0">已有文化认识</h2><input id="meme-search" data-view-only placeholder="搜索名称、别名、解释"><button id="meme-find">搜索</button></div><p class="muted" id="meme-stats">自动形成的梗知识需要跨视频证据；通用标题只作待核实线索，不会自动入库。随时可编辑或删除错误记录。</p><details id="meme-title-hints" class="card" style="margin:12px 0" hidden><summary><strong>待核实标题线索</strong> <span class="help-tip" title="例如 Day 1、经验开源仅是标题前缀，不会进入 AI 梗学习或变成梗知识；这里保留原 BV 供核对。">?</span> <span id="meme-title-hints-count" class="muted"></span></summary><p class="muted">这些只是真实标题线索，不代表已看过视频或形成了梗知识。</p><div id="meme-title-hints-list" class="records"></div></details><div class="grid" id="meme-list"></div>
+<details class="card" style="margin-top:14px"><summary><strong>高级 · 认知线索与学习设置</strong></summary><h3>网络文化学习</h3><aside id="meme-transition-note" class="settings-section" style="margin:10px 0 14px"><h4>网络文化认知</h4><p class="muted">旧知识、来源和待核实标题仍保留。按需核对释义和误认，真实证据不足时保留疑问。</p></aside><label class="checkline"><input role="switch" class="ui-toggle" id="meme-auto-enabled" type="checkbox">启用梗知识检索、刷视频收集线索和跨视频反思</label><div class="toolbar"><button id="meme-auto-save" class="primary">保存学习开关</button></div></details><details class="card" style="margin-bottom:14px"><summary><strong>补充或纠正认知</strong></summary><h3>手动补充网络文化知识</h3><p class="muted">你手动保存后直接获批、可以被 AI 搜到；但“是否已批准”和“释义是否有证据”是两件事。没有可靠证据的梗会保留为待核实线索。</p>
 <div class="fields"><div><label for="meme-new-name">名称</label><input id="meme-new-name" maxlength="48" placeholder="例如 某个新梗"></div><div><label for="meme-new-aliases">别名（可选）</label><input id="meme-new-aliases" maxlength="140"></div>
 <div><label for="meme-new-kind">知识类别</label><select id="meme-new-kind"><option>梗</option><option>角色</option><option>人物</option><option>系列</option><option>其他</option></select></div><div><label for="meme-new-confidence">释义证据</label><select id="meme-new-confidence"><option value="待核实">待核实 · 只有线索</option><option value="有文字依据">有文字依据 · 已核对</option></select><small class="field-help">“待核实”仍可作为理解线索，但大肥鱼不能当成确定事实；“有文字依据”表示你核对过可靠的字幕、评论或来源。此选项不代替“批准使用”。</small></div></div>
-<label for="meme-new-meaning">释义（须由主人自行核对）</label><textarea id="meme-new-meaning" maxlength="220" placeholder="描述它是什么意思、适合什么语境"></textarea><div class="toolbar"><button id="meme-new-save" class="primary">新增并启用</button></div></div>
+<label for="meme-new-meaning">释义（须由主人自行核对）</label><textarea id="meme-new-meaning" maxlength="220" placeholder="描述它是什么意思、适合什么语境"></textarea><div class="toolbar"><button id="meme-new-save" class="primary">新增并启用</button></div></details>
 <div class="settings-section" style="margin:13px 0"><h4>跨视频梗与网络文化反思</h4>
 <p class="muted">大肥鱼先在不同视频里积累真实线索，再由 AI 综合判断它是角色、二创系列、圈内称呼还是具体梗。仅有标题线索时至少需要三个不同 BV；存在字幕、评论等正文证据时至少需要两个不同 BV。满足数量不代表一定入库，仍须经 AI 判断与原证据核验；新知识以「待核实」等级保存，不需要人工批准。当前原生自动收集以已确认的视频标题为主，完整字幕、评论及画面梗观察尚未接通。</p>
 <div class="toolbar"><button id="meme-learning-run" class="primary">现在整理跨视频线索</button><button id="meme-learning-refresh">刷新线索进度</button></div>
 <p id="meme-reflection-status" class="muted">等待读取</p></div>
-<div class="toolbar"><h2 style="margin:0">梗知识库</h2><input id="meme-search" data-view-only placeholder="搜索名称、别名、解释"><button id="meme-find">搜索</button></div><p class="muted" id="meme-stats">自动形成的梗知识需要跨视频证据；通用标题只作待核实线索，不会自动入库。随时可编辑或删除错误记录。</p><details id="meme-title-hints" class="card" style="margin:12px 0" hidden><summary><strong>待核实标题线索</strong> <span class="help-tip" title="例如 Day 1、经验开源仅是标题前缀，不会进入 AI 梗学习或变成梗知识；这里保留原 BV 供核对。">?</span> <span id="meme-title-hints-count" class="muted"></span></summary><p class="muted">这些只是真实标题线索，不代表已看过视频或形成了梗知识。</p><div id="meme-title-hints-list" class="records"></div></details><div class="grid" id="meme-list"></div></section>
+</div></section>
 <section id="panel-stickers" hidden>
+<div class="feature-intro"><div><h2>表达素材库</h2><p class="muted">鱼鱼可以在自主学习中，从自己刚遇见或已留存的公开分镜挑选表情素材，即使没有学习课题也可以。收录只保存本机图片，发送仍需原有权限。新增素材自动进入检索，无需维护规则。</p></div></div>
 
-<div class="card" style="margin-bottom:14px">
+<div class="toolbar" style="margin-top:20px"><h2 style="margin:0">已收集的表达素材</h2><label for="sticker-folder-filter" style="margin:0">文件夹分类</label><select id="sticker-folder-filter" data-view-only aria-label="按文件夹筛选表情包"><option value="all">全部文件夹</option></select><input id="sticker-search" data-view-only placeholder="搜索表情、名称或分类"><button id="sticker-reload">刷新</button><button id="sticker-export-names">导出图片名称 TXT</button></div>
+<p id="sticker-summary" class="muted">正在读取…</p><div id="sticker-list" class="grid sticker-grid"></div><div class="toolbar" aria-label="表情包翻页" style="margin-top:16px"><button id="sticker-page-prev" disabled>上一页</button><span id="sticker-page-status" class="muted" aria-live="polite">第 1 / 1 页</span><button id="sticker-page-next" disabled>下一页</button></div>
+<p class="muted">重命名会影响后续匹配；删除不能撤销，建议先备份。</p>
+<details id="sticker-maintenance" class="card sticker-advanced"><summary><strong>高级维护 · 历史规则、导入导出</strong></summary><div class="card" style="margin-bottom:14px">
 <h3>AI 规则维护</h3><p class="muted">增量更新只处理图库变化；全量优化会调用模型重新整理全部规则。更新不会发送表情包。</p>
 <details class="contextual-subdetails"><summary>高级：编辑 AI 规则提示词</summary><div class="settings-section" style="margin:12px 0">
 
@@ -4184,9 +4222,7 @@ POST   /api/bili-duty/pet-bridge/v1/world/observations   # 面向未来 3D 世�
 <div><label for="sticker-category">分类（可留空）</label><input id="sticker-category" maxlength="48" placeholder="例如 开心"></div>
 <div><label for="sticker-name">导入名称（可修改，不含扩展名）</label><input id="sticker-name" maxlength="64" placeholder="例如 笑哭"></div></div>
 <div class="toolbar" style="margin-top:12px"><button id="sticker-upload" class="primary">导入这张表情包</button><span id="sticker-upload-status" class="muted"></span></div></div></details>
-<div class="toolbar" style="margin-top:20px"><h2 style="margin:0">已保存的表情包</h2><label for="sticker-folder-filter" style="margin:0">文件夹分类</label><select id="sticker-folder-filter" data-view-only aria-label="按文件夹筛选表情包"><option value="all">全部文件夹</option></select><input id="sticker-search" data-view-only placeholder="搜索名称或分类"><button id="sticker-reload">刷新</button><button id="sticker-export-names">导出图片名称 TXT</button></div>
-<p id="sticker-summary" class="muted">正在读取…</p><div id="sticker-list" class="grid sticker-grid"></div><div class="toolbar" aria-label="表情包翻页" style="margin-top:16px"><button id="sticker-page-prev" disabled>上一页</button><span id="sticker-page-status" class="muted" aria-live="polite">第 1 / 1 页</span><button id="sticker-page-next" disabled>下一页</button></div>
-<p class="muted">重命名会影响后续匹配；删除不能撤销，建议先备份。</p>
+</details>
 </section>
 <section id="panel-dm" hidden>
 <div class="feature-intro"><div><h2>✉️ 后台私信</h2><p>私信记录与自主交流规则分别管理；推荐自由交流；确认保存后才授权回复陌生人。</p></div></div>
