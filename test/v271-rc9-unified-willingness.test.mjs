@@ -317,3 +317,40 @@ test('verified share decision seals exact final text, recipient and original sou
  x.actor.receipt(decision.proof,{status:'verified',receiptId:'test-share-receipt'})
  assert.equal(x.actor.verify(decision.proof,'share_video',payload).ok,false)
 })
+
+test('候选顺序不能改变最终表达的归属，错误输出按技术阻断记录',async t=>{
+ let output,seen
+ const x=fixture(t,{response:p=>{seen=p;return JSON.stringify(output)}})
+ const reply={kind:'comment_reply',id:'answer',label:'回复讨论'},explore={kind:'explore_video',id:'look',label:'继续看'}
+ const evidence={socialReply:{incoming:'你也喜欢这段吗',draftMessages:['节奏很好']}}
+ output={action:'act',candidateId:'answer',reason:'想接话'}
+ const missing=await x.decide({scene:'comment',candidates:[explore,reply],evidence})
+ assert.match(seen,/comment_reply 只写 1 条/);assert.doesNotMatch(seen,/可增加 lifeSpeech/)
+ assert.equal(missing.reason,'life-speech-required');assert.equal(missing.outcome,'unavailable');assert.equal(missing.proof,null)
+ assert.equal(x.trace.list().runs[0].state,'blocked')
+ output.lifeSpeech=['第一句','第二句']
+ assert.equal((await x.decide({scene:'comment',candidates:[reply,explore],evidence})).reason,'life-speech-invalid')
+ output={action:'act',candidateId:'look',reason:'还想看'}
+ const look=await x.decide({scene:'comment',candidates:[reply,explore],evidence})
+ assert.ok(look.ok);assert.equal(look.proof.kind,'explore_video');assert.equal(look.lifeSpeech,undefined)
+ x.actor.receipt(look.proof,{status:'not-sent'})
+ output={action:'act',candidateId:'answer',reason:'想接话',lifeSpeech:['我倒是喜欢开头那一小段。']}
+ const yes=await x.decide({scene:'comment',candidates:[explore,reply],evidence})
+ assert.deepEqual(yes.lifeSpeech,output.lifeSpeech);assert.equal(x.actor.verify(yes.proof,'comment_reply').ok,false)
+ x.actor.receipt(yes.proof,{status:'not-sent'})
+ assert.equal(x.calls(),4)
+ assert.doesNotMatch(JSON.stringify(x.trace.list()),/节奏很好|喜欢开头/)
+})
+test('普通意愿候选按原场景接受沉默和延期，不附加不相关的输出要求',async t=>{
+ let action,seen
+ const x=fixture(t,{response:p=>{seen=p;return JSON.stringify({action,reason:'现在不想做'})}})
+ for(const kind of ['dm_reply','dm_follow','dm_unfollow','comment_reply','write_dynamic','share_video','explore_video','reflect','owner_care','followup','video_like','video_collect','video_follow','video_unfollow','video_folder_delete','video_comment','dynamic_like','dynamic_comment','video_bundle','rest','social_read']){
+  for(action of ['skip','defer']){
+   const answer=await x.decide({candidates:[{id:'choice',kind,label:'本轮机会'}]})
+   assert.equal(answer.action,action,kind);assert.equal(answer.proof,null);assert.equal(answer.invalid,false)
+   assert.equal(seen.includes('lifeSpeech'),['comment_reply','dm_reply'].includes(kind))
+   assert.equal(seen.includes('publicCommentText'),kind==='video_comment')
+  }
+ }
+ assert.equal(x.calls(),42)
+})

@@ -1,46 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="400" viewBox="0 0 900 400" role="img" aria-labelledby="title desc">
-<title id="title">从海边到雨夜车站</title>
-<desc id="desc">鱼鱼听到了潮声，在自主学习时尝试只写声音。下次写车站，她可能想起这个办法。作品可以回看，成长没有固定进度。机制示意，非实机截图。</desc>
-<style>
-text{font-family:"Noto Sans CJK SC","Microsoft YaHei",sans-serif;fill:#14394c}
-.head{font-size:32px;font-weight:700}
-.label{font-size:26px;font-weight:700}
-.small{font-size:21px;fill:#345667}
-.ink{fill:none;stroke:#173e50;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
-</style>
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="408" viewBox="0 0 960 408" role="img" aria-labelledby="title desc">
+<title id="title">同一条鱼，不同的成长轨迹</title>
+<desc id="desc">记忆、成长性人格与自主学习相互影响。学习经历又会成为新的记忆。成长示意，非实机截图。</desc>
 <defs>
-  <linearGradient id="sky" x2="1" y2=".3"><stop stop-color="#d4f3ee"/><stop offset="1" stop-color="#dbe4fc"/></linearGradient>
+ <linearGradient id="water" x2=".9" y2="1"><stop stop-color="#e0f7f1"/><stop offset="1" stop-color="#e7efff"/></linearGradient>
+ <linearGradient id="fish" x2=".4" y2="1"><stop stop-color="#ff9965"/><stop offset="1" stop-color="#ffcb83"/></linearGradient>
+ <style>text{font-family:"Noto Sans CJK SC","Microsoft YaHei",sans-serif;text-anchor:middle;fill:#143d50}.label{font-weight:bold;font-size:30px}.detail{font-size:22px;fill:#305061}.line{fill:none;stroke:#20686c;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}</style>
 </defs>
-<rect width="900" height="400" rx="28" fill="url(#sky)"/>
-<path d="M0 210Q100 165 245 208T470 200T720 191T900 208V372Q900 400 872 400H28Q0 400 0 372Z" fill="#f9fcfc"/>
-<text class="head" x="40" y="56">从海边的潮声，到车站的雨声</text>
-<path d="M105 145Q220 90 340 146T560 146T797 140" stroke="#508493" stroke-width="3" stroke-dasharray="4 10" fill="none"/>
-<g class="ink" transform="translate(120 145)">
-  <circle cy="-17" r="30" fill="#ffce83"/>
-  <path d="M-68 10Q-51-2-34 10T0 10T34 10T68 10M-58 27Q-43 16-29 27T0 27T29 27T58 27M-30 43Q-15 33 0 43T30 43" stroke="#177b83"/>
-  <path d="M-57-33q8-5 14 4q5-10 14-9"/>
+<rect width="960" height="408" rx="32" fill="url(#water)"/>
+<path fill="#fff" opacity=".55" d="M0 37Q125 5 245 41T481 38T731 37T960 34V0H0Z"/>
+<path fill="#a0dcd8" opacity=".42" d="M0 315Q128 295 228 330T530 328T760 319T960 300V376Q960 408 928 408H32Q0 408 0 376Z"/>
+<path d="M0 355C171 304 278 408 505 348S760 376 960 319V376Q960 408 928 408H32Q0 408 0 376Z" fill="#6cbcc4" opacity=".22"/>
+<path d="M87 120C203 0 333 196 463 115S748 21 876 126" fill="none" stroke="#509b9f" stroke-width="3" stroke-dasharray="5 10" stroke-linecap="round"/>
+<g fill="#fff" opacity=".94"><circle cx="164" cy="120" r="73"/><circle cx="480" cy="120" r="73"/><circle cx="796" cy="120" r="73"/></g>
+<g class="line" transform="translate(164 120)">
+ <rect x="-45" y="-28" width="72" height="70" rx="9" fill="#8ed3c5" transform="rotate(-12)"/>
+ <g transform="rotate(9)"><rect x="-30" y="-41" width="76" height="72" rx="7" fill="#fffcf5"/><circle cx="24" cy="-22" r="9" fill="#ffb467" stroke="none"/>
+ <path d="M-23 10L-5-11 9 2 20-6 39 11V16H-23Z" fill="#63bdad"/><path d="M-8 24H22" stroke-width="2"/></g>
 </g>
-<g class="ink" transform="translate(338 145) rotate(-9)">
-  <rect x="-43" y="-37" width="87" height="80" rx="10" fill="#fffaf0"/>
-  <path d="M-31-44h66q10 0 10 10M-27-16h33M-27 0h21M-27 16h14"/>
-  <path d="M14 17l3-16 38-44 12 11-39 44Z" fill="#ffad86"/><path d="M17 1l11 11"/>
+<g class="line" transform="translate(480 120)">
+ <path d="M3 43Q-10 1 17-37M-2 18L-28-6M2 9L32-3"/>
+ <path d="M-9 8Q-50 10-48-27Q-9-29-9 8Z" fill="#88d6b0"/>
+ <path d="M7 5Q19-33 51-17Q45 15 7 5Z" fill="#48b0a3"/>
+ <path d="M7-14Q-4-39 26-51Q37-26 7-14Z" fill="#ffca79"/>
+ <path d="M-32 43Q0 21 33 43" fill="#ffce88"/>
 </g>
-<g class="ink" transform="translate(559 145)">
-  <path d="M-43 22q-24-28 4-51q14-11 31-6q22-27 47-1q31-1 29 28q-2 27-29 27h-66Z" fill="#fff"/>
-  <circle cx="-27" cy="36" r="6" fill="#fff"/><circle cx="-45" cy="47" r="3"/>
-  <path d="M-19-8v7M-6-21v33M7-29v46M20-16v20M33-9v7" stroke="#27898b"/>
+<g transform="translate(796 120)" class="line">
+ <circle r="47" fill="#b4e3eb"/><circle r="37" fill="#fff"/>
+ <path d="M0-37V-31M37 0H31M0 37V31M-37 0H-31" stroke-width="3"/>
+ <path d="M24-24L9 9-24 24-9-9Z" fill="#ff9a70"/><path d="M-9-9L9 9-24 24Z" fill="#4a99ae"/><circle r="4" fill="#fff"/>
 </g>
-<g class="ink" transform="translate(775 145)">
-  <path d="M-64-24l20-18h83l20 18Z" fill="#80c7c0"/>
-  <path d="M-49-24v68M43-24v68M-63 44H61M-27 27h43M-21 27v16M10 27v16"/>
-  <circle cy="-6" r="19" fill="#fff"/><path d="M0-16v10l9 5"/>
-  <path d="M-73-5l-6 11M-66 17l-5 10M67 8l-5 10M73-22l-6 11" stroke="#3984a3"/>
+<g class="label"><text x="164" y="238">记忆</text><text x="480" y="238">成长性人格</text><text x="796" y="238">自主技能学习</text></g>
+<g class="detail">
+ <text x="164" y="278">记住在意的事</text><text x="164" y="309">也会淡忘一些细节</text>
+ <text x="480" y="278">经历慢慢影响喜好</text><text x="480" y="309">也影响她怎样表达</text>
+ <text x="796" y="278">自己挑一门本领</text><text x="796" y="309">试一试，再调整方法</text>
 </g>
-<g text-anchor="middle">
- <g class="label"><text x="120" y="262">生活</text><text x="338" y="262">自由工作台</text><text x="559" y="262">记忆</text><text x="775" y="262">再试一次</text></g>
- <g class="small"><text x="120" y="307">听浪花拍岸</text><text x="120" y="340">听风吹过礁石</text>
- <text x="338" y="307">只写声音</text><text x="338" y="340">试着写出海边</text>
- <text x="559" y="307">下次提笔时</text><text x="559" y="340">想起上次的写法</text>
- <text x="775" y="307">用雨声和汽笛</text><text x="775" y="340">写一座夜里的车站</text></g>
+<g class="line" transform="translate(262 363) scale(.8)">
+ <path d="M-35 0L-63-20Q-55 0-63 20Z" fill="#ffa573"/><path d="M-38 0Q-14-44 33-16Q54-2 33 14Q-6 42-38 0Z" fill="url(#fish)"/>
+ <path d="M-3 4Q-9 22-20 7" fill="#ffae70"/><circle cx="26" cy="-6" r="4" fill="#15374b" stroke="none"/><path d="M28 5Q34 10 40 4" stroke-width="3"/>
+ <circle cx="57" cy="-14" r="4" fill="white" stroke-width="2"/><circle cx="69" cy="-26" r="7" fill="white" stroke-width="2"/>
 </g>
+<text x="532" y="372" font-size="23" font-weight="bold">每一次尝试，也会成为新的经历。</text>
 </svg>

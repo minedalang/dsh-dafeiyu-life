@@ -92,3 +92,15 @@ test('next-version direction opens the future roadmap without a separate section
   assert.match(workflow,/不另设独立预告章节或顶部导航入口/);
   assert.match(roadmap,/以实际验收为准/);
 })
+
+test('用户首页先给市场入口，成长与技能学习不限定媒介或公开产出',()=>{
+ const intro=readme.split('## ✨')[0]
+ assert.match(intro,/DSHMarket 插件市场.*dsh-dafeiyu-life/)
+ assert.match(intro,/自主技能学习.*角色认知系统/)
+ assert.doesNotMatch(intro,/草图|画家/)
+ assert.match(readme,/任何感兴趣的技能/);assert.match(readme,/不会自动公开作品/)
+ const growth=readFileSync(new URL('../docs/architecture/assets/287-four-cores.svg',import.meta.url),'utf8')
+ for(const term of ['记忆','成长性人格','自主技能学习'])assert.ok(growth.includes(term))
+ const exercise=readFileSync(new URL('../docs/architecture/assets/life-learning-workbench-plan.svg',import.meta.url),'utf8')
+ assert.match(exercise,/自主学习示例/);assert.doesNotMatch(exercise,/<script|<foreignObject|<image|href="(?!#)/)
+})

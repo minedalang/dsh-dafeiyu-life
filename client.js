@@ -715,7 +715,9 @@ window.__ModuleLoader__.load({
       const [msg, setMsg] = React.useState('')
       const [manageError, setManageError] = React.useState('')
       const [manageBrowser,setManageBrowser] = React.useState(null)
-      const [browserAuthMode,setBrowserAuthMode] = React.useState('pairing-or-direct')
+      const [launchAuthMode,setBrowserAuthMode] = React.useState('')
+      // UI hints only. Actual opening always uses the current authenticated /open reply.
+      const browserAuthMode=launchAuthMode||st?.managementBrowserAuthMode||'pairing-or-direct'
       const [pairCode,setPairCode] = React.useState('')
       const [pairBusy,setPairBusy] = React.useState(false)
       const [pairResult,setPairResult] = React.useState('')
@@ -943,14 +945,19 @@ window.__ModuleLoader__.load({
           // Presentation-only marker: same-tab navigation needs a route back.
           const insideTarget=path+(safeTab?'&':'?')+'inside=1'+(safeAnchor?'#'+safeAnchor:'')
           if(desktop&&!inside){
-            const result=await jpost('/open',{what:'manage',tab:safeTab,anchor:safeAnchor,external:true,browserProbe:!browserAlreadyLoggedIn},controller.signal)
+            // Use exactly the regular launcher contract for the pace shortcut.
+            // A host need not echo a UI fragment to establish browser access.
+            const pace=safeTab==='life-agent'&&safeAnchor==='life-now-settings'
+            const launcherTarget=pace?'/api/bili-duty/manage':target
+            const result=await jpost('/open',{what:'manage',tab:pace?'':safeTab,anchor:pace?'':safeAnchor,external:true,browserProbe:!browserAlreadyLoggedIn},controller.signal)
             controller.signal.throwIfAborted()
             const external=new URL(result.url)
-            if(result.ok!==true||result.openIn!=='external-browser'||result.path!==target||!['http:','https:'].includes(external.protocol)||!['127.0.0.1','localhost','[::1]'].includes(external.hostname)||external.username||external.password||external.pathname+external.search+external.hash!==target.replace('/manage','/browser'))throw Error('未取得可信本机浏览器入口')
+            if(result.ok!==true||result.openIn!=='external-browser'||result.path!==launcherTarget||!['http:','https:'].includes(external.protocol)||!['127.0.0.1','localhost','[::1]'].includes(external.hostname)||external.username||external.password||external.pathname+external.search+external.hash!==launcherTarget.replace('/manage','/browser'))throw Error('未取得可信本机浏览器入口')
+            if(pace){external.searchParams.set('tab',safeTab);external.hash=safeAnchor}
             pairAbort.current?.abort();setPairCode('');setPairResult('');setManageBrowser({origin:external.origin,tab:safeTab,anchor:safeAnchor})
             const authMode=result.authMode||'pairing-or-direct'
             setBrowserAuthMode(authMode)
-            const nextSettingsNotice='请在 DSH NEXT → 设置 → 桌面设置 → 浏览器访问，启用本机浏览器访问后重试打开管理中心。若自动登录不可用，可使用宿主提供的本机登录链接登录后重试。无需八位配对码。'
+            const nextSettingsNotice='请在当前客户端的设置 → 桌面设置 → 浏览器访问，启用本机浏览器访问后重试打开管理中心。若自动登录不可用，可使用宿主提供的本机登录链接登录后重试。无需八位配对码。'
             if(browserAlreadyLoggedIn){
               openExternalManagementLink(new URL(target,external.origin).href)
               setManageNotice('已请求浏览器打开管理中心；访问是否成功由宿主认证决定。');return
@@ -1068,7 +1075,7 @@ window.__ModuleLoader__.load({
           }else window.location.assign(insideTarget)
         } catch (e) {
           const message = '打开管理中心失败：' + (controller.signal.aborted?'请求已取消或超时'+(launchEvidence?'（'+launchEvidence+'；未收到有效管理页面回执）':''):String(e?.message || e)) +
-            '。请在当前 DSH 内重新登录或重启；手机请检查配对，不要直接将电脑本机 DSH 端口暴露到公网。'
+            (tab==='life-agent'&&anchor==='life-now-settings'?'。可从已登录的 DSH 网页版打开管理中心，进入「鱼鱼正在做 → 生活节奏与整体方案」。本地模式进入「快速设置 → 选择整体生活方案」。':'。请在当前 DSH 内重新登录或重启；手机请检查配对，不要直接将电脑本机 DSH 端口暴露到公网。')
           setManageError(message);setBrowserAuthExpanded(true);say(message, 'warn')
         } finally {clearTimeout(timeout);manageOpenAbort.current=null;setManageOpening(false)}
       }
@@ -1085,10 +1092,10 @@ window.__ModuleLoader__.load({
           const external=new URL(result.url)
           if(result.ok!==true||result.openIn!=='external-browser'||result.path!=='/api/bili-duty/manage'||!['http:','https:'].includes(external.protocol)||!['127.0.0.1','localhost','[::1]'].includes(external.hostname)||external.username||external.password||external.pathname!=='/api/bili-duty/browser'||external.search||external.hash)throw Error('未取得可信本机浏览器入口')
           setBrowserAuthMode(result.authMode||'pairing-or-direct')
-          if(result.authMode==='desktop-settings'){await onOpenManage();return}
+          if(result.authMode==='desktop-settings'){await onOpenManage(manageBrowser?.tab||'',manageBrowser?.anchor||'');return}
           if(result.authMode==='host-launch'&&result.hostLoginAvailable!==false){
             const opened=await jpost('/open',{what:'manage',external:true,hostLogin:true})
-            if(opened?.ok!==true||opened.submitted!==true)throw Error(result.authMode==='desktop-settings'?'宿主官方浏览器登录未能启动，请检查 DSH NEXT 桌面设置中的浏览器访问是否开启':'宿主官方浏览器登录未能启动')
+            if(opened?.ok!==true||opened.submitted!==true)throw Error(result.authMode==='desktop-settings'?'宿主官方浏览器登录未能启动，请检查当前客户端桌面设置中的浏览器访问是否开启':'宿主官方浏览器登录未能启动')
             setManageNotice('已请求宿主打开官方登录链接，登录后请重新打开管理中心。');return
           }
           const login=new URL('/',external.origin)
@@ -1155,13 +1162,13 @@ window.__ModuleLoader__.load({
       }
       const browserRecovery=({statusPending=false}={})=>window.location?.protocol==='dsh-app:'&&window.location?.host==='app'?h('div',{'data-bd-browser-auth':'','aria-label':'管理中心浏览器授权'},
         statusPending?h('div',{'data-bd-row':''},h('button',{'data-bd-btn':'','data-primary':'',disabled:manageOpening,onClick:()=>onOpenManage()},manageOpening?'正在打开…':'在独立浏览器中打开管理中心 ↗')):null,
-        h('div',{'data-bd-note':'','data-bd-next-browser-guide':''},h('strong',{},'DSH NEXT 用户：首次打开管理中心前'),h('div',{},'1. 在 DSH NEXT 主窗口进入 设置 → 桌面设置 → 浏览器访问，开启本机浏览器访问（允许打开浏览器）。'),h('div',{},'2. 返回大肥鱼设置，点击「打开管理中心」，由宿主尝试自动登录。'),h('div',{},'3. 如自动登录失败，展开下方「浏览器授权与故障恢复」，打开 DSH 官方登录页后重试。NEXT 无需八位配对码。')),
+        browserAuthMode==='desktop-settings'?h('div',{'data-bd-note':'','data-bd-next-browser-guide':''},h('strong',{},'首次打开管理中心前'),h('div',{},'在设置 → 桌面设置 → 浏览器访问中开启本机浏览器访问，再点击「打开管理中心」。无需八位配对码。')):null,
         manageNotice?h('div',{'data-bd-note':'',role:'status'},manageNotice):null,
         pairResult?h('div',{'data-bd-msg':'','data-good':'',role:'status'},pairResult):null,
         manageError?h('div',{'data-bd-msg':'','data-warn':'',role:'alert'},manageError):null,
         h('button',{'data-bd-btn':'',type:'button','aria-expanded':browserAuthExpanded,onClick:()=>setBrowserAuthExpanded(v=>!v)},(browserAuthExpanded?'▾ ':'▸ ')+'浏览器授权与故障恢复'),
         h('div',{'data-bd-browser-recovery':'',hidden:!browserAuthExpanded},
-        h('div',{'data-bd-note':''},browserAuthMode==='desktop-settings'?'启用 DSH NEXT → 设置 → 桌面设置 → 浏览器访问后，点击打开管理中心即可尝试自动登录；若不可用，再使用宿主官方登录链接。':browserAuthMode==='host-launch'?'当前宿主支持官方启动链接，无需八位配对码。':browserAuthMode==='unavailable'?'当前宿主未提供配对接口，请检查宿主浏览器访问设置。':'浏览器无法直接访问时，可打开 DSH 官方登录页。仅当宿主提供「配对此设备」时才需要配对。已能访问的浏览器无需重复授权。'),
+        h('div',{'data-bd-note':''},browserAuthMode==='desktop-settings'?'在设置 → 桌面设置 → 浏览器访问中启用本机访问后，点击打开管理中心即可尝试自动登录；若不可用，再使用宿主官方登录链接。':browserAuthMode==='host-launch'?'当前宿主支持官方启动链接，无需八位配对码。':browserAuthMode==='unavailable'?'当前宿主未提供配对接口，请检查宿主浏览器访问设置。':'浏览器无法直接访问时，可打开 DSH 官方登录页。仅当宿主提供「配对此设备」时才需要配对。已能访问的浏览器无需重复授权。'),
         browserAuthMode==='unavailable'?null:h('div',{'data-bd-row':''},h('button',{'data-bd-btn':'',type:'button',disabled:manageOpening,onClick:onOpenBrowserLogin},'打开 DSH 官方登录页 ↗')),
         browserAuthMode==='pairing-or-direct'?h('div',{'data-bd-note':''},'看到八位配对码后，回到这里输入并批准（不用另一台设备）。'):null,
         browserAuthMode==='pairing-or-direct'?h('div',{'data-bd-row':''},h('input',{'data-bd-input':'','aria-label':'八位浏览器配对码',autoComplete:'off',spellCheck:false,value:pairCode,maxLength:16,placeholder:'如 ABCD EFGH',onChange:e=>{setPairCode(e.target.value);setPairResult('');setManageError('')}}),h('button',{'data-bd-btn':'','data-primary':'',disabled:pairBusy||!pairCode.trim(),onClick:approveBrowser},pairBusy?'正在核对…':'核对并批准浏览器登录')):null,
@@ -1562,7 +1569,7 @@ window.__ModuleLoader__.load({
             h('div',{'data-bd-note':''},'从以 B站探索为主，转向鱼鱼自己的生活与成长。原有 B站功能保留；无 B站模式也能关闭主动联系后自主生活。升级请先备份。自主学习默认关闭，新工作台预选取材来源和主会话权限，旧设置保留。'),
             h('div',{'data-bd-281-intro':''},
               h('span',null,'🌙 自主独处 · 无 B站模式关闭主动联系后，也能自己思考、休息或做感兴趣的事'),
-              h('span',null,'🎨 自主学习与创作（新增自由工作台） · 从生活里发现问题，自己选题，记录尝试，带着新问题继续学'),
+              h('span',null,'🧭 自主技能学习（新增自由工作台） · 练外语、学推理、画画，感兴趣的本领都可以自己选题练习'),
               h('span',null,'💭 鱼鱼的想法 · 留下感兴趣的问题或以后想做的事，继续思考、修改或放下'),
               h('span',null,'🧠 经历影响未来 · 将相关回忆和实际经历用于后续的自主思考与选择'),
               h('span',null,'🗃️ 更多经历 · 核心经历上限从 3,200 提高到 16,000 条，仍保留自然遗忘'),

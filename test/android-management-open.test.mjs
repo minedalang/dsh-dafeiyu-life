@@ -20,7 +20,7 @@ function browser({userAgent = 'Android', protocol = 'https:', fetchImpl, postImp
   const fetch = async (...args) => {requests.push(args); return fetchImpl?.(...args)}
   const jpost = async (...args) => {posts.push(args); return postImpl?.(...args)}
   const [openManage,openLogin] = runInNewContext(handlerSource + '\n;[onOpenManage,onOpenBrowserLogin]', {
-    window, fetch, jpost, URL, URLSearchParams, crypto:{randomUUID:()=>`rpc-${++nonce}`}, AbortController, AbortSignal, setTimeout:timerImpl, clearTimeout, manageOpenAbort:{current:null},setManageOpening(){},setManageNotice:v=>results.push(v),setBrowserAuthExpanded:v=>expanded.push(v),setManageBrowser() {}, setBrowserAuthMode(){}, setPairCode(){},setPairResult:v=>results.push(v),pairAbort:{current:null}, document:{body:{appendChild(){}},createElement(){return {click(){navigated.push(this.href)},remove(){}}}}, setManageError: text => errors.push(text), say() {},
+    window, fetch, jpost, URL, URLSearchParams, crypto:{randomUUID:()=>`rpc-${++nonce}`}, AbortController, AbortSignal, setTimeout:timerImpl, clearTimeout, manageOpenAbort:{current:null},setManageOpening(){},setManageNotice:v=>results.push(v),setBrowserAuthExpanded:v=>expanded.push(v),setManageBrowser() {}, setBrowserAuthMode(){}, setPairCode(){},setPairResult:v=>results.push(v),pairAbort:{current:null},manageBrowser:null, document:{body:{appendChild(){}},createElement(){return {click(){navigated.push(this.href)},remove(){}}}}, setManageError: text => errors.push(text), say() {},
   })
   return {openManage, openLogin, navigated, errors, posts, requests, results, expanded}
 }
@@ -477,7 +477,8 @@ test('fresh and established Desktop users render the same full native settings, 
   const h=(tag,props,...children)=>({tag,props,children})
   const react={createElement:h,useState:v=>[v,()=>{}],useRef:v=>({current:v}),useEffect(){}}
   const all=node=>node&&typeof node==='object'?[node,...(node.children||[]).flatMap(c=>Array.isArray(c)?c.flatMap(all):all(c))]:[]
-  for(const st of [null,{config:{},venvReady:false,onboarding:{welcomeCompleted:false}},{config:{},venvReady:true,onboarding:{welcomeCompleted:false}},{config:{},venvReady:true,onboarding:{welcomeCompleted:true}}]){
+  for(const mode of [undefined,'pairing-or-direct','host-launch','desktop-settings'])for(const st of [null,{config:{},venvReady:false,onboarding:{welcomeCompleted:false}},{config:{},venvReady:true,onboarding:{welcomeCompleted:false}},{config:{},venvReady:true,onboarding:{welcomeCompleted:true}}]){
+    if(st)st.managementBrowserAuthMode=mode
     // Execute real Panel using synthetic status, not a mock of the first-start branch.
     const src=source.replace('const [st, setSt, fails, maintenance, setMaintenance, statusAuthFailure] = useStatus(5000)','const [st, setSt, fails, maintenance, setMaintenance, statusAuthFailure] = [testStatus,()=>{},0,null,()=>{},""]').replace("    return {\n      inject: ['slots'],","    return {Panel,\n      inject: ['slots'],")
     const host={location:{protocol:'dsh-app:',host:'app'}};let panel
@@ -486,8 +487,14 @@ test('fresh and established Desktop users render the same full native settings, 
     if(!st){assert.equal(tree.props.role,'status');assert.match(text,/正在读取设置/);assert.doesNotMatch(text,/浏览器授权与故障恢复|在独立浏览器中打开管理中心/);continue}
     const auth=nodes.findIndex(n=>n.props?.['aria-label']==='管理中心浏览器授权')
     const authTree=nodes[auth];const guide=authTree?.children.find(n=>n?.props&&Object.hasOwn(n.props,'data-bd-next-browser-guide'));
-    assert.ok(guide,'NEXT prerequisite must be visible before opening management');assert.notEqual(guide.props.hidden,true);assert.match(JSON.stringify(guide),/设置 → 桌面设置 → 浏览器访问/);assert.match(JSON.stringify(guide),/开启本机浏览器访问/);assert.match(JSON.stringify(guide),/NEXT 无需八位配对码/);
-    assert.ok(auth>=0);assert.doesNotMatch(text,/在自己的浏览器中打开管理中心|通常无需手动登录/);assert.doesNotMatch(text,/当前 DSH 主人身份/);assert.match(text,/浏览器也能访问完整的 DSH 功能/);assert.match(text,/浏览器授权与故障恢复/);assert.ok(nodes.some(n=>n.props?.['aria-expanded']===false));assert.match(text,/打开 DSH 官方登录页/);assert.match(text,/八位浏览器配对码/);assert.match(text,/重新打开管理中心/);assert.doesNotMatch(text,/在 DSH 内打开管理中心/);assert.match(text,/不用另一台设备/);assert.doesNotMatch(text,/欢迎来到大肥鱼 · 首次配置/)
+    assert.doesNotMatch(text,/DSH NEXT 用户/)
+    if(mode==='desktop-settings'){
+      assert.ok(guide);assert.notEqual(guide.props.hidden,true);assert.match(JSON.stringify(guide),/设置 → 桌面设置 → 浏览器访问/);assert.match(JSON.stringify(guide),/开启本机浏览器访问/);assert.match(JSON.stringify(guide),/无需八位配对码/)
+    }else assert.equal(guide,undefined)
+    if(mode==='desktop-settings'||mode==='host-launch'){
+      assert.doesNotMatch(text,/八位浏览器配对码/);assert.match(text,/已通过宿主登录，打开管理中心/)
+    }else{assert.match(text,/八位浏览器配对码/);assert.match(text,/重新打开管理中心/);assert.match(text,/不用另一台设备/)}
+    assert.ok(auth>=0);assert.doesNotMatch(text,/在自己的浏览器中打开管理中心|通常无需手动登录/);assert.doesNotMatch(text,/当前 DSH 主人身份/);assert.match(text,/浏览器也能访问完整的 DSH 功能/);assert.match(text,/浏览器授权与故障恢复/);assert.ok(nodes.some(n=>n.props?.['aria-expanded']===false));assert.match(text,/打开 DSH 官方登录页/);assert.doesNotMatch(text,/在 DSH 内打开管理中心/);assert.doesNotMatch(text,/欢迎来到大肥鱼 · 首次配置/)
     if(st){const master=nodes.findIndex(n=>n.props?.label==='🐳 大肥鱼总开关');assert.ok(master>auth);assert.match(text,/账号与运行环境/);if(!st.onboarding.welcomeCompleted)assert.match(text,/首次使用：点击打开管理中心/)}
   }
   assert.match(source,/onOpenManage\(setupTab,setupAnchor\)/)
@@ -1072,4 +1079,34 @@ test('native settings preserves primary auth rejection through maintenance fallb
  const use=runInNewContext(hook+'\nuseStatus',{React,jget:async path=>{paths.push(path);if(path.startsWith('/status'))return recovered?{ok:true,config:{}}:rejected();throw Error('maintenance unavailable')},AbortController,setTimeout:()=>1,clearTimeout(){},setInterval:fn=>{tick=fn;return 2},clearInterval(){}})
  use(5000);await new Promise(r=>setImmediate(r));assert.deepEqual(paths,['/status?view=settings','/migration/status']);assert.match(state[3],/HTTP 401.*Cookie 请求头存在/);assert.equal(state[2],null)
  recovered=true;await tick();assert.equal(state[3],'');assert.equal(state[1],0);assert.equal(state[0].ok,true);cleanup()
+})
+
+test('生活节奏使用普通授权入口，仅在核验成功后附加固定页签和锚点',async()=>{
+ const html=()=>({ok:true,headers:{get:n=>n==='content-type'?'text/html':'1'}})
+ const root='http://127.0.0.1:8603',path='/api/bili-duty/manage',guide=root+'/api/bili-duty/browser'
+ const tab='life-agent',anchor='life-now-settings'
+ for(const authMode of ['host-launch','desktop-settings','pairing-or-direct']){
+  const direct=authMode==='pairing-or-direct'
+  const app=browser({protocol:'dsh-app:',fetchImpl:(url)=>url.includes('loginUrl')?{ok:false,status:404}:html(),postImpl:(_,body)=>{
+   if(body.hostLogin)return {ok:true,submitted:true}
+   if(body.probeId)return {ok:true,state:'ready-in-place'}
+   return {ok:true,openIn:'external-browser',path,url:guide,authMode,browserAccess:direct?'unknown':'needs-login',probeId:launchId,singleTab:true}
+  }})
+  await app.openManage(tab,anchor)
+  assert.equal(app.posts[0][1].tab,'');assert.equal(app.posts[0][1].anchor,'')
+  assert.equal(app.results.at(-1),'已打开大肥鱼管理中心。')
+  if(direct){
+   const dest=new URL(app.navigated[0]);assert.equal(dest.searchParams.get('tab'),tab);assert.equal(dest.hash,'#'+anchor)
+   assert.equal(dest.searchParams.get('probe'),launchId)
+  }else{
+   const sent=app.posts.filter(([,body])=>body.hostLogin)
+   assert.equal(sent.length,1);assert.equal(sent[0][1].tab,tab);assert.equal(sent[0][1].anchor,anchor)
+  }
+ }
+ for(const url of [guide+'?other=1',guide+'#life-now-settings','https://example.org/api/bili-duty/browser']){
+  const app=browser({protocol:'dsh-app:',fetchImpl:html,postImpl:()=>({ok:true,openIn:'external-browser',url,path})})
+  await app.openManage(tab,anchor);assert.deepEqual(app.navigated,[]);assert.match(app.errors.at(-1),/未取得可信本机浏览器入口.*快速设置/)
+ }
+ const web=browser({fetchImpl:html});await web.openManage(tab,anchor)
+ assert.deepEqual(web.navigated,[path+'?tab=life-agent&inside=1#life-now-settings']);assert.equal(web.posts.length,0)
 })

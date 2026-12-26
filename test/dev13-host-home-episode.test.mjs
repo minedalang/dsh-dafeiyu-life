@@ -4036,7 +4036,7 @@ test('continuous menu-free thinking commits actual thought and emotion, follows 
     return JSON.stringify({next:'think',current_thought:second,current_thought_from:ref})
    }
    if(calls===3){assert.ok(prompt.includes(second));return JSON.stringify({next:'think',keep_current_thought:true})}
-   assert.equal(calls,4);assert.ok(prompt.includes(second));return JSON.stringify({next:'rest'})
+   assert.equal(calls,4);assert.ok(prompt.includes(second));assert.match(prompt,/上次明确想留着它距今 0 分钟/);return JSON.stringify({next:'rest'})
   }
  },hostReply:()=>assert.fail('free rest cannot dispatch an action menu')})
  const result=await r.planner.tick()
@@ -4046,6 +4046,8 @@ test('continuous menu-free thinking commits actual thought and emotion, follows 
  const flow=traces.list().runs[0].thoughtFlow.events
  assert.ok(flow.some(x=>x.semanticInstantRef===ref))
  assert.ok(flow.some(x=>x.kind==='free-motivation'&&x.selection==='rest'))
+ assert.ok(flow.some(x=>x.kind==='instant-thought'&&x.reason==='focus-kept'))
+ assert.ok(flow.some(x=>x.kind==='instant-thought'&&x.reason==='focus-not-renewed'))
  assert.ok(flow.some(x=>x.kind==='free-private-feeling'&&x.code==='recorded'))
  assert.doesNotMatch(JSON.stringify(traces.list()),/自在地想起|风声为何/)
 }))
@@ -4288,6 +4290,7 @@ test('verified home experience can independently develop an earlier thought and 
    post++
    if(post===1){
     assert.ok(prompt.includes(first));assert.match(prompt,/刚才的真实经历可以自然改变/)
+    assert.match(prompt,/已有 1 步沿用而未重新表态/);assert.doesNotMatch(prompt,/上次明确想留着它/)
     const relation=prompt.match(/current_thought_from:"([a-f0-9]{16})"/)
     assert.ok(relation);firstRef=relation[1]
     assert.ok(prompt.includes(JSON.stringify({formedAt:new Date(T).toISOString(),elapsedMinutes:0})))
@@ -4303,6 +4306,7 @@ test('verified home experience can independently develop an earlier thought and 
  assert.equal(post,2);assert.deepEqual(r.calls,['home'])
  assert.equal(r.planner.inspectInstantThought().text,newThought)
  assert.equal(r.planner.inspectInstantThought().at,firstAt)
+ assert.equal(r.planner.inspectInstantThought().explicitKeep,true)
  const events=traces.list().runs[0].thoughtFlow.events
  assert.ok(events.some(e=>e.code==='experience-delivered'&&e.phase==='experience'&&e.state==='complete'))
  assert.ok(events.some(e=>e.kind==='instant-thought'&&e.semanticInstantRef===firstRef))

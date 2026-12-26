@@ -11308,7 +11308,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       if(platformReady())try { syncNotes() } catch (e) { /* 笔记失败不影响状态接口 */ }
       const settingsView=url.searchParams.get('view')==='settings'
       const result=await status({includePickedToday:!settingsView})
-      return sendJson(res,200,settingsView?{...result,managementEngineMode:mobileLocalManagementMode(req)}:result)
+      return sendJson(res,200,settingsView?{...result,managementEngineMode:mobileLocalManagementMode(req),managementBrowserAuthMode:managementBrowserAuthMode(ctx)}:result)
     }
     if (req.method === 'POST' && path === '/api/bili-duty/read-protection/end-observation') {
       if(!explicitManagementIntent(req)||!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||'')))

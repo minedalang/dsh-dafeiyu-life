@@ -559,7 +559,12 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  nowButton.listeners.click();
  // A current thought formed before the selected range remains identifiable,
  // but is never displayed as a newly generated historical event.
- buttons[0].listeners.click();ui.setThoughts(retained,{...instant,at:at(50)})
+ buttons[0].listeners.click()
+ for(const explicitKeep of [true,false]){
+   ui.setThoughts(retained,{...instant,receipt:'not-proposed-carried',explicitKeep})
+   assert.match(ids['life-panorama-instant-status'].textContent,explicitKeep?/主动保留原来的念头/:/未记录新的表态/)
+ }
+ ui.setThoughts(retained,{...instant,at:at(50)})
  assert.match(find('instant-current').attrs['aria-label'],/范围前形成/)
  hover('instant-current');assert.match(tip.textContent,/真实经历之后的即时念头/)
  const live=find('instant-current');chart.listeners.click({target:{closest:()=>live}});assert.equal(modal.open,true);assert.match(content.textContent,/当前即时想法/);assert.match(content.textContent,/真实经历之后的即时念头/)

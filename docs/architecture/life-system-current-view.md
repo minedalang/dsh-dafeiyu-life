@@ -5,6 +5,7 @@
 ## 一、系统全景
 
 ```mermaid
+%% 意愿层在既有候选和回执上区分主动不行动与输出不可用，技术失败不算自愿沉默。
 %% 统一自主关注：选片证据不生成新契机或搜索席位；原私域想法、真实回忆、探索回执和主人建议各自独立。
 %% 维护者批准：精确原 owner-chat 通知在同作用域连续 completed 混合轮次仅记录 processing:processed，不归属表达、送达或记忆；原额度、同源防重及其他未知冻结，不要求主人回复、不增人工解锁。原长驻 JS MCP 首页继续走原预约/共享读取预算，本地 home-round-limit 独立于适配器技术退避；不增调度或请求。
 %% 版本收口：current_thought_from 仅模型自愿引用实际当前匿名念头；semanticInstantRef 与 previousInstantRef 分离；原读取 actionRef 独立于后置认知失败；历史精确目标与唯一执行区间只读关联合格原回执，不造历史。
@@ -1790,6 +1791,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 ## 二、八类候选细目
 
 ```mermaid
+%% 主选择、续章、本地与独处只在已有私域上下文提供念头形成时间和沿用情况，无次数阈值，不据此准入。
 %% 统一自主关注：选片证据不生成新契机或搜索席位；原私域想法、真实回忆、探索回执和主人建议各自独立。
 %% 维护者批准：精确原 owner-chat 通知在同作用域连续 completed 混合轮次仅记录 processing:processed，不归属表达、送达或记忆；原额度、同源防重及其他未知冻结，不要求主人回复、不增人工解锁。原长驻 JS MCP 首页继续走原预约/共享读取预算，本地 home-round-limit 独立于适配器技术退避；不增调度或请求。
 %% 版本收口：current_thought_from 仅模型自愿引用实际当前匿名念头；semanticInstantRef 与 previousInstantRef 分离；原读取 actionRef 独立于后置认知失败；历史精确目标与唯一执行区间只读关联合格原回执，不造历史。
@@ -3121,6 +3123,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% 主动保留沿用原回执并标记 focus-kept，省略不推定兴趣。运行中计数不入重启快照，原形成时间、引用及长期记忆不变。
 %% 统一自主关注：选片证据不生成新契机或搜索席位；原私域想法、真实回忆、探索回执和主人建议各自独立。
 %% 维护者批准：精确原 owner-chat 通知在同作用域连续 completed 混合轮次仅记录 processing:processed，不归属表达、送达或记忆；原额度、同源防重及其他未知冻结，不要求主人回复、不增人工解锁。原长驻 JS MCP 首页继续走原预约/共享读取预算，本地 home-round-limit 独立于适配器技术退避；不增调度或请求。
 %% 版本收口：current_thought_from 仅模型自愿引用实际当前匿名念头；semanticInstantRef 与 previousInstantRef 分离；原读取 actionRef 独立于后置认知失败；历史精确目标与唯一执行区间只读关联合格原回执，不造历史。
@@ -4624,6 +4627,7 @@ scopedWatch134 --> outbox
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% 同一份观察再次出现不构成新经历。想法的接续由本人引用，选择与执行回执独立。
 %% 统一自主关注：选片证据不生成新契机或搜索席位；原私域想法、真实回忆、探索回执和主人建议各自独立。
 %% 维护者批准：精确原 owner-chat 通知在同作用域连续 completed 混合轮次仅记录 processing:processed，不归属表达、送达或记忆；原额度、同源防重及其他未知冻结，不要求主人回复、不增人工解锁。原长驻 JS MCP 首页继续走原预约/共享读取预算，本地 home-round-limit 独立于适配器技术退避；不增调度或请求。
 %% 版本收口：current_thought_from 仅模型自愿引用实际当前匿名念头；semanticInstantRef 与 previousInstantRef 分离；原读取 actionRef 独立于后置认知失败；历史精确目标与唯一执行区间只读关联合格原回执，不造历史。

@@ -3993,6 +3993,13 @@
       "newCheck": "assert.match(js,/plans:s=>localPlansAvailable\\(onboarding\\)\\?loadLocalLifePlans\\(undefined,s\\):Promise\\.all\\(\\[loadOwnerTodos\\(undefined,s\\),loadLifeOpportunities\\(undefined,s\\),renderInterests\\(s\\),refreshVisibleLifeThoughts\\(s\\)\\]\\)/)",
       "date": "2026-12-26",
       "reason": "计划页已增加兴趣和即时想法读取。保留本地分支、待办与来源的作用域检查，补齐现有的两个读取调用。"
+    },
+    {
+      "file": "android-management-open.test.mjs",
+      "oldCheck": "assert.ok(guide,'NEXT prerequisite must be visible before opening management')",
+      "newCheck": "if(mode==='desktop-settings'){\n      assert.ok(guide);assert.notEqual(guide.props.hidden,true)",
+      "date": "2026-12-26",
+      "reason": "桌面设置入口由宿主能力决定。保留首次开启引导，补齐普通客户端、配对和能力未知时不显示专属说明的检查。"
     }
   ]
 }
