@@ -28,13 +28,13 @@ test('不足两个不同 BV 的线索不会调用语义模型，关闭时不调�
   assert.equal(calls,0)
 })
 
-test('通用 Day 和栏目标题不能进入梗学习模型，但仍供主人查看线索',async()=>{
+test('通用 Day 和栏目标题不计入候选，旧证据仍保留且不进入模型',async()=>{
  const rows=[{id:1,bvid:'BV19SJi6VEj1',name:'Day 1',evidence_type:'标题',evidence:'【Day 1】...'},
   {id:2,bvid:'BV1ab2345678',name:'Day 1',evidence_type:'标题',evidence:'【Day 1】...'}]
  let calls=0
  const engine=createMemeLearning({getConfig:()=>({masterEnabled:true,memeMemoryEnabled:true}),read:async()=>({ok:true,rows,pending:2}),invokeModel:async()=>{calls++;return '{}'},commit:async()=>({ok:true})})
- const status=await engine.status();assert.equal(status.pendingTitleHints.length,1)
- assert.equal(status.pendingTitleHints[0].sources.length,2)
+ const status=await engine.status();assert.deepEqual(status.pendingTitleHints,[])
+ assert.equal(status.pending,0);assert.equal(rows.length,2)
  assert.equal((await engine.reflect({force:true})).skipped,'insufficient-cross-video-evidence')
  assert.equal(calls,0)
 })
@@ -137,10 +137,25 @@ test('network culture is inside cognition, preserves old sources and controls; a
  const elements=new Map(),writes=[],messages=[];let enabled=true,fail=false
  const $=id=>{if(!elements.has(id))elements.set(id,{checked:false,textContent:'',paused:false,addEventListener(_,cb){this.click=cb},classList:{toggle(_,value){elements.get(id).paused=value}}});return elements.get(id)}
  const request=async(path,body)=>{if(path==='/config'){writes.push(body.memeMemoryEnabled);enabled=body.memeMemoryEnabled;return {ok:true}}assert.equal(path,'/meme-learning');if(fail)throw Error('offline');return {enabled,pending:3,lastRunAt:0}}
- const {loadMemeLearning}=runInNewContext(badge+'\n'+js.slice(from,to)+'\n({loadMemeLearning})',{$,request,run:fn=>fn(),message:x=>messages.push(x),memeList:async()=>{}})
+ const {loadMemeLearning}=runInNewContext(badge+'\n'+js.slice(from,to)+'\n({loadMemeLearning})',{$,request,run:fn=>fn(),message:x=>messages.push(x),memeList:async()=>loadMemeLearning()})
  await loadMemeLearning();assert.equal($('meme-auto-enabled').checked,true);assert.match($('meme-learning-status').textContent,/梗学习已开启/);assert.match($('meme-reflection-status').textContent,/3 条/)
  $('meme-auto-enabled').checked=false;await $('meme-auto-save').click();assert.deepEqual(writes,[false]);assert.equal($('meme-learning-status').paused,true);assert.match($('meme-learning-status').textContent,/梗学习已关闭/);assert.match($('meme-reflection-status').textContent,/收集暂停/)
  fail=true;await assert.rejects($('meme-learning-refresh').click(),/offline/);assert.match($('meme-learning-status').textContent,/状态暂不可读取/);assert.doesNotMatch($('meme-reflection-status').textContent,/3 条/);assert.deepEqual(writes,[false])
  fail=false;enabled=true;await $('meme-learning-refresh').click();assert.equal($('meme-auto-enabled').checked,true);assert.equal($('meme-learning-status').paused,false);assert.match($('meme-reflection-status').textContent,/学习已开启/)
  assert.equal(messages.length,1)
+})
+
+test('整理先保证跨视频证据，热门词不挤掉后续候选；进度与实际提示一致',async()=>{
+ const rows=Array.from({length:41},(_,i)=>({...row(i+1,'BV'+String(i).padStart(10,'0'),i<36?'重复标题':i<39?'爷青回':'新词'),evidence_type:'标题'}))
+ rows[40].evidence_type='字幕'
+ let sent
+ const engine=createMemeLearning({getConfig:()=>({masterEnabled:true,memeMemoryEnabled:true}),read:async()=>({ok:true,rows}),
+   invokeModel:async prompt=>{sent=JSON.parse(prompt.split('\n').at(-1));return '{"entries":[]}'},commit:async()=>({ok:true})})
+ const stats=await engine.status()
+ assert.equal(stats.eligibleCount,3);assert.equal(stats.groupCount,3)
+ assert.deepEqual(stats.pendingTitleHints.map(x=>x.needed),[3,3,2])
+ await engine.reflect({force:true})
+ assert.equal(sent.length,35)
+ assert.equal(sent.filter(x=>x.name==='爷青回').length,3)
+ assert.equal(sent.filter(x=>x.name==='新词').length,2)
 })

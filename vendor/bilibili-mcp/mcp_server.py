@@ -2440,7 +2440,7 @@ async def bili_meme_remember(name: str, meaning: str, bvid: str, evidence: str,
 def _meme_observe(name,bvid,evidence,evidence_type='字幕'):
     nm=_meme_clean(name,48)
     if len(nm)<2:raise ValueError('概念名称至少两个字')
-    if _meme_is_generic_marker(nm):raise ValueError('标题序号或通用栏目标签不是梗名')
+    if _meme_is_generic_marker(nm) or re.fullmatch(r'day\s*\d{1,4}[.\-]\d{1,4}',nm,re.I):raise ValueError('标题序号或通用栏目标签不是梗名')
     bv=_valid_bv(bvid)
     ev=_meme_clean(evidence,180)
     source_type=evidence_type if evidence_type in ('字幕','评论','简介','标题','弹幕','其他文字','低清预览') else '其他文字'

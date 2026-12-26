@@ -111,6 +111,7 @@ import {portableDisasterPreview,queuePortableDisaster,readPortableDisasterJob,re
 import {registerMigrationMaintenance} from './lib/storage-migration-maintenance.mjs'
 import {createNotificationReceiveProtection} from './lib/notification-receive-protection.mjs'
 import {classifyPollFailure} from './lib/network-poll-backoff.mjs'
+import {feedbackLink} from './lib/feedback-form.mjs'
 import {managementOwnerStatus,managementAuthError,explicitManagementIntent,isGoLocalEngineRuntime,isMobileLocalEngineRuntime,mobileLocalManagementMode,renderMobileManagementPage,managementPath,managementBrowserUrl,managementBrowserAuthMode,managementHostLoginAvailable,managementPublicGuideAccess,launchManagementHostLogin,managementBrowserLanding,createManagementBrowserProbes,managementIndexHandoff} from './lib/management-host-auth.mjs'
 import {storageTargetSuggestions} from './lib/storage-platform.mjs'
 import {storageArchiveInventory} from './lib/storage-archive-inventory.mjs'
@@ -10532,7 +10533,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       visionPythonRuntime:(()=>{const r=visionPythonCache?.result;return {status:r?.ok?'healthy':r?'unhealthy':'unchecked',
         source:r?.source||'none',reason:r?.reason||'not_run',stage:r?.stage||''}})(),
       version: myVersion(),
-      pluginBuild:loadedPluginBuild,
+      pluginBuild:loadedPluginBuild,feedback:feedbackLink(loadedPluginBuild.version),
       // 2026-10-22：缺哪个 Python 包装不上，得能一眼看出来（出不了二维码 =09 缺 qrcode）
       missingDeps: (() => { try { return missingVenvDeps() } catch { return [] } })(),
       dmAutoReplyStatus: dmAutoreply.status(),
@@ -13489,7 +13490,7 @@ logger:{warn:m=>log('社交意图：'+m)}
 
     if(req.method==='GET' && path==='/api/bili-duty/onboarding/status'){
       refreshCfg()
-      return sendJson(res,200,{...firstStart.status(),sessionIntegration:sessionIntegration.status(),capabilities:sessionIntegration.capabilityStatus(),mainDependencyUpdate:mainDependencyUpdateStatus(),localMemoryReady:localMemoryReady(),platformReady:platformReady(),...localOwnerThoughtReadiness(),platformWorkbenchRevision:platformWorkbenchRevision(),memoryFoundationReady:memoryFoundation(),standaloneMemoryModelReady:standaloneMemoryModelReady(),memoryModelEnabled:cfg.mainSessionMemorySemanticEnabled===true,memoryModelReady:sessionMemoryCapabilityReady()})
+      return sendJson(res,200,{...firstStart.status(),feedback:feedbackLink(loadedPluginBuild.version),sessionIntegration:sessionIntegration.status(),capabilities:sessionIntegration.capabilityStatus(),mainDependencyUpdate:mainDependencyUpdateStatus(),localMemoryReady:localMemoryReady(),platformReady:platformReady(),...localOwnerThoughtReadiness(),platformWorkbenchRevision:platformWorkbenchRevision(),memoryFoundationReady:memoryFoundation(),standaloneMemoryModelReady:standaloneMemoryModelReady(),memoryModelEnabled:cfg.mainSessionMemorySemanticEnabled===true,memoryModelReady:sessionMemoryCapabilityReady()})
     }
     if(req.method==='GET' && path==='/api/bili-duty/onboarding/capabilities'){
       refreshCfg()

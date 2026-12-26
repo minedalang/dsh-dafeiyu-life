@@ -2517,6 +2517,53 @@ dialog[open]::backdrop{opacity:1}
 #panel-meme .toolbar>*{max-width:100%;min-width:0}
 @media(max-width:520px){.cognition-tabs{gap:6px}.cognition-tabs button{padding:8px}.cognition-grid .cognition-card{padding:13px}}
 @media(max-width:900px){#management-shell #panel-plans #life-plan-hub .life-plan-overview{grid-template-columns:repeat(2,minmax(0,1fr))}#panel-plans [data-life-plan-overview=thought]{grid-column:1/-1}}
+/* The notebook is scoped to the cognition tab. */
+#panel-meme{--book:var(--action);--wash:color-mix(in srgb,var(--book) 9%,var(--panel))}
+#panel-meme[data-shelf=works]{--book:#805334}
+#panel-meme[data-shelf=culture]{--book:#604797}
+@media(prefers-color-scheme:dark){
+ #panel-meme[data-shelf=works]{--book:#f4bd87}
+ #panel-meme[data-shelf=culture]{--book:#c7b5ff}
+}
+#panel-meme .book-head{position:relative;padding:22px clamp(16px,3vw,32px);border:1px solid var(--stroke);border-radius:22px;background:radial-gradient(circle at 94% 130%,transparent 0 72px,var(--wash) 73px 84px,transparent 85px 106px,var(--wash) 107px 120px,transparent 121px),linear-gradient(112deg,var(--wash),var(--panel) 85%);margin-bottom:16px}
+#panel-meme .book-head h2{font-size:clamp(22px,3vw,29px);letter-spacing:.04em;margin:0;color:var(--book)}
+#panel-meme .book-head p{margin:6px 0 18px;max-width:52ch;line-height:1.65}
+#panel-meme .cognition-tabs{margin:0;gap:6px}
+#panel-meme .cognition-tabs button{border-radius:14px;min-height:40px;padding:8px 15px}
+#panel-meme .cognition-tabs button[aria-pressed=true],#feedback-open{background:var(--book,var(--action));color:var(--panel);border-color:transparent}
+#cognition-refresh{margin-inline-start:auto}
+#panel-meme .cognition-finder{margin:12px 0}
+#panel-meme .cognition-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,318px),1fr));gap:18px}
+#panel-meme .cognition-card{margin:0;padding:18px;border:1px solid var(--stroke);border-radius:18px;background:var(--panel);box-shadow:0 6px 18px #12365709;line-height:1.65;min-width:0}
+#panel-meme .cognition-card h3{font-size:21px;line-height:1.35;letter-spacing:.02em}
+#panel-meme .cognition-kind{color:var(--book);background:var(--wash);border-radius:9px;padding:4px 9px;align-self:flex-start}
+#panel-meme .cognition-kind[data-level=check]{color:light-dark(#8a4e17,#ffc785);background:light-dark(#fff2dc,#4e392a)}
+#panel-meme .book-plate{margin:0;display:grid;gap:9px;text-align:center;background:var(--wash);border-radius:14px;padding:12px;justify-items:center}
+#panel-meme .book-plate :is(canvas,img){display:block;width:100%;max-height:214px;object-fit:contain;border-radius:10px}
+#panel-meme .book-plate>div{width:100%;min-width:0}
+#panel-meme .book-plate figcaption{font-size:13px;color:var(--muted)}
+#panel-meme .book-plate .toolbar{margin:0;justify-content:center}
+#panel-meme .book-plate .toolbar button{padding:5px 9px;min-height:34px}
+#panel-meme .book-note{background:var(--wash);border-inline-start:3px solid var(--book);padding:12px 14px;border-radius:0 10px 10px 0;white-space:pre-wrap}
+#panel-meme .book-stats{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+#panel-meme .book-stats span{background:var(--wash);color:var(--book);border-radius:10px;padding:9px 13px;font-weight:600}
+#panel-meme #meme-title-hints-list{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));margin-top:12px}
+#panel-meme #meme-title-hints-list details{padding:12px;border:1px solid var(--stroke);border-radius:12px;min-width:0;overflow-wrap:anywhere}
+#panel-meme .hint-ready{background:var(--wash)}
+#panel-meme summary,.fish-feedback summary{cursor:pointer;font-weight:600}
+#panel-meme .book-track{height:5px;border-radius:4px;background:var(--stroke);margin-top:9px;overflow:hidden}
+#panel-meme .book-track span{display:block;height:100%;background:var(--book)}
+#panel-meme .cognition-card a,.fish-feedback a{color:var(--book,var(--action));overflow-wrap:anywhere}
+#panel-meme .cognition-card .toolbar{margin:0}
+#panel-meme .book-learning,.fish-feedback{margin:0 0 14px;padding:16px;border-radius:16px}
+#feedback-open{border-radius:10px;padding:9px 14px;text-decoration:none}
+@media(max-width:550px){
+ #panel-meme .cognition-tabs{display:grid;grid-template-columns:1fr 1fr}
+ #panel-meme .cognition-tabs button{margin:0;padding:7px 4px;width:100%}
+ #panel-meme .cognition-card{padding:14px}
+ #panel-meme .book-head{padding:15px}
+ #panel-meme .cognition-finder input{flex-basis:100%}
+}
 </style>
 </head>
 <body><main class="wrap" id="management-shell" data-platform="checking" data-platform-ready="false">
@@ -3937,6 +3984,11 @@ dialog[open]::backdrop{opacity:1}
 </div>
 </section>
 <section id="panel-reports" hidden>
+<details class="card fish-feedback"><summary>问题反馈与建议</summary>
+<p id="feedback-preview">打开飞书表单，核对后自行提交。</p>
+<p class="muted">不会自动上传日志。请在文本框写明现象和复现步骤，在单选题选择类型。附件请先检查隐私。</p>
+<div class="toolbar"><a id="feedback-open" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" href="https://vcnbh20kvei6.feishu.cn/share/base/form/shrcn1EWomrvBYyBNHubwKJDIBb">打开飞书表单 ↗</a>
+<a target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" href="https://vcnbh20kvei6.feishu.cn/share/base/form/shrcn1EWomrvBYyBNHubwKJDIBb">不带环境信息打开 ↗</a></div></details>
 <div id="plugin-status" data-paused="false">
   <div class="ps-hero"><div><h2>系统状态与日志</h2><p class="ps-sub">看见鱼鱼正在做什么，也知道它为什么停下来。</p><p id="plugin-sampled" class="ps-sub" role="status">等待本机状态采样</p><p id="plugin-build" class="ps-sub" style="overflow-wrap:anywhere">启动源码标识尚未读取</p></div><div class="toolbar"><button id="plugin-motion" type="button" aria-pressed="false">暂停动画</button><button id="plugin-refresh" type="button">更新状态</button></div></div>
   <div class="ps-grid"><div class="ps-card"><h3>资源水位 <small class="ps-sub">· 整机采样</small></h3><div class="ps-meter-grid">
@@ -4178,13 +4230,14 @@ POST   /api/bili-duty/pet-bridge/v1/world/observations   # 面向未来 3D 世�
 </section>
 
 <section id="panel-meme" hidden>
-<div class="feature-intro"><div><h2>📚 鱼鱼的认知</h2></div></div>
+<header class="book-head"><h2>鱼鱼的认知</h2><p id="book-subtitle"></p>
 <div class="toolbar cognition-tabs" role="group" aria-label="认知分类">
 <button type="button" data-cognition-view="roles" data-view-only aria-pressed="true">角色档案</button>
 <button type="button" data-cognition-view="works" data-view-only aria-pressed="false">作品与知识</button>
 <button type="button" data-cognition-view="culture" data-view-only aria-pressed="false" id="cognition-culture-tab">网络文化</button>
 <button type="button" id="cognition-refresh" data-view-only>刷新</button>
 </div>
+</header>
 <div id="cognition-study">
 <div class="cognition-finder">
   <input id="cognition-search" type="search" data-view-only aria-label="查找认识" maxlength="64" placeholder="搜索角色、别名、版本、特征或课题" autocomplete="off">
@@ -4195,16 +4248,26 @@ POST   /api/bili-duty/pet-bridge/v1/world/observations   # 面向未来 3D 世�
 <div id="cognition-cards" class="cognition-grid" aria-live="polite"></div>
 <button type="button" data-view-only id="cognition-more" hidden>更多文字认识</button>
 </div>
-<div id="cognition-culture" hidden><div class="feature-intro"><div><span class="live-badge" id="meme-learning-status">● 等待读取梗学习设置</span></div></div><div class="toolbar"><input id="meme-search" type="search" maxlength="64" aria-label="搜索网络文化" data-view-only placeholder="搜索名称、别名、解释"><button id="meme-find" data-view-only>搜索</button></div><p class="muted" id="meme-stats">自动形成的梗知识需要跨视频证据；通用标题只作待核实线索，不会自动入库。随时可编辑或删除错误记录。</p><details id="meme-title-hints" class="card" style="margin:12px 0" hidden><summary><strong>待核实标题线索</strong> <span class="help-tip" title="例如 Day 1、经验开源仅是标题前缀，不会进入 AI 梗学习或变成梗知识；这里保留原 BV 供核对。">?</span> <span id="meme-title-hints-count" class="muted"></span></summary><p class="muted">这些只是真实标题线索，不代表已看过视频或形成了梗知识。</p><div id="meme-title-hints-list" class="records"></div></details><div class="grid" id="meme-list"></div>
-<div class="toolbar" id="culture-pager" hidden><button type="button" id="culture-prev" data-view-only>上一页</button><span id="culture-page" role="status"></span><button type="button" id="culture-next" data-view-only>下一页</button></div>
-<details class="card" style="margin-top:14px"><summary><strong>高级 · 认知线索与学习设置</strong></summary><h3>网络文化学习</h3><aside id="meme-transition-note" class="settings-section" style="margin:10px 0 14px"><h4>网络文化认知</h4><p class="muted">旧知识、来源和待核实标题仍保留。按需核对释义和误认，真实证据不足时保留疑问。</p></aside><label class="checkline"><input role="switch" class="ui-toggle" id="meme-auto-enabled" type="checkbox">启用梗知识检索、刷视频收集线索和跨视频反思</label><div class="toolbar"><button id="meme-auto-save" class="primary">保存学习开关</button></div></details><details class="card" style="margin-bottom:14px"><summary><strong>补充或纠正认知</strong></summary><h3>手动补充网络文化知识</h3><p class="muted">你手动保存后直接获批、可以被 AI 搜到；但“是否已批准”和“释义是否有证据”是两件事。没有可靠证据的梗会保留为待核实线索。</p>
-<div class="fields"><div><label for="meme-new-name">名称</label><input id="meme-new-name" maxlength="48" placeholder="例如 某个新梗"></div><div><label for="meme-new-aliases">别名（可选）</label><input id="meme-new-aliases" maxlength="140"></div>
-<div><label for="meme-new-kind">知识类别</label><select id="meme-new-kind"><option>梗</option><option>角色</option><option>人物</option><option>系列</option><option>其他</option></select></div><div><label for="meme-new-confidence">释义证据</label><select id="meme-new-confidence"><option value="待核实">待核实 · 只有线索</option><option value="有文字依据">有文字依据 · 已核对</option></select><small class="field-help">“待核实”仍可作为理解线索，但大肥鱼不能当成确定事实；“有文字依据”表示你核对过可靠的字幕、评论或来源。此选项不代替“批准使用”。</small></div></div>
-<label for="meme-new-meaning">释义（须由主人自行核对）</label><textarea id="meme-new-meaning" maxlength="220" placeholder="描述它是什么意思、适合什么语境"></textarea><div class="toolbar"><button id="meme-new-save" class="primary">新增并启用</button></div></details>
-<details class="card" style="margin:13px 0"><summary>查看跨视频学习进度</summary>
+<div id="cognition-culture" hidden>
+<div class="cognition-finder"><input id="meme-search" type="search" maxlength="64" aria-label="搜索网络文化" data-view-only placeholder="搜索知识与候选词"><button id="meme-find" data-view-only>搜索</button></div>
+<div class="book-learning card">
+<span class="live-badge" id="meme-learning-status">● 等待读取梗学习设置</span>
+<div id="culture-progress" class="book-stats" role="status"></div>
+<p class="muted">选中视频 → 提取标题里的词 → 跨视频核对 → AI 整理释义。只有标题需 3 个视频，有正文依据需 2 个。</p>
+<details id="meme-title-hints" hidden><summary>核对候选词 <span id="meme-title-hints-count" class="muted"></span></summary>
+<div id="meme-title-hints-list"></div><button id="hint-more" data-cognition-read data-view-only hidden>查看更多候选词</button></details>
+<details class="card" style="margin:13px 0"><summary>学习依据与手动整理</summary>
 <p class="muted">大肥鱼先在不同视频里积累真实线索，再由 AI 综合判断它是角色、二创系列、圈内称呼还是具体梗。仅有标题线索时至少需要三个不同 BV；存在字幕、评论等正文证据时至少需要两个不同 BV。满足数量不代表一定入库，仍须经 AI 判断与原证据核验；新知识以「待核实」等级保存，不需要人工批准。当前原生自动收集以已确认的视频标题为主，完整字幕、评论及画面梗观察尚未接通。</p>
 <div class="toolbar"><button id="meme-learning-run" class="primary">现在整理跨视频线索</button><button id="meme-learning-refresh">刷新线索进度</button></div>
 <p id="meme-reflection-status" class="muted">等待读取</p></details>
+</div>
+<h3>文化知识</h3><p class="muted" id="meme-stats"></p><div class="cognition-grid" id="meme-list"></div>
+<div class="toolbar" id="culture-pager" hidden><button type="button" id="culture-prev" data-view-only>上一页</button><span id="culture-page" role="status"></span><button type="button" id="culture-next" data-view-only>下一页</button></div>
+<details class="card" style="margin-top:14px"><summary><strong>高级 · 认知线索与学习设置</strong></summary><h3>网络文化学习</h3><aside id="meme-transition-note" class="settings-section" style="margin:10px 0 14px"><h4>网络文化认知</h4><p class="muted">旧知识、来源和待核实标题仍保留在本机。通用期号不参与学习或候选计数。</p></aside><label class="checkline"><input role="switch" class="ui-toggle" id="meme-auto-enabled" type="checkbox">启用梗知识检索、刷视频收集线索和跨视频反思</label><div class="toolbar"><button id="meme-auto-save" class="primary">保存学习开关</button></div></details><details class="card" style="margin-bottom:14px"><summary><strong>补充或纠正认知</strong></summary><h3>手动补充网络文化知识</h3><p class="muted">你手动保存后直接获批、可以被 AI 搜到；但“是否已批准”和“释义是否有证据”是两件事。没有可靠证据的梗会保留为待核实线索。</p>
+<div class="fields"><div><label for="meme-new-name">名称</label><input id="meme-new-name" maxlength="48" placeholder="例如 某个新梗"></div><div><label for="meme-new-aliases">别名（可选）</label><input id="meme-new-aliases" maxlength="140"></div>
+<div><label for="meme-new-kind">知识类别</label><select id="meme-new-kind"><option>梗</option><option>角色</option><option>人物</option><option>系列</option><option>其他</option></select></div><div><label for="meme-new-confidence">释义证据</label><select id="meme-new-confidence"><option value="待核实">待核实 · 只有线索</option><option value="有文字依据">有文字依据 · 已核对</option></select><small class="field-help">“待核实”仍可作为理解线索，但大肥鱼不能当成确定事实；“有文字依据”表示你核对过可靠的字幕、评论或来源。此选项不代替“批准使用”。</small></div></div>
+<label for="meme-new-meaning">释义（须由主人自行核对）</label><textarea id="meme-new-meaning" maxlength="220" placeholder="描述它是什么意思、适合什么语境"></textarea><div class="toolbar"><button id="meme-new-save" class="primary">新增并启用</button></div></details>
+
 </div></section>
 <section id="panel-stickers" hidden>
 <div class="feature-intro"><div><h2>🖼️ 表达素材库</h2><p class="muted">鱼鱼可以在自主学习中，从自己刚遇见或已留存的公开分镜挑选表情素材，即使没有学习课题也可以。收录只保存本机图片，发送仍需原有权限。新增素材自动进入检索，无需维护规则。</p></div></div>

@@ -84,3 +84,69 @@ test('文化查询在服务端分页，先前的慢查询不能覆盖新搜索�
  pending[4].resolve({entries:[entry('星星丙')],matched:1});await final
  assert.equal(root.children.length,0)
 })
+
+test('档案只在可见时读取本机主图，按分格局部裁剪，视角可切换；失效回包不渲染',async()=>{
+ const r=rig(false),row=r.data.study.projects[0],seen=[],draws=[],calls=[]
+ row.frames[0].grid=[2,2];row.anchorCell=4;row.anchorRegion=[100,200,900,800]
+ row.frames.push({hash:'another',bvid:'BV1234567890',portrait:{features:'背面'}})
+ r.data.cognition={count:1,profiles:[{id:1}]}
+ r.context.IntersectionObserver=class{
+   constructor(cb){this.cb=cb}
+   observe(target){seen.push(()=>this.cb([{target,isIntersecting:true}],this))}
+   unobserve(){} disconnect(){}
+ }
+ const node=r.context.node
+ r.context.node=(tag,...args)=>{
+   const n=node(tag,...args)
+   if(tag==='img')Object.assign(n,{naturalWidth:1000,naturalHeight:600,decode:async()=>{}})
+   if(tag==='canvas')n.getContext=()=>({drawImage:(_, ...xy)=>draws.push(xy)})
+   return n
+ }
+ let wrong=false
+ r.context.request=async(path,body)=>{
+   if(!body)return r.data
+   assert.equal(path,'/local-workbench');assert.equal(body.op,'studyImage')
+   assert.equal(body.localLifePlansRevision,'a');assert.equal(body.revision,2)
+   calls.push(body.frame);return {localLifePlansRevision:'a',revision:wrong?3:2,jpeg:'fixture'}
+ }
+ await r.ui.load();assert.equal(calls.length,0);seen[0]();await new Promise(resolve=>setImmediate(resolve))
+ assert.deepEqual(draws[0].slice(0,4),[550,360,400,180])
+ const plate=r.$('cognition-cards').children[0].children[0]
+ assert.match(r.flat(plate).join(' '),/已确认主参考/)
+ await plate.children.at(-1).children[1].listeners.click()
+ assert.deepEqual(calls,[1,2]);assert.match(r.flat(plate).join(' '),/补充视角/)
+ wrong=true;await plate.children.at(-1).children[0].listeners.click()
+ assert.equal(draws.length,2);assert.match(r.flat(plate).join(' '),/暂不可用/)
+ r.ui.render();r.ui.clear();seen.at(-1)();assert.equal(calls.length,3)
+})
+test('只读手机端不为档案预览自动发出 POST；作品正文支持搜索',async()=>{
+ const r=rig(false)
+ r.context.mobileViewOnly=true
+ r.context.IntersectionObserver=class{constructor(){assert.fail('should not read media')}}
+ await r.ui.load()
+ assert.match(r.flat(r.$('cognition-cards')).join(' '),/电脑端查看/)
+ r.data.study.projects[0].artifact.body='海边的蓝脚印'
+ r.ui.view('works');r.$('cognition-search').value='脚印';r.ui.render()
+ assert.match(r.flat(r.$('cognition-cards')).join(' '),/猫画稿/)
+ assert.equal(r.requests.length,1)
+})
+
+test('文化候选按名称搜索、展开来源与翻页，切换身份后旧翻页操作失效',async()=>{
+ const r=rig(true),items=Array.from({length:14},(_,i)=>({
+   name:'候选'+i,distinct:1,needed:3,ready:false,sources:[{bvid:'BV1N6xL6HEsz',evidence:'公开标题',evidence_type:'标题'}]
+ }))
+ const base=r.context.node
+ const scope={...r.context,cognitionView:'culture',cognitionEpoch:2,cognitionScope:()=>true,badge(){},setLearningState(){},
+   node:(...a)=>Object.assign(base(...a),{style:{}}),loadMemeLearning:async()=>({enabled:true,groupCount:14,eligibleCount:0,pending:14,pendingTitleHints:items}),
+   request:async()=>({entries:[],counts:{},matched:0})}
+ r.$('meme-list').append=()=>{}
+ const list=vm.runInNewContext(src.slice(src.indexOf('  let cultureOffset='),src.indexOf('  const editMeme='))+'\nmemeList',scope)
+ await list()
+ const body=r.$('meme-title-hints-list'),more=r.$('hint-more')
+ assert.equal(body.children.length,12);assert.equal(more.hidden,false)
+ assert.match(r.flat(body).join(' '),/还差 2 个.*公开标题/)
+ more.onclick();assert.equal(body.children.length,14);assert.equal(more.hidden,true)
+ await list();r.context.identity='changed';more.onclick();assert.equal(body.children.length,12)
+ r.$('meme-search').value='候选13';await list()
+ assert.equal(body.children.length,1);assert.equal(r.$('meme-title-hints').open,true)
+})

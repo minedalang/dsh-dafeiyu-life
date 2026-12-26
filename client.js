@@ -1833,6 +1833,9 @@ window.__ModuleLoader__.load({
             h('p', null, '这不是一个只会发评论的机器人，而是一套让“大肥鱼”在 DSH 里持续生活的系统：后台出去看 B站，主 Session 作为她的家，重要经历、主人相处、朋友关系、梗和互动结果都能长期留下。'),
             h('p', {'data-bd-about-meta':''}, '项目包名：dsh-dafeiyu-life · 当前版本：v' + (st.version || '?') + '。B站只是她目前最完整的一块“生活场景”，不是整个项目的边界。'),
             h('div', {'data-bd-about-actions':''},
+              st.feedback?.href && st.feedback.href.startsWith('https://vcnbh20kvei6.feishu.cn/share/base/form/shrcn1EWomrvBYyBNHubwKJDIBb?') ?
+                h('details',{},h('summary',{},'问题反馈'),h('p',{},'打开飞书时预填 '+st.feedback.preview+'。不上传日志，请在网页填写并提交。'),
+                  h('a',{'data-bd-btn':'',href:st.feedback.href,target:'_blank',rel:'noopener noreferrer',referrerpolicy:'no-referrer'},'打开反馈表单 ↗')) : null,
               h('a', { 'data-bd-btn':'', href:'https://github.com/minedalang/dsh-dafeiyu-life', target:'_blank', rel:'noopener noreferrer' }, '项目仓库 ↗'),
               h('a', { 'data-bd-btn':'', href:'https://github.com/minedalang/dsh-dafeiyu-life/blob/main/THIRD_PARTY_NOTICES.md', target:'_blank', rel:'noopener noreferrer' }, '第三方声明 ↗'))),
           h('div', {'data-bd-about-author':''},

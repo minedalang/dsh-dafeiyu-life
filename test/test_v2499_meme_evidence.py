@@ -1,4 +1,4 @@
-import pathlib,sys,tempfile,unittest,subprocess,json
+import sqlite3,pathlib,sys,tempfile,unittest,subprocess,json
 
 SCRIPT=pathlib.Path(__file__).resolve().parents[1]/'lib'/'meme-learning-admin.py'
 
@@ -24,14 +24,29 @@ class V2499MemeEvidence(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             home=pathlib.Path(folder)
             data={'videos':[{'bvid':'BV19SJi6VEj1','title':'【Day 1】主人断我粮'}, {'bvid':'BV1ab2345678','title':'【Day 1】自述'}, {'bvid':'BV1cd2345678','title':'【经验开源】教程'}]}
+            data['videos'].extend([{'bvid':'BV1r2HF64Emh','title':'【Day 4.5】观察'},{'bvid':'BV1jgx16WEXs','title':'【Day 10-3】观察'}])
             result=call(home,'observe',data)
-            self.assertEqual(result['added'],3)
-            rows=call(home,'list')['rows']
-            self.assertEqual(len(rows),3)
-            ids=[x['id'] for x in rows if x['name']=='Day 1']
-            committed=call(home,'commit',{'entries':[{'name':'Day 1','kind':'系列','meaning':'仅有同样的序号标题，没有证据证明相同系列','observation_ids':ids}]})
+            self.assertEqual(result['added'],0)
+            self.assertEqual(call(home,'list')['rows'],[])
+            db=home/'meme-memory.sqlite3'
+            with sqlite3.connect(db) as c:
+                c.executemany("INSERT INTO meme_observations(name,bvid,evidence,evidence_type,created_at) VALUES(?,?,?,'标题','2026-01-01')",
+                    [('Day 1',f'BV{i:010d}','【Day 1】普通标题') for i in range(299)]+[('Day9','BV1N6xL6HEsz','【Day9】人类观察日志：一碰到旧东西就刷"爷青回"')])
+            self.assertEqual(call(home,'list')['pending'],0)
+            committed=call(home,'commit',{'entries':[{'name':'Day 1','kind':'系列','meaning':'仅有同样的序号标题，没有证据证明相同系列','observation_ids':[1,2,3]}]})
             self.assertEqual(committed['created'],0)
-            self.assertEqual(call(home,'list')['pending'],3)
+            with sqlite3.connect(db) as c:
+                self.assertEqual(c.execute("SELECT count(*) FROM meme_observations WHERE status='pending'").fetchone()[0],300)
+            result=call(home,'observe',{'videos':[{'bvid':'BV1eqx56eEiX','title':'【Day4】账上265块4'}, {'bvid':'BV12AxM6YEEE','title':'【Day8】人类观察【AI全民制作人】'}]})
+            self.assertEqual((result['added'],result['recovered']),(1,1))
+            self.assertEqual({r['name'] for r in call(home,'list')['rows']},{'爷青回','AI全民制作人'})
+            self.assertEqual(call(home,'observe',data)['recovered'],0)
+            with sqlite3.connect(db) as c:
+                self.assertEqual(c.execute("SELECT count(*) FROM meme_observations WHERE status='ignored-title'").fetchone()[0],300)
+    def test_straight_quotes_without_marker(self):
+        with tempfile.TemporaryDirectory() as home:
+            call(home,'observe',{'videos':[{'bvid':'BV1N6xL6HEsz','title':'【Day9】一碰到旧东西就刷"爷青回"'}]})
+            self.assertEqual([r['name'] for r in call(home,'list')['rows']],['爷青回'])
     def test_two_title_only_videos_are_insufficient(self):
         with tempfile.TemporaryDirectory() as folder:
             home=pathlib.Path(folder)
@@ -45,7 +60,7 @@ class V2499MemeEvidence(unittest.TestCase):
             self.assertEqual(result['added'],0)
     def test_cross_video_evidence_after_first_80_rows_can_be_reviewed(self):
         with tempfile.TemporaryDirectory() as folder:
-            videos=[{'bvid':f'BV{i:010d}','title':f'【Day {i+1}】旧观察'} for i in range(81)]
+            videos=[{'bvid':f'BV{i:010d}','title':f'【旧观察词{i+1}】旧观察'} for i in range(81)]
             videos.extend({'bvid':f'BV{i:010d}','title':'【柠檬兔】不同作品标题'} for i in range(81,84))
             for i in range(0,len(videos),15):
                 call(folder,'observe',{'videos':videos[i:i+15]})

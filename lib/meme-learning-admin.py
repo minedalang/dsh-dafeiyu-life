@@ -7,7 +7,7 @@ from pathlib import Path
 # These are tentative names, NOT explanations, characters, mood or visual identifications.
 STOP={'最新','完整版','合集','原创','搞笑','视频','推荐','剪辑','高能','必看','日常','体验','官方','直播','测试','介绍','挑战','投稿','翻唱','音乐','游戏','更新','教程','番剧'}
 BV=re.compile(r'^BV[0-9A-Za-z]{10}$')
-GENERIC_MARKER=re.compile(r'^(?:day\s*\d{1,4}|第[0-9零〇一二三四五六七八九十百]+天|第[0-9零〇一二三四五六七八九十百]+期|经验开源|经验分享|教程合集|资源分享|作品展示)$',re.I)
+GENERIC_MARKER=re.compile(r'^(?:day\s*\d{1,4}(?:[.\-]\d{1,4})?|第[0-9零〇一二三四五六七八九十百]+天|第[0-9零〇一二三四五六七八九十百]+期|经验开源|经验分享|教程合集|资源分享|作品展示)$',re.I)
 STRONG_BODY_EVIDENCE={'字幕','评论','弹幕','简介','其他文字'}
 def generic_marker(name):return bool(GENERIC_MARKER.fullmatch(str(name or '').strip()))
 
@@ -16,11 +16,11 @@ def title_candidates(title):
     if not isinstance(title,str): return []
     if re.search(r'https?://|(?:cookie|token|password|sessdata|secret)',title,re.I):return []
     title=re.sub(r'[\x00-\x1f\x7f-\x9f]',' ',title)[:160]
-    parts=re.findall(r'#([^#\n]{2,24})#|[《「“]([^》」”]{2,24})[》」”]|【([^】]{2,24})】',title)
+    parts=re.findall(r'#([^#\n]{2,24})#|[《「“]([^》」”]{2,24})[》」”]|【([^】]{2,24})】|"([^"\n]{2,24})"',title)
     names=[]
     for choices in parts:
         name=next((x for x in choices if x),'').strip(' #~!！,，.。 ')
-        if len(name)<2 or name in STOP or len(name)>24:continue
+        if len(name)<2 or name in STOP or generic_marker(name) or len(name)>24:continue
         if not re.search(r'[\u4e00-\u9fffA-Za-z]',name):continue
         if re.search(r'https?://|(?:cookie|token|password|sessdata|secret)',name,re.I):continue
         if name not in names:names.append(name)
@@ -39,12 +39,30 @@ def init_db(con):
             evidence TEXT NOT NULL,evidence_type TEXT NOT NULL,created_at TEXT NOT NULL,
             status TEXT NOT NULL DEFAULT 'pending',UNIQUE(name,bvid))''')
 
+def pending_rows(con):
+    # Project old databases without changing a single row on a status read.
+    rows=[]
+    for r in con.execute("SELECT * FROM meme_observations WHERE status='pending' ORDER BY id"):
+        if r['evidence_type']=='标题' and generic_marker(r['name']):continue
+        rows.append(dict(r))
+        if len(rows)==300:break
+    return rows
+
+def archive_markers(con):
+    # Only run inside an authorized observation transaction. Preserve source,
+    # id and observation time. Reuse literal quotations, never infer meanings.
+    old=con.execute("SELECT * FROM meme_observations WHERE status='pending' AND evidence_type='标题' ORDER BY id").fetchall()
+    markers=[r for r in old if generic_marker(r['name'])]
+    con.executemany("UPDATE meme_observations SET status='ignored-title' WHERE id=?",[(r['id'],) for r in markers])
+    return markers
+
 def observe(con,payload):
     videos=payload.get('videos') if isinstance(payload,dict) else None
     if not isinstance(videos,list):return {'ok':False,'error':'invalid videos'}
     added=0
     with con:
         con.execute('BEGIN IMMEDIATE')
+        markers=archive_markers(con)
         count=con.execute("SELECT COUNT(*) FROM meme_observations WHERE status='pending'").fetchone()[0]
         for item in videos[:15]:
             bv=str(item.get('bvid') or '') if isinstance(item,dict) else ''
@@ -58,7 +76,14 @@ def observe(con,payload):
                 con.execute('INSERT OR IGNORE INTO meme_observations(name,bvid,evidence,evidence_type,created_at) VALUES(?,?,?,?,?)',
                     (name,bv,evidence,'标题',now))
                 added+=con.total_changes-before
-    return {'ok':True,'added':added,'pending':count+added}
+        recovered=0
+        for r in markers:
+            if not BV.fullmatch(r['bvid']):continue
+            for name in title_candidates(r['evidence']):
+                if count+added+recovered>=300:break
+                recovered+=con.execute("INSERT OR IGNORE INTO meme_observations(name,bvid,evidence,evidence_type,created_at) VALUES(?,?,?,'标题',?)",
+                    (name,r['bvid'],r['evidence'],r['created_at'])).rowcount
+    return {'ok':True,'added':added,'recovered':recovered,'pending':count+added+recovered}
 
 def operate(home,mode,payload=None):
     home=Path(home).resolve();file=home/'meme-memory.sqlite3'
@@ -69,8 +94,9 @@ def operate(home,mode,payload=None):
     try:
         init_db(con)
         if mode=='observe':return observe(con,payload)
-        rows=[dict(r) for r in con.execute("SELECT * FROM meme_observations WHERE status='pending' ORDER BY id LIMIT 300")]
-        if mode=='list':return {'ok':True,'rows':rows,'pending':con.execute("SELECT COUNT(*) FROM meme_observations WHERE status='pending'").fetchone()[0]}
+        if mode=='list':
+            rows=pending_rows(con)
+            return {'ok':True,'rows':rows,'pending':len(rows)}
         if mode!='commit':return {'ok':False,'error':'unsupported'}
         if not isinstance(payload,dict):return {'ok':False,'error':'invalid payload'}
         entries=payload.get('entries') or []
@@ -84,7 +110,7 @@ def operate(home,mode,payload=None):
         except (TypeError,ValueError): cap=300
         with con:
             con.execute('BEGIN IMMEDIATE')
-            byid={r['id']:dict(r) for r in con.execute("SELECT * FROM meme_observations WHERE status='pending' ORDER BY id LIMIT 300")}
+            byid={r["id"]:r for r in pending_rows(con)}
             for entry in entries:
                 if not isinstance(entry,dict):continue
                 ids=entry.get('observation_ids') or []
