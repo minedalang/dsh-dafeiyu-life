@@ -53,7 +53,7 @@ test('user-facing current version and debug explicitly expose per-board outcome'
  const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
  const manifest=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'))
  assert.match(client,/aria-label':'2\.8\.7 版本亮点/)
- assert.match(client,/✨ 2\.8\.7 · 独处、思考与自主成长/)
+ assert.match(client,/✨ 2\.8\.7 · 自主想法、认知与技能学习/)
  assert.doesNotMatch(client,/✨ 2\.8\.1 版本亮点/)
  assert.match(page,/视觉模型逐张分镜回执/)
  assert.match(js,/分镜图 \$\{r\.index\} · 模型回执/)

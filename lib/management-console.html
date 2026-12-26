@@ -4455,6 +4455,7 @@ POST   /api/bili-duty/pet-bridge/v1/world/observations   # 面向未来 3D 世�
 .setup-tour-card[data-phase="leaving"],.setup-tour-card[data-phase="entering"],.setup-tour-card[data-phase="scrolling"]{border-color:#50bf8c}
 .setup-tour-card[data-phase="leaving"]:after,.setup-tour-card[data-phase="entering"]:after,.setup-tour-card[data-phase="scrolling"]:after{content:'';display:block;height:3px;margin-top:10px;border-radius:4px;background:linear-gradient(90deg,transparent,#50bf8c,transparent);background-size:200% 100%;animation:setup-tour-travel 1.2s linear infinite}
 .setup-tour-card[data-phase="arrived"]{animation:setup-tour-arrive .28s ease-out}.setup-tour-highlight{animation:setup-tour-target .65s ease-out}
+#management-shell .tabs .setup-tour-section-title{outline:3px solid #50bf8c;outline-offset:-3px;border-radius:8px;position:relative;z-index:1}
 @keyframes setup-tour-travel{from{background-position:200% 0}to{background-position:-200% 0}}
 @keyframes setup-tour-arrive{from{transform:translateY(5px);opacity:.85}to{transform:translateY(0);opacity:1}}
 @keyframes setup-tour-target{from{outline-offset:12px;outline-color:#50bf8c33}to{outline-offset:4px;outline-color:#50bf8c}}

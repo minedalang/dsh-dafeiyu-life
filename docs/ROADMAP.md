@@ -1,6 +1,8 @@
 # 大肥鱼 · 未来版本路线图
 
-**当前开发交付 2.8.7-dev.28** · [六项改进与验收](release/2.8.7-dev28-audit.md) · [2.8.7 现行开发台账](release/2.8.7-development-scope.md)。尚未发行。
+**当前开发交付 2.8.7-dev.29** · [轻量导览与版本亮点](release/2.8.7-dev29-audit.md)。基于 dev.28，尚未发行。
+
+**此前开发交付 2.8.7-dev.28** · [六项改进与验收](release/2.8.7-dev28-audit.md) · [2.8.7 现行开发台账](release/2.8.7-development-scope.md)。尚未发行。
 
 ## 现行发展顺序（2026-12-26）
 

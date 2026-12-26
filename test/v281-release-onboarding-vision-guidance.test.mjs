@@ -370,9 +370,103 @@ test('首次模型引导使用原生宿主验证和保存，不恢复退役的 H
 test('updated tutorial selects only current local or platform thought page, honors unavailable skills',()=>{
  const js=read('lib/management-console.js');
  const code=js.slice(js.indexOf('  const setupTourStops='),js.indexOf('  const clearSetupTourTarget='));
- const context={onboarding:{},tabAvailable:tab=>tab!=='skills',localPlansAvailable:()=>true,$:()=>({})};
+ const context={onboarding:{},tabAvailable:tab=>tab!=='skills',localPlansAvailable:()=>true,workspaceAnchorAvailable:element=>element?.id!=='fs-owner-uid-section',$:id=>({id})};
  const local=runInNewContext(code+'\nsetupTourStops.filter(setupTourStopAvailable).map(row=>row[1])',context);
- assert.ok(local.includes('local-life-plans'));assert.ok(!local.includes('life-plan-hub'));assert.ok(!local.includes('skill-learning-panel'));
- const platform=runInNewContext(code+'\nsetupTourStops.filter(setupTourStopAvailable).map(row=>row[1])',{...context,localPlansAvailable:()=>false,tabAvailable:()=>true});
+ assert.ok(local.includes('local-life-plans'));assert.ok(!local.includes('life-plan-hub'));assert.ok(!local.includes('skill-learning-panel'));assert.ok(!local.includes('fs-owner-uid-section'));
+ const platform=runInNewContext(code+'\nsetupTourStops.filter(setupTourStopAvailable).map(row=>row[1])',{...context,localPlansAvailable:()=>false,tabAvailable:()=>true,workspaceAnchorAvailable:()=>true});
  assert.ok(!platform.includes('local-life-plans'));assert.ok(platform.includes('life-plan-hub'));assert.ok(platform.includes('skill-learning-panel'));assert.ok(platform.includes('cognition-guide-head'));
 })
+
+// Execute the production tour itself with controllable page reads and layout.
+// No model, platform, timers for fake network completion, or real user data.
+function tourFixture({local=false,reduced=true,holdTitle=false,readonly=false,draft=false}={}){
+ const js=read('lib/management-console.js'),code=js.slice(js.indexOf('  const setupTourStops='),js.indexOf('  const selectedCapabilities='));
+ const events=[],elements=new Map(),pending=[],observers=[],windowHandlers=new Map();
+ let frameId=0,time=0;const frames=new Map();
+ const win={scrollY:0,innerHeight:800,matchMedia:()=>({matches:reduced}),scrollTo({top}){this.scrollY=top;events.push(['scroll',top])},addEventListener(k,fn){windowHandlers.set(k,fn)},removeEventListener(k,fn){if(windowHandlers.get(k)===fn)windowHandlers.delete(k)}};
+ const get=id=>{
+  if(!elements.has(id)){
+   const classes=new Set();
+   const e={id,dataset:{},hidden:false,disabled:false,isConnected:true,top:1200,
+    classList:{add(...names){for(const n of names){classes.add(n);events.push(['class',id,n])}},remove(...names){for(const n of names)classes.delete(n)},contains:n=>classes.has(n)},
+    getClientRects:()=>[{}],getBoundingClientRect(){return {top:this.top-win.scrollY,bottom:this.top-win.scrollY+100}},
+    closest(){return this},focus(){events.push(['focus',id]);doc.activeElement=this},scrollIntoView(){events.push(['title',id])},
+    animate(){let finish;const finished=holdTitle?new Promise(r=>{finish=r}):Promise.resolve();events.push(['pulse',id]);return {finished,cancel(){finish?.()}}},
+    addEventListener(){},remove(){this.isConnected=false}
+   };elements.set(id,e);
+  }return elements.get(id)
+ };
+ const doc={activeElement:get('original-focus'),documentElement:{scrollHeight:8000},querySelector(selector){const tab=selector.match(/data-tab="([^"]+)"/)?.[1];return tab?get('nav-'+tab):null},querySelectorAll(selector){return [...elements.values()].filter(e=>selector.split(',').some(x=>x.startsWith('.')&&e.classList.contains(x.slice(1))))},addEventListener(){}};
+ const nav={querySelector:selector=>doc.querySelector(selector),getBoundingClientRect:()=>({bottom:80})};
+ const ctx={document:doc,window:win,nav,returnBar:null,AbortController,Promise,setTimeout,clearTimeout,
+  requestAnimationFrame(fn){const id=++frameId;frames.set(id,setImmediate(()=>{frames.delete(id);fn(time+=280)}));return id},cancelAnimationFrame(id){clearImmediate(frames.get(id));frames.delete(id)},
+  ResizeObserver:class{constructor(fn){this.fn=fn;this.disconnected=false;observers.push(this)}observe(){}disconnect(){this.disconnected=true}},
+  $:get,active:'firststart',onboarding:{},setupTourIndex:-1,setupTourTarget:null,setupTourBusy:false,setupTourEpoch:0,setupTourDemo:null,setupTourPreviousFocus:null,setupTourMotion:null,setupTourSection:null,navExpanded:false,
+  setupTourNavigation:Symbol(),mobileViewOnly:readonly,settingDrafts:new Map(draft?[['x',{}]]:[]),
+  tabAvailable:t=>!local||!['life-agent'].includes(t),localPlansAvailable:()=>local,workspaceAnchorAvailable:()=>true,
+  updateCompactNav(){events.push(['nav-expanded',ctx.navExpanded])},wizardIsActive:()=>false,loadRuntimeControls:async()=>{},
+  switchTab(tab,authority){assert.equal(authority,ctx.setupTourNavigation);ctx.active=tab;const p=new Promise((resolve,reject)=>pending.push({tab,resolve,reject}));events.push(['navigate',tab]);return p}
+ };
+ const api=runInNewContext(code+'\n({startSetupTour,closeSetupTour,next:()=>{setupTourIndex++;return showSetupTour()}})',ctx);
+ return {api,ctx,events,pending,observers,get,win,windowHandlers};
+}
+
+test('tour jumps and enables Next while old-owner and local first-user data are still pending',async()=>{
+ for(const local of [false,true]){
+  const f=tourFixture({local,reduced:local});const {api,ctx,events,pending,get,observers,win}=f;
+  await api.startSetupTour();
+  const first=local?'plans':'life-agent',anchor=local?'local-life-plans':'life-behavior-title';
+  assert.equal(ctx.active,first);assert.equal(pending.length,1);assert.equal(pending[0].tab,first);
+  assert.equal(get('setup-tour').dataset.phase,'arrived');assert.equal(get('setup-tour-next').disabled,false);
+  assert.equal(get('management-shell').inert,true);
+  assert.equal(get(anchor).classList.contains('setup-tour-highlight'),true);
+  const title=events.findIndex(x=>x[0]==='title'&&x[1]==='nav-'+first),scroll=events.findIndex(x=>x[0]==='scroll');
+  assert.ok(title>=0&&scroll>title,'point to the real top-level navigation first');
+  assert.equal(events.some(x=>x[0]==='pulse'),!local);
+  assert.equal(ctx.navExpanded,false);
+  // A late layout change is corrected without waiting on data or disabling Next.
+  const oldObserver=observers.at(-1);get(anchor).top+=400;
+  oldObserver.fn();assert.equal(win.scrollY,1504);assert.equal(get('setup-tour-next').disabled,false);
+  await api.next();assert.equal(ctx.active,local?'skills':'plans');assert.equal(pending.length,2);
+  assert.equal(get('setup-tour-next').disabled,false);assert.equal(get(anchor).classList.contains('setup-tour-highlight'),false);assert.equal(oldObserver.disconnected,true);
+  const position=win.scrollY;pending[0].reject(Error('old page read failed'));oldObserver.fn();await Promise.resolve();assert.equal(win.scrollY,position);assert.equal(get('setup-tour').dataset.phase,'arrived');
+  const latest=observers.at(-1);f.windowHandlers.get('wheel')();assert.equal(latest.disconnected,true);win.scrollY=300;latest.fn();assert.equal(win.scrollY,300);
+  api.closeSetupTour();pending[1].resolve();await Promise.resolve();assert.equal(get('management-shell').inert,false);assert.equal(get('setup-tour').hidden,true);
+  assert.equal([...['life-agent','plans','skills']].some(tab=>get('nav-'+tab).classList.contains('setup-tour-section-title')),false);
+ }
+});
+
+test('skipping during category pulse cancels scrolling and focus, and restricted setups do not start',async()=>{
+ const f=tourFixture({reduced:false,holdTitle:true});const task=f.api.startSetupTour();
+ assert.equal(f.get('setup-tour-next').disabled,true);assert.ok(f.events.some(x=>x[0]==='pulse'));
+ f.api.closeSetupTour();await task;
+ assert.equal(f.get('setup-tour').hidden,true);assert.equal(f.get('management-shell').inert,false);
+ assert.equal(f.events.some(x=>x[0]==='scroll'),false);assert.equal(f.events.some(x=>x[0]==='focus'&&x[1]==='setup-tour-next'),false);assert.equal(f.ctx.navExpanded,false);
+ f.pending[0].resolve();
+ for(const opts of [{readonly:true},{draft:true}]){
+  const g=tourFixture(opts);await g.api.startSetupTour();assert.equal(g.pending.length,0);assert.equal(g.ctx.setupTourIndex,-1);
+ }
+});
+
+
+test('first-time completion still waits for authoritative readiness, but not the rest of Quick Setup data',async()=>{
+ const js=read('lib/management-console.js');
+ const begin=js.indexOf("if(wizardMounted==='finish'){const needsTour="),end=js.indexOf("    if(wizardMounted==='vision')",begin);
+ const branch=js.slice(begin,end);
+ assert.ok(begin>0&&end>begin);
+ const execute=async({embedding=true,receipt=true,status=true}={})=>{
+  const calls=[],ctx={wizardMounted:'finish',onboarding:{guideRequired:true,guideRevision:6},localEmbeddingEnabled:embedding,wizardPaused:false,
+   renderEmbeddingStatus:async()=>calls.push('embedding'),rememberWizard:step=>calls.push('step:'+step),renderSetupGuide:()=>calls.push('render'),setOverallDraft:()=>calls.push('clear'),
+   request:async(path,body)=>{assert.equal(path,'/onboarding/quick/finish');assert.equal(body.confirm,'FINISH_GUIDE');assert.equal(body.revision,6);calls.push('finish');return {guideRequired:!receipt}},
+   readCapabilityState:async()=>{calls.push('status');return {guideRequired:!status}},
+   renderFirstStart:s=>{ctx.onboarding=s;calls.push('capabilities')},startSetupTour:async()=>calls.push('tour'),
+   loadFirstStart:()=>{throw Error('unrelated full page load must not block the tour')}
+  };
+  const result=runInNewContext('(async()=>{'+branch+'})()',ctx);return {calls,result};
+ };
+ const ready=await execute();await ready.result;
+ assert.deepEqual(ready.calls,['embedding','finish','clear','status','capabilities','step:','render','tour']);
+ for(const options of [{embedding:false},{receipt:false},{status:false}]){
+  const f=await execute(options);await assert.rejects(f.result);assert.ok(!f.calls.includes('tour'));
+ }
+});
