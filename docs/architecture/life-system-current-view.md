@@ -1759,7 +1759,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceLocal["按课题续学 · 独处与主人引导 · 独立取材授权"]
+  practiceLocal["按兴趣续学 · 角色参考与独立绘图授权 · 只读取材"]
   localPlannerLane286 --> practiceLocal
 %% @code practiceLocal | index.js | const localWorkbench=createLifeWorkbench
   platformPracticeNow["B站账号独立授权 · 自选深入独处，无认识修订候选 · 仅本机私稿"]
@@ -3075,7 +3075,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceOffer["自选新题或续学 · 独立拟词后另轮选取 · 可休息"]
+  practiceOffer["自选或重访兴趣 · 独立拟词后另轮选取 · 隔轮回想或复练 · 可休息"]
   localOwnerDecision286 --> practiceOffer
 %% @code practiceOffer | lib/autonomous-planner.mjs | practice=getLocalPractice(
   platformPracticeNow["B站账号独立授权 · 自选深入独处，无认识修订候选 · 仅本机私稿"]
@@ -4563,7 +4563,7 @@ scopedWatch134 --> outbox
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceLedger["课题独立版本链 · 来源回执与尝试分开 · 撤权复查"]
+  practiceLedger["课题版本链 · 取材与尝试分记 · 回想核对与草图边界偏差 · 撤权复查"]
   localOwnerDecisionReceipt286 --> practiceLedger
 %% @code practiceLedger | lib/life-workbench.mjs | function commit(current,kind,entry)
   platformPracticeNow["B站账号独立授权 · 自选深入独处，无认识修订候选 · 仅本机私稿"]
@@ -5893,7 +5893,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceScope["同一 Life 私域学习 · 百科或 B站题录与字幕 · 无平台写入"]
+  practiceScope["同一 Life 私域学习 · 百科和书库、网页摘要与 B站题录字幕分开授权 · 无平台写入"]
   localOwnerChoiceEpisode286 --> practiceScope
 %% @code practiceScope | lib/life-workbench.mjs | export function createLifeWorkbench
   platformPracticeNow["B站账号独立授权 · 自选深入独处，无认识修订候选 · 仅本机私稿"]

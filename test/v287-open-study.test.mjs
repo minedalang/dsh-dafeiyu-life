@@ -150,3 +150,96 @@ test('a selected older subject returns with its method trail, and duplicates do 
  assert.match(offer().prompt,/风停后再听/)
  assert.equal(read().study.projects[0].number,2)
 })
+
+test('separate library permission, provider binding, book metadata and manual extracts',async t=>{
+ const calls=[]
+ const {manage,grant,save,read}=setup(t,{request:async(url,options)=>{
+   calls.push(url.hostname)
+   assert.equal(options.redirect,'error')
+   assert.equal(options.credentials,'omit')
+   assert.ok(!decodeURIComponent(url.href).includes('北极星'))
+   return url.hostname==='openlibrary.org'?Response.json({docs:[{key:'/works/OL53W',title:'观星入门',first_publish_year:2014},{key:'bad',title:'无效'}]}):wiki()
+ }})
+ const {id}=manage(suggestion);grant();grant('web')
+ const query=provider=>save({id,search:{provider,index:1}})
+ assert.equal((await query('books')).ok,false)
+ grant('library')
+ for(const provider of ['manual','handbook','english','books']){
+   assert.equal((await query(provider)).research,'received')
+   assert.equal(read().study.projects[0].sources[0].type,provider)
+ }
+ assert.deepEqual(calls,['en.wikibooks.org','zh.wikibooks.org','en.wikipedia.org','openlibrary.org'])
+ assert.equal(read().study.projects[0].sources[0].work,'OL53W')
+ assert.deepEqual(read().study.projects[0].sources.map(x=>x.type),['books','english','handbook','manual'])
+ assert.ok((await save({id,note:'对照两种讲法',next:'再看一步',cite:3})).ok)
+ assert.equal(read().study.projects[0].step.citation.type,'handbook')
+ grant('library',false);assert.equal((await query('english')).ok,false)
+})
+test('web results use a fixed provider and never expose the service key or remote links to the decision model',async t=>{
+ const previous=process.env.DSH_LIFE_BRAVE_SEARCH_KEY
+ t.after(()=>{if(previous===undefined)delete process.env.DSH_LIFE_BRAVE_SEARCH_KEY;else process.env.DSH_LIFE_BRAVE_SEARCH_KEY=previous})
+ delete process.env.DSH_LIFE_BRAVE_SEARCH_KEY
+ let calls=0
+ const {manage,grant,save,read,offer}=setup(t,{request:async(url,options)=>{
+   calls++
+   assert.equal(url.origin,'https://api.search.brave.com')
+   assert.equal(options.headers['X-Subscription-Token'],'fixture-key')
+   assert.equal(url.searchParams.get('q'),suggestion.term)
+   return Response.json({web:{results:['javascript:alert(1)','https://localhost/','https://example.org/path?query=a','https://example.org/article'].map(url=>({url,title:'观测指南',description:'先确认方位。'}))}})
+ }})
+ const {id}=manage(suggestion);grant()
+ assert.equal(grant('internet').ok,false)
+ process.env.DSH_LIFE_BRAVE_SEARCH_KEY='fixture-key'
+ const query=()=>save({id,search:{provider:'internet',index:1}})
+ assert.equal((await query()).ok,false)
+ assert.ok(grant('internet').ok)
+ assert.equal((await query()).research,'received')
+ assert.equal(calls,1);assert.equal(read().study.projects[0].sources.length,1)
+ assert.doesNotMatch(JSON.stringify(read()),/fixture-key/)
+ assert.match(offer().prompt,/观测指南/)
+ assert.doesNotMatch(offer().prompt,/example.org|fixture-key/)
+ assert.ok((await save({id,note:'试着排出方向',next:'去核对',cite:1})).ok)
+ assert.equal(read().study.projects[0].step.citation.url,'https://example.org/article')
+ assert.doesNotMatch(offer().prompt,/example.org/)
+})
+test('role sheets and sketches remain scoped, geometric feedback comes from actual strokes, permission can be withdrawn',async t=>{
+ const {manage,grant,offer,save,read}=setup(t)
+ const reference={label:'测试角色',features:'方形帽子',outline:Array.from({length:16},()=>[30,220])}
+ const {id}=manage({...suggestion,reference});grant()
+ assert.equal(manage({...suggestion,reference:{...reference,outline:[[-1,300]]}}).ok,false)
+ const draw=(x,extra={})=>save({id,note:'试试帽檐',next:'看左右边界',sketch:[[[x,0],[x,256]],[[220,0],[220,256]]],...extra})
+ assert.equal((await draw(66)).ok,false)
+ assert.doesNotMatch(offer().prompt,/\[30,220\]/)
+ grant('sketch')
+ assert.match(offer().prompt,/\[30,220\]/)
+ assert.equal((await draw(66,{comparison:{error:0}})).ok,false)
+ assert.ok((await draw(66)).ok)
+ assert.equal(read().study.projects[0].step.comparison.error,18)
+ const review={revise:true,review:'左边还要向外'}
+ assert.equal((await draw(66,review)).ok,false)
+ assert.ok((await draw(30,review)).ok)
+ const r=read().study.projects[0]
+ assert.equal(r.step.comparison.priorError,18);assert.equal(r.step.comparison.error,0);assert.equal(r.progress.revisions,1)
+ assert.equal(r.progress.attempts,2)
+ grant('sketch',false);assert.doesNotMatch(offer().prompt,/\[30,220\]|\[220,256\]/)
+ assert.ok(manage({op:'guide',id,reference:null,guidance:'',term:''}).ok)
+ grant('sketch');assert.doesNotMatch(offer().prompt,/方形帽子|\[30,220\]/)
+})
+test('voluntary interest can be revisited, delayed recall masks notes and compares exact answers, transfer requires a visible source',async t=>{
+ const {grant,offer,save,read,manage}=setup(t);grant()
+ const {id}=await save({...seed,interest:'听见了两声短鸣',method:'先记录节奏',quiz:{question:'节奏代号是什么',answer:'A7C'}})
+ assert.doesNotMatch(offer().prompt,/A7C|听起来有长有短/)
+ const other=manage(suggestion)
+ manage({...suggestion,title:'音乐节拍'})
+ assert.match(offer().prompt,/节奏代号是什么/)
+ assert.equal((await save({id,note:'跳过',next:'另学'})).ok,false)
+ assert.ok((await save({id,recall:'Ａ7c'})).ok)
+ let row=read().study.projects[0]
+ assert.equal(row.progress.matches,1);assert.equal(row.progress.attempts,1)
+ const reuse={...seed,title:'试试拍手',note:'对照两种节奏',transferFrom:id,review:'换一个速度就记不住了'}
+ assert.equal((await save({...reuse,transferFrom:other.id})).ok,false)
+ assert.ok((await save(reuse)).ok)
+ assert.equal(read().study.projects[0].step.transfer.method,'先记录节奏')
+ manage({op:'pause',id})
+ assert.doesNotMatch(offer().prompt,/先记录节奏/)
+})
