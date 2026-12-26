@@ -1,0 +1,302 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtempSync,mkdirSync,rmSync,writeFileSync,readFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {createLifeWorkbench} from '../lib/life-workbench.mjs'
+import {studyVisionPrompt} from '../lib/life-study-studio.mjs'
+import {addLifeVideoGallery} from '../lib/life-video-gallery.mjs'
+import {validRecognition,validRegion} from '../lib/study-recognition.mjs'
+import {createColdSnapshot,verifyColdSnapshot} from '../lib/cold-state-snapshot.mjs'
+const scope='b'.repeat(16),account='a'.repeat(16),other='c'.repeat(16),live=()=>true
+const first={cell:1,box:[100,200,400,900],features:'圆脸和宽帽檐',doubt:'侧脸遮挡'}
+const second={cell:2,box:[500,0,950,800],features:'长耳和短披风',doubt:'没有正面'}
+const report={features:'圆脸，短脚',doubt:'遮挡耳朵',verdict:'candidate',cell:1}
+const lines=[[[10,10],[20,30],[100,100]]]
+const draw={note:'尝试圆脸外形',lines,review:'头身比例需调整',next:'换个视角核对'}
+const reference={label:'示例甲',features:'圆脸和帽檐',edition:'版本甲'}
+function fixture(t){
+  const parent=mkdtempSync(join(tmpdir(),'fish-recognition-')),stateDir=join(parent,'core')
+  mkdirSync(stateDir);t.after(()=>rmSync(parent,{recursive:true,force:true}))
+  let clock=Date.now(),n=0,calls=[],handler=()=>report
+  const gallery=(tag=account,video='BV'+String(++n).padStart(10,'0'))=>{
+    if(n===0)n++
+    const id=(++n).toString(16).padStart(32,'0'),dir=join(stateDir,'vision-perception-captures',id)
+    mkdirSync(dir,{recursive:true})
+    const file='storyboard-01.jpg',bytes=Buffer.from([255,216,n,255,217])
+    writeFileSync(join(dir,file),bytes)
+    const result=addLifeVideoGallery(stateDir,{account:tag,bvid:video,verified:true,at:++clock,analysis:'示例画面有两个主体',
+      captures:[{id,kind:'storyboard',images:[{file,times:[1,3],gridCols:2,gridRows:1}]}]})
+    assert.ok(result.ok);return {bytes,video}
+  }
+  const book=createLifeWorkbench({stateDir,now:()=>++clock,vision:async input=>{
+    calls.push(input);assert.ok(input.live());assert.ok(studyVisionPrompt(input).length);return handler(input)
+  }})
+  const inspect=(s=scope)=>book.inspect(s),find=id=>inspect().study.projects.find(r=>r.id===id)
+  const manage=(args,s=scope)=>book.manage(s,{...args,revision:inspect(s).revision},live)
+  const grant=(key,enabled=true,s=scope)=>assert.ok(manage({op:'studyPermission',key,enabled},s).ok)
+  const suggest=(ref,s=scope)=>{const result=manage({op:'suggest',title:'形象练习',goal:'观察场景中的形象',...(ref?{reference:ref}:{})},s)
+    assert.ok(result.ok);return result.id}
+  const offer=(s=scope)=>book.offer(s,{platform:true,account})
+  const save=(id,args,reserve=live,current=live)=>offer().study({kind:'study',id,...args},current,null,reserve)
+  const ready=()=>{for(const key of ['enabled','archive','bili','sketch','visualPractice','inbox'])grant(key)}
+  const focus=id=>save(id,{focus:true})
+  const setupAnchor=async()=>{
+    const id=suggest(),g=gallery()
+    assert.equal((await save(id,{collect:1})).research,'received')
+    handler=()=>report
+    assert.equal((await save(id,{observe:{frame:1,label:reference.label}})).research,'received')
+    assert.ok(manage({op:'confirmCard',id}).ok)
+    assert.ok(manage({op:'guide',id,guidance:'核对作品版本',term:'',reference:{...find(id).reference,edition:reference.edition}}).ok)
+    return {id,g}
+  }
+  return {parent,stateDir,book,inspect,find,manage,grant,suggest,offer,save,ready,focus,gallery,setupAnchor,calls,setHandler:fn=>{handler=fn}}
+}
+test('多主体定位走原课题与视觉授权，区域校验和撤权失败不覆盖当前结果',async t=>{
+  const x=fixture(t);x.ready()
+  const id=x.suggest();x.gallery();assert.equal((await x.save(id,{collect:1})).research,'received')
+  assert.equal((await x.save(id,{locate:{frame:1}})).ok,false)
+  x.grant('visualRecognition');x.setHandler(()=>({subjects:[first,second]}))
+  assert.equal((await x.save(id,{locate:{frame:1}},()=>false)).research,'deferred')
+  assert.equal(x.calls.length,0)
+  assert.equal((await x.save(id,{locate:{frame:1}})).research,'received')
+  const rec=x.find(id).recognition
+  assert.deepEqual(rec.subjects,[first,second])
+  assert.match(x.offer().prompt,/recognize/)
+  for(const subjects of [[{...first,box:[900,0,10,50]}],[{...first,cell:3}],[first,first],[{...first,evil:'x'}],Array(9).fill(first)]){
+    x.setHandler(()=>({subjects}))
+    assert.equal((await x.save(id,{locate:{frame:1}})).research,'unavailable')
+    assert.deepEqual(x.find(id).recognition,rec)
+  }
+  x.setHandler(()=>{x.grant('visualRecognition',false);return {subjects:[]}})
+  assert.equal((await x.save(id,{locate:{frame:1}})).reason,'revoked')
+  assert.deepEqual(x.find(id).recognition,rec)
+  assert.doesNotMatch(x.offer().prompt,/主体序号/)
+  x.grant('visualRecognition')
+  assert.ok(x.manage({op:'dismissRecognition',id}).ok)
+  assert.equal(x.find(id).recognition,undefined)
+  x.setHandler(()=>({subjects:[]}))
+  assert.equal((await x.save(id,{locate:{frame:1}})).research,'empty')
+  assert.deepEqual(x.find(id).recognition.subjects,[])
+  assert.ok(x.manage({op:'removeFrame',id,frame:1}).ok)
+  assert.equal(x.find(id).recognition,undefined)
+  assert.equal(validRegion([0,0,1000,1000]),true)
+  assert.equal(validRegion([0,0,1000,1001]),false)
+  assert.equal(validRecognition(rec,[]),false)
+})
+test('无需名字，分批覆盖全部开放档案，保留同名异版，真实参考图复核且没有跨域候选',async t=>{
+  const x=fixture(t);x.ready();x.grant('visualRecognition')
+  const {id:anchor,g}=await x.setupAnchor()
+  const candidates=[anchor]
+  for(let i=0;i<9;i++)candidates.push(x.suggest({label:'示例甲',features:'另一幅图像描述 '+i,edition:'版本 '+i}))
+  const paused=x.suggest({label:'不开放身份',features:'不能调取'});assert.ok(x.manage({op:'pause',id:paused}).ok)
+  const hidden=x.suggest({label:'异域身份',features:'不能调取'},other)
+  const id=x.suggest(),sample=x.gallery()
+  assert.equal((await x.save(id,{collect:1})).research,'received')
+  x.setHandler(input=>{assert.deepEqual(input.images,[sample.bytes]);return {subjects:[first,second]}})
+  assert.equal((await x.save(id,{locate:{frame:1}})).research,'received')
+  const pages=[]
+  x.setHandler(input=>{
+    assert.equal(input.task,'recognize');assert.deepEqual(input.subject,second)
+    assert.deepEqual(input.images,[sample.bytes])
+    const prompt=studyVisionPrompt(input)
+    assert.doesNotMatch(prompt,/异域身份|不开放身份|local-workbench|\.jpg/)
+    const ids=input.catalog.map(c=>c.id);pages.push(ids)
+    return {matches:[{id:ids[0],reason:'帽檐相近，可能存在不同版本'}]}
+  })
+  assert.equal((await x.save(id,{recognize:{subject:2}})).research,'received')
+  assert.equal(x.find(id).recognition.scan.checked,8)
+  // Focus changes sort project heads but must not change the scan ordering.
+  await x.focus(anchor);await x.focus(id)
+  assert.equal((await x.save(id,{recognize:{subject:2}})).research,'received')
+  assert.deepEqual(pages.flat(),candidates);assert.equal(x.find(id).recognition.scan.checked,10)
+  assert.equal((await x.save(id,{recognize:{subject:2}})).research,'duplicate')
+  assert.equal(pages.length,2)
+  assert.equal((await x.save(id,{verifyRecognition:{id:paused}})).ok,false)
+  assert.equal((await x.save(id,{verifyRecognition:{id:pages[1][0]}})).research,'unavailable')
+  x.setHandler(input=>{
+    assert.equal(input.task,'verifyRecognition');assert.deepEqual(input.images,[sample.bytes,g.bytes])
+    assert.equal(input.reference.edition,reference.edition)
+    return {verdict:'uncertain',evidence:'背面和遮挡较多'}
+  })
+  assert.equal((await x.save(id,{verifyRecognition:{id:anchor}})).research,'received')
+  assert.deepEqual(x.find(id).recognitionView.scan.matches[0].comparison,{verdict:'uncertain',evidence:'背面和遮挡较多'})
+  assert.equal(x.find(id).reference,undefined);assert.equal(x.find(id).studyCard,undefined)
+  x.setHandler(()=>({verdict:'similar',evidence:'帽檐和脸部位置接近'}))
+  assert.equal((await x.save(id,{verifyRecognition:{id:anchor}})).research,'received')
+  x.setHandler(input=>{assert.equal(input.reference.edition,reference.edition);assert.deepEqual(input.images,[sample.bytes,g.bytes]);return {...report,cell:2,verdict:'similar'}})
+  assert.equal((await x.save(id,{observe:{frame:1,label:reference.label,subject:2,compareTo:anchor}})).research,'received')
+  assert.equal(x.find(id).studyCard.compared.id,anchor)
+  assert.deepEqual(x.find(id).studyCard.region,second.box)
+  assert.ok(x.manage({op:'dismissCard',id}).ok)
+  assert.equal(x.book.characterRecall(scope,'示例甲',live).length,2)
+  x.manage({op:'guide',id:anchor,guidance:'改版',term:'',reference:{...reference,edition:'新版本'}})
+  assert.equal(x.find(id).recognitionView.stale,true)
+  assert.equal((await x.save(id,{verifyRecognition:{id:anchor}})).ok,false)
+  // Unknown or out-of-batch references cannot be injected by model output.
+  x.setHandler(()=>({matches:[{id:999999,reason:'不存在的档案'}]}))
+  assert.equal((await x.save(id,{recognize:{subject:2}})).research,'unavailable')
+  assert.equal(x.find(id).recognitionView.stale,true)
+  x.setHandler(()=>({matches:[]}))
+  assert.equal((await x.save(id,{recognize:{subject:2}})).research,'received')
+  assert.equal(x.find(id).recognition.scan.checked,8)
+  assert.equal(x.find(id).recognitionView.stale,undefined)
+  assert.throws(()=>x.book.image(other,{id,frame:1,revision:x.inspect().revision},live))
+  assert.ok(hidden)
+})
+test('选区可用于实际观察、确认及试画；新视频验证必须晚于冻结画稿且来自另一作品',async t=>{
+  const x=fixture(t);x.ready();x.grant('visualRecognition')
+  const id=x.suggest(),old=x.gallery();await x.save(id,{collect:1})
+  x.setHandler(()=>({subjects:[first,second]}));await x.save(id,{locate:{frame:1}})
+  x.setHandler(input=>{assert.deepEqual(input.subject,first);return report})
+  assert.equal((await x.save(id,{observe:{frame:1,label:reference.label,subject:1}})).research,'received')
+  assert.deepEqual(x.find(id).studyCard.region,first.box)
+  assert.ok(x.manage({op:'confirmCard',id}).ok)
+  assert.deepEqual(x.find(id).anchorRegion,first.box)
+  x.setHandler(input=>{assert.equal(input.task,'draw');assert.deepEqual(input.region,first.box);return draw})
+  assert.equal((await x.save(id,{draw:{frame:1}})).research,'received')
+  const draft=x.find(id).artifact,source=x.find(id).drawingSource
+  assert.ok(source);assert.equal(source.entry,draft.entry)
+  assert.equal((await x.save(id,{validateDrawing:{recent:1,base:draft.version}})).research,'duplicate')
+  x.gallery(account,old.video)
+  assert.equal((await x.save(id,{validateDrawing:{recent:1,base:draft.version}})).research,'duplicate')
+  const fresh=x.gallery()
+  assert.equal((await x.save(id,{validateDrawing:{recent:1,base:99}})).ok,false)
+  x.setHandler(input=>{
+    assert.equal(input.task,'validateDrawing');assert.deepEqual(input.images[0],fresh.bytes)
+    assert.equal(input.images[1].subarray(0,8).toString('hex'),'89504e470d0a1a0a')
+    assert.deepEqual(input.images[2],old.bytes);assert.deepEqual(input.reference.region,first.box)
+    return {verdict:'similar',review:'帽檐结构可对应，比例仍需检查',next:'尝试侧视角'}
+  })
+  assert.equal((await x.save(id,{validateDrawing:{recent:1,base:draft.version}},()=>false)).research,'deferred')
+  assert.equal(x.find(id).frames.length,1)
+  assert.equal((await x.save(id,{validateDrawing:{recent:1,base:draft.version}})).research,'received')
+  const result=x.find(id)
+  assert.deepEqual(result.artifact,draft)
+  assert.equal(result.frames.length,2);assert.equal(result.transferReview.entry,draft.entry)
+  assert.equal(result.transferReview.hash,result.frames[1].hash)
+  assert.equal(result.transferReview.verdict,'similar')
+  assert.match(x.offer().prompt,/尝试侧视角/)
+  assert.equal((await x.save(id,{validateDrawing:{recent:1,base:draft.version}})).research,'duplicate')
+  const snapshot=join(x.parent,'snapshot')
+  assert.ok(createColdSnapshot({root:x.stateDir,destination:snapshot,stoppedConfirmed:true,checkStopped:()=>({ok:true})}).ok)
+  assert.ok(verifyColdSnapshot(snapshot).ok)
+  assert.ok(x.manage({op:'removeFrame',id,frame:2}).ok)
+  assert.equal(x.find(id).transferReview,undefined)
+  x.manage({op:'guide',id,guidance:'修正版本',term:'',reference:{...x.find(id).reference,edition:'修订'}})
+  assert.equal(x.find(id).drawingSource,undefined)
+  assert.equal((await x.save(id,{validateDrawing:{recent:1,base:draft.version}})).ok,false)
+})
+test('原图字节被篡改或模型输出无效，不产生定位结果、虚假核验或新图稿',async t=>{
+  const x=fixture(t);x.ready();x.grant('visualRecognition')
+  const {id}=await x.setupAnchor()
+  x.setHandler(()=>draw);assert.equal((await x.save(id,{draw:{frame:1}})).research,'received')
+  x.gallery()
+  x.setHandler(()=>({verdict:'pass',review:'错误',next:'错误'}))
+  assert.equal((await x.save(id,{validateDrawing:{recent:1,base:1}})).research,'unavailable')
+  assert.equal(x.find(id).frames.length,1)
+  assert.equal(x.find(id).transferReview,undefined)
+  const f=x.find(id).frames[0],path=join(x.stateDir,'local-workbench',scope,'projects',String(id),f.hash+'.jpg')
+  const bytes=readFileSync(path);bytes[2]^=1;writeFileSync(path,bytes)
+  const count=x.calls.length
+  assert.equal((await x.save(id,{locate:{frame:1}})).research,'unavailable')
+  assert.equal((await x.save(id,{validateDrawing:{recent:1,base:1}})).research,'unavailable')
+  assert.equal(x.calls.length,count)
+  assert.equal(x.find(id).recognition,undefined)
+})
+
+test('共享视觉输入裁剪只替换合法 JPEG 位置，保留第二张实际 PNG 线稿及撤权语义',async()=>{
+  const {cropStudyInput}=await import('../lib/study-image-crop.mjs')
+  const jpeg=n=>Buffer.from([255,216,n,255,217])
+  const target=jpeg(1),anchor=jpeg(2),croppedTarget=jpeg(3),croppedRef=jpeg(4),png=Buffer.from('sketch')
+  const calls=[]
+  const crop=async(bytes,loc)=>{calls.push([bytes,loc]);return bytes===target?croppedTarget:croppedRef}
+  const input={task:'verifyRecognition',images:[target,anchor],subject:first,grid:[2,1],
+    reference:{grid:[2,1],region:second.box,cell:2},times:[1,3]}
+  const result=await cropStudyInput(input,crop,live)
+  assert.deepEqual(result.images,[croppedTarget,croppedRef])
+  assert.equal(result.targetCropped,true);assert.equal(result.referenceCropped,true)
+  assert.deepEqual(calls,[[target,{box:first.box,grid:[2,1],cell:1}],[anchor,{box:second.box,grid:[2,1],cell:2}]])
+  assert.deepEqual(input.images,[target,anchor]);assert.match(studyVisionPrompt(result),/已经由宿主裁剪/)
+  const transfer=await cropStudyInput({...input,subject:undefined,task:'validateDrawing',review:true,images:[target,png,anchor]},crop,live)
+  assert.deepEqual(transfer.images,[target,png,croppedRef])
+  const draft=await cropStudyInput({task:'critique',review:true,images:[target,png],region:first.box,cell:1,grid:[2,1]},crop,live)
+  assert.deepEqual(draft.images,[croppedTarget,png])
+  let active=true
+  assert.equal(await cropStudyInput(input,async()=>{active=false;return croppedTarget},()=>active),null)
+  assert.equal(await cropStudyInput(input,async()=>null,live),null)
+})
+
+test('真实工作台页面代码展示定位、局部裁剪、候选及清除当前判断',async t=>{
+  const {default:vm}=await import('node:vm')
+  const x=fixture(t);x.ready();x.grant('visualRecognition')
+  x.suggest(reference);const id=x.suggest();x.gallery();await x.save(id,{collect:1})
+  x.setHandler(()=>({subjects:[first,second]}));await x.save(id,{locate:{frame:1}})
+  x.setHandler(input=>({matches:[{id:input.catalog[0].id,reason:'帽檐相近'}]}))
+  await x.save(id,{recognize:{subject:1}})
+  const src=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
+  const block=src.slice(src.indexOf('  let studioView='),src.indexOf('  const loadWorkbench='))
+  const crops=[]
+  const node=(tag,text='',kind='')=>({tag,text,kind,isConnected:true,children:[],dataset:{},classList:{add(){}},listeners:{},naturalWidth:200,naturalHeight:100,get firstChild(){return this.children[0]},
+    appendChild(el){this.children.push(el)},replaceChildren(...items){this.children=items},
+    setAttribute(key,value){this[key]=value},addEventListener(name,fn){this.listeners[name]=fn},querySelector(){return null},
+    getContext(){return {drawImage(...args){crops.push(args.slice(1))}}}})
+  const add=(el,...items)=>{for(const item of items)if(item)el.appendChild(item);return el}
+  const root=node('main'),ctx={node,add,btn:(text,run)=>Object.assign(node('button',text),{run}),info:text=>node('p',text),
+    workbenchWorks:root,mobileViewOnly:false,formatLocalTime:String,confirmAction:async()=>true,
+    request:async(path,body)=>({...x.book.image(scope,body,live),localLifePlansRevision:'identity'})}
+  const render=vm.runInNewContext(block+'\nrenderStudy',ctx)
+  const find=(p,predicate)=>predicate(p)?p:p.children.map(el=>find(el,predicate)).find(Boolean)
+  const data=x.inspect()
+  render(data.study,false,x.manage,live,'identity',data.revision)
+  find(root,e=>e.dataset.section==='studio').listeners.click()
+  assert.ok(find(root,e=>e.text?.includes('主体定位 · 2 个')))
+  assert.ok(find(root,e=>e.text?.includes('已检索 1 / 1')))
+  assert.ok(find(root,e=>e.text?.includes('帽檐相近')))
+  await find(root,e=>e.text==='查看分镜 1').listeners.click()
+  find(root,e=>e.alt==='第 1 张参考分镜').onload()
+  assert.deepEqual(crops[0].slice(0,4),[10,20,30,70])
+  assert.deepEqual(crops[1].slice(0,4),[150,0,45,80])
+  await find(root,e=>e.text==='清除当前再认判断').run()
+  assert.equal(x.find(id).recognition,undefined)
+})
+
+test('生产视觉适配器三条路线共用真实局部输入准备，不把未核验或撤权裁剪送入模型',async()=>{
+  const {default:vm}=await import('node:vm'),{cropStudyInput}=await import('../lib/study-image-crop.mjs')
+  const {localStudyVision}=await import('../lib/life-study-vision.mjs')
+  const src=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+  const block=src.slice(src.indexOf('  const studyVisualCurrent='),src.indexOf('  const autonomousPlanner=createAutonomousPlanner('))
+  const raw=Buffer.from([255,216,1,255,217]),local=Buffer.from([255,216,2,255,217])
+  const answer={matches:[]},route={provider:'test',model:'demo'},cfg={visionEnabled:true,visionLocalModel:'demo',pythonPath:'main-runtime'}
+  let mode='independent_dsh',count=0,cropCount=0,fail=false,revoke=false
+  const signal=new AbortController().signal
+  const ctx={cfg,studyVisionPrompt,localStudyVision,cropStudyInput,stateDir:'test-state',refreshCfg(){},createLifeWorkbench:args=>args,
+    platformPracticeActive:live,platformReady:live,lifeOpportunityAccountReady:live,automaticSession:{current:live},
+    accountBinding:{status:()=>({blocked:false})},trustedLifeAccountTag:()=>account,videoVisionState:{epoch:'one'},
+    videoVisionCurrent:e=>cfg.visionEnabled&&e==='one',resolvedVisionMode:()=>mode,
+    productionVisionPython:({mode,mainPython,selectedVisionPython})=>mode==='independent_local'?mainPython:selectedVisionPython,
+    selectHealthyVisionPython:()=>({path:'vision-runtime'}),storagePyEnv:()=>({}),cropStudyImage:async(bytes,loc,opts)=>{
+      cropCount++;assert.deepEqual(bytes,raw);assert.deepEqual(loc.box,first.box)
+      assert.equal(opts.python,mode==='independent_local'?'main-runtime':'vision-runtime')
+      if(revoke)cfg.visionEnabled=false
+      return fail?null:local
+    },lifeResourceScheduler:{run:async(opts,fn)=>fn(()=>{})},
+    hostModel:()=>({}),hostSelection:()=>route,resolveVisionModelRoute:()=>route,resolveHostModelRoute:()=>route,hostSourceIdentity:()=> 'one',
+    recordModelTask(){count++},instanceWork:{run:fn=>fn()},pauseableHostModels:{run:fn=>fn(signal)},
+    runHostModelText:async packet=>{assert.equal(packet.images[0].data,local.toString('base64'));assert.match(packet.prompt,/已.*裁剪/);return JSON.stringify(answer)},
+    embeddingRuntime:{withVisionRuntime:(model,fn)=>fn({model,signal,request:async body=>{
+      const blocks=body.messages[0].content
+      assert.equal(blocks[1].image_url.url,'data:image/jpeg;base64,'+local.toString('base64'))
+      assert.match(blocks[0].text,/已.*裁剪/)
+      return {choices:[{finish_reason:'stop',message:{content:JSON.stringify(answer)}}]}
+    }})},
+    localVisionModels:{reviewStudyImages:async(model,prompt,images,{onDispatch})=>{
+      assert.equal(images[0],local.toString('base64'));assert.match(prompt,/已.*裁剪/);onDispatch();return JSON.stringify(answer)
+    }}}
+  const api=vm.runInNewContext(block+'\nlocalWorkbench',ctx)
+  const input={task:'recognize',images:[raw],grid:[2,1],times:[1,3],subject:first,catalog:[],live}
+  for(mode of ['independent_dsh','independent_native','independent_local'])assert.equal(JSON.stringify(await api.vision(input)),JSON.stringify(answer))
+  assert.equal(count,3);assert.equal(cropCount,3)
+  fail=true;assert.equal(await api.vision(input),null);assert.equal(count,3)
+  fail=false;revoke=true;assert.equal(await api.vision(input),null);assert.equal(count,3)
+})

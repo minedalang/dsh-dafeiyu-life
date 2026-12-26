@@ -1,5 +1,7 @@
 # 当前测试入口（2.8.7）
 
+dev.17 角色再认专项 `node --test test/v287-study-recognition.test.mjs`，实际 Pillow 局部裁剪 `python -m unittest discover -s test -p test_v287_study_image_crop.py`。测试使用生成几何图或隔离回放/模型夹具，覆盖全档案分批、跨域、区域越界、原图不变、冻结作品、撤权与旧结果失效，以及生产页面投影。Python 需原 B站依赖中的 Pillow；不访问外部平台，不调用真实模型。
+
 角色与工作台可定向运行 `node --test test/v287-study-vision.test.mjs test/v287-study-studio.test.mjs test/v287-local-workbench.test.mjs test/v287-workbench-history-view.test.mjs test/v287-open-study.test.mjs`。含模拟模型回执，不能替代[实机与跨日验收](release/2.8.7-release-checklist.md)。
 
 工作台定向回归用 `node --test test/v287-local-workbench.test.mjs test/v286-local-owner-contact-lane.test.mjs test/v287-life-attention-management.test.mjs`。覆盖数据、真实 Planner 入口与控制器。Windows、宿主与发行证据见[验收清单](release/2.8.7-release-checklist.md)。

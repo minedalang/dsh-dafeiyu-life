@@ -45,6 +45,7 @@ import {createAccountSocialGrants} from './lib/account-social-grants.mjs'
 import {createStudyActivity} from './lib/study-session-activity.mjs'
 import {localStudyVision} from './lib/life-study-vision.mjs'
 import {studyVisionPrompt} from './lib/life-study-studio.mjs'
+import {cropStudyImage,cropStudyInput} from './lib/study-image-crop.mjs'
 import {createLifeWorkbench} from './lib/life-workbench.mjs'
 import {createLifeOpportunities,normalizeLifePublicTopic,assertLifeOpportunityStorageReadable,retainedThoughtReference} from './lib/life-opportunities.mjs'
 import {withLifeVideoVisualLease} from './lib/life-planner-atomic.mjs'
@@ -8924,6 +8925,19 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     vision:async input=>{
       if(!studyVisualCurrent(input.live))return null
       const mode=resolvedVisionMode(),modelId=cfg.visionLocalModel
+      if(input.subject?.box||input.region||input.reference?.region&&input.images.length>1){
+        const epoch=videoVisionState?.epoch,accountTag=trustedLifeAccountTag()
+        const current=()=>studyVisualCurrent(input.live)&&videoVisionCurrent(epoch)&&
+          resolvedVisionMode()===mode&&cfg.visionLocalModel===modelId&&accountTag===trustedLifeAccountTag()
+        const python=productionVisionPython({mode,mainPython:cfg.pythonPath||'python',
+          selectedVisionPython:mode==='independent_local'?'':selectHealthyVisionPython().path})
+        if(!python||!current())return null
+        const transformed=await instanceWork.run(()=>pauseableHostModels.run(signal=>cropStudyInput(input,
+          (bytes,location)=>cropStudyImage(bytes,location,{python,cwd:stateDir,signal,env:storagePyEnv()}),current)),
+          '工作台主体局部裁剪')
+        if(!transformed||!current())return null
+        input=transformed
+      }
       if(mode!=='independent_dsh'){
         const epoch=videoVisionState?.epoch,accountTag=trustedLifeAccountTag()
         const current=()=>studyVisualCurrent(input.live)&&videoVisionCurrent(epoch)&&resolvedVisionMode()===mode&&
@@ -10826,7 +10840,7 @@ logger:{warn:m=>log('社交意图：'+m)}
             const rows=localWorkbench.studyHistory(scope,body,current)
             return sendJson(res,200,{ok:true,rows,localLifePlansRevision,revision:body.revision},headers)
           }
-          if(local&&body.op==='studyPermission'&&['archive','bili','visualPractice'].includes(body.key))return sendJson(res,409,{ok:false,error:'本地模式未接入 B站'},headers)
+          if(local&&body.op==='studyPermission'&&['archive','bili','visualPractice','visualRecognition'].includes(body.key))return sendJson(res,409,{ok:false,error:'本地模式未接入 B站'},headers)
           const source=!local&&body?.op==='suggest'&&body.replayToken?
             studyActivity.resolve(identity,body.replayToken,trustedLifeAccountTag()):null
           const result=localWorkbench.manage(scope,body,current,source)
