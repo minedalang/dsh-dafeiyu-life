@@ -360,6 +360,9 @@ test('多主体各自续查、切换后复核补充视角，冲突不能作相�
  assert.equal(m.state,'conflict');assert.equal(m.comparison.verdict,'similar')
  assert.equal(m.angles[0].comparison.verdict,'different')
  assert.match(x.offer().prompt,/"state":"conflict"/)
+ const recall=x.book.characterRecall(scope,reference.label,live,{owner:false})
+ assert.match(recall[0].summary,/多视角核对有分歧/)
+ assert.doesNotMatch(recall[0].summary,/BV|local-workbench/)
  assert.equal((await x.save(id,{observe:{frame:1,label:reference.label,subject:2,compareTo:ref}})).ok,false)
  const calls=x.calls.length
  assert.equal((await verify(2,3)).research,'unavailable')
@@ -368,6 +371,8 @@ test('多主体各自续查、切换后复核补充视角，冲突不能作相�
  assert.ok(x.manage({op:'removeFrame',id:ref,frame:2}).ok)
  assert.equal(x.find(id).recognitionView.stale,true)
  assert.equal(x.find(id).recognitionView.others,undefined)
+ assert.equal(recall.validateRecall(),false)
+ assert.doesNotMatch(x.book.characterRecall(scope,reference.label,live,{owner:false})[0].summary,/多视角核对有分歧/)
  assert.equal((await verify(2,1)).ok,false)
  assert.equal(x.calls.length,calls)
 })

@@ -5715,9 +5715,14 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       return output
     }catch(error){modelInvocationJournal.record({scene:route==='videoSummary'?'video-summary':route,trigger,expectedScope,durationMs:Date.now()-start,purpose:options.decisionPurpose,admitted:Boolean(attemptedRoute),provider:attemptedRoute?.provider||'',model:attemptedRoute?.model||'',reasoningEffort:attemptedRoute?attemptedRoute.reasoningEffort??null:undefined,error});throw error}
   }
-  async function invokeInteractionPromptRaw(promptText, maxChars = 450, { requireMasterEnabled = true, modelRoute = 'interaction', onRoute = ()=>{} } = {}) {
+  async function invokeInteractionPromptRaw(promptText, maxChars = 450, { requireMasterEnabled = true, modelRoute = 'interaction', onRoute = ()=>{}, onDispatchPaused } = {}) {
     refreshCfg()
-    if (requireMasterEnabled && cfg.masterEnabled !== true) throw new Error('大肥鱼已暂停，不生成互动回复')
+    if (requireMasterEnabled && cfg.masterEnabled !== true) {
+      // Exact scheduler-to-provider boundary. A quick restart can otherwise
+      // turn a rejected dispatch into a permanent reflection retry failure.
+      if(modelRoute==='reflection')onDispatchPaused?.()
+      throw new Error('大肥鱼已暂停，不生成互动回复')
+    }
     const native=hostModel()
     if(native){
       const custom=configuredTaskModelRoute(cfg,modelRoute)
@@ -7940,7 +7945,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   lifeReflection = createLifeReflection({
     automaticSession,
     dataDir: stateDir,
-    getConfig:()=>{refreshCfg();return {...cfg,mainSessionReflectionAuto:cfg.lifeAgentMode==='active'&&cfg.autonomousPlannerEnabled===true&&cfg.mainSessionReflectionAuto!==false}},
+    getConfig:()=>{refreshCfg();return {...cfg,masterEnabled:cfg.masterEnabled===true,mainSessionReflectionAuto:cfg.lifeAgentMode==='active'&&cfg.autonomousPlannerEnabled===true&&cfg.mainSessionReflectionAuto!==false}},
     memoryGateway:lifeMemory,
     preparePrivateDecayScope:privateDecayScope,
     getAssociationHints:()=>neuralActivationTracker?.reflectionHints(trustedLifeAccountTag())||[],

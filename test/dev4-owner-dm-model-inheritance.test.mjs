@@ -13,6 +13,11 @@ test('主人私信实际宿主调用与普通互动使用现有独立路线，�
  const llm={async *stream(req){requests.push(req);yield {type:'text-delta',text:'fixture'};yield {type:'finish',reason:{kind:'stop'}}}};
  const deps={cfg,refreshCfg:()=>{},hostModel:()=>llm,hostSelection:()=>({provider:'host',model:'other',reasoningEffort:'medium'}),configuredTaskModelRoute,withDefaultModelEffort,resolveHostModelRoute,recordModelTask:()=>{},stateDir:'fixture',taskModelEffortSource,hostText:(native,prompt,custom)=>runHostModelText({llm:native,prompt,custom}),hostUnavailable:()=>Error('unavailable')};
  const invoke=new Function(...Object.keys(deps),server.slice(begin,end)+'\nreturn invokeInteractionPromptRaw')(...Object.values(deps));
+ cfg.masterEnabled=false
+ let paused=0
+ await assert.rejects(invoke('fixture',100,{modelRoute:'reflection',onDispatchPaused:()=>paused++}),/已暂停/)
+ assert.equal(paused,1);assert.equal(requests.length,0)
+ cfg.masterEnabled=true
  for(const level of ['low','high']){cfg.pluginDefaultModelReasoningEffort=level;for(const modelRoute of ['interaction','behaviorDecision','ownerDmAgent','dailyDynamic','reflection','videoSummary','memeRules']){await invoke('fixture',100,{modelRoute});assert.equal(requests.at(-1).reasoningEffort,level,modelRoute);}}
  cfg.interactionReasoningEffort='off';await invoke('fixture',100,{modelRoute:'interaction'});assert.equal(requests.at(-1).reasoningEffort,'off');await invoke('fixture',100,{modelRoute:'behaviorDecision'});assert.equal(requests.at(-1).reasoningEffort,'off');
  cfg.ownerDmAgentModelProvider='p2';cfg.ownerDmAgentModelId='m2';await invoke('fixture',100,{modelRoute:'ownerDmAgent'});assert.equal(requests.at(-1).model,'m2');assert.equal(Object.hasOwn(requests.at(-1),'reasoningEffort'),false);

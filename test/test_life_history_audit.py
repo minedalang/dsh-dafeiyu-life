@@ -69,3 +69,24 @@ class LifeHistoryTest(unittest.TestCase):
             self.assertEqual(result['instantThoughtTextCoverage'],{'sourceState':'present','availableRows':2,'observedTraceRefs':3,'matchedTraceRefs':1})
             self.assertEqual(result['projectCoverage'],{'listed':4,'readable':3})
             self.assertNotRegex(json.dumps(result),'DO NOT PRINT|PRIVATE_REF')
+
+    def test_focus_counts_do_not_double_count_overlapping_snapshots_or_echo_fields(self):
+        with TemporaryDirectory() as root:
+            files = [Path(root)/name for name in ('a.zip', 'b.zip')]
+            for path in files:
+                with ZipFile(path, 'w') as z:
+                    z.writestr('life-decision-traces/x/1.json', json.dumps({
+                        'id':'private','at':1000,'steps':[
+                            {'kind':'instant-thought','code':'not-proposed-carried','reason':'focus-kept'},
+                            {'kind':'instant-thought','code':'not-proposed-carried'},
+                            {'kind':'instant-thought','code':'accepted','semanticEarlierRef':'private'}]}))
+                    z.writestr('_diagnostics/instant-thought-text-evidence.json', json.dumps({
+                        'rows':[{'at':ts,'text':'sensitive-body','phase':'untrusted-label'}
+                                for ts in [1000, 86401000]]+[None]}))
+            result = audit(files)
+            self.assertEqual(result['visibleFocusSteps'], {
+                'explicitKeep':1,'carryWithoutKeepMarker':1,'released':0,'notRenewed':0,
+                'accepted':1,'linkedToEarlierFocus':1})
+            self.assertEqual(result['snapshots'][1]['instantThoughtTextStats'],
+                             {'readable':2,'extraExactCopies':1,'daysUTC8':2,'phases':{'other':2}})
+            self.assertNotRegex(json.dumps(result),'sensitive-body|untrusted-label')

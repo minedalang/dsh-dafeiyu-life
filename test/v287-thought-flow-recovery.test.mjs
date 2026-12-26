@@ -4,7 +4,7 @@ import {mkdtempSync,readFileSync,existsSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createLifeDecisionTrace} from '../lib/life-decision-trace.mjs'
-import {createInstantThoughtRecovery} from '../lib/instant-thought-recovery.mjs'
+import {createInstantThoughtRecovery,focusLineage} from '../lib/instant-thought-recovery.mjs'
 import {buildLifeTimeline} from '../lib/life-timeline.mjs'
 
 function fixture(t){const dir=mkdtempSync(join(tmpdir(),'life-flow-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));return dir}
@@ -112,7 +112,17 @@ test('real planner accepts, restores across new Node processes, carries into mod
  beginDecisionTrace:traces.begin,recordLifeDecision:events.recordDecision,
  getLifeVoice:()=> '同一角色',getRetainedThoughts:ledger.retainedThoughts,hasRetainedThoughts:ledger.hasRetainedThoughts,updateRetainedThoughts:ledger.updateThoughts,getLifeEvents:()=>[],getLifeEventStatus:()=>({}),getTodos:()=>[],
  reflectionStatus:()=>({canAutoReflect:false,pending:0}),executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false}),
- invokeModel:async p=>{calls++;assert.match(p,/current_thought/);if(stage==='fail')throw Error('request timeout');if(['carry','repeat','release'].includes(stage))assert.ok(p.includes(text));return JSON.stringify({action:'consider_inner_life',...(stage==='carry'?{}:{current_thought:stage==='release'?null:text})})}})
+ invokeModel:async p=>{calls++;assert.match(p,/current_thought/);if(stage==='fail')throw Error('request timeout')
+ if(stage==='extend'){
+   const from=planner.inspectInstantThought({includeReference:true}).ref
+   assert.ok(p.includes(from))
+   return JSON.stringify({action:'consider_inner_life',current_thought:'明暗变化能让同一幅画有不同感觉',current_thought_from:from})
+ }
+ if(stage==='follow'){
+   assert.ok(p.includes('你当时明确接续的念头引用')&&p.includes(text))
+   return JSON.stringify({action:'consider_inner_life'})
+ }
+ if(['carry','repeat','release'].includes(stage))assert.ok(p.includes(text));return JSON.stringify({action:'consider_inner_life',...(stage==='carry'?{}:{current_thought:stage==='release'?null:text})})}})
  const before=planner.inspectInstantThought({includeReference:true})
  if(stage==='inspect'||stage==='after-release'){console.log(JSON.stringify(before));process.exit(0)}
  const result=await planner.tick({force:true});
@@ -135,6 +145,9 @@ test('real planner accepts, restores across new Node processes, carries into mod
  const restored=run('inspect',now+60000);assert.equal(restored.receipt,'restored');assert.equal(restored.ref,created.ref);assert.equal(restored.at,created.at);assert.equal(restored.restartSaved,true)
  const carried=run('carry',now+360000);assert.equal(carried.ref,created.ref);assert.equal(carried.at,created.at);assert.equal(carried.receipt,'not-proposed-carried')
  const repeated=run('repeat',now+720000);assert.equal(repeated.ref,created.ref);assert.equal(repeated.at,created.at);assert.equal(repeated.restartSaved,true)
+ const extended=run('extend',now+850000)
+ assert.deepEqual(JSON.parse(readFileSync(path)).lineage,[created.ref])
+ assert.equal(run('follow',now+970000).ref,extended.ref)
  assert.equal(run('release',now+1080000).state,'released');assert.equal(existsSync(path),false)
  assert.equal(run('after-release',now+1140000).state,'none')
  assert.equal(run('fail',now+1500000).action,'unavailable')
@@ -333,4 +346,13 @@ test('bounded attention evidence keeps exact input markers, anonymous aliases an
  assert.equal(events.find(e=>e.type==='model-choice').thoughtLinkRef,ref)
  assert.deepEqual(events.filter(e=>e.kind==='retained-thoughts').map(e=>[e.code,e.provided,e.observations]),[['offered',1,undefined],['recorded',undefined,1]])
  assert.doesNotMatch(JSON.stringify(row),/PRIVATE_BODY|PRIVATE_PROMPT/)
+})
+
+test('失效、乱序或伪造的父引用不能连上更早的历史',()=>{
+ const ref='1'.repeat(16),at=10,second='2'.repeat(16)
+ const context=[{ref,at},{ref:second,at:9}]
+ assert.deepEqual(focusLineage([ref,second],context,11),{lineage:[ref,second]})
+ assert.deepEqual(focusLineage([second,ref],context,11),{lineage:[second]})
+ assert.deepEqual(focusLineage(['f'.repeat(16),ref],context,11),{})
+ assert.deepEqual(focusLineage([ref],context,9),{})
 })

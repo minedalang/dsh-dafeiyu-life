@@ -178,6 +178,8 @@ test('selected ordinary owner channels can share an independent thought and upda
         settle:status=>stable.settleOwnerContact({sourceKey:input.idleSourceKey,status}),send:async(text,beforeDispatch)=>{assert.equal(await beforeDispatch(),true);outbound.push(text);return {ok:true,receiptId:'verified'}}})
     },
     invokeModel:async prompt=>{prompts.push(prompt);if(prompts.length===1){assert.match(prompt,/observedUnansweredExpressions/);return JSON.stringify({action:'talk_to_owner',id:dm?'owner-idle-dm':'owner-idle',current_thought:instantThought})}
+      assert.match(prompt,/末尾连续 1 条来自自己/)
+      assert.doesNotMatch(prompt,dm?/本人历史表达/:/鱼的上一条话/)
       assert.ok(prompt.includes(instantThought));if(variant==='main-instant-only')assert.ok(!prompt.includes(privateThought));else assert.ok(prompt.includes(privateThought));assert.doesNotMatch(prompt,/PRIVATE_LEDGER_ID/);assert.match(prompt,/自己愿意分享/);assert.match(prompt,/mood_update/)
       if(variant==='main-released')thoughts=[]
       if(variant==='dm-changed')rows=[...rows,{key:'latest',ts:clock,fromMe:false,kind:1,text:'新的回复'}]
@@ -305,4 +307,11 @@ for(const lane of ['ordinary','local'])for(const variant of ['record','omitted',
  assert.equal(calls,1,JSON.stringify(result));assert.equal(writes,variant==='record'?1:0,JSON.stringify(result))
  assert.equal(contacts,['revoked','invalid-action'].includes(variant)?0:1,JSON.stringify(result))
  if(variant==='record'){assert.deepEqual(events,['feeling','contact']);assert.equal(emotion.snapshot().history[0].mood,'curious')}
+})
+
+test('空会话没有角色推断，连续的主人消息按同一片段交给原模型',async()=>{
+ const {ownerTurnContext}=await import('../lib/owner-contact-expression.mjs')
+ assert.equal(ownerTurnContext([]),'')
+ assert.match(ownerTurnContext(['assistant','user','user']),/末尾连续 2 条来自主人/)
+ assert.match(ownerTurnContext(['assistant','assistant']),/末尾连续 2 条来自自己/)
 })

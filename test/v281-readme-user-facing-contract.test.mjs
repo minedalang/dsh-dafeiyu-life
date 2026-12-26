@@ -91,6 +91,9 @@ test('next-version direction opens the future roadmap without a separate section
   assert.match(workflow,/下一版本方向.*未来规划开篇/);
   assert.match(workflow,/不另设独立预告章节或顶部导航入口/);
   assert.match(roadmap,/以实际验收为准/);
+  assert.match(roadmap,/下下个正式版本.*肥鱼可视化试用/)
+  assert.doesNotMatch(roadmap,/下一版本 .*自主人格成长/)
+  assert.match(readme,/成长性人格.*2\.8\.7 不新增/)
 })
 
 test('用户首页先给市场入口，成长与技能学习不限定媒介或公开产出',()=>{

@@ -215,3 +215,22 @@ test('总开关暂停保留候选，不进入失败退避；调用中暂停仅�
   assert.equal(calls,2);assert.equal(life.status().pending,0)
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
+
+test('调度后派发前暂停即使随即恢复也不耗重试，普通同文错误仍是技术失败',async t=>{
+ const dir=temp();t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ const config={...baseConfig(),masterEnabled:true}
+ let mode='paused'
+ const life=createLife(dir,{config,invokeModel:async(prompt,limit,options)=>{
+   assert.match(prompt,/仅提出候选，系统负责核验与保存/)
+   assert.doesNotMatch(prompt,/暂不生成记忆/)
+   if(mode==='paused')options.onDispatchPaused()
+   throw Error('大肥鱼已暂停，不生成互动回复')
+ }})
+ life.addEvents(events(9,2))
+ const result=await life.reflect()
+ assert.equal(result.skipped,'master-paused');assert.equal(result.modelCalled,false)
+ assert.equal(life.status().retrying,0);assert.equal(life.status().pending,2)
+ mode='model-error'
+ assert.equal((await life.reflect()).ok,false)
+ assert.equal(life.status().retrying,2)
+})

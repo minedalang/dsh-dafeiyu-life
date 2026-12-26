@@ -24,6 +24,38 @@ def window(values):
     return [x.isoformat() for x in (min(dates), max(dates))] if dates else []
 
 
+def thought_text_stats(rows):
+    # Per-export only. Never reconstruct omitted rows from an older export.
+    texts, days, phases = [], set(), []
+    for row in rows if isinstance(rows, list) else ():
+        if not isinstance(row, dict) or not isinstance(row.get('text'), str) or not row['text'].strip():
+            continue
+        texts.append(row['text'])
+        phases.append(row)
+        stamp = row.get('at')
+        if type(stamp) is int and 0 < stamp < 253402214400000:
+            days.add(datetime.fromtimestamp(stamp / 1000, ZONE).date())
+    return {'readable': len(texts), 'extraExactCopies': len(texts) - len(set(texts)),
+            'daysUTC8': len(days), 'phases': counts(phases, 'phase',
+                ['choice', 'motivation', 'solitude', 'episode-choice', 'experience'])}
+
+
+def focus_steps(traces):
+    # Only retained detail rows. The compact rollup overlaps these steps.
+    rows = [step for trace in traces for step in (trace.get('steps') or [])
+            if isinstance(step, dict) and step.get('kind') == 'instant-thought']
+    carries = [r for r in rows if r.get('code') == 'not-proposed-carried']
+    kept = sum(r.get('reason') == 'focus-kept' for r in carries)
+    released = [r for r in rows if r.get('code') == 'released']
+    accepted = [r for r in rows if r.get('code') == 'accepted']
+    return {'explicitKeep': kept, 'carryWithoutKeepMarker': len(carries) - kept,
+            'released': len(released),
+            'notRenewed': sum(r.get('reason') == 'focus-not-renewed' for r in released),
+            'accepted': len(accepted),
+            'linkedToEarlierFocus': sum(bool(r.get('semanticEarlierRef') or r.get('semanticInstantRef'))
+                                        for r in accepted)}
+
+
 def audit(paths):
     events, timeline, runs, traces, sessions, calls, transactions = ({} for _ in range(7))
     episodes, intentions = {}, {}
@@ -83,6 +115,8 @@ def audit(paths):
                         d = json.loads(z.read(name))
                         for r in d['runs']:
                             runs[r['at'], r.get('domain')] = r
+                        sample['reflectionRetryPaused'] = sum(
+                            r.get('status') == 'pending' and r.get('retryPaused') is True for r in d['candidates'])
                         sample['candidates'] = counts(d['candidates'], 'status', ['reviewed','reflected','pending'])
                     elif category == 'local-workbench' and name.endswith('/index.json'):
                         sample['skillLearningHeads'] += len(json.loads(z.read(name)).get('study', {}).get('projects', []))
@@ -91,6 +125,7 @@ def audit(paths):
                         d = json.loads(z.read(name))
                         # Aggregate only. This CLI never prints original private text or reference IDs.
                         if isinstance(d, dict):
+                            sample['instantThoughtTextStats'] = thought_text_stats(d.get('rows'))
                             sample['instantThoughtTextCoverage'] = {k:d[k] for k in
                                 ('availableRows','observedTraceRefs','matchedTraceRefs') if type(d.get(k)) is int}
                             if d.get('sourceState') in ('present','missing','unsafe-or-unreadable','python-helper-unavailable'):
@@ -145,6 +180,7 @@ def audit(paths):
         'writeExecutions': dict(sorted(write_status.items())),
         'readRecords': counts(reads.values(), 'state', ['executing','tool-returned','tool-rejected','call-failed-or-unverified']),
         'episodeEvents': counts(sessions.values(), 'type', ['result','decision','opening']),
+        'visibleFocusSteps': focus_steps(traces.values()),
         'traceWindow': window(r['at'] for r in traces.values()),
         'traces': counts(traces.values(), 'state', ['finished','running']),
         'truncatedTraces': sum(r.get('detailTruncated') is True for r in traces.values()),

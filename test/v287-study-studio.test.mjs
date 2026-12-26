@@ -588,7 +588,7 @@ test('日常公开分镜可自主立题，过期和撤权不留空题，跨重�
  assert.equal(x.row().recognitionView.subjects[0].features,'蓝帽')
  assert.ok((await act(attempt)).ok)
  assert.equal(x.row().progress.attempts,1);assert.equal(x.row().frames.length,1)
- assert.deepEqual(reopened.offerStudyStart(scope).overview,{open:1,invitations:0,attempts:1,questions:0})
+ assert.deepEqual(reopened.offerStudyStart(scope).overview,{open:1,invitations:0,attempts:1,questions:0,methods:0,revisitable:0})
 })
 test('用已登记别名确认同版新主图保留名称、版本和别名',async t=>{
  const x=setup(t);const {id}=x.start()

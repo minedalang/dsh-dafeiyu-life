@@ -1,3 +1,5 @@
+%% 当前私域想法接续仅用原有效匿名引用。独处可迁移所示方法或自愿再看，动机仅得数量。角色核对分歧不确认身份。
+%% 主会话与主人私信只用各自已投影片段的末尾发言。反思由模型提议、本机核验，派发前暂停不记失败。
 %% 主选择、续章、本地与独处只在已有私域上下文提供念头形成时间和沿用情况，无次数阈值，不据此准入。
 %% 统一自主关注：选片证据不生成新契机或搜索席位；原私域想法、真实回忆、探索回执和主人建议各自独立。
 %% 维护者批准：精确原 owner-chat 通知在同作用域连续 completed 混合轮次仅记录 processing:processed，不归属表达、送达或记忆；原额度、同源防重及其他未知冻结，不要求主人回复、不增人工解锁。原长驻 JS MCP 首页继续走原预约/共享读取预算，本地 home-round-limit 独立于适配器技术退避；不增调度或请求。
@@ -384,7 +386,7 @@ flowchart LR
     video["video：browse_home 宿主候选／use_capability 遗留轮次；不是已观看数"]
     reviewFeedback["review_video_feedback：读已完成轮次反馈；不会再启动或外发"]
     reflection["reflection：真实可执行反思；不是 pending 大于阈值"]
-    semanticDecay287["原按域模型可选邻阶降质｜临时候选、任务与采用双守卫｜原权威到期才采用、回退不等待"]
+    semanticDecay287["按域可选邻阶降质，入选后绑定指纹｜临时候选、任务与采用双守卫｜原权威到期才采用、回退不等待"]
     reflection -.-> semanticDecay287
     %% @code semanticDecay287 | lib/life-memory-gateway.mjs | function prepareSemanticDecay(
     %% @code semanticDecay287 | lib/life-semantic-decay.mjs | export function fitDecayOffer(
@@ -894,7 +896,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code privateInner101 | lib/life-system-integration.mjs | export function projectLifeDecisionState(
 
 %% §7.151：维护者明确批准仅原纯/已选独处中共享原两条认识预算；按原反思时间/ID，不增唤醒、模型、私域配额；普通混合与公开措辞隔离不变。
-  privateRecognition151["原两条认识：各自原证据/隐私门禁，合并按原 reviewedAt 与 ID；精确活体证明"]
+  privateRecognition151["原两条认识：一次活体证据读取，各自隐私与阶段门禁，按原 reviewedAt 与 ID；精确活体证明"]
   reflection -.-> privateRecognition151
   privateRecognition151 -.->|原纯私域首轮或显式进一步思考；自然理解，可不更新| privateInner101
 %% @code privateRecognition151 | lib/life-reflection.mjs | const privateInsightContext=
@@ -1068,7 +1070,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 
 %% §7.182：既有公开 Episode 的 BV/已核验历史讨论标记；原 action/id，重新读取具体候选；仅自愿保留跨重启。
   socialContext182["公开社交候选：同一 BV｜以前读过的事实｜新读新 ref｜不自动发"]
-  thoughtRetention182["即时与长期去留独立｜原同身份当前检查点及有界七日候选｜放下清当前，长期按原账本 release｜非长期记忆"]
+  thoughtRetention182["即时与长期去留独立｜同身份检查点仅随现存七日候选保留明确接续链｜放下清当前，长期按原账本 release｜非长期记忆"]
   thoughtContract181 -.-> thoughtRetention182
   thoughtContract181 -.-> socialContext182
 %% @code socialContext182 | lib/autonomous-planner.mjs | discussionPreviouslyRead:
@@ -1299,7 +1301,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceOffer["自主技能学习预选取材，授权后自选首记或复练 · 分主体续查与多视角核对"]
+  practiceOffer["自主技能学习｜方法来源与复盘、自选暂放及再看 · 分主体续查与多视角核对"]
   ownerStudyInput["主会话待核参考 · 可接受、调整、推迟或放下"]
   ownerStudyInput --> practiceOffer
 %% @code ownerStudyInput | lib/long-term-memory.mjs | function sendStudy(args,exec,automatic=false)

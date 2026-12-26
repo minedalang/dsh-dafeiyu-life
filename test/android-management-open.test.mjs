@@ -1110,3 +1110,27 @@ test('生活节奏使用普通授权入口，仅在核验成功后附加固定�
  const web=browser({fetchImpl:html});await web.openManage(tab,anchor)
  assert.deepEqual(web.navigated,[path+'?tab=life-agent&inside=1#life-now-settings']);assert.equal(web.posts.length,0)
 })
+
+test('异步宿主入口等待唯一结果，能力缺项互不掩盖，换端口或拒绝时不派发',async()=>{
+ const {managementBrowserAuthMode,managementHostLoginAvailable,launchManagementHostLogin,mobileLocalManagementMode}=await import('../lib/management-host-auth.mjs')
+ const {EventEmitter}=await import('node:events')
+ let origin='http://127.0.0.1:8999',mode='ok',dispatch=0
+ const ctx={desktopPermissions:{},get(){throw Error('missing optional service')},webServer:{getOrigin:()=>origin},
+   async emit(subject,event,base,rows){
+     await Promise.resolve()
+     if(mode==='deny')throw Error('unavailable')
+     rows.push({open:true,url:base+'?token=fixture'})
+     if(mode==='move')origin='http://127.0.0.1:9899'
+   }}
+ assert.equal(managementBrowserAuthMode(ctx),'desktop-settings')
+ assert.equal(managementHostLoginAvailable(ctx),true)
+ const run=()=>launchManagementHostLogin(ctx,{platform:'linux',fetchImpl:async()=>({status:401}),spawn(){
+   dispatch++;const child=new EventEmitter();child.unref=()=>{};queueMicrotask(()=>child.emit('exit',0));return child
+ }})
+ assert.equal(await run(),true)
+ mode='deny';assert.equal(await run(),false)
+ mode='move';assert.equal(await run(),false);assert.equal(dispatch,1)
+ const mobile=remoteAddress=>mobileLocalManagementMode({socket:{remoteAddress}},{platform:'android'})
+ for(const peer of ['0:0:0:0:0:0:0:1','::ffff:7f00:1'])assert.equal(mobile(peer),'android-local-engine')
+ for(const peer of ['::ffff:7f00:2','::2','::1%lo'])assert.equal(mobile(peer),'unknown')
+})

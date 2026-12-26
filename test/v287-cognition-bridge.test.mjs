@@ -23,3 +23,13 @@ test('cognition bridge reuses study rows and distinguishes reference sufficiency
  assert.match(directory,/课题 ID/)
  assert.doesNotMatch(directory,/local-workbench|a{16}|a{64}/)
 })
+
+test('同名不同作品要保留歧义，指定版本可消歧，缺图不表示已确认',()=>{
+ const bridge=buildCognitionBridge({rows:[...rows,{...rows[0],id:4,frames:[],reference:{label:'云雀',features:'金色'}}]})
+ assert.deepEqual(bridge.find('奶蛙和云雀').map(r=>r.id),[1,4,2])
+ assert.deepEqual(bridge.find('蓝色版奶蛙').map(r=>r.id),[1])
+ assert.equal(bridge.capability('奶蛙')[0].needsDisambiguation,true)
+ assert.equal(bridge.capability('蓝色版奶蛙')[0].needsDisambiguation,false)
+ assert.equal(bridge.capability('云雀')[0].referenceSufficient,false)
+ assert.equal(bridge.find('云雀')[0].source.verified,false)
+})
