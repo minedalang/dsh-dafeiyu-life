@@ -640,19 +640,22 @@ test('CP5-B optional earlier public wording never evicts current public evidence
  assert.deepEqual(parse(publicSharedDynamicPrompt({action:'comment_shared_dynamic'},dynamic,{ownPublicWords:[previous]}),'公开动态证据：'),{...dynamic,earlierOwnPublicWords:[previous]})
 })
 
+// Distinct thoughts of equal UTF-8 size, so coalescing repeated thoughts
+// cannot accidentally turn this into a test of a nearly empty ledger.
+const capacityThought=i=>'想了解星空'.repeat(95)+'编号'+String(i).padStart(3,'0')
 // Fill with real thought operations (UTF-8 text), not a fabricated ledger.
 async function fillThoughtLedger(life,dir,account,headroom){
  const {statSync}=await import('node:fs')
  const file=join(dir,'life-opportunities',account+'.json'),limit=1024*1024
  const put=updates=>life.updateThoughts({accountTag:account,offered:life.retainedThoughts(account),updates,isCurrent:()=>true})
  const size=()=>statSync(file).size
- const text='想了解星空'.repeat(96)
+ const text=capacityThought(0)
  assert.equal(put([{op:'retain',text}]).ok,true)
  const one=size()
- assert.equal(put([{op:'retain',text}]).ok,true)
+ assert.equal(put([{op:'retain',text:capacityThought(1)}]).ok,true)
  const cost=size()-one
  const count=Math.floor((limit-headroom-size())/cost)
- if(count>0)assert.equal(put(Array.from({length:count},()=>({op:'retain',text}))).ok,true)
+ if(count>0)assert.equal(put(Array.from({length:count},(_,i)=>({op:'retain',text:capacityThought(i+2)}))).ok,true)
  // A short final thought or revision fits the residual exactly; ASCII
  // characters allow a byte-granular test even alongside Chinese thoughts.
  const left=limit-headroom-size()
@@ -715,9 +718,26 @@ test('durable single reservation protects unknown receipt against concurrent tho
  assert.equal(reopened.continuations().length,0)
  // Capacity is enforced on every mutation. No arbitrarily large thought
  // commit may erase or borrow the persisted reservation's headroom.
- const full=Array.from({length:900},()=>({op:'retain',text:'想了解星空'.repeat(96)}))
+ const full=Array.from({length:900},(_,i)=>({op:'retain',text:capacityThought(i)}))
  assert.throws(()=>reopened.updateThoughts({accountTag:account,offered:[],updates:full,isCurrent:()=>true}),/安全容量/)
  assert.equal(reopened.recordExplorationWrite(start.id,'like_video',BV,'uncertain',account,reserved.bundleId).ok,true)
  const row=reopened.status().intentions[0];assert.equal(row.status,'review');assert.equal(row.writeOutcomes[0].status,'uncertain')
  assert.equal(reopened.continuations().length,0)
+}))
+
+test('context can surface a collected reaction outside the balanced page without granting a write',async()=>home(async dir=>{
+ const {collectExtendedVideoWrites}=await import('../lib/life-extended-write.mjs')
+ const {listCommentMemes}=await import('../lib/comment-meme-library.mjs')
+ const {mkdirSync,writeFileSync}=await import('node:fs')
+ mkdirSync(join(dir,'自主收集'))
+ for(let i=0;i<60;i++)writeFileSync(join(dir,'自主收集',String(i).padStart(3,'0')+'.jpg'),'placeholder')
+ const name='自主收集/捧腹大笑-'+BV+'-'+'c'.repeat(28)
+ writeFileSync(join(dir,name+'.jpg'),'image')
+ assert.ok(!listCommentMemes(dir,{limit:45,balanced:true}).names.includes(name))
+ const config={...cfg,commentMemesEnabled:true,commentMemesPerDay:2,commentMemesPerRound:1}
+ const options={scope,bvid:BV,uid:'1234',config,folder:dir,title:'笑得捧腹',isCurrent:()=>true,read:async()=>({ok:false})}
+ const choices=async()=>(await collectExtendedVideoWrites(options)).extendedWrites.filter(x=>x.action==='comment_meme')
+ assert.equal((await choices())[0].detail.name,name)
+ config.commentMemesEnabled=false
+ assert.deepEqual(await choices(),[])
 }))

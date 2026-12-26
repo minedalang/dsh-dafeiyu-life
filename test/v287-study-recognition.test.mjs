@@ -469,3 +469,23 @@ test('多页档案未扫描完、来源暂停或参考修订时不能把相似�
   x.manage({op:'guide',id,reference:{...x.find(id).reference,edition:'其他版本'},guidance:'',term:''})
   assert.equal(x.find(source).recognitionView.stale,true);assert.equal(x.manage(add).ok,false)
 })
+
+test('only independent, current, uncontested resemblances produce familiarity',async()=>{
+ const {visualFamiliarity}=await import('../lib/life-cognition-bridge.mjs')
+ const {recognitionCatalog}=await import('../lib/study-recognition.mjs')
+ const ref={id:1,status:'active',anchor:'a',frames:[{hash:'a'}],reference:{label:'奶蛙',features:'短腿'}}
+ const stamp=recognitionCatalog([ref]).stamp
+ const see=(id,hash,bvid)=>({id,status:'active',frames:[{hash,bvid}],recognition:{hash,subjects:[first],
+   scan:{subject:1,total:1,checked:1,catalog:stamp,matches:[{id:1,comparison:{verdict:'similar'}}]}}})
+ const a=see(2,'b','BV1234567890'),b=see(3,'c','BV1234567891')
+ const count=(...observed)=>visualFamiliarity([ref,...observed])
+ assert.equal(count(a).size,0)
+ assert.equal(count(a,see(4,'b','BV1234567891')).size,0)
+ assert.equal(count(a,see(5,'d','BV1234567890')).size,0)
+ assert.match(count(a,b).get(1),/眼熟，身份未定/)
+ assert.equal(count(a,{...b,status:'paused'}).size,0)
+ b.recognition.scan.matches[0].angles=[{comparison:{verdict:'different'}}]
+ assert.equal(count(a,b,see(6,'e','BV1234567892')).size,0)
+ ref.reference.features='长腿'
+ assert.equal(count(a,b,see(6,'e','BV1234567892')).size,0)
+})

@@ -1,5 +1,7 @@
 # 交互场景与工具能力指南
 
+**dev.33**　[从想法到生活中的表达](architecture/2.8.7-natural-life.md)。自由思考可选 retain_current、study_interest 和有公开证据的 culture_hint。独处可只立题。未添加外部发送工具，原评论候选可包含已入库作品。
+
 **dev.32 主会话补图**　同一课题可重发原图。仅 imageState=stored 表示已保存或已复核原有副本。若显示 unavailable，按 imageIssue 和课题资料页提示处理。原图仅供本机查看。详见[操作说明](release/2.8.7-user-upgrade-guide.md)。
 
 ## 主会话补充学习参考（2.8.7-dev.31）

@@ -72,4 +72,26 @@ class V2499MemeEvidence(unittest.TestCase):
             self.assertEqual(result['created'],1)
             self.assertEqual(result['reviewed'],3)
             self.assertEqual(call(folder,'list')['pending'],81)
+    def test_literal_terms_ambiguity_aliases_and_rejections(self):
+        with tempfile.TemporaryDirectory() as home:
+            def item(n,name):
+                return dict(bvid=f'BV{n:010d}',title=name,hint=name,discussionTerm=True)
+            self.assertEqual(call(home,'observe',{'videos':[item(1,'Ｍoo'),item(1,'moo'),item(2,'moo'),item(3,'Moo'),
+                dict(bvid='BV1234567890',title='并未出现',hint='捏造词') ]})['added'],3)
+            rows=call(home,'list')['rows']
+            e=dict(name='moo',kind='角色',meaning='三次讨论都出现这个短语，尚不确定具体出处',observation_ids=[r['id'] for r in rows])
+            def apply(*entries):
+                return call(home,'commit',dict(entries=entries,observations=rows))
+            self.assertEqual(apply(e,dict(e,kind='梗'))['reviewed'],0)
+            db=pathlib.Path(home)/'meme-memory.sqlite3'
+            with sqlite3.connect(db) as con:
+                con.execute("INSERT INTO memes(key,name,aliases,kind,meaning,created_at,updated_at,review_status) VALUES('旧称','旧称','别称、MOO','角色','原始意思','a','b','rejected')")
+            self.assertEqual(apply(e)['reviewed'],0)
+            with sqlite3.connect(db) as con:
+                con.execute("UPDATE memes SET review_status='approved'")
+            self.assertEqual(apply(dict(e,kind='梗'))['reviewed'],0)
+            self.assertEqual(apply(e)['reviewed'],3)
+            with sqlite3.connect(db) as con:
+                self.assertEqual(con.execute('SELECT meaning FROM memes').fetchall(),[('原始意思',)])
+                self.assertEqual(con.execute('SELECT count(*) FROM meme_sources').fetchone()[0],3)
 if __name__=='__main__':unittest.main()

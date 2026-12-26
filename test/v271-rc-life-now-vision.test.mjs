@@ -80,9 +80,9 @@ test('图片-only 评论在按 root_id 核验 UID/rpid 后可获得图片来源�
   const ctx=createCommentVideoContext({stateDir:dir,getInfo:async()=>({title:'公开作品'}),getHot:async()=>({comments:[]}),
    getSubtitle:async()=>({}),getThread:async()=>({root_comment:{rpid:'888',mid:'123',content:'',pictures:[{img_src:url}]},replies:[]})})
   const good=await ctx.forReply('BV1abcde1234',{root:'888',rpid:'888',uid:'123',text:'[收到图片]',includeHot:false})
-  assert.equal(good.imageUrl,url)
+  assert.equal(good.imageUrl,url);assert.equal(good.publicPicture,url)
   const spoof=await ctx.forReply('BV1abcde1234',{root:'888',rpid:'888',uid:'999',text:'[收到图片]',includeHot:false})
-  assert.equal(spoof.imageUrl,'')
+  assert.equal(spoof.imageUrl,'');assert.equal(spoof.publicPicture,undefined)
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
 test('实时 Life、专属待办、情绪各有唯一入口，生活方案有独立自定义卡',()=>{
@@ -97,4 +97,38 @@ test('实时 Life、专属待办、情绪各有唯一入口，生活方案有独
  assert.match(index,/incomingImageRecognitionEnabled: z\.boolean\(\)\.default\(true\)/)
  assert.match(index,/agentFollowEnabled: z\.boolean\(\)\.default\(true\)/)
  assert.match(js,/if\(tab==='todos'\)tab='plans'/)
+})
+
+test('only an eligible public sticker can be normalized and collected once, with live permissions',async t=>{
+ const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
+ const {cropStudyImage}=await import('../lib/study-image-crop.mjs')
+ const {listCommentMemes}=await import('../lib/comment-meme-library.mjs')
+ const {execFileSync}=await import('node:child_process')
+ const stateDir=mkdtempSync(join(tmpdir(),'public-sticker-')),scope='a'.repeat(16)
+ t.after(()=>rmSync(stateDir,{recursive:true,force:true}))
+ const python=process.env.PYTHON||'python'
+ const data=execFileSync(python,['-c','from PIL import Image;import sys;Image.new("RGBA",(64,64),"yellow").save(sys.stdout.buffer,"PNG")'])
+ const book=createLifeSkillLearning({stateDir,cropExpression:(b,loc)=>cropStudyImage(b,loc,{python})})
+ let live=true,calls=0,receipt
+ const start=()=>book.publicStickerCollector(scope,'BV1234567890',()=>live)
+ assert.equal(start(),undefined)
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',enabled:true,revision:0},()=>true).ok)
+ const collector=start()
+ const run=async(sticker)=>{
+  receipt=null
+  const llm={listProviders:()=>[{id:'mock'}],async *stream(){calls++
+   yield {type:'text-delta',text:JSON.stringify({description:'卡通大笑',sticker})}
+   yield {type:'finish',reason:{kind:'stop'}}}}
+  return describeIncomingBiliImage({url,llm,selection:{provider:'mock',model:'vision'},
+    fetchImpl:async()=>new Response(data,{headers:{'content-type':'image/png'}}),
+    collectSticker:async(...args)=>{receipt=await collector(...args)}})
+ }
+ const valid={label:'捧腹大笑',cartoon:true}
+ assert.equal(await run(null),'卡通大笑');assert.equal(receipt,null)
+ await run({...valid,path:'bad'});assert.equal(receipt,null)
+ await run(valid);assert.equal(receipt.status,'received')
+ await run({...valid,label:'笑得肚子疼'});assert.equal(receipt.status,'duplicate')
+ live=false;await run(valid);assert.equal(receipt,undefined)
+ assert.equal(calls,5)
+ assert.equal(listCommentMemes(join(stateDir,'comment-memes')).total,1)
 })

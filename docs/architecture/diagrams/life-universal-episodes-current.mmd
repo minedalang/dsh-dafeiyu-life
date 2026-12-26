@@ -1001,7 +1001,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code instantThought171 | lib/autonomous-planner.mjs | const acceptInstantThought=
 %% @code publicTopics171 | lib/autonomous-planner.mjs | const runPublicTopicSearch=
 %% @code chooseTopic171 | lib/autonomous-planner.mjs | 【Life 私域公开主题选择】
-%% @code chooseTopic171 | lib/life-opportunities.mjs | onRetained?.(retained)
+%% @code chooseTopic171 | lib/life-opportunities.mjs | onRetained?.(retained,freshIndices)
 %% @code chooseTopic171 | lib/autonomous-planner.mjs | const privateThoughtsCurrent=()=>liveThoughtOffer(scope,snapshot)
 %% @code publicSearch171 | lib/autonomous-planner.mjs | const available=()=>hintsCurrent()&&!admissionReason()
 %% §7.172 原已选独处协议及实际评论接续；无压力产出念头或外发。
@@ -1316,6 +1316,10 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
   practiceScope["独处按本轮能力自选组合 · 新材料重绑定，失效即停"]
+  lifeReuse33["跨片旧印象仅供比较 · 选图复核文件与原写入授权"]
+  practiceScope --> lifeReuse33
+%% @code lifeReuse33 | lib/autonomous-planner.mjs | const comparisons=actualExperience
+%% @code lifeReuse33 | lib/life-skill-learning.mjs | function publishedStickers
   ownerStudyInput["主会话交接 · 留图、文字核对与真实练习经历分开"]
 %% @code ownerStudyInput | lib/long-term-memory.mjs | async function readStudyImage(service,ref,signal)
   ownerStudyInput --> practiceScope

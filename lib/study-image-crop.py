@@ -1,4 +1,4 @@
-"""Crop only verified in-memory skills JPEGs. No path or network input."""
+"""Crop verified in-memory skills JPEGs or normalize a static public reaction. No path or network input."""
 import io
 import json
 import sys
@@ -46,7 +46,12 @@ def letter(image, text):
 
 
 def crop(raw, loc):
-    if len(raw) > LIMIT or not raw.startswith(b"\xff\xd8") or not raw.endswith(b"\xff\xd9"):
+    public = loc.get('publicMime')
+    fmt = {'image/jpeg':'JPEG', 'image/png':'PNG', 'image/webp':'WEBP'}[public] if public else 'JPEG'
+    if public:
+        if len(raw) > 3000000 or set(loc) != {'box','publicMime'} or loc['box'] != [0,0,1000,1000]:
+            raise ValueError("invalid public input")
+    elif len(raw) > LIMIT or not raw.startswith(b"\xff\xd8") or not raw.endswith(b"\xff\xd9"):
         raise ValueError("invalid JPEG")
     box = loc["box"]
     if not isinstance(box, list) or len(box) != 4 or not all(type(v) is int and 0 <= v <= 1000 for v in box):
@@ -58,7 +63,9 @@ def crop(raw, loc):
     cell = loc.get("cell", 1)
     if not all(type(v) is int and 1 <= v <= 4 for v in (cols, rows)) or type(cell) is not int or not 1 <= cell <= cols * rows:
         raise ValueError("invalid cell")
-    with Image.open(io.BytesIO(raw), formats=["JPEG"]) as image:
+    with Image.open(io.BytesIO(raw), formats=[fmt]) as image:
+        if public and (getattr(image, "n_frames", 1) != 1 or min(image.size) < 32):
+            raise ValueError("static sticker required")
         if image.width * image.height > Image.MAX_IMAGE_PIXELS:
             raise ValueError("oversized JPEG")
         # Use exact grid edges as in the preview and round outward to retain
@@ -66,7 +73,12 @@ def crop(raw, loc):
         i = cell - 1
         w, h = image.width / cols, image.height / rows
         from math import floor, ceil
-        part = image.crop((floor(w * (i % cols + x1 / 1000)), floor(h * (i // cols + y1 / 1000)),
+        if public:
+            layer = image.convert("RGBA")
+            part = Image.new("RGB", layer.size, "white")
+            part.paste(layer, mask=layer.getchannel("A"))
+        else:
+            part = image.crop((floor(w * (i % cols + x1 / 1000)), floor(h * (i // cols + y1 / 1000)),
                            ceil(w * (i % cols + x2 / 1000)), ceil(h * (i // cols + y2 / 1000)))).convert("RGB")
         part.thumbnail((1024, 1024))
         if "caption" in loc:
@@ -81,6 +93,6 @@ def crop(raw, loc):
 
 if __name__ == "__main__":
     try:
-        sys.stdout.buffer.write(crop(sys.stdin.buffer.read(LIMIT + 1), json.loads(sys.argv[1])))
+        sys.stdout.buffer.write(crop(sys.stdin.buffer.read(3000001), json.loads(sys.argv[1])))
     except Exception:
         sys.exit(1)

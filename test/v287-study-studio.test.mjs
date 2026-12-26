@@ -588,7 +588,7 @@ test('日常公开分镜可自主立题，过期和撤权不留空题，跨重�
  assert.equal(x.row().recognitionView.subjects[0].features,'蓝帽')
  assert.ok((await act(attempt)).ok)
  assert.equal(x.row().progress.attempts,1);assert.equal(x.row().frames.length,1)
- assert.deepEqual(reopened.offerStudyStart(scope).overview,{open:1,invitations:0,attempts:1,questions:0,methods:0,revisitable:0})
+ assert.deepEqual(reopened.offerStudyStart(scope).overview,{open:1,invitations:0,attempts:1,questions:0,methods:0,revisitable:0,untried:0})
 })
 test('用已登记别名确认同版新主图保留名称、版本和别名',async t=>{
  const x=setup(t);const {id}=x.start()
@@ -893,9 +893,18 @@ test('表情习作从选主体、真实裁剪配字、视觉复看、改版到�
  assert.match(x.offer().prompt,/"inLibrary":true/)
  const dir=join(x.stateDir,'comment-memes'),path=join(dir,result.expression.name+'.jpg')
  assert.equal(listCommentMemes(dir).total,1);assert.equal(calls,5)
+ const {collectExtendedVideoWrites}=await import('../lib/life-extended-write.mjs')
+ const published=()=>x.book.publishedStickers(scope,live)
+ assert.equal(published().length,1)
+ const candidates=await collectExtendedVideoWrites({published,scope,bvid:bv,uid:'123',folder:dir,title:'开心大笑',
+   config:{autoComment:true,commentMemesEnabled:true,commentMemesPerDay:1,commentMemesPerRound:1},
+   read:async()=>({ok:true,matches:[]}),isCurrent:live})
+ assert.equal(candidates.extendedWrites[0].label,'自己做的表情 · 开心大笑 · '+caption)
+ assert.equal(candidates.extendedWrites[0].detail.name,result.expression.name)
  assert.equal((await act('withdraw',{path})).ok,false)
  assert.equal((await act('withdraw')).research,'received');assert.equal(existsSync(path),false)
  assert.equal(x.row().expression.stage,'ready')
+ assert.deepEqual(published(),[])
  assert.equal((await act('save')).research,'received')
  writeFileSync(path,expressionJpeg)
  assert.match(x.offer().prompt,/"inLibrary":false/)

@@ -1,9 +1,17 @@
 #!/usr/bin/env python3
 """Fixed-path cross-video meme evidence review. No network or AI access."""
-import json,sqlite3,sys,re,datetime,os
+import json,sqlite3,sys,re,datetime,os,unicodedata
 from pathlib import Path
 
-# Only literal, bounded title strings from actually selected BVs are evidence.
+def term_key(value):
+    return unicodedata.normalize('NFKC',str(value or '')).strip().casefold()
+
+
+def names_of(row):
+    return {term_key(v) for v in [row['key'],row['name'],*re.split(r'[,，、;；|/\n]',row['aliases'] or '')] if term_key(v)}
+
+
+# Literal titles or a single vetted term. Discussion excerpts are never stored.
 # These are tentative names, NOT explanations, characters, mood or visual identifications.
 STOP={'最新','完整版','合集','原创','搞笑','视频','推荐','剪辑','高能','必看','日常','体验','官方','直播','测试','介绍','挑战','投稿','翻唱','音乐','游戏','更新','教程','番剧'}
 BV=re.compile(r'^BV[0-9A-Za-z]{10}$')
@@ -64,17 +72,33 @@ def observe(con,payload):
         con.execute('BEGIN IMMEDIATE')
         markers=archive_markers(con)
         count=con.execute("SELECT COUNT(*) FROM meme_observations WHERE status='pending'").fetchone()[0]
+        # Only the submitted BVs are relevant, including already reflected terms.
+        seen={}
         for item in videos[:15]:
             bv=str(item.get('bvid') or '') if isinstance(item,dict) else ''
             title=item.get('title') if isinstance(item,dict) else None
             if not BV.fullmatch(bv) or not isinstance(title,str) or len(title)>250:continue
             evidence=re.sub(r'[\x00-\x1f\x7f-\x9f]',' ',title)[:160]
-            for name in title_candidates(title):
+            kind='标题'
+            if 'hint' in item:
+                hint=item['hint']
+                if not isinstance(hint,str) or hint not in evidence or not re.fullmatch(r'[\w ]{2,24}',hint) or title_candidates('【'+hint+'】')!=[hint]:continue
+                if item.get('discussionTerm') is True:
+                    if hint!=title:continue
+                    kind='讨论词'
+                names=[hint]
+            else:
+                names=title_candidates(title)
+            for name in names:
+                if bv not in seen:
+                    seen[bv]={term_key(r['name']) for r in con.execute('SELECT name FROM meme_observations WHERE bvid=?',(bv,))}
+                if term_key(name) in seen[bv]:continue
+                seen[bv].add(term_key(name))
                 if count+added>=300:break
                 now=datetime.datetime.now().astimezone().isoformat(timespec='seconds')
                 before=con.total_changes
                 con.execute('INSERT OR IGNORE INTO meme_observations(name,bvid,evidence,evidence_type,created_at) VALUES(?,?,?,?,?)',
-                    (name,bv,evidence,'标题',now))
+                    (name,bv,evidence,kind,now))
                 added+=con.total_changes-before
         recovered=0
         for r in markers:
@@ -111,6 +135,12 @@ def operate(home,mode,payload=None):
         with con:
             con.execute('BEGIN IMMEDIATE')
             byid={r["id"]:r for r in pending_rows(con)}
+            index={}
+            for row in con.execute('SELECT id,key,name,aliases,kind,review_status FROM memes'):
+                for k in names_of(row):index.setdefault(k,[]).append(row)
+            proposed={}
+            for e in entries:
+                if isinstance(e,dict):proposed.setdefault(term_key(e.get('name')),set()).add((str(e.get('kind')),term_key(e.get('meaning'))))
             for entry in entries:
                 if not isinstance(entry,dict):continue
                 ids=entry.get('observation_ids') or []
@@ -121,18 +151,24 @@ def operate(home,mode,payload=None):
                 name=str(entry.get('name') or '').strip()[:48]
                 sources=len({r['bvid'] for r in src})
                 title_only=all(str(r['evidence_type'] or '') not in STRONG_BODY_EVIDENCE for r in src)
-                if not name or generic_marker(name) or (title_only and sources<3) or any(r['name'].casefold()!=name.casefold() for r in src):continue
+                if not name or name!=str(entry.get('name') or '').strip() or generic_marker(name) or (title_only and sources<3) or any(term_key(r['name'])!=term_key(name) for r in src):continue
                 meaning=str(entry.get('meaning') or '').strip()[:220]
                 if len(meaning)<10 or re.search(r'https?://|(?:cookie|token|password|sessdata|secret)',meaning,re.I):continue
                 kind=entry.get('kind') if entry.get('kind') in ('梗','角色','人物','系列','其他') else '其他'
                 now=datetime.datetime.now().astimezone().isoformat(timespec='seconds')
-                old=con.execute('SELECT id FROM memes WHERE key=?',(name.casefold(),)).fetchone()
-                if old:mid=old['id']
+                key=term_key(name)
+                if not key or key not in proposed:continue
+                old=index.get(key,[])
+                if len(old)>1 or len(proposed[key])!=1:continue
+                if old:
+                    if old[0]['review_status']!='approved' or old[0]['kind']!=kind:continue
+                    mid=old[0]['id']
                 else:
                     if con.execute('SELECT COUNT(*) FROM memes').fetchone()[0]>=cap:continue
                     cur=con.execute('''INSERT INTO memes(key,name,aliases,kind,meaning,confidence,created_at,updated_at,review_status)
-                        VALUES(?,?,?,?,?,?,?,?,?)''',(name.casefold(),name,'',kind,meaning,'待核实',now,now,'approved'))
+                        VALUES(?,?,?,?,?,?,?,?,?)''',(key,name,'',kind,meaning,'待核实',now,now,'approved'))
                     mid=cur.lastrowid;created+=1
+                    index[key]=[dict(id=mid,kind=kind,review_status='approved')]
                 for r in src:
                     con.execute('''INSERT OR IGNORE INTO meme_sources(meme_id,bvid,evidence_type,evidence,noted_at)
                         VALUES(?,?,?,?,?)''',(mid,r['bvid'],r['evidence_type'],r['evidence'],r['created_at']))

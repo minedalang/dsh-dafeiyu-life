@@ -1149,7 +1149,7 @@ scopedWatch134 --> outbox
 %% @code instantThought171 | lib/autonomous-planner.mjs | const acceptInstantThought=
 %% @code publicTopics171 | lib/autonomous-planner.mjs | const runPublicTopicSearch=
 %% @code chooseTopic171 | lib/autonomous-planner.mjs | 【Life 私域公开主题选择】
-%% @code chooseTopic171 | lib/life-opportunities.mjs | onRetained?.(retained)
+%% @code chooseTopic171 | lib/life-opportunities.mjs | onRetained?.(retained,freshIndices)
 %% @code chooseTopic171 | lib/autonomous-planner.mjs | const privateThoughtsCurrent=()=>liveThoughtOffer(scope,snapshot)
 %% @code publicSearch171 | lib/autonomous-planner.mjs | const available=()=>hintsCurrent()&&!admissionReason()
 %% §7.172 原已选独处协议及实际评论接续；无压力产出念头或外发。
@@ -1474,6 +1474,10 @@ scopedWatch134 --> outbox
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
   practiceLedger["课题首记、角色与多视角证据 · 同参考复盘，远程失败分项记录"]
+  lifeObservations33["公开评论表情转码去重 · 讨论只存短语，原课题不迁移"]
+  practiceLedger --> lifeObservations33
+%% @code lifeObservations33 | lib/life-skill-learning.mjs | function publicStickerCollector
+%% @code lifeObservations33 | lib/meme-learning.mjs | export function cultureObservation
   ownerStudyInput["关联与存图分别回执 · 清理先移出索引，未完成可重试"]
 %% @code ownerStudyInput | lib/life-skill-learning.mjs | function cleanup(current,onlyId)
   ownerStudyInput --> practiceLedger

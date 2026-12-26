@@ -6036,7 +6036,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     return ''
   }
   let nicknameLookupWindow=0,nicknameLookupCount=0
-  const addIncomingPictureObservation=async(req)=>{
+  const addIncomingPictureObservation=async(req,stickerOffer)=>{
     refreshCfg()
     // Source URLs never enter the ordinary text prompt or durable Life memory.
     // Several pictures in ONE authenticated DM turn share a bounded observation
@@ -6058,7 +6058,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         const observed=await biliReadBudget.guard('incoming-image',()=>{
           if(!current())return null
           recordModelTask(stateDir,'vision') // Count attempts, not only successes.
-          return describeIncomingBiliImage({url,llm:native,selection:hostSelection(),debugObserver:rawModelDebug.observer({scene:'incoming-image',accountScope:trustedLifeAccountTag()}),beginHttpObservation:biliReadBudget.beginHttpObservation,
+          return describeIncomingBiliImage({url,collectSticker:stickerOffer?.url===url?stickerOffer.collect:undefined,llm:native,selection:hostSelection(),debugObserver:rawModelDebug.observer({scene:'incoming-image',accountScope:trustedLifeAccountTag()}),beginHttpObservation:biliReadBudget.beginHttpObservation,
             custom:withDefaultModelEffort(cfg,{provider:cfg.interactionModelProvider||cfg.pluginDefaultModelProvider,
               model:cfg.interactionModelId||cfg.pluginDefaultModelId,
               reasoningEffort:cfg.interactionReasoningEffort})})
@@ -7083,7 +7083,6 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(!owner.ok)throw Error('评论决策所有权检查失败：'+owner.reason)
       return runLifeSocialOperation({channel:'comment',expectedScope:owner.scope,phase:'decision',requester:owner.owner,expectedGeneration:owner.generation},async()=>{
       const emotionAccountTag=trustedLifeAccountTag()
-      const visualReq=await addIncomingPictureObservation(req)
       const commentEpisodeContext=lifeSubagentHandoff({agent:'comment',episodes:universalLifeEpisodes,
         sourceRef:'comment-thread:'+String(req.bvid||'')+':'+String(req.uid||''),
         linkedPublicBvid:String(req.bvid||'')});
@@ -7098,6 +7097,18 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
           authorizeRegisteredCommentReads({row:{...req,verifiedCommentSource},readKinds:['hot_comments'],accountTag:owner.scope,
             accountUid:String(accountBinding.status().activeUid||''),enabled:cfg.masterEnabled===true&&cfg.lifeAgentMode==='active'&&!accountBinding.status().blocked}).ok
       }
+      let stickerOffer
+      try{
+        const url=verifiedBiliImageUrl(req.publicPicture)
+        if(url&&verifiedCommentSource&&commentInterestCurrent()){
+          const scope=platformSkillLearningScope(),revision=platformSkillLearningRevision(scope)
+          const live=()=>commentInterestCurrent()&&String(req.uid)!==String(accountBinding.status().activeUid)&&
+            cfg.commentMemesEnabled===true&&cfg.incomingImageRecognitionEnabled===true&&studyVisualCurrent(()=>true)&&
+            scope===platformSkillLearningScope()&&revision===platformSkillLearningRevision(scope)
+          if(scope&&live())stickerOffer={url,collect:localSkillLearning.publicStickerCollector(scope,req.bvid,live)}
+        }
+      }catch{}
+      const visualReq=await addIncomingPictureObservation(req,stickerOffer)
       const generated=await interactionBatcher.generate({...visualReq,lifeCommentMessages:true,lifeEpisodeContext:commentEpisodeContext,emotionAccountTag,
         verifiedCommentSource,
         ...(commentInterestCurrent()?{deferredExplorationCandidates:[{id:commentInterestId,kind:'video',title:req.verifiedVideo.title,goals:['read_link']}],
@@ -8497,6 +8508,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(trustedLifeAccountTag()!==expectedScope||accountBinding.status().blocked)return {ok:false}
       const {extendedWrites,memeStrategy}=await collectExtendedVideoWrites({scope:expectedScope,bvid,uid,config:cfg,
         folder:join(stateDir,'comment-memes'),title:plain(data.title),description,isCurrent:current,
+        published:()=>platformPracticeActive()?localSkillLearning.publishedStickers(platformSkillLearningScope(),current):[],
         read:async(name,args)=>parseMaybeJson(await call(name,args,{isCurrent:current,beforeDispatch:current}))})
       if(!current())return {ok:false}
       return {ok:true,bvid,title:plain(data.title).slice(0,100),description,comments,extendedWrites,memeStrategy}
@@ -9000,6 +9012,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     return current()?parseMaybeJson(raw):null
   }})
   const autonomousPlanner=createAutonomousPlanner({
+    recordCultureHint:(data,current)=>memeLearningScript('observe',data,current),
     getStudyStart:tag=>{
       const local=isLocalLifeScope(tag)
       const scope=local?tag:platformSkillLearningScope()
@@ -9008,7 +9021,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         Boolean(scope)&&tag===trustedLifeAccountTag()&&platformPracticeActive()&&scope===platformSkillLearningScope()&&revision===platformSkillLearningRevision(scope)
       if(!current())return null
       const offer=localSkillLearning.offerStudyStart(scope,{platform:!local})
-      return offer&&{empty:offer.empty,full:offer.full,overview:offer.overview,domains:offer.domains,save:(draft,live)=>offer.save(draft,()=>current()&&live())}
+      return offer&&{empty:offer.empty,full:offer.full,overview:offer.overview,domains:offer.domains,
+        interest:(draft,live)=>offer.interest(draft,()=>current()&&live()),save:(draft,live)=>offer.save(draft,()=>current()&&live())}
     },
     studyAvailable:scope=>localSkillLearning.studyEnabled(isLocalLifeScope(scope)?scope:
       scope&&scope===trustedLifeAccountTag()&&platformPracticeActive()?platformSkillLearningScope():''),

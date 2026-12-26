@@ -159,3 +159,12 @@ test('整理先保证跨视频证据，热门词不挤掉后续候选；进度�
  assert.equal(sent.filter(x=>x.name==='爷青回').length,3)
  assert.equal(sent.filter(x=>x.name==='新词').length,2)
 })
+
+test('discussion hints are literal, bounded and contain no original comment or user details',async()=>{
+ const {cultureObservation}=await import('../lib/meme-learning.mjs')
+ const bvid='BV1abcde1234',ctx={discussion:['这时候大家都说爷青回呀','@奶蛙 你好']}
+ assert.deepEqual(cultureObservation({name:'爷青回',source:1},bvid,ctx),{videos:[{bvid,title:'爷青回',hint:'爷青回',discussionTerm:true}]})
+ for(const hint of [{name:'新梗',source:1},{name:'爷青回',source:2},{name:'奶蛙',source:2},{source:1,name:'爷青回',bvid}]){
+   assert.equal(cultureObservation(hint,bvid,ctx),undefined)
+ }
+})

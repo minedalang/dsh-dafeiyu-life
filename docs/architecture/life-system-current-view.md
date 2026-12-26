@@ -1435,7 +1435,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code instantThought171 | lib/autonomous-planner.mjs | const acceptInstantThought=
 %% @code publicTopics171 | lib/autonomous-planner.mjs | const runPublicTopicSearch=
 %% @code chooseTopic171 | lib/autonomous-planner.mjs | 【Life 私域公开主题选择】
-%% @code chooseTopic171 | lib/life-opportunities.mjs | onRetained?.(retained)
+%% @code chooseTopic171 | lib/life-opportunities.mjs | onRetained?.(retained,freshIndices)
 %% @code chooseTopic171 | lib/autonomous-planner.mjs | const privateThoughtsCurrent=()=>liveThoughtOffer(scope,snapshot)
 %% @code publicSearch171 | lib/autonomous-planner.mjs | const available=()=>hintsCurrent()&&!admissionReason()
 %% §7.172 原已选独处协议及实际评论接续；无压力产出念头或外发。
@@ -1763,6 +1763,10 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
   practiceLocal["自主选题与能力组合 · 取材、认知、创作、复看与表达素材库"]
+  lifeCuriosity33["自选问题与留念分别结算 · 眼熟和词义受证据约束"]
+  practiceLocal --> lifeCuriosity33
+%% @code lifeCuriosity33 | lib/autonomous-planner.mjs | const interestOpen=
+%% @code lifeCuriosity33 | lib/life-cognition-bridge.mjs | export function visualFamiliarity
   ownerStudyInput["主会话同轮附件回读 · 待核文字和本机图按题分存"]
 %% @code ownerStudyInput | lib/long-term-memory.mjs | async function readStudyImage(service,ref,signal)
   ownerStudyInput --> practiceLocal
@@ -2785,7 +2789,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code instantThought171 | lib/autonomous-planner.mjs | const acceptInstantThought=
 %% @code publicTopics171 | lib/autonomous-planner.mjs | const runPublicTopicSearch=
 %% @code chooseTopic171 | lib/autonomous-planner.mjs | 【Life 私域公开主题选择】
-%% @code chooseTopic171 | lib/life-opportunities.mjs | onRetained?.(retained)
+%% @code chooseTopic171 | lib/life-opportunities.mjs | onRetained?.(retained,freshIndices)
 %% @code chooseTopic171 | lib/autonomous-planner.mjs | const privateThoughtsCurrent=()=>liveThoughtOffer(scope,snapshot)
 %% @code publicSearch171 | lib/autonomous-planner.mjs | const available=()=>hintsCurrent()&&!admissionReason()
 %% §7.172 原已选独处协议及实际评论接续；无压力产出念头或外发。
@@ -3098,6 +3102,10 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
   practiceOffer["自主技能学习 · 按权限发现工具，跨题按步复用与调整"]
+  lifeSkills33["可先立题再练习 · 已发布作品按语境进入原评论菜单"]
+  practiceOffer --> lifeSkills33
+%% @code lifeSkills33 | lib/life-study.mjs | function interest(draft,current)
+%% @code lifeSkills33 | lib/life-extended-write.mjs | function relatedStickers
   ownerStudyInput["主会话待核参考 · 留图失败仍能考虑文字，接受或推迟由鱼鱼选择"]
 %% @code ownerStudyInput | lib/long-term-memory.mjs | async function readStudyImage(service,ref,signal)
   ownerStudyInput --> practiceOffer
@@ -4281,7 +4289,7 @@ scopedWatch134 --> outbox
 %% @code instantThought171 | lib/autonomous-planner.mjs | const acceptInstantThought=
 %% @code publicTopics171 | lib/autonomous-planner.mjs | const runPublicTopicSearch=
 %% @code chooseTopic171 | lib/autonomous-planner.mjs | 【Life 私域公开主题选择】
-%% @code chooseTopic171 | lib/life-opportunities.mjs | onRetained?.(retained)
+%% @code chooseTopic171 | lib/life-opportunities.mjs | onRetained?.(retained,freshIndices)
 %% @code chooseTopic171 | lib/autonomous-planner.mjs | const privateThoughtsCurrent=()=>liveThoughtOffer(scope,snapshot)
 %% @code publicSearch171 | lib/autonomous-planner.mjs | const available=()=>hintsCurrent()&&!admissionReason()
 %% §7.172 原已选独处协议及实际评论接续；无压力产出念头或外发。
@@ -4606,6 +4614,10 @@ scopedWatch134 --> outbox
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
   practiceLedger["课题首记、角色与多视角证据 · 同参考复盘，远程失败分项记录"]
+  lifeObservations33["公开评论表情转码去重 · 讨论只存短语，原课题不迁移"]
+  practiceLedger --> lifeObservations33
+%% @code lifeObservations33 | lib/life-skill-learning.mjs | function publicStickerCollector
+%% @code lifeObservations33 | lib/meme-learning.mjs | export function cultureObservation
   ownerStudyInput["关联与存图分别回执 · 清理先移出索引，未完成可重试"]
 %% @code ownerStudyInput | lib/life-skill-learning.mjs | function cleanup(current,onlyId)
   ownerStudyInput --> practiceLedger
@@ -5641,7 +5653,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code instantThought171 | lib/autonomous-planner.mjs | const acceptInstantThought=
 %% @code publicTopics171 | lib/autonomous-planner.mjs | const runPublicTopicSearch=
 %% @code chooseTopic171 | lib/autonomous-planner.mjs | 【Life 私域公开主题选择】
-%% @code chooseTopic171 | lib/life-opportunities.mjs | onRetained?.(retained)
+%% @code chooseTopic171 | lib/life-opportunities.mjs | onRetained?.(retained,freshIndices)
 %% @code chooseTopic171 | lib/autonomous-planner.mjs | const privateThoughtsCurrent=()=>liveThoughtOffer(scope,snapshot)
 %% @code publicSearch171 | lib/autonomous-planner.mjs | const available=()=>hintsCurrent()&&!admissionReason()
 %% §7.172 原已选独处协议及实际评论接续；无压力产出念头或外发。
@@ -5956,6 +5968,10 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
   practiceScope["独处按本轮能力自选组合 · 新材料重绑定，失效即停"]
+  lifeReuse33["跨片旧印象仅供比较 · 选图复核文件与原写入授权"]
+  practiceScope --> lifeReuse33
+%% @code lifeReuse33 | lib/autonomous-planner.mjs | const comparisons=actualExperience
+%% @code lifeReuse33 | lib/life-skill-learning.mjs | function publishedStickers
   ownerStudyInput["主会话交接 · 留图、文字核对与真实练习经历分开"]
 %% @code ownerStudyInput | lib/long-term-memory.mjs | async function readStudyImage(service,ref,signal)
   ownerStudyInput --> practiceScope

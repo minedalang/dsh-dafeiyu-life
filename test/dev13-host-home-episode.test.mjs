@@ -4865,3 +4865,102 @@ test('cognition recall enters only the already chosen private thought with no ex
  await r.planner.tick()
  assert.equal(reads,1);assert.equal(deep,1);assert.equal(r.calls,2);assert.equal(r.external,0)
 }))
+
+for(const from of ['new','unseen'])test('curiosity can survive rest without a fabricated practice: '+from,()=>temp(async dir=>{
+ const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
+ const book=createLifeSkillLearning({stateDir:dir,now:()=>T})
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',enabled:true,revision:0},()=>true).ok)
+ const thought='同样是捂着嘴，怎么只动一下眼角就像在偷笑了'
+ const q={title:'表情包制作',goal:'只改眼睛能不能画出忍笑'}
+ const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
+   getStudyStart:s=>book.offerStudyStart(s),
+   invokeMotivation:async p=>{
+    assert.match(p,/study_interest/)
+    return JSON.stringify({current_thought:thought,retain_current:true,study_interest:{...q,from},next:'rest'})
+   }
+ },hostReply:()=>assert.fail('extra call')})
+ const result=await r.planner.tick()
+ assert.equal(result.result,'voluntary-rest')
+ assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),[thought])
+ const start=book.offerStudyStart(scope)
+ assert.equal(start.overview.attempts,0)
+ assert.equal(start.overview.untried,from==='new'?1:0)
+ if(from==='new'){
+   assert.match(book.offer(scope).prompt,/只改眼睛/)
+   assert.equal(start.interest(q,()=>true).ok,false)
+   const [row]=book.inspect(scope).study.projects
+   assert.equal(row.origin,'self')
+   assert.ok((await book.offer(scope).study({kind:'study',id:row.id,note:'眼角往下弯一点',next:'试试加两道线'},()=>true)).ok)
+   assert.equal(book.offerStudyStart(scope).overview.attempts,1)
+ }
+}))
+
+test('fresh verified metadata supports a literal culture hint and a first question in the same rest',()=>temp(async dir=>{
+ const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
+ const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),hints=[]
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',enabled:true,revision:0},()=>true).ok)
+ const r=rig(dir,{native:true,thoughtSupport:true,choices:['inspect_exploration','stop'],searchMemory:{
+  getConfig:()=>({...config(),homeRecommendationsEnabled:true,memeMemoryEnabled:true}),
+  getStudyStart:s=>book.offerStudyStart(s),
+  recordCultureHint:(data,live)=>{if(live())hints.push(data)},
+  invokeMotivation:async prompt=>prompt.includes('culture_hint')?JSON.stringify({next:'rest',
+    culture_hint:{source:0,name:'核验'},study_interest:{title:'取标题',goal:'如何让短句读起来更自然'}}):'{}'
+ }})
+ const result=await r.planner.tick({force:true})
+ assert.deepEqual(hints,[{videos:[{bvid:BV,title:'实际核验标题',hint:'核验'}]}],JSON.stringify(result))
+ assert.equal(book.offerStudyStart(scope).overview.untried,1)
+}))
+
+test('fresh visual can recall other scenes without a named profile or another model request',()=>temp(async dir=>{
+ const history=(bvid,note)=>({bvid,source:'low-resolution-preview',frameCount:2,at:T-4000,sceneNotes:[note]})
+ const memorized=[history(BV,'同片重复的历史笔记'),history('BV1abcde9876','上次的圆尾巴像一把扇子')]
+ let seen=[]
+ const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
+  getRecentLifeVideoMemory:async()=>memorized,validateLifeVideoMemory:({rows})=>rows.every(r=>memorized.includes(r)),
+  invokeMotivation:async prompt=>{
+   if(!prompt.includes('earlierScenes'))return '{}'
+   seen.push(prompt)
+   return JSON.stringify({next:'rest',current_thought:'还有别的角色会有这么圆的尾巴吗',retain_current:true})
+  }
+ }})
+ const result=await r.planner.tick({force:true})
+ assert.equal(seen.length,1,JSON.stringify(result))
+ assert.match(seen[0],/"earlierScenes":\[\["上次的圆尾巴像一把扇子"\]\]/)
+ assert.equal(r.store.retainedThoughts(scope).length,1)
+}))
+
+test('a repeated private thought cannot bump time or swallow an independent thought in the same reply',()=>temp(async dir=>{
+ const r=rig(dir,{native:true,thoughtSupport:true,seedThoughts:['我记得那把扇子']})
+ const offered=r.store.retainedThoughts(scope),indices=[]
+ const result=r.store.updateThoughts({accountTag:scope,offered,isCurrent:()=>true,
+  updates:[{op:'retain',text:offered[0].text},{op:'retain',text:'圆尾巴是不是也能扇风'}],
+  onRetained:(_,positions)=>indices.push(...positions)})
+ assert.equal(result.changed,1)
+ assert.deepEqual(indices,[1])
+ assert.equal(r.store.retainedThoughts(scope).length,2)
+}))
+
+test('a retained concern can lead to an untried shelf, voluntary return and practice',()=>temp(async dir=>{
+ const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
+ const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),live=()=>true
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',enabled:true,revision:0},live).ok)
+ const q={title:'练习配字',goal:'一句话要留多宽的边'}
+ const r=rig(dir,{native:true,thoughtSupport:true,seedThoughts:['横排的字会不会挡住笑脸'],searchMemory:{
+   getStudyStart:s=>book.offerStudyStart(s),
+   invokeMotivation:async p=>{
+    const refs=JSON.parse(p.split('本轮已经提供的长期想法引用：')[1].split('\n')[0])
+    return JSON.stringify({study_interest:{...q,from:refs[0].ref},next:'rest'})
+   }
+ }})
+ await r.planner.tick()
+ const [row]=book.inspect(scope).study.projects
+ assert.equal(row.title,q.title)
+ const act=p=>book.offer(scope).study({kind:'study',id:row.id,...p},live)
+ assert.ok((await act({shelve:true,revisit:true})).ok)
+ assert.equal(book.offerStudyStart(scope).overview.revisitable,1)
+ assert.equal(book.offerStudyStart(scope).interest(q,live).reason,'unchanged')
+ assert.ok((await act({resume:true})).ok)
+ assert.equal(book.offerStudyStart(scope).overview.attempts,0)
+ assert.ok((await act({note:'多留了半个字宽',next:'换一行试试'})).ok)
+ assert.equal(book.offerStudyStart(scope).overview.attempts,1)
+}))

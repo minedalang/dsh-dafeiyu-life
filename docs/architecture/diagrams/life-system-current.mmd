@@ -1428,7 +1428,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code instantThought171 | lib/autonomous-planner.mjs | const acceptInstantThought=
 %% @code publicTopics171 | lib/autonomous-planner.mjs | const runPublicTopicSearch=
 %% @code chooseTopic171 | lib/autonomous-planner.mjs | 【Life 私域公开主题选择】
-%% @code chooseTopic171 | lib/life-opportunities.mjs | onRetained?.(retained)
+%% @code chooseTopic171 | lib/life-opportunities.mjs | onRetained?.(retained,freshIndices)
 %% @code chooseTopic171 | lib/autonomous-planner.mjs | const privateThoughtsCurrent=()=>liveThoughtOffer(scope,snapshot)
 %% @code publicSearch171 | lib/autonomous-planner.mjs | const available=()=>hintsCurrent()&&!admissionReason()
 %% §7.172 原已选独处协议及实际评论接续；无压力产出念头或外发。
@@ -1756,6 +1756,10 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
   practiceLocal["自主选题与能力组合 · 取材、认知、创作、复看与表达素材库"]
+  lifeCuriosity33["自选问题与留念分别结算 · 眼熟和词义受证据约束"]
+  practiceLocal --> lifeCuriosity33
+%% @code lifeCuriosity33 | lib/autonomous-planner.mjs | const interestOpen=
+%% @code lifeCuriosity33 | lib/life-cognition-bridge.mjs | export function visualFamiliarity
   ownerStudyInput["主会话同轮附件回读 · 待核文字和本机图按题分存"]
 %% @code ownerStudyInput | lib/long-term-memory.mjs | async function readStudyImage(service,ref,signal)
   ownerStudyInput --> practiceLocal
