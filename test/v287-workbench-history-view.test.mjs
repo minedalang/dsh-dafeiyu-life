@@ -124,6 +124,10 @@ test('主会话回执在零课题时可见，临时自述需明确提交，带�
    reads++;return new Promise(resolve=>{respond=resolve})
  }
  const scope={cancelled:false}
+ // A focused editor must retain its draft while the activity panel updates.
+ root.querySelector=selector=>selector.includes('dialog[open]')?dialog:null
+ let reloads=0
+ context.loadWorkbench=async()=>{reloads++}
  const pending=refresh(scope);await refresh(scope);assert.equal(reads,1)
  respond({recentActivity:[{kind:'search',state:'empty',at:9}],localLifePlansRevision:'account',revision:3})
  await new Promise(r=>setImmediate(r));assert.equal(reads,2)
@@ -132,6 +136,12 @@ test('主会话回执在零课题时可见，临时自述需明确提交，带�
  respond({recentActivity,localLifePlansRevision:'account',revision:3})
  await pending
  assert.ok(byText('没有搜索结果'));assert.equal(byText('带图提学习建议'),undefined)
+ assert.equal(reloads,0)
+ root.querySelector=()=>null;root.querySelectorAll=()=>[]
+ const free=refresh({cancelled:false})
+ respond({recentActivity,localLifePlansRevision:'account',revision:4})
+ await free
+ assert.equal(reloads,1)
  render.role();draw(true)
  const roleDialog=find(root,x=>x.tag==='dialog')
  const save=byText('保存角色档案',roleDialog)

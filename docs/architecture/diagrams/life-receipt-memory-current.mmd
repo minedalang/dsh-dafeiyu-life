@@ -1471,6 +1471,10 @@ scopedWatch134 --> outbox
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
   practiceLedger["课题首记、独立角色与各主体视角证据 · 同参考两版复盘"]
+  ownerStudyInput["经历和课题分项回执 · 仅当前课题版本可读图"]
+  ownerStudyInput --> practiceLedger
+%% @code ownerStudyInput | lib/long-term-memory.mjs | function sendStudy(args,exec,automatic=false)
+%% @code ownerStudyInput | lib/life-workbench.mjs | function fromSession(scope,args,request,current,source={})
 %% @code practiceLedger | lib/study-sketch.mjs | export function sketchPng
 %% @code practiceLedger | lib/life-study-studio.mjs | export function projectMedia
 %% @code practiceLedger | lib/study-recognition.mjs | export function validRecognition

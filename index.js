@@ -7597,12 +7597,16 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     }
   longTermMemory = createLongTermMemory({
     createUserMessage,
-    submitStudy:(args,request,live)=>{
+    sessionImagesEnabled:()=>{
+      refreshCfg()
+      return cfg.masterEnabled===true&&localWorkbench.sessionImagesEnabled(localOwnerThoughtReadScope()||platformWorkbenchScope())
+    },
+    submitStudy:(args,request,live,source)=>{
       refreshCfg()
       const scope=localOwnerThoughtReadScope()||platformWorkbenchScope()
       const current=()=>Boolean(scope&&cfg.masterEnabled===true&&live()&&scope===(localOwnerThoughtReadScope()||platformWorkbenchScope()))
       if(!current())return {ok:false,reason:'study-unavailable'}
-      const result=localWorkbench.fromSession(scope,args,request,current)
+      const result=localWorkbench.fromSession(scope,args,request,current,source)
       if(current())studyActivity.suggestion(localOwnerThoughtReadScope()?localOwnerThoughtReadiness(scope).localLifePlansRevision:platformWorkbenchRevision(scope),result,args)
       return result
     },
@@ -10872,6 +10876,9 @@ logger:{warn:m=>log('社交意图：'+m)}
           refreshCfg()
           if(!current()||body?.localLifePlansRevision!==localLifePlansRevision)
             return sendJson(res,409,{ok:false,error:'本地身份已变化，请重新打开工作台'},headers)
+          if(body.op==='readOwnerImage'){
+            return sendJson(res,200,{...localWorkbench.ownerImage(scope,body,current),localLifePlansRevision},headers)
+          }
           if(body.op==='studyImage'){
             return sendJson(res,200,{...localWorkbench.image(scope,body,current),localLifePlansRevision},headers)
           }

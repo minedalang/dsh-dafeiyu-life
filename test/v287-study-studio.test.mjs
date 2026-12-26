@@ -46,7 +46,7 @@ function setup(t,extra={}){
  return {parent,stateDir,book,read,row,manage,grant,offer,save,image,gallery,calls,start,enable,
    expire:()=>{clock+=13*3600000;pruneLifeVideoGallery(stateDir,account,{now:clock})}}
 }
-function session(t,x){
+function session(t,x,writeSelfExperience){
  const handlers={},tools={}
  const agent={session:{id:'main',snapshotEvents:()=>[]},ctx:{
    on:(key,fn)=>{handlers[key]=fn;return ()=>{}},systemPrompt:{section(){},context(){}},
@@ -55,14 +55,14 @@ function session(t,x){
    getConfig:()=>({mainSessionId:'main',mainSessionMemoryEnabled:true}),defineTool:x=>x,
    captureRecallObservation:()=>({accountTag:account,epoch:1}),getOwnerPrivateRecognitionRecall:()=>[],
    getStudyRecognition:(query,current)=>x.book.characterRecall(scope,query,current),
-   submitStudy:(args,request,current)=>x.book.fromSession(scope,args,request,current),logger:{warn(){}}})
+   writeSelfExperience,sessionImagesEnabled:()=>x.book.sessionImagesEnabled(scope),submitStudy:(args,request,current,source)=>x.book.fromSession(scope,args,request,current,source),logger:{warn(){}}})
  mem.start();t.after(()=>mem.stop())
  let i=0
- const insert=(text,kind='user')=>{
-   const message={id:'m'+(++i),role:'user',source:{kind},content:[{type:'text',text}]}
-   handlers['agent/inbox/inserted']({message});handlers['agent/inbox/claimed']({message,turn:i})
+ const insert=(text,kind='user',parts=[],claimedParts=parts)=>{
+   const message={id:'m'+(++i),role:'user',source:{kind},content:[{type:'text',text},...parts]}
+   handlers['agent/inbox/inserted']({message});handlers['agent/inbox/claimed']({message:{...message,content:[{type:'text',text},...claimedParts]},turn:i})
  }
- return {insert,submit:()=>tools.dafeiyu_study_suggest.execute(proposal,{agent}),
+ return {insert,remember:args=>tools.dafeiyu_remember.execute(args,{agent}),submit:(args=proposal)=>tools.dafeiyu_study_suggest.execute(args,{agent}),
   end:()=>handlers['session/event'](agent.session,{type:'turn/end',data:{turn:i}}),
   recall:()=>tools.dafeiyu_life_recall.execute({query:'奶蛙',include_private_recognition:true},{agent})}
 }
@@ -645,4 +645,115 @@ test('同句指定版本只限定同名候选，英文别名可跨大小写和�
  assert.equal(result.length,2)
  assert.match(JSON.stringify(result),/白兔/);assert.doesNotMatch(JSON.stringify(result),/原版/)
  x.grant('inbox',false);assert.equal(result.validateRecall(),false)
+})
+
+const tiny='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aGl8AAAAASUVORK5CYII='
+const picture={type:'image',mimeType:'image/png',data:tiny}
+const learning={memory_kind:'learning',text:'主人更新了奶蛙的画册参考，第二版换了帽子。',tags:['奶蛙','绘画参考'],importance:0.7}
+const reference={reference_label:'奶蛙',reference_features:'第二版戴黄橙色小帽，第一版的围巾已去掉。',save_image:true}
+const recorded=async()=>({experienceReceipt:{episode:{stage:'clear',id:'private',sameSummary:true,sameTags:true}}})
+test('主会话 learning 和真实课题各有回执，图不入模型，确认后学习与主会话使用同一版本',async t=>{
+ const x=setup(t),main=session(t,x,recorded)
+ x.enable();x.grant('sessionImages')
+ main.insert('这是两只奶蛙的图','user',[picture])
+ const receipt=await main.remember({...learning,...reference})
+ assert.equal(receipt.ok,true);assert.equal(receipt.study?.imageState,'stored',JSON.stringify(receipt))
+ assert.equal(receipt.study.referenceState,'needs-review');assert.equal(receipt.study.publicSubject,false)
+ assert.equal(x.read().cognition.count,0);assert.equal(x.row().decision.choice,'pending')
+ assert.equal(x.row().sessionCandidate.label,'奶蛙');assert.equal(x.row().term,undefined)
+ assert.equal((await main.submit()).ok,false);assert.equal(x.read().study.projects.length,1)
+ const id=x.row().id,revision=x.read().revision
+ assert.doesNotMatch(JSON.stringify(x.read())+x.offer().prompt,/iVBOR|owner-.*png/)
+ assert.match(x.offer().prompt,/pendingDescription/)
+ assert.equal(x.book.ownerImage(scope,{id,revision},live).data,tiny)
+ assert.throws(()=>x.book.ownerImage(other,{id,revision},live))
+ assert.throws(()=>x.book.ownerImage(scope,{id,revision},()=>false))
+ assert.equal((await x.save({decision:{choice:'accept',why:'想练习画小帽'}})).ok,true)
+ assert.equal(x.read().cognition.count,0)
+ assert.equal(x.book.characterRecall(scope,'奶蛙',live).length,0)
+ assert.ok(x.manage({op:'guide',id,reference:x.row().sessionCandidate,term:'',guidance:''}).ok)
+ assert.equal(x.read().cognition.count,1);assert.equal(x.row().sessionCandidate,undefined)
+ assert.equal(x.read().cognition.profiles[0].confidence,'text-reference')
+ assert.match(x.offer().prompt,/黄橙色/);assert.match(JSON.stringify(await main.recall()),/黄橙色/)
+ assert.throws(()=>x.book.ownerImage(scope,{id,revision},live))
+ const dir=join(x.parent,'snapshot')
+ assert.ok(createColdSnapshot({root:x.stateDir,destination:dir,stoppedConfirmed:true,checkStopped:()=>({ok:true})}).ok)
+ assert.ok(verifyColdSnapshot(dir).ok)
+ const restored=createLifeWorkbench({stateDir:join(dir,'payload')})
+ assert.equal(restored.ownerImage(scope,{id,revision:x.read().revision},live).data,tiny)
+ assert.doesNotMatch(JSON.stringify(collectBackupFiles(x.stateDir,{})),/local-workbench|黄橙色/)
+ const file=join(x.stateDir,'local-workbench',scope,'projects',String(id),'owner-'+x.row().ownerPicture.hash+'.png')
+ assert.ok(existsSync(file))
+ x.grant('sessionImages',false)
+ assert.throws(()=>x.book.ownerImage(scope,{id,revision:x.read().revision},live))
+ assert.ok(x.manage({op:'removeOwnerImage',id}).ok)
+ assert.equal(existsSync(file),false);assert.equal(x.read().cognition.count,1)
+})
+test('只发 learning 的旧调用：图像联动须显式开启，附件编号不当作图，支持随后人工补图',async t=>{
+ const x=setup(t),main=session(t,x,recorded);x.enable()
+ main.insert(ask,'user',[picture]);const first=await main.remember(learning)
+ assert.ok(first.ok);assert.equal(first.study.reason,'enable-session-images');assert.equal(x.read().study.projects.length,0)
+ assert.ok((await main.submit()).ok,'关闭自动联动不会消费主人主动提议机会')
+ x.grant('sessionImages')
+ main.insert(ask,'user',[picture]);assert.equal((await main.remember(learning)).study.imageState,'stored')
+ main.insert(ask,'user',[{type:'image',attachment:{attachmentId:'opaque',mediaType:'image/png'}}])
+ const second=await main.remember(learning)
+ assert.equal(second.study.imageState,'unavailable')
+ const id=second.study.id
+ assert.equal(x.row().ownerPicture,undefined);assert.equal(x.row().reference,undefined)
+ assert.equal(x.manage({op:'ownerImage',id,data:'file:///tmp/invalid'}).ok,false)
+ assert.ok(x.manage({op:'ownerImage',id,data:tiny}).ok)
+ assert.equal(x.manage({op:'ownerImage',id,data:tiny}).ok,false)
+ assert.equal(x.book.ownerImage(scope,{id,revision:x.read().revision},live).data,tiny)
+})
+test('未确认经历、过期轮次、内部来源均不能带出新课题，旧图片不可复用',async t=>{
+ const x=setup(t),main=session(t,x,async()=>({experienceReceipt:{queued:true}}));x.enable();x.grant('sessionImages')
+ main.insert(ask,'user',[picture]);assert.equal((await main.remember({...learning,...reference})).ok,false)
+ main.end();assert.equal((await main.submit()).ok,false)
+ main.insert(ask,'plugin:other',[picture]);assert.equal((await main.submit()).ok,false)
+ assert.equal(x.read().study.projects.length,0)
+ for(const parts of [[],[picture,picture],[{...picture,data:'broken'}]]){
+  main.insert(ask,'user',parts)
+  assert.equal((await main.submit({...proposal,...reference})).imageState,'unavailable')
+ }
+ main.insert(ask,'user',[picture],[])
+ assert.equal((await main.submit({...proposal,...reference})).imageState,'unavailable')
+ main.insert(ask,'user',[picture])
+ assert.equal((await main.submit({...proposal,...reference,data:tiny})).ok,false)
+ assert.ok(x.read().study.projects.every(r=>!r.ownerPicture))
+})
+test('同一消息回放不重复建题，补图权限、内容损坏和过期修订各自独立',t=>{
+ const x=setup(t);x.enable()
+ const args={...proposal,...reference},source={key:'a'.repeat(64),data:tiny}
+ const r=x.book.fromSession(scope,args,ask,live,source)
+ assert.equal(r.imageState,'disabled')
+ assert.equal(x.book.fromSession(scope,args,ask,live,source).duplicate,true)
+ assert.equal(x.read().study.projects.length,1)
+ const id=r.id
+ assert.equal(x.manage({op:'ownerImage',id,data:tiny}).ok,false)
+ x.grant('sessionImages')
+ assert.equal(x.manage({op:'ownerImage',id,data:tiny,revision:0}).reason,'conflict')
+ assert.equal(x.manage({op:'ownerImage',id,data:tiny}).ok,true)
+ const file=join(x.stateDir,'local-workbench',scope,'projects',String(id),'owner-'+x.row().ownerPicture.hash+'.png')
+ writeFileSync(file,Buffer.alloc(x.row().ownerPicture.size))
+ assert.throws(()=>x.book.ownerImage(scope,{id,revision:x.read().revision},live))
+ assert.ok(x.manage({op:'removeOwnerImage',id}).ok)
+ assert.equal(x.row().sessionCandidate.label,'奶蛙')
+})
+
+test('旧版只记录学习摘要且本轮有图时，登记待考虑课题，首标签只用于标题',async t=>{
+ const x=setup(t),main=session(t,x,recorded)
+ for(const key of ['enabled','inbox','sessionImages'])assert.ok(x.grant(key).ok)
+ main.insert(ask,'user',[picture])
+ const receipt=await main.remember(learning)
+ assert.ok(receipt.ok&&receipt.study.ok)
+ assert.equal(receipt.study.imageState,'stored')
+ const row=x.row()
+ assert.equal(row.title,learning.tags[0])
+ assert.equal(row.goal,learning.text)
+ assert.equal(row.decision.choice,'pending')
+ assert.equal(row.reference,undefined)
+ assert.equal(row.term,undefined)
+ assert.equal(x.read().cognition.count,0)
+ assert.equal(x.book.ownerImage(scope,{id:row.id,revision:x.read().revision},live).data,tiny)
 })

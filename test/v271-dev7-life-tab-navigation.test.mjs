@@ -52,6 +52,7 @@ test('clicking real Life tab runs the production switchTab path and reveals its 
     'const loadRuntimeControls=()=>{loads.push("runtime-controls");return Promise.resolve()}',
     'const syncSharedLifeBanner=()=>{liveUpdates.push("banner")}',
     'let lifeInnerRead=0;const renderLifeInnerThoughts=()=>{};const renderLifeInnerReceipt=()=>{};const renderLifeChoiceCoverage=v=>{coverageResets.push(v)}',
+    'const clearCognition=()=>{}',
     'const clearLifeAttention=status=>attentionResets.push(status)',
     'const lifePanorama={clear:()=>panoramaResets.push(true)};const renderLifeThoughtFlow=rows=>{assert.equal(rows.length,0)};const renderLifeOwnerIntent=(rows,loading)=>intentResets.push(rows.length,loading)',
     'const reconcileVisibleLife=()=>{liveUpdates.push("live-sync");return Promise.resolve()}',
@@ -84,12 +85,13 @@ test('clicking real Life tab runs the production switchTab path and reveals its 
   buttons.life.click()
   assert.equal(panels['panel-life-agent'].hidden,true)
   assert.equal(panels['panel-life'].hidden,false)
-  assert.deepEqual(attentionResets,['正在读取自主关注…'],'enter memory clears the prior attention scope')
+  assert.deepEqual(attentionResets,[],'memory does not read thoughts')
   assert.deepEqual(panoramaResets,[true,true],'leaving Life clears the panorama view including its toggles')
   buttons.models.click();buttons.life.click();await new Promise(r=>setTimeout(r,90));
   assert.equal(loads.filter(x=>x==='models').length,0,'superseded page must not start its loader');
   assert.equal(loads.filter(x=>x==='life').length,1,'only last navigation dispatches');
-  assert.deepEqual(attentionResets,['正在读取自主关注…','尚未读取','正在读取自主关注…'],'leave and reenter memory resets scoped attention')
+  buttons.plans.click();buttons.life.click();buttons.plans.click()
+  assert.deepEqual(attentionResets,['正在读取念头…','尚未读取','正在读取念头…'],'leave and reenter plans resets scoped attention')
 })
 
 test('direct Life link accepts same registered route and is not removed by the onboarding guard',()=>{

@@ -112,7 +112,7 @@ test('A10 local plans read the exact private view, never invoke platform loaders
  let response={ok:true,accountReady:false,localOnly:true,localLifePlansRevision:'old',retainedThoughts:[{id:'t-1',text:'合成本地想法',createdAt:1000,updatedAt:2000}]}
  const env={tabNames:['firststart','plans','workbench','meme','life-agent','life','home'],onboarding:state,$:id=>elements[id],node:mk,add:(p,...rows)=>rows.forEach(x=>p.appendChild(x)),formatLocalTime:String,request:async(path,body)=>{requests.push([path,body]);return response},document:{querySelector:()=>button},syncFavoriteNav(){},switchTab:tab=>routes.push(tab),active:'plans'}
  const a=js.indexOf('  let localPlanRead=0;'),b=js.indexOf('  const loadLifeOpportunities=',a)
- const loader=js.match(/plans:s=>localPlansAvailable\(onboarding\)\?loadLocalLifePlans\(undefined,s\):Promise\.all\(\[loadOwnerTodos\(undefined,s\),loadLifeOpportunities\(undefined,s\)\]\)/)[0].slice(6)
+ const loader=js.match(/plans:s=>localPlansAvailable\(onboarding\)\?loadLocalLifePlans\(undefined,s\):Promise\.all\(\[loadOwnerTodos\(undefined,s\),loadLifeOpportunities\(undefined,s\),renderInterests\(s\),refreshVisibleLifeThoughts\(s\)\]\)/)[0].slice(6)
  const workbench=js.slice(js.indexOf('  const resetPlanView='),js.indexOf('  let workbenchEpoch='))
  const resets=[]
  Object.assign(env,{Event,lifePlansFilter:'todo',lifePlansSource:{},lastOwnerTodos:{},lifePlansSourceState:'ready',lifePlansTodoState:'ready',renderUnifiedLifePlans(){},clearCognition(){resets.push('cognition-reset')}})

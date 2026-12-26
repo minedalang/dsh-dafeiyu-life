@@ -164,7 +164,7 @@ def read_json(path, limit=1500000):
 # Full mode is explicit local-owner troubleshooting, not a restore or an API.
 # Resolve exactly the current roots; never fall back to stale pre-migration state.
 MEMORY_DIRS = {'life-memory', 'long-term-memory', 'detail-protection', 'embedding-memory-index'}
-PRIVATE_EXPORT_DIRS = MEMORY_DIRS | {'social-relationships','relationship-channels','social-continuity'}
+PRIVATE_EXPORT_DIRS = MEMORY_DIRS | {'local-workbench','social-relationships','relationship-channels','social-continuity'}
 PRIVATE_EXPORT_FILE = re.compile(r'^(?:dm-|owner-dm-|unified-life-dm-)', re.I)
 def excluded_private_export_path(path):
     if not exclude_private:
@@ -1351,7 +1351,79 @@ for trigger,sizes in life_prompt_sizes.items():
     stats['promptCharsMin']=sizes[0]
     stats['promptCharsMax']=sizes[-1]
     stats['promptCharsMedian']=(sizes[(len(sizes)-1)//2]+sizes[len(sizes)//2])/2
+# Report coverage of the heads in the current indexes, never the contents.
+# Missing files and damaged rows stay distinct from an empty ledger.
+def study_coverage():
+    totals = dict(scopes=0, unreadableScopes=0, listed=0, readable=0, unreadable=0,
+                  sessionSuggestions=0, pendingReview=0, textReferences=0,
+                  storedOwnerImages=0, missingOwnerImages=0, accepted=0, deferred=0, declined=0)
+    if exclude_private:
+        return None
+    base = root / 'local-workbench'
+    if not base.exists():
+        return dict(totals, present=False)
+    def checked_body(path, digest, limit):
+        if linked(path) or not path.is_file() or path.stat().st_nlink != 1 or path.stat().st_size > limit:
+            raise ValueError()
+        data = path.read_bytes()
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise ValueError()
+        return data
+    try:
+        folders = list(checked_dir(base).iterdir())
+    except (OSError, ValueError):
+        return dict(totals, present=True, unreadableScopes=1)
+    for folder in folders:
+        if not re.fullmatch('[0-9a-f]{16}', folder.name):
+            continue
+        try:
+            index = marker_json(checked_dir(folder) / 'index.json', 32768)
+            heads = index.get('study', {}).get('projects', [])
+            if index.get('scope') != folder.name or not isinstance(heads, list) or len(heads)>128:
+                raise ValueError()
+        except (OSError, ValueError, AttributeError):
+            totals['unreadableScopes'] += 1
+            continue
+        totals['scopes'] += 1
+        for entry in heads:
+            totals['listed'] += 1
+            try:
+                ident, digest = entry['id'], entry['head']
+                if type(ident) is not int or ident < 1 or not re.fullmatch('[0-9a-f]{64}', digest):
+                    raise ValueError()
+                name = digest + '.json'
+                path = folder / name
+                if not path.exists():
+                    path = checked_dir(folder / 'projects' / str(ident)) / name
+                row = json.loads(checked_body(path,digest,98304))
+                if row.get('id') != ident or row.get('scope') != folder.name:
+                    raise ValueError()
+                choice = (row.get('decision') or {}).get('choice')
+            except (OSError, ValueError, AttributeError, TypeError, KeyError, RecursionError):
+                totals['unreadable'] += 1
+                continue
+            totals['readable'] += 1
+            totals['sessionSuggestions'] += int(row.get('fromSession') is True)
+            totals['pendingReview'] += int(bool(row.get('sessionCandidate')))
+            totals['textReferences'] += int(bool(row.get('reference')))
+            for k,v in [('accepted','accept'),('deferred','defer'),('declined','decline')]:
+                totals[k] += int(choice == v)
+            if row.get('ownerPicture'):
+                try:
+                    meta = row['ownerPicture']
+                    fmt, key = meta['type'], meta['hash']
+                    if fmt not in ('jpeg','png') or not re.fullmatch('[0-9a-f]{64}',key):
+                        raise ValueError()
+                    path = checked_dir(folder / 'projects' / str(ident)) / ('owner-'+key+'.'+fmt)
+                    if len(checked_body(path,key,600000)) != meta['size']:
+                        raise ValueError()
+                    totals['storedOwnerImages'] += 1
+                except (OSError, ValueError, TypeError, KeyError):
+                    totals['missingOwnerImages'] += 1
+    return dict(totals, present=True)
+
 dump('life-continuity-diagnostics.json',{
+    'workbenchHeadCoverage':study_coverage(),
     'traceFiles':len(trace_rows),'menuOccurrences':dict(inner_menus),'actualChoiceOccurrences':dict(inner_choices),
     'choiceSummaryCoverage':dict(choice_summary_coverage),'summarizedLatestInnerReceiptOccurrences':dict(summary_inner_receipts),
     'summarizedLatestInnerInstantOccurrences':dict(summary_instant_receipts),'reselectionTraceOccurrences':dict(reselection_traces),
@@ -2046,7 +2118,7 @@ sys.exit(0)
       if ($file.Name -in @('model-raw-debug.jsonl','model-raw-debug.previous.jsonl')) { continue }
       if ($env:BILI_EXPORT_EXCLUDE_PRIVATE -eq '1') {
         $parts = @($rel.Replace('\','/').Split('/') | ForEach-Object { $_.ToLowerInvariant() })
-        $privateDirs = @('life-memory','long-term-memory','detail-protection','embedding-memory-index','social-relationships','relationship-channels','social-continuity')
+        $privateDirs = @('local-workbench','life-memory','long-term-memory','detail-protection','embedding-memory-index','social-relationships','relationship-channels','social-continuity')
         $privateName = $parts | Where-Object { $_ -match '^(dm-|owner-dm-|unified-life-dm-)' } | Select-Object -First 1
         if (($parts | Where-Object { $privateDirs -contains $_ }).Count -gt 0 -or $privateName -or $parts[-1] -in @('neural-recall-activity.json','owner-todo-followups.json','natural-expression.json','natural-expression-cooldown.json')) { continue }
       }

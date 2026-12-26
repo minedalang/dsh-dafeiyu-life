@@ -693,6 +693,16 @@ window.__ModuleLoader__.load({
     function Panel() {
       const announcementPageRef=React.useRef(null)
       const [st, setSt, fails, maintenance, setMaintenance, statusAuthFailure] = useStatus(5000)
+      const [feedbackHost,setFeedbackHost]=React.useState(null)
+      const feedback=st?.feedback
+      const formTarget=()=>{
+        const url=new URL(feedback.href)
+        if(feedbackHost!==null){
+          if(feedback.platforms.includes(feedbackHost))url.searchParams.set('prefill_平台',feedbackHost)
+          else url.searchParams.delete('prefill_平台')
+        }
+        return {href:url.href,preview:Array.from(url.searchParams,([k,v])=>k.slice(8)+' · '+v).join(' / ')}
+      }
       const wasOn=React.useRef(false)
       const showPauseCompletion=React.useRef(false)
       React.useEffect(()=>{
@@ -1549,7 +1559,7 @@ window.__ModuleLoader__.load({
             h('div',{'data-bd-281-intro':''},
               h('span',null,'🌙 自主独处 · 无 B站模式关闭主动联系后，也能自己思考、休息或做感兴趣的事'),
               h('span',null,'🎨 自主学习与创作（新增自由工作台） · 从生活里发现问题，自己选题，记录尝试，带着新问题继续学'),
-              h('span',null,'💭 自主想法（新增自主关注） · 留下感兴趣的问题或以后想做的事，继续思考、修改或放下'),
+              h('span',null,'💭 鱼鱼的想法 · 留下感兴趣的问题或以后想做的事，继续思考、修改或放下'),
               h('span',null,'🧠 经历影响未来 · 将相关回忆和实际经历用于后续的自主思考与选择'),
               h('span',null,'🗃️ 更多经历 · 核心经历上限从 3,200 提高到 16,000 条，仍保留自然遗忘'),
               h('span',null,'📖 更完整的生活流 · 看她之前在想什么、后来做了什么、事情有没有完成')),
@@ -1740,7 +1750,7 @@ window.__ModuleLoader__.load({
           h(ToggleRow, {label:'允许独立的 B站首页漫游', note:'仅控制首页来源；首页漫游不会混入关键词搜索。由鱼鱼自主选择何时探索，仍受平台读取预算及授权约束。',
             on:sw('homeRecommendationsEnabled'),onChange:v=>patch({homeRecommendationsEnabled:v},'首页推荐选片来源')}),
           h('div', { 'data-bd-note':'' }, `当前入选门槛：播放 ${cfg.minVideoViews??1000}、点赞 ${cfg.minVideoLikes??10}、评论 ${cfg.minVideoReplies??3}。到管理中心 → 次数与额度修改。`),
-          h('div', { 'data-bd-note':'' }, '鱼鱼自主决定是否探索公开主题，过去的选片次数不分配搜索位置。主人设定的核心兴趣请到管理中心 → 鱼的记忆 → 自主关注 → 主人建议中调整。旧关键词配置只保留兼容读取，本页不再重复编辑。'),
+          h('div', { 'data-bd-note':'' }, '鱼鱼自主决定是否探索公开主题，过去的选片次数不分配搜索位置。主人设定的核心兴趣请到管理中心 → 鱼鱼的想法 → 主人建议中调整。旧关键词配置只保留兼容读取，本页不再重复编辑。'),
           h('div', { 'data-bd-label': '' }, '日报写多细'),
           h('select', {
             'data-bd-input': '', value: rl ?? 'full',
@@ -1834,8 +1844,11 @@ window.__ModuleLoader__.load({
             h('p', {'data-bd-about-meta':''}, '项目包名：dsh-dafeiyu-life · 当前版本：v' + (st.version || '?') + '。B站只是她目前最完整的一块“生活场景”，不是整个项目的边界。'),
             h('div', {'data-bd-about-actions':''},
               st.feedback?.href && st.feedback.href.startsWith('https://vcnbh20kvei6.feishu.cn/share/base/form/shrcn1EWomrvBYyBNHubwKJDIBb?') ?
-                h('details',{},h('summary',{},'问题反馈'),h('p',{},'打开飞书时预填 '+st.feedback.preview+'。不上传日志，请在网页填写并提交。'),
-                  h('a',{'data-bd-btn':'',href:st.feedback.href,target:'_blank',rel:'noopener noreferrer',referrerpolicy:'no-referrer'},'打开反馈表单 ↗')) : null,
+                h('details',{},h('summary',{},'问题反馈'),h('p',{},'打开飞书时预填 '+formTarget().preview+'。不上传日志，请在网页核对并提交。'),
+                  Array.isArray(feedback.platforms)&&h('label',{},'运行平台 ',
+                    h('select',{'data-bd-input':'',value:feedbackHost??feedback.host,onChange:e=>setFeedbackHost(e.target.value)},
+                      h('option',{value:''},'不预填，在飞书选择'),...feedback.platforms.map(v=>h('option',{key:v,value:v},v)))),
+                  h('a',{'data-bd-btn':'',href:formTarget().href,target:'_blank',rel:'noopener noreferrer',referrerpolicy:'no-referrer'},'打开反馈表单 ↗')) : null,
               h('a', { 'data-bd-btn':'', href:'https://github.com/minedalang/dsh-dafeiyu-life', target:'_blank', rel:'noopener noreferrer' }, '项目仓库 ↗'),
               h('a', { 'data-bd-btn':'', href:'https://github.com/minedalang/dsh-dafeiyu-life/blob/main/THIRD_PARTY_NOTICES.md', target:'_blank', rel:'noopener noreferrer' }, '第三方声明 ↗'))),
           h('div', {'data-bd-about-author':''},

@@ -73,10 +73,11 @@ test('视频标题少一个汉字仍能搜索清晰经历，但不会误命中�
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
-test('人生记忆聚焦兴趣；鱼鱼此刻展示心情和待办',()=>{
+test('自主想法整合兴趣；鱼鱼此刻展示心情和待办',()=>{
  const life=html.split('<section id="panel-life"')[1].split('<section id="panel-life-agent"')[0]
  for(const id of ['life-interest-section']){
-  assert.equal((life.match(new RegExp(`id="${id}"`,'g'))||[]).length,1,id)
+  assert.ok(!life.includes(`id="${id}"`))
+  assert.equal((html.split('<section id="panel-plans"')[1].match(new RegExp(`id="${id}"`,'g'))||[]).length,1,id)
  }
  const todos=html.split('<section id="panel-life-agent"')[1].split('<section id="panel-diagnostics"')[0];
  for(const id of ['life-todo-section','owner-todo-overview','owner-todo-filter-active','owner-todo-filter-all','owner-todo-filter-finished'])assert.equal((todos.match(new RegExp(`id="${id}"`,'g'))||[]).length,1,id)

@@ -1,0 +1,57 @@
+import json
+from pathlib import Path
+import runpy
+from tempfile import TemporaryDirectory
+import unittest
+from zipfile import ZipFile, BadZipFile
+
+audit = runpy.run_path(str(Path(__file__).parents[1]/'tools'/'life-history-audit.py'))['audit']
+
+
+class LifeHistoryTest(unittest.TestCase):
+    def test_overlap_rotation_and_partial_evidence(self):
+        with TemporaryDirectory() as root:
+            files = [Path(root)/name for name in ('a.zip','b.zip')]
+            for i, path in enumerate(files):
+                with ZipFile(path,'w') as z:
+                    raw = json.dumps({'id':'hidden','recordedAt':'2026-12-25T12:00:00Z',
+                                      'event':{'kind':'watch','text':'private'}})
+                    z.writestr('life-memory/archive/a.jsonl',raw)
+                    z.writestr('life-agent-events/hidden.json',json.dumps({'timeline':[
+                        {'at':1,'action':'browse_home'}, {'at':2,'action':'private'}]}))
+                    z.writestr('life-decision-traces/scope/file.json',json.dumps({
+                        'id':'hidden','at':1,'state':'finished' if i else 'running'}))
+                    z.writestr('model-invocations/hidden.jsonl'+('.old' if i else ''),
+                               json.dumps({'scene':'reflection','result':'failed'}))
+                    z.writestr('life-episode-sessions/scope.json', json.dumps(
+                        {'events':[{'at':k,'type':'decision'} for k in (i,i+1)]}))
+                    for name, key, state in [('a','hidden','executing'), ('b','private','executing'),
+                                             ('c','hidden','platform-confirmed')]:
+                        z.writestr('outbound-action-executions/'+name+'.json', json.dumps({
+                            'id':key, 'state':state, 'scopeHash':'hidden'}))
+                    z.writestr('read-action-executions/'+str(i)+'.json',json.dumps({
+                        'id':'hidden','state':'tool-returned' if i else 'tool-rejected'}))
+                    z.writestr('life-episodes/a.json', json.dumps({'episodes':[
+                        {'id':'hidden','kind':'exploration','status':'completed' if i else 'active'}]}))
+                    z.writestr('life-memory/candidates.json',json.dumps({'runs':[
+                        {'at':1,'status':'error','diagnosis':'technical-failure','error':'大肥鱼已暂停，不生成互动回复'}],
+                        'candidates':[]}))
+            out = audit(reversed(files))
+            self.assertEqual(out['readRecords'],{'tool-returned':1,'tool-rejected':1})
+            self.assertEqual(out['writeExecutions'],{'platform-confirmed':1,'no-terminal-observed':1})
+            self.assertEqual(out['episodeLastObserved'],{'completed':1})
+            self.assertEqual(out['archiveEvents'],1)
+            self.assertEqual(out['episodeEvents'],{'decision':3})
+            self.assertEqual(out['traces'],{'finished':1})
+            self.assertEqual(out['modelFailures'],1)
+            self.assertEqual(out['timeline'],2)
+            self.assertEqual(out['pausedErrors'],1)
+            self.assertEqual(out['snapshots'][0]['workbenchIndexes'],0)
+            self.assertNotRegex(json.dumps(out),'private|hidden')
+
+    def test_invalid_zip_is_not_an_empty_history(self):
+        with TemporaryDirectory() as root:
+            path = Path(root)/'a.zip'
+            path.write_bytes(b'broken')
+            with self.assertRaises(BadZipFile):
+                audit([path])

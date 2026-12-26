@@ -20,8 +20,8 @@ function fixture(){
  }
  const $=id=>{if(!ids.has(id))ids.set(id,createElement('div'));return ids.get(id)}
  const written=[],reads=[],pending=[],drafts=new Set(),timers=[];
- const context={document:{createElement,hidden:false},$,active:'life',onboarding:{capabilities:{active:{persona:false}}},
-  platformUIReady:()=>true,tabAvailable:()=>true,settingDrafts:drafts,settingDraftTracker:{committed(){}},navigationScope:null,
+ const context={document:{createElement,hidden:false},$,active:'plans',onboarding:{capabilities:{active:{persona:false}}},
+  localPlansAvailable:()=>false,loadOwnerTodos:async()=>{},loadLifeOpportunities:async()=>{},refreshStudyActivity:null,platformUIReady:()=>true,tabAvailable:()=>true,settingDrafts:drafts,settingDraftTracker:{committed(){}},navigationScope:null,
   request:(path,body,options)=>new Promise((resolve,reject)=>{reads.push({path,body,options});pending.push({resolve,reject})}),
   btn:(label,click,kind)=>{const e=createElement('button');e.textContent=label;e.click=click;e.className=kind;return e},
   confirmAction:async()=>true,message:v=>written.push(v),setTimeout:fn=>{timers.push(fn);return timers.length}}
@@ -37,18 +37,21 @@ function fixture(){
  return {api,context,scope, $,reads,pending,nodes,drafts,timers,text}
 }
 
-test('memory panel separates four sources, retains stable old controls and links actual life flow and local-only thoughts',()=>{
- const panel=html.slice(html.indexOf('<section id="panel-life"'),html.indexOf('<section id="panel-life-agent"'))
+test('plans panel separates four sources, retains stable old controls and links actual life flow and local-only thoughts',()=>{
+ const memory=html.slice(html.indexOf('<section id="panel-life"'),html.indexOf('<section id="panel-life-agent"'))
+ const panel=html.split('<section id="panel-plans"')[1].split('<section id="panel-')[0]
+ assert.doesNotMatch(memory,/id="life-interest-section"/)
+ assert.doesNotMatch(js,/自动缩放/)
  const ids=['life-interest-section','life-attention-current','life-attention-retained','life-selection-history','main-interests-list','life-curiosity-review','life-owner-suggestions','core-interest-topics','core-interest-save']
  for(const id of ids)assert.equal(panel.split('id="'+id+'"').length-1,1,id)
  assert.ok(ids.every((id,i)=>!i||panel.indexOf('id="'+id+'"')>panel.indexOf('id="'+ids[i-1]+'"')))
  assert.match(panel,/id="life-selection-history"[\s\S]*?不分配搜索位置/)
  assert.match(panel,/data-open-tab="life-agent" data-open-anchor="life-panorama"/)
- assert.match(panel,/id="memory-local-attention-link"[^>]+data-open-tab="plans"[^>]+hidden/)
+ assert.match(memory,/id="memory-local-attention-link"[^>]+data-open-tab="plans"[^>]+hidden/)
  assert.match(js,/memory-local-attention-link'\)\.hidden=!localPlan/)
  assert.match(js,/mobileReadOnlySelector=.*#life-attention-refresh/)
  assert.doesNotMatch(js,/mobileReadOnlySelector=.*#core-interest-save/)
- assert.match(html,/@media\(max-width:700px\)\{#panel-life \.life-attention-grid\{grid-template-columns:minmax\(0,1fr\)\}\}/)
+ assert.match(html,/@media\(max-width:700px\)\{#panel-plans \.life-attention-grid\{grid-template-columns:minmax\(0,1fr\)\}\}/)
 })
 
 test('real private projection preserves natural text and exact times, orders live retained thoughts, and distinguishes release from unavailable',async()=>{
@@ -83,12 +86,12 @@ test('private read failure, incomplete rows, stale and revoked navigation never 
  assert.equal($('life-attention-current').children.length,0);assert.match($('life-attention-retained-status').textContent,/暂时无法读取/)
  p=api.loadLifeAttention({},scope);context.active='home';api.clearLifeAttention('尚未读取');pending.shift().resolve(response([row('切页后到达')],present));await p
  assert.equal($('life-attention-retained').children.length,0)
- context.active='life';context.tabAvailable=()=>false;const count=reads.length
+ context.active='plans';context.tabAvailable=()=>false;const count=reads.length
  await api.loadLifeAttention({},scope);assert.equal(reads.length,count);assert.equal($('life-attention-flow-link').hidden,true)
  assert.match($('life-attention-current-status').textContent,/作用域不可用/)
 })
 
-test('existing life SSE single flight also serves memory attention without duplicate history/config/model requests',async()=>{
+test('existing life SSE single flight also serves plans attention without duplicate history/config/model requests',async()=>{
  const {api,scope,reads,pending,context,timers,$}=fixture()
  const running=api.refreshVisibleLifeThoughts(scope)
  api.scheduleLifeChange('plans');api.scheduleLifeChange('timeline')
@@ -138,4 +141,20 @@ test('attention filter uses an explicit retained reference with a matching resul
  assert.equal(list.children.length,1);assert.match(text(list),/已交接，送达待核实.*修订前/)
  select.value='changed';select.onchange();assert.equal(list.children.length,1)
  api.clearLifeAttention('切换');assert.equal(select.onchange,null)
+})
+
+test('主会话变更送达实际打开的工作台和认知页，切页后放弃旧响应',async()=>{
+ const {api,context,scope,reads,pending}=fixture()
+ let feed=0,reload=0,cleared=0
+ Object.assign(context,{active:'workbench',refreshStudyActivity:async s=>{assert.equal(s,scope);feed++},
+  cognitionView:'roles',cognitionScope:()=>context.active==='meme',cognitionData:{verified:true,revision:1,identity:'current'},
+  loadCognition:async()=>{reload++},clearCognition:()=>{cleared++}})
+ const change=()=>{api.scheduleLifeChange('plans');return api.flushLifeChanges()}
+ await change();assert.equal(feed,1);assert.equal(reads.length,0)
+ context.active='meme'
+ let p=change();assert.equal(reads.at(-1).path,'/local-workbench?activity=1')
+ pending.shift().resolve({revision:2,localLifePlansRevision:'current'});await p;assert.equal(reload,1)
+ p=change();pending.shift().resolve({revision:2,localLifePlansRevision:'other'});await p;assert.equal(cleared,1)
+ p=change();context.active='life';pending.shift().resolve({revision:3,localLifePlansRevision:'current'});await p
+ assert.equal(reload,1);assert.equal(feed,1)
 })

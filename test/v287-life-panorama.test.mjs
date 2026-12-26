@@ -175,7 +175,7 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  {type:'context-evidence',kind:'retained-thought-lifecycle',code:'released',retainedRef:releasedRef,at:at(6),text:'FORGOTTEN'}]}}]);
  assert.match(ids['life-panorama-instant-status'].textContent,/已保存重启检查点/);
  hover('revised-r');const retainedLink=find('flow-'+retainedRef+'-'+actionRef);assert.ok(retainedLink);assert.equal(retainedLink.attrs.visibility,'visible');
- chart.listeners.click({target:{closest:()=>find('revised-r')}});assert.match(ids['life-panorama-detail-content'].textContent,/精确的观察/);assert.match(ids['life-panorama-detail-content'].textContent,/从即时想法修订长期想法/);assert.equal(allNodes(chart).filter(el=>el.attrs.class==='pan-instant-transition').length,1);ids['life-panorama-detail-dialog'].close();
+ chart.listeners.click({target:{closest:()=>find('revised-r')}});assert.match(ids['life-panorama-detail-content'].textContent,/精确的观察/);assert.match(ids['life-panorama-detail-content'].textContent,/从即时想法修订自主想法/);assert.equal(allNodes(chart).filter(el=>el.attrs.class==='pan-instant-transition').length,1);ids['life-panorama-detail-dialog'].close();
  const released=find('retained-history-'+releasedRef+'-'+at(6)+'-released');assert.ok(released);chart.listeners.click({target:{closest:()=>released}});assert.match(ids['life-panorama-detail-content'].textContent,/正文不还原/);assert.doesNotMatch(ids['life-panorama-detail-content'].textContent,/FORGOTTEN/);ids['life-panorama-detail-dialog'].close();
 
  // Actual production DOM: intermediate retained revision, separate

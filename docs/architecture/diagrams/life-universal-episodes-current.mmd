@@ -1313,6 +1313,10 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
   practiceScope["私域立题与独处续作 · 多主体视角核对、同源复盘和新视频检验"]
+  ownerStudyInput["主会话交接 · 待核文字和人工确认分开"]
+  ownerStudyInput --> practiceScope
+%% @code ownerStudyInput | lib/long-term-memory.mjs | function sendStudy(args,exec,automatic=false)
+%% @code ownerStudyInput | lib/life-workbench.mjs | function fromSession(scope,args,request,current,source={})
 %% @code practiceScope | lib/life-study-vision.mjs | export async function localStudyVision
 %% @code practiceScope | lib/life-study-studio.mjs | export function studioOffer
 %% @code practiceScope | lib/study-image-crop.py | def crop(raw, loc):

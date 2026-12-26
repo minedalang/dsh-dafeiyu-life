@@ -535,8 +535,13 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
  const {spawnSync}=await import('node:child_process')
  const root=mkdtempSync(join(tmpdir(),'life-continuity-export-'))
  try{
+  const {createLifeWorkbench}=await import('../lib/life-workbench.mjs')
   const duty=join(root,'duty'),trace=join(duty,'life-decision-traces','opaque'),opinions=join(duty,'life-opportunities')
   mkdirSync(trace,{recursive:true});mkdirSync(opinions,{recursive:true})
+  const work=createLifeWorkbench({stateDir:duty}),id='d'.repeat(16)
+  for(const key of ['enabled','inbox','sessionImages'])assert.ok(work.manage(id,{op:'studyPermission',key,enabled:true,revision:work.inspect(id).revision},()=>true).ok)
+  const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aGl8AAAAASUVORK5CYII='
+  assert.ok(work.fromSession(id,{title:'色彩',goal:'PRIVATE EXPRESSION',reference_label:'某角色',reference_features:'蓝色',save_image:true},'参考形象',()=>true,{data:png}).ok)
   writeFileSync(join(duty,'duty.log'),[
     'DM poll failed: 私信会话列表结构不完整，保留上次发现位置',
     'DM poll failed: 私信会话列表结构不完整，保留上次发现位置; talker_id类型=number, 格式有效=true, 安全整数=true, UID形态=zero-number; 零UID结构=session_type:1,system_msg_type:positive,can_fold:one,unread_count:zero,last_msg:object,PRIVATE_ID:private,system_msg_type:PRIVATE_ID；校验失败=talker_id [scanSource=discovery]',
@@ -601,6 +606,10 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
    assert.doesNotMatch(JSON.stringify(observations),/PRIVATE_ID|talker_id类型/)
    const summary=JSON.parse(readFileSync(file,'utf8'))
    assert.equal(summary.privateEvidenceOccurrences['owner-expression-recall/offered-after-choice'],1)
+   assert.equal(summary.workbenchHeadCoverage.sessionSuggestions,1)
+   assert.equal(summary.workbenchHeadCoverage.storedOwnerImages,1)
+   assert.equal(summary.workbenchHeadCoverage.pendingReview,1)
+   assert.doesNotMatch(JSON.stringify(summary),/某角色|蓝色|iVBOR|dddddddddddddddd/)
    assert.doesNotMatch(JSON.stringify(summary),/PRIVATE EXPRESSION/)
    assert.deepEqual(summary.menuOccurrences,{'inner-life':4,'owner-contact':3})
    assert.deepEqual(summary.actualChoiceOccurrences,{consider_inner_life:3,talk_to_owner:1})

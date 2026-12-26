@@ -1760,6 +1760,10 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
   practiceLocal["自由思考可留首记 · 私域多主体建档、三路视觉与改稿对照"]
+  ownerStudyInput["主会话学习建议 · 文字候选及获准的本机图片"]
+  ownerStudyInput --> practiceLocal
+%% @code ownerStudyInput | lib/long-term-memory.mjs | function sendStudy(args,exec,automatic=false)
+%% @code ownerStudyInput | lib/life-workbench.mjs | function fromSession(scope,args,request,current,source={})
 %% @code practiceLocal | lib/study-session-activity.mjs | export function createStudyActivity
 %% @code practiceLocal | lib/life-study-studio.mjs | export function studyVisionPrompt
 %% @code practiceLocal | lib/study-image-crop.mjs | export async function cropStudyInput
@@ -3087,6 +3091,10 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
   practiceOffer["自选首记或独处复练 · 分主体续查和多视角核对"]
+  ownerStudyInput["主会话待核参考 · 可接受、调整、推迟或放下"]
+  ownerStudyInput --> practiceOffer
+%% @code ownerStudyInput | lib/long-term-memory.mjs | function sendStudy(args,exec,automatic=false)
+%% @code ownerStudyInput | lib/life-workbench.mjs | function fromSession(scope,args,request,current,source={})
 %% @code practiceOffer | lib/life-study.mjs | const comparisonCurrent=
 %% @code practiceOffer | lib/study-recognition.mjs | export function recognitionCatalog
 %% @code practiceOffer | lib/long-term-memory.mjs | dafeiyu_study_suggest
@@ -4586,6 +4594,10 @@ scopedWatch134 --> outbox
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
   practiceLedger["课题首记、独立角色与各主体视角证据 · 同参考两版复盘"]
+  ownerStudyInput["经历和课题分项回执 · 仅当前课题版本可读图"]
+  ownerStudyInput --> practiceLedger
+%% @code ownerStudyInput | lib/long-term-memory.mjs | function sendStudy(args,exec,automatic=false)
+%% @code ownerStudyInput | lib/life-workbench.mjs | function fromSession(scope,args,request,current,source={})
 %% @code practiceLedger | lib/study-sketch.mjs | export function sketchPng
 %% @code practiceLedger | lib/life-study-studio.mjs | export function projectMedia
 %% @code practiceLedger | lib/study-recognition.mjs | export function validRecognition
@@ -5927,6 +5939,10 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
   practiceScope["私域立题与独处续作 · 多主体视角核对、同源复盘和新视频检验"]
+  ownerStudyInput["主会话交接 · 待核文字和人工确认分开"]
+  ownerStudyInput --> practiceScope
+%% @code ownerStudyInput | lib/long-term-memory.mjs | function sendStudy(args,exec,automatic=false)
+%% @code ownerStudyInput | lib/life-workbench.mjs | function fromSession(scope,args,request,current,source={})
 %% @code practiceScope | lib/life-study-vision.mjs | export async function localStudyVision
 %% @code practiceScope | lib/life-study-studio.mjs | export function studioOffer
 %% @code practiceScope | lib/study-image-crop.py | def crop(raw, loc):

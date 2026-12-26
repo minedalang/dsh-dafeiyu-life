@@ -193,3 +193,25 @@ test('explicit Life reflection guard is checked inside the original durable lock
   const result=await life.reflect({origin:'life',isCurrent:()=>true});assert.equal(result.ok,true);assert.equal(calls,1);assert.match(result.receiptId,/^reflection-run:/)
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
+
+test('总开关暂停保留候选，不进入失败退避；调用中暂停仅结算实际调用',async()=>{
+ const dir=temp()
+ try{
+  let calls=0
+  const config={...baseConfig(),masterEnabled:false}
+  const life=createLife(dir,{config,invokeModel:async()=>{
+    calls++;if(calls===1){config.masterEnabled=false;throw Error('paused midway')}
+    return JSON.stringify({memories:[],note:'没有要继续整理的认识'})
+  }})
+  life.addEvents(events(1,4))
+  assert.equal(life.status().autoReflectBlockedReason,'master-paused')
+  assert.equal((await life.reflect()).skipped,'master-paused')
+  assert.equal(calls,0);assert.equal(life.status().pending,4)
+  config.masterEnabled=true
+  const interrupted=await life.reflect()
+  assert.equal(interrupted.skipped,'master-paused');assert.equal(interrupted.modelCalled,true)
+  assert.equal(life.status().retrying,0);assert.equal(life.status().pending,4)
+  assert.equal((await life.reflect({force:true})).processed,4,'保留主人明确触发的手动反思')
+  assert.equal(calls,2);assert.equal(life.status().pending,0)
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})

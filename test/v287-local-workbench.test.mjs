@@ -124,6 +124,16 @@ test('management route requires explicit loopback intent, same identity after bo
  assert.equal((await post({op:'studyHistory',id,revision:2})).body.rows[0].title,'潮汐')
  assert.equal((await post({op:'studyHistory',id,revision:1})).status,409)
  assert.equal((await post({op:'guide',id,revision:2,guidance:'换一天试试',term:''})).status,200)
+ const data='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aGl8AAAAASUVORK5CYII='
+ for(const [i,key] of ['enabled','sessionImages'].entries())assert.equal((await post({op:'studyPermission',revision:3+i,key,enabled:true})).status,200)
+ assert.equal((await post({op:'ownerImage',revision:5,id,data})).status,200)
+ assert.doesNotMatch(JSON.stringify((await api()).body),/iVBOR/)
+ const readImage={op:'readOwnerImage',revision:6,id}
+ assert.equal((await post(readImage)).body.data,data)
+ assert.equal((await post({...readImage,revision:5})).status,409)
+ assert.equal((await post({...readImage,localLifePlansRevision:'other'})).status,409)
+ assert.equal((await post({op:'removeOwnerImage',revision:6,id})).status,200)
+ assert.equal((await post({...readImage,revision:7})).status,409)
 })
 
 test('restore is limited to the verified recent chain and does not replay a feeling',t=>{

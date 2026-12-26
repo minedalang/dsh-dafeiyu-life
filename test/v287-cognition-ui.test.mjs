@@ -150,3 +150,15 @@ test('文化候选按名称搜索、展开来源与翻页，切换身份后旧�
  r.$('meme-search').value='候选13';await list()
  assert.equal(body.children.length,1);assert.equal(r.$('meme-title-hints').open,true)
 })
+
+test('未确认的主会话参考可搜索、不可冒充已确认角色，缺图有独立状态',async()=>{
+ const {ui,data,$,flat}=rig(false)
+ data.study.projects=[{id:9,title:'绘画课题',goal:'辨识',status:'active',sessionCandidate:{label:'圆耳兔',features:'一对圆耳'}},
+  {id:10,title:'练习',goal:'观察两只小蛙',status:'active',sessionPictureRequested:true}]
+ await ui.load()
+ const text=()=>flat($('cognition-cards')).join(' ')
+ assert.match(text(),/一对圆耳/);assert.match(text(),/尚无原图/)
+ $('cognition-search').value='圆耳兔';ui.render()
+ assert.match(text(),/待核对/);assert.doesNotMatch(text(),/小蛙/)
+ $('cognition-filter').value='confirmed';ui.render();assert.doesNotMatch(text(),/圆耳兔/)
+})

@@ -1,5 +1,7 @@
 # 当前测试入口（2.8.7）
 
+dev.23 参见[定向回归、失败记录与自然度用例](release/2.8.7-dev23-audit.md)。有本机诊断 ZIP 时可运行 `python tools/life-history-audit.py tools` 汇总重叠快照。请用同一安装的数据，勿公开原日志。
+
 dev.20 快速回归可运行 `node --test test/v287-cognition-ui.test.mjs test/v287-study-studio.test.mjs test/v287-study-recognition.test.mjs test/v287-workbench-history-view.test.mjs test/v281-release-onboarding-vision-guidance.test.mjs test/manage-console.test.mjs` 与 `python -m unittest discover -s test -p test_meme_memory.py`。SQLite 使用临时目录，验证超过一页的审核可见性及别名检索。视觉与规划器测试使用确定性输入，不调用付费模型。实际扩大范围、首轮失败与复跑结果见[本批台账](release/2.8.7-development-scope.md#dev20-交付与验证)。
 
 dev.19 定向回归主要入口：`node --test test/v287-cognition-ui.test.mjs test/v287-study-studio.test.mjs test/v2467-interaction-meme-memory.test.mjs test/dev13-host-home-episode.test.mjs test/v2495-main-session-tools.test.mjs test/v271-dev77-plans-realtime-ui.test.mjs`。覆盖一级路由、统一认知视图与旧权限、无题收录、资产去重、撤权和回执、批准文化查找、私域思考入口、提醒不建重复事项。首次扩大回归 1088/1091，通过更新旧 UI 位置/名称断言复跑；两个新夹具中间失败分别为建议需真实接受、撤权后历史记录仍在但不能提供新收录的断言口径，修正后通过。668 项第二轮及 1208 项扩大定向回归通过；不是全量。Python 跨视频证据与裁剪首轮 23/24，旧列表 80 条断言与已批准的 300 条容量读取冲突，更新此断言，不改变模型输入上限，复跑 24/24。导航权限变更补充复跑 11/11。禁止用视觉夹具声称实际模型识别准确或真实宿主已完成。
