@@ -2488,7 +2488,7 @@ dialog[open]::backdrop{opacity:1}
 <style>.life-panorama-hover{position:fixed;z-index:9999;box-sizing:border-box;max-width:min(420px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:hidden;overflow-wrap:anywhere;white-space:pre-wrap;pointer-events:none;background:#263d39;color:#fff;padding:12px 14px;border-radius:10px;font-size:13px;line-height:1.55;box-shadow:0 4px 16px #0003}.life-panorama-hover[hidden]{display:none!important}#panel-life-agent .title-line .life-panorama-jump{margin:0 0 0 8px;vertical-align:middle}</style></head>
 <body><main class="wrap" id="management-shell" data-platform="checking" data-platform-ready="false">
 <div class="manage-return-bar" hidden><a class="button mobile-back" href="/" aria-label="返回 DSH 主界面">← 返回 DSH 主界面</a><span class="muted">在 DSH 内打开时，请使用此按钮返回聊天；窗口 × 仅关闭或隐藏窗口。</span></div>
-<header class="top"><div><h1 id="workspace-title">🐳 大肥鱼 · DSH 生活系统</h1><p class="muted" id="workspace-description">管理中心 · 生活成长、B站探索与社交、角色设置及数据维护</p></div><div class="top-actions"><div class="settings-finder" role="search"><label for="settings-finder-input">查找设置</label><input id="settings-finder-input" type="search" placeholder="搜索设置…" autocomplete="off" aria-controls="settings-finder-results" aria-expanded="false"><div id="settings-finder-results" class="settings-finder-results" role="listbox" hidden></div></div></div><div id="runtime-controls" role="group" aria-label="运行总控" hidden><button id="runtime-master" type="button" role="switch" aria-checked="false" aria-pressed="false" disabled>🐳 大肥鱼总开关 · 未知</button><button id="runtime-pause-details" type="button" hidden>查看停止流程</button><button id="runtime-life" type="button" aria-pressed="false" disabled>自主生活 · 未知</button><button id="runtime-replies" type="button" aria-pressed="false" disabled>互动回复 · 未知</button><button id="runtime-vision" type="button" aria-pressed="false" disabled>视频感知 · 未知</button></div></header>
+<header class="top"><div><h1 id="workspace-title">🐳 大肥鱼 · DSH 生活系统</h1><p class="muted" id="workspace-description">管理中心 · 生活成长、B站探索与社交、角色设置及数据维护</p></div><div class="top-actions"><div class="settings-finder" role="search"><label for="settings-finder-input">查找设置</label><input id="settings-finder-input" type="search" placeholder="搜索设置或工作台…" autocomplete="off" aria-controls="settings-finder-results" aria-expanded="false"><div id="settings-finder-results" class="settings-finder-results" role="listbox" hidden></div></div></div><div id="runtime-controls" role="group" aria-label="运行总控" hidden><button id="runtime-master" type="button" role="switch" aria-checked="false" aria-pressed="false" disabled>🐳 大肥鱼总开关 · 未知</button><button id="runtime-pause-details" type="button" hidden>查看停止流程</button><button id="runtime-life" type="button" aria-pressed="false" disabled>自主生活 · 未知</button><button id="runtime-replies" type="button" aria-pressed="false" disabled>互动回复 · 未知</button><button id="runtime-vision" type="button" aria-pressed="false" disabled>视频感知 · 未知</button></div></header>
 <aside id="episodic-migration-banner" class="card" role="status" aria-label="人生记忆迁移" hidden><strong id="episodic-migration-title"></strong><p id="episodic-migration-description" class="muted"></p><p id="episodic-migration-counts" class="muted" hidden></p><details id="episodic-migration-help" hidden><summary>查看失败原因与停机救援</summary><p id="episodic-migration-reason" class="muted"></p><p class="muted">修复问题后重启 DSH。仍失败，请先完整退出 DSH（包括托盘），再运行只读状态检查。</p><code id="episodic-migration-command" hidden></code><button type="button" id="episodic-migration-copy" hidden>复制状态检查命令</button><span id="episodic-migration-copy-result" class="muted"></span></details></aside>
 <aside id="main-dependency-update-banner" class="fs-warning" data-kind="update" role="status" hidden><div class="fs-notice-copy"><strong id="main-dependency-update-title">升级后建议更新主依赖</strong><span id="main-dependency-update-text">请核对主依赖实际运行状态。仅缺少历史安装回执不需要重装；不必重新登录或配置模型。</span></div><button type="button" class="primary" data-open-tab="firststart" data-open-anchor="fs-deps-card" id="main-dependency-update-open">前往更新主依赖 ↗</button></aside>
 <p id="required-semantic-warning" class="fs-warning" role="alert" hidden><span id="required-semantic-warning-text">必需本地语义模型不可用，大肥鱼总开关已暂停。请前往 AI 模型页核验模型及运行时，修复后手动开启。</span> <button type="button" data-open-tab="models">前往 AI 模型</button></p>
@@ -2511,6 +2511,7 @@ dialog[open]::backdrop{opacity:1}
 <button data-tab="home" aria-selected="false">Session 接入</button>
 <button data-tab="firststart" aria-selected="false">🚀 快速设置</button>
 <button type="button" data-favorite-tab="models">AI 模型</button>
+<button type="button" id="studio-open" hidden>自由工作台</button>
 <span id="management-nav-favorites" class="nav-favorites"></span>
 <button type="button" id="management-nav-customize" aria-pressed="false" title="拖动分类入口到常用栏；原入口保留，× 仅移除快捷方式">⚙ 常用设置</button></div>
 <div class="tab-cluster"><span class="tab-cluster-label">🏠 生活与成长</span>
@@ -3490,7 +3491,6 @@ dialog[open]::backdrop{opacity:1}
   <div class="life-plan-hub-top"><div><h2>✦ 鱼鱼的本地想法</h2><p>这里记录当前本地会话中的学习课题和自主想法。鱼鱼可以改变方向、暂时放下或继续探索。</p></div><button id="local-life-plans-refresh" type="button" class="life-action life-sky">刷新想法</button></div>
   <details id="workbench-panel" class="life-subdetails">
     <summary>自由工作台 <span>学习课题与进展</span></summary>
-    <p class="muted">课题保存在本机，学习时会交给当前模式的模型，可能计费。自主学习与联网取材默认关闭。</p>
     <div class="toolbar"><button type="button" id="workbench-refresh">刷新进展</button><span id="workbench-status" role="status"></span></div>
     <div id="workbench-works"></div>
   </details>
@@ -5261,4 +5261,165 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
  #panel-plans .life-plan-item-head{grid-column:1;grid-row:auto}
  #panel-plans .life-plan-item h4{grid-row:auto}
 }
+/* Management directory and learning desk */
+#management-shell{--desk-shadow:0 6px 24px #12365409;--desk-mist:color-mix(in srgb,var(--action) 7%,var(--panel))}
+#management-shell .top,#management-shell nav.tabs{box-shadow:var(--desk-shadow);border-radius:17px}
+#management-shell .top{background:linear-gradient(108deg,var(--panel) 30%,var(--desk-mist));gap:12px}
+#management-shell #workspace-title{letter-spacing:.02em;font-size:clamp(19px,2vw,24px)}
+#management-shell #settings-finder-input{background:var(--panel);min-height:40px;border-radius:12px}
+#management-shell .tabs .tab-cluster-label{color:var(--muted);letter-spacing:.04em}
+#management-shell .tabs .tab-cluster button{border-radius:9px;font-weight:550}
+#management-shell .tabs .tab-cluster button:is([aria-selected=true],[aria-current=page]){color:var(--action);background:var(--desk-mist);border-color:var(--action);font-weight:750}
+#management-shell .tabs #studio-open{background:var(--desk-mist);color:var(--action);border-color:transparent;font-weight:750}
+#management-shell .tabs #studio-open:before{content:"✦";margin-right:5px}
+#management-shell .tabs #studio-open:hover,#management-shell:has(#workbench-panel[open]) .tabs #studio-open{background:var(--action);color:var(--panel)}
+#management-shell[data-setup-wizard=true] #studio-open{display:none}
+#management-shell :is(button,summary,input,textarea,select,a):focus-visible{outline:2px solid var(--action);outline-offset:2px}
+@media(min-width:920px){
+  #management-shell .tabs[data-compact=false]:not([data-favorite-edit=true])>.tab-cluster{gap:4px;padding-block:3px}
+  #management-shell .tabs[data-compact=false]>.tab-cluster>.tab-cluster-label{width:124px;flex-basis:124px}
+  #management-shell .tabs[data-compact=false]>.tab-cluster>button{padding-inline:13px;min-height:35px}
+  #management-shell .tabs[data-compact=false]>.tab-cluster:nth-child(odd):not(.tab-primary){background:color-mix(in srgb,var(--page) 64%,transparent);border-radius:10px}
+  #management-shell #life-system-health:has(#life-health-channels:empty){display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding-block:10px}
+  #management-shell #life-system-health:has(#life-health-channels:empty) .health-strip-heading{display:contents}
+  #management-shell #life-system-health:has(#life-health-channels:empty) #life-health-toggle{order:3;margin-left:auto}
+  #management-shell #life-health-detail{margin:0}
+}
+#panel-plans #workbench-panel{scroll-margin-top:0}
+#panel-plans #workbench-panel:not([open]){background:linear-gradient(110deg,var(--desk-mist),var(--panel));border-color:color-mix(in srgb,var(--action) 35%,var(--stroke))}
+#panel-plans #workbench-panel:not([open])>summary:after{content:"进入  ↗";float:right;color:var(--action);font-size:13px}
+#panel-plans #workbench-panel[open]{padding:0;border:0;box-shadow:none;background:transparent;min-height:75vh}
+#panel-plans #workbench-panel[open]>summary{font-size:13px;color:var(--muted);padding:8px 0;margin-bottom:6px}
+#panel-plans #workbench-panel[open]>summary span{display:none}
+#panel-plans #workbench-panel[open]>summary:after{content:" · 收起"}
+#workbench-panel>.toolbar{gap:10px;font-size:12px;color:var(--muted);line-height:1.6}
+#workbench-panel #workbench-refresh{font-size:13px;min-height:34px;padding:5px 12px}
+#workbench-works .study-area{background:none;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+#workbench-works .studio-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
+#workbench-works .studio-row>*{min-width:0}
+#workbench-works .study-area button{font-size:13px;min-height:38px;padding:8px 14px;line-height:1.45;border-radius:10px;box-shadow:none;transform:none}
+#workbench-works .study-area button:not(:disabled):hover{border-color:var(--action);color:var(--action);background:var(--desk-mist)}
+#workbench-works .study-area button.studio-main{background:#066979;color:white;border:1px solid #066979;box-shadow:0 3px 8px #07566b24}
+#workbench-works .study-area button.studio-main:hover{background:#045361;color:white}
+#workbench-works :is(h3,h4,.studio-caption){margin:0;line-height:1.45}
+#workbench-works .studio-caption{display:block;font-size:12px;color:var(--muted);font-weight:550}
+#workbench-works .studio-hero{position:relative;isolation:isolate;overflow:hidden;border-radius:21px;padding:24px 32px;background:radial-gradient(ellipse at 80% 130%,#83dbd4 0%,transparent 56%),linear-gradient(105deg,#effbf8,#d3f4f4 51%,#b4defa);color:#103952;border:1px solid #b7e3e7}
+#workbench-works .studio-hero h3{font-size:clamp(24px,2.3vw,32px);margin:6px 0 2px;color:inherit;letter-spacing:.04em}
+#workbench-works .study-area .studio-hero>p{color:inherit;margin:0 0 18px;font-size:14px;max-width:64%}
+#workbench-works .studio-hero .studio-caption{color:#146574;letter-spacing:.04em}
+.studio-hero:before,.studio-hero:after{content:"";position:absolute;z-index:-2;width:88%;height:108%;bottom:-85%;right:-14%;border-radius:50%;background:#ffffff52;border-top:1px solid #ffffff94;transform:rotate(-9deg)}
+.studio-hero:after{right:-25%;bottom:-83%;transform:rotate(10deg);background:#e9fffc77}
+.studio-art{position:absolute;z-index:-1;right:10%;height:88%;aspect-ratio:1;bottom:4%;border-radius:50%;border:1px solid #ffffffba;background:#ffffff4a;box-shadow:0 0 0 22px #ffffff24,0 0 0 46px #ffffff17}
+#workbench-works .studio-art img{background:transparent;border:0;border-radius:0;box-shadow:none;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 10px 10px #154a8540)}
+.studio-art:before,.studio-art:after{content:"";position:absolute;inset:18% -38%;border-radius:50%;border:1px solid #ffffffcf;transform:rotate(-19deg)}
+.studio-art:after{inset:60% -22% auto auto;width:11px;height:11px;background:#ffffff69;box-shadow:-216px -101px 0 -1px #ffffffab,28px -12px 0 -3px white}
+.studio-art i{position:absolute;color:white;font:26px/1 Georgia;left:-16%;top:46%}
+.studio-art i+i{left:auto;right:-4%;top:11%;font-size:32px}
+#workbench-works :is(.studio-settings,.studio-rail,.studio-detail,.study-area>.studio-empty,.study-tools){border:1px solid var(--stroke);background:var(--panel);border-radius:17px;padding:20px;box-shadow:var(--desk-shadow);min-width:0}
+#workbench-works .studio-settings>.studio-row{justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid var(--stroke)}
+#workbench-works .studio-settings>.studio-row:first-child{padding-top:0}
+#workbench-works .studio-settings p{margin:4px 0}
+.studio-grid{display:grid;grid-template-columns:minmax(260px,28%) minmax(0,1fr);gap:16px;align-items:start}
+#workbench-works .studio-rail{padding:18px;display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+#workbench-works .studio-rail>.studio-row:first-child{justify-content:space-between}
+#workbench-works .studio-rail :is(input,select){margin:0;width:100%;min-width:0;font-size:14px;background:var(--page);padding:10px 12px;border-radius:10px}
+#workbench-works .studio-rail select{display:none;color:var(--ink);border:1px solid var(--stroke)}
+#workbench-works .studio-rail button[data-filter]{padding:5px 9px;min-height:34px;background:none;border-color:transparent;color:var(--muted);font-weight:500}
+#workbench-works .studio-rail button[data-filter][aria-pressed=true]{background:var(--desk-mist);color:var(--action);font-weight:700}
+.studio-list{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;max-height:52vh;overflow:auto}
+#workbench-works .studio-list button{position:relative;text-align:left;display:grid;gap:6px;width:100%;white-space:normal;overflow-wrap:anywhere;font-size:15px;background:none;border:1px solid transparent;padding:14px 12px 14px 32px;outline-offset:-3px}
+#workbench-works .studio-list button:before{content:"";position:absolute;left:13px;top:21px;width:8px;height:8px;border-radius:50%;background:var(--muted)}
+#workbench-works .studio-list button[data-status=active]:before{background:#14a492}
+#workbench-works .studio-list button[aria-pressed=true]{color:var(--action);background:var(--desk-mist);border-color:color-mix(in srgb,var(--action) 42%,var(--stroke))}
+#workbench-works .studio-detail{padding:24px 28px;min-height:390px}
+#workbench-works .studio-detail>.studio-row:first-child{justify-content:space-between}
+#workbench-works .studio-detail h3{font-size:22px;margin-top:5px;scroll-margin:90px}
+#workbench-works .studio-goal{color:var(--muted);font-size:14px;margin:8px 0 14px}
+#workbench-works .studio-tabs{gap:22px;border-bottom:1px solid var(--stroke)}
+#workbench-works .studio-tabs button{background:none;border-radius:0;border:0;border-bottom:3px solid transparent;color:var(--muted);font-size:14px;padding:10px 2px}
+#workbench-works .studio-tabs button[aria-pressed=true]{border-color:var(--action);color:var(--action)}
+.studio-content{padding-top:20px;line-height:1.85;font-size:15px}
+#workbench-works .studio-content p{margin:7px 0 12px;line-height:1.85}
+#workbench-works :is(.studio-next,.studio-guidance,.studio-source){border-radius:12px;background:var(--desk-mist);padding:14px 18px;margin-bottom:18px}
+#workbench-works .studio-next .studio-caption{color:var(--action);font-weight:750}
+#workbench-works .studio-next .studio-caption:before{content:"↗  "}
+#workbench-works :is(.studio-next,.studio-guidance,.studio-source) p{margin:3px 0 0}
+#workbench-works .studio-guidance{background:var(--page)}
+#workbench-works .study-history>div{position:relative;margin:0 0 0 7px;border-left:1px solid var(--stroke);padding:0 0 20px 20px}
+.study-history>div:before{content:"";position:absolute;top:9px;left:-5px;width:9px;height:9px;background:var(--action);border-radius:50%}
+#workbench-works .study-history>div>strong{font-size:13px;color:var(--action)}
+#workbench-works .studio-empty{text-align:center;padding:36px 12px}
+#workbench-works .studio-empty:before{display:block;content:"✦";color:var(--action);font-size:26px;margin-bottom:8px}
+#workbench-works .studio-editor{box-sizing:border-box;color:var(--ink);background:var(--panel);border:1px solid var(--stroke);padding:26px;border-radius:20px;width:min(500px,94vw);max-height:90dvh;overflow:auto;box-shadow:0 20px 80px #00152b40}
+.studio-editor::backdrop{background:#08203580;backdrop-filter:blur(4px)}
+.studio-editor>.studio-row{justify-content:flex-end}
+.studio-error{color:var(--danger,#c64041)}
+@media(prefers-color-scheme:dark){
+  #workbench-works .studio-hero{background:radial-gradient(ellipse at 80% 117%,#266d78,transparent 60%),linear-gradient(110deg,#122e42,#123f56 65%,#224473);color:#efffff;border-color:#365a71}
+  #workbench-works .studio-hero .studio-caption{color:#9ce7ec}
+  .studio-hero:before,.studio-hero:after{background:#bcebf615;border-color:#ffffff45}
+  #workbench-works .study-area button.studio-main{background:#88e4db;color:#093844}
+}
+@media(max-width:800px){
+  #workbench-works .studio-grid{grid-template-columns:minmax(0,1fr);gap:10px}
+  #workbench-works .studio-rail{grid-template-columns:1fr 1fr;gap:8px;padding:14px}
+  #workbench-works .studio-rail :is(.studio-list,.studio-row:first-child){display:none}
+  #workbench-works .studio-rail select:not([hidden]){display:block;grid-column:1/-1}
+  #workbench-works .studio-rail .studio-row{gap:0;justify-content:space-between}
+  #workbench-works .studio-rail button[data-filter]{padding-inline:4px;font-size:12px;min-height:40px}
+  #workbench-works .studio-hero{padding:18px}
+  .studio-art{right:4%;height:auto;width:min(24%,126px);bottom:17%}
+  #workbench-works .studio-hero .studio-caption{font-size:11px;letter-spacing:0}
+  #workbench-works .studio-detail{padding:18px}
+  #workbench-works .studio-tabs{gap:14px}
+  #workbench-works .study-area button{padding:8px 11px;min-height:42px}
+  #workbench-works .studio-tabs button{padding-inline:0;font-size:13px}
+  #panel-plans #local-life-plans #workbench-panel{margin:8px}
+  #panel-plans #workbench-panel>summary span{display:none}
+  #workbench-works .studio-editor{padding:18px}
+}
+@media(max-width:420px){
+  #workbench-works .study-area .studio-hero>p{font-size:13px}
+}
+#workbench-works .studio-hero .studio-art{pointer-events:none}
+#workbench-works .studio-list button[aria-pressed=true]{box-shadow:inset 3px 0 var(--action)}
+#workbench-works .studio-rail .studio-row button[data-filter]{flex:auto}
+@media(min-width:801px){
+  #panel-plans #workbench-panel[open]>summary{float:left;margin-right:20px}
+  #workbench-panel>.toolbar{justify-content:flex-end}
+  #workbench-panel>.toolbar button{order:2}
+  #workbench-works{clear:both}
+}
+@media(max-width:800px){
+  .studio-art:after{box-shadow:10px -14px 0 -3px white}
+  #workbench-panel>.toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto}
+  #workbench-panel>.toolbar button{grid-column:2;grid-row:1}
+  #workbench-panel>.toolbar #workbench-status{grid-column:1;grid-row:1}
+  #workbench-works .studio-hero .studio-caption{max-width:80%}
+  #workbench-works .studio-rail .studio-row button[data-filter]{padding-inline:3px}
+  #workbench-works .studio-detail h3{font-size:19px}
+}
+@media(max-width:520px){
+  #workbench-works .studio-rail{grid-template-columns:minmax(0,1fr);gap:6px}
+  #workbench-works .studio-rail .studio-row{gap:4px}
+  #workbench-works .studio-hero .studio-art{bottom:auto;top:25%}
+  #workbench-works .studio-hero .studio-caption{max-width:100%}
+  #workbench-works .studio-hero h3{font-size:22px}
+}
+@media(min-width:1160px){
+  #management-shell:not([data-setup-wizard=true]) .tabs[data-pinned=false][data-compact=false]:not([data-favorite-edit=true])>.tab-cluster:not(.tab-primary){
+    display:grid;grid-template-columns:128px 1fr 1fr 1.12fr 1fr 1.36fr 1.65fr;align-items:center;gap:4px
+  }
+  #management-shell .tabs[data-pinned=false][data-compact=false]>.tab-cluster:not(.tab-primary)>button{white-space:normal;min-width:0;text-align:left;padding-inline:10px;line-height:1.45}
+  #management-shell .top:has(>#runtime-controls){grid-template-columns:minmax(0,1fr) 370px;gap:16px}
+  #management-shell .top .top-actions .settings-finder{width:100%;max-width:100%}
+  #management-shell #settings-finder-input{width:100%;padding-right:72px}
+  #management-shell .settings-finder:after{content:"Ctrl / ⌘ K";position:absolute;right:9px;top:50%;transform:translateY(-50%);background:var(--page);color:var(--muted);pointer-events:none;padding:2px 6px;border-radius:6px;font-size:11px}
+  #management-shell .settings-finder:focus-within:after{display:none}
+  #management-shell #runtime-controls button[aria-pressed=true]{background:var(--desk-mist);color:var(--action);border-color:color-mix(in srgb,var(--action) 30%,var(--stroke))}
+}
+#management-shell #settings-finder-results .settings-finder-item{white-space:normal;overflow-wrap:anywhere;padding:11px 12px;border-radius:9px;text-align:left;line-height:1.55}
+#management-shell #settings-finder-results .settings-finder-item:is(:focus-visible,:hover){outline-offset:-2px;background:var(--desk-mist);color:var(--action)}
+#management-shell .tabs[data-mobile-nav=true][data-compact=false] .tab-cluster>.tab-cluster-label{color:var(--action);font-size:12px}
+#management-shell .tabs[data-mobile-nav=true][data-compact=false] .tab-cluster>button:not([aria-selected=true]):not([aria-current=page]){border:1px solid var(--stroke)}
 </style>

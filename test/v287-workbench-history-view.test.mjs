@@ -36,3 +36,42 @@ test('only changed work fields are rendered, non-markup text and optional fields
  assert.ok(calls.some(c=>c.tag==='del'&&c.text==='<b>hello</b>'))
  assert.doesNotMatch(JSON.stringify(calls),/private|SECRET/)
 })
+
+const studioBlock=src.slice(src.indexOf('  let studioView='),src.indexOf('  const loadWorkbench='))
+test('workbench filters by goal, guidance and status without searching private sources or damaged rows',()=>{
+ const matches=vm.runInNewContext(studioBlock+'\nstudyMatches')
+ const a={id:2,title:'星图',goal:'Read NORTH',status:'active',sources:[{excerpt:'hidden'}]}
+ const b={id:3,title:'回声',guidance:'先去海边',status:'paused'}
+ const c={id:4,title:'海边的浪',status:'shelved'}
+ const rows=Object.freeze([a,b,c,{unreadable:true,title:'海边'}])
+ assert.deepEqual(matches(rows,' north ','all'),[a])
+ assert.deepEqual(matches(rows,'海边','rest'),[b,c])
+ assert.deepEqual(matches(rows,'','active'),[a])
+ assert.deepEqual(matches(rows,'hidden','all'),[])
+})
+test('desktop selection and mobile selector share numeric project identity and clear on scope changes',()=>{
+ const node=(tag,text='',kind='')=>({
+  tag,text,kind,children:[],dataset:{},classList:{add(){}},listeners:{},
+  appendChild(el){this.children.push(el)},replaceChildren(...items){this.children=items},
+  setAttribute(key,value){this[key]=value},addEventListener(name,fn){this.listeners[name]=fn},
+  querySelector(){return null}
+ })
+ const add=(el,...items)=>{for(const item of items)if(item)el.appendChild(item);return el}
+ const mount=node('main')
+ const context={node,add,btn:text=>node('button',text),info:text=>node('p',text),workbenchWorks:mount,mobileViewOnly:false}
+ const render=vm.runInNewContext(studioBlock+'\nrenderStudy',context)
+ const data={projects:[51,22].map(id=>({id,status:'active',title:'学习'+id,goal:'目标',sources:[]}))}
+ const find=(root,predicate)=>predicate(root)?root:root.children.map(el=>find(el,predicate)).find(Boolean)
+ const draw=scope=>{
+  mount.replaceChildren();render(data,true,()=>{},()=>true,scope,4)
+  const choices=find(mount,el=>el.tag==='select')
+  const list=find(mount,el=>el.kind==='studio-list')
+  return {choices,list}
+ }
+ const {choices,list}=draw('a')
+ assert.equal(list.children[0]['aria-pressed'],'true')
+ choices.selectedIndex=1;choices.onchange()
+ assert.equal(list.children[1]['aria-pressed'],'true')
+ assert.equal(draw('a').list.children[1]['aria-pressed'],'true')
+ assert.equal(draw('b').list.children[0]['aria-pressed'],'true')
+})
