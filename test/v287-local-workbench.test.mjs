@@ -5,7 +5,7 @@ import {mkdtempSync,readFileSync,rmSync,writeFileSync,cpSync,symlinkSync,mkdirSy
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import vm from 'node:vm'
-import {createLifeWorkbench} from '../lib/life-workbench.mjs'
+import {createLifeSkillLearning} from '../lib/life-skill-learning.mjs'
 import {createColdSnapshot,verifyColdSnapshot} from '../lib/cold-state-snapshot.mjs'
 import {collectBackupFiles} from '../lib/data-backup.mjs'
 import {explicitManagementIntent} from '../lib/management-host-auth.mjs'
@@ -17,7 +17,7 @@ function setup(t){
  const parent=mkdtempSync(join(tmpdir(),'life-works-')),stateDir=join(parent,'core')
  mkdirSync(stateDir)
  t.after(()=>rmSync(parent,{force:true,recursive:true}))
- const w=createLifeWorkbench({stateDir})
+ const w=createLifeSkillLearning({stateDir})
  const read=()=>w.inspect(scope),grant=(kind='text',enabled=true)=>w.manage(scope,{op:'permission',kind,enabled,revision:read().revision},live)
  return {parent,stateDir,w,read,grant}
 }
@@ -32,7 +32,7 @@ test('independent grants, version comparison, method transfer and restoration cr
  assert.ok(stale.save(drawing,live).ok)
  assert.equal(stale.save(draft,live).reason,'conflict')
  assert.equal(w.offer(scope).save(draft,live).reason,'unchanged')
- const reopened=createLifeWorkbench({stateDir})
+ const reopened=createLifeSkillLearning({stateDir})
  assert.ok(reopened.offer(scope).prompt.includes(draft.method))
  assert.ok(reopened.offer(scope).save({...draft,title:'一节物理课',body:'先解释波，再看水面',useMethodFrom:1},live).ok)
  assert.equal(read().works[0].latest.appliedMethod,1)
@@ -92,19 +92,19 @@ test('private versions survive verified full cold image and stay outside general
  assert.ok(verifyColdSnapshot(destination).ok)
  const copy=join(parent,'fixture-copy')
  cpSync(join(destination,'payload','local-workbench'),join(copy,'local-workbench'),{recursive:true})
- assert.equal(createLifeWorkbench({stateDir:copy}).inspect(scope).works[0].latest.body,draft.body)
- assert.equal(createLifeWorkbench({stateDir:copy}).inspect(scope).study.projects[0].title,'潮汐课题')
+ assert.equal(createLifeSkillLearning({stateDir:copy}).inspect(scope).works[0].latest.body,draft.body)
+ assert.equal(createLifeSkillLearning({stateDir:copy}).inspect(scope).study.projects[0].title,'潮汐课题')
 })
 test('management route requires explicit loopback intent, same identity after body and current revision',async t=>{
  const {w}=setup(t)
  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
- const start=source.indexOf("    if(path==='/api/bili-duty/local-workbench')"),end=source.indexOf('    const localThoughtAccess=',start)
+ const start=source.indexOf("    if(path==='/api/bili-duty/local-skill-learning')"),end=source.indexOf('    const localThoughtAccess=',start)
  let identity=scope,generation=1
  const handler=vm.runInNewContext('(async(path,req,res)=>{'+source.slice(start,end)+'})',{
-   explicitManagementIntent,url:new URL('http://localhost/'),studyActivity:createStudyActivity(),localWorkbench:w,autonomousPlanner:{inspectLocalPractice:()=>null},refreshCfg:()=>{},localOwnerThoughtReadScope:()=>identity,
+   explicitManagementIntent,url:new URL('http://localhost/'),studyActivity:createStudyActivity(),localSkillLearning:w,autonomousPlanner:{inspectLocalPractice:()=>null},refreshCfg:()=>{},localOwnerThoughtReadScope:()=>identity,
    integrationAvailable:live,accountBinding:{generation:()=>generation},localOwnerThoughtReadiness:s=>({localLifePlansRevision:s+'-rev'}),
    cfg:{},isLocalLifeScope:live,readBody:req=>req.body(),sendJson:(_,status,body,headers)=>({status,body,headers})})
- const api=(body,extra={})=>handler('/api/bili-duty/local-workbench',{method:body?'POST':'GET',body,headers:{host:'localhost','x-dafeiyu-management-intent':'1'},socket:{remoteAddress:'127.0.0.1'},...extra})
+ const api=(body,extra={})=>handler('/api/bili-duty/local-skill-learning',{method:body?'POST':'GET',body,headers:{host:'localhost','x-dafeiyu-management-intent':'1'},socket:{remoteAddress:'127.0.0.1'},...extra})
  const change=()=>({op:'permission',kind:'text',enabled:true,revision:0,localLifePlansRevision:scope+'-rev'})
  assert.equal((await api()).headers['cache-control'],'no-store')
  assert.equal((await api(change,{headers:{host:'localhost'}})).status,403)
@@ -158,14 +158,14 @@ test('management projection joins only live current-scope thought and respects d
  grant()
  assert.ok(w.offer(scope,{withMood:true}).save(draft,live,{thoughtLink:'retained',retainedRef:retainedThoughtReference(scope,item.id)},{mood:'curious',intensity:2}).ok)
  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
- const start=source.indexOf("    if(path==='/api/bili-duty/local-workbench')"),end=source.indexOf('    const localThoughtAccess=',start)
+ const start=source.indexOf("    if(path==='/api/bili-duty/local-skill-learning')"),end=source.indexOf('    const localThoughtAccess=',start)
  const cfg={emotionSystemEnabled:true}
  const handler=vm.runInNewContext('(async(path,req,res)=>{'+source.slice(start,end)+'})',{
-  explicitManagementIntent,url:new URL('http://localhost/'),studyActivity:createStudyActivity(),localWorkbench:w,lifeOpportunities:ledger,retainedThoughtReference,
+  explicitManagementIntent,url:new URL('http://localhost/'),studyActivity:createStudyActivity(),localSkillLearning:w,lifeOpportunities:ledger,retainedThoughtReference,
   autonomousPlanner:{inspectLocalPractice:()=>null},refreshCfg:()=>{},localOwnerThoughtReadScope:()=>scope,
   integrationAvailable:live,accountBinding:{generation:()=>1},localOwnerThoughtReadiness:s=>({localLifePlansRevision:s+'-rev'}),
   cfg,isLocalLifeScope:live,sendJson:(_,status,body)=>({status,body})})
- const read=async()=>{const r=await handler('/api/bili-duty/local-workbench',{method:'GET',headers:{host:'localhost','x-dafeiyu-management-intent':'1'},socket:{remoteAddress:'127.0.0.1'}})
+ const read=async()=>{const r=await handler('/api/bili-duty/local-skill-learning',{method:'GET',headers:{host:'localhost','x-dafeiyu-management-intent':'1'},socket:{remoteAddress:'127.0.0.1'}})
   assert.equal(r.status,200);return r.body.works[0].latest}
  let version=await read()
  assert.equal(version.thought,text);assert.equal(version.thoughtRef,undefined);assert.equal(version.mood.mood,'curious')
@@ -198,7 +198,7 @@ test('two months of alternating private work survive daily reopen, independent r
  const {stateDir,grant}=setup(t)
  grant();grant('drawing')
  for(let day=1;day<=60;day++){
-  const w=createLifeWorkbench({stateDir,now:()=>Date.UTC(2026,0,day)})
+  const w=createLifeSkillLearning({stateDir,now:()=>Date.UTC(2026,0,day)})
   const text={...draft,title:'风'+day}
   const art={...drawing,body:[[[0,0],[day,day],[256,0]]]}
   assert.ok(w.offer(scope).save(text,live).ok)
@@ -219,7 +219,7 @@ test('two months of alternating private work survive daily reopen, independent r
    if(day>1)assert.deepEqual(row.earlier[0].changedFields,[row.kind==='text'?'title':'body'])
   }
  }
- const w=createLifeWorkbench({stateDir})
+ const w=createLifeSkillLearning({stateDir})
  const revision=w.inspect(scope).revision
  const restore=number=>w.manage(scope,{op:'restore',kind:'text',number,revision},live)
  assert.equal(restore(52).ok,false)
@@ -232,7 +232,7 @@ test('two months of alternating private work survive daily reopen, independent r
  assert.deepEqual(w.inspect(other).works.map(row=>row.latest),[null,null])
 })
 
-test('platform workbench uses the real account projection, independent grants and stale response guards',async t=>{
+test('platform skills uses the real account projection, independent grants and stale response guards',async t=>{
  const {createHash}=await import('node:crypto')
  const {w,grant}=setup(t)
  assert.ok(grant().ok)
@@ -240,17 +240,17 @@ test('platform workbench uses the real account projection, independent grants an
  let account=scope,epoch=1,revision=10,ready=true
  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  const between=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a)))
- const ctx={createHash,explicitManagementIntent,url:new URL('http://localhost/'),studyActivity:createStudyActivity(),localWorkbench:w,autonomousPlanner:{inspectLocalPractice:()=>null},
+ const ctx={createHash,explicitManagementIntent,url:new URL('http://localhost/'),studyActivity:createStudyActivity(),localSkillLearning:w,autonomousPlanner:{inspectLocalPractice:()=>null},
   cfg:{masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active',mainSessionMemoryEnabled:true},
   isLocalLifeScope:()=>false,platformReady:()=>ready,sessionIntegration:{getCapabilities:()=>({autonomous:true})},trustedLifeAccountTag:()=>account,
   accountBinding:{generation:()=>epoch},automaticSession:{capture:()=>({revision}),current:live},
   integrationAvailable:live,getSessionIntegration:()=>({mode:'autonomous-life'}),disasterPending:()=>false,migrationPending:()=>false,
   refreshCfg:()=>{},localOwnerThoughtReadScope:()=>'',readBody:req=>req.body(),sendJson:(_,status,body)=>({status,body})}
- const js=between('  const platformWorkbenchScope=','  const isLocalOwnerContactScope=')+
-  '\n;({revision:platformWorkbenchRevision,'+between('    getStudyStart:','    studyAvailable:')+between('    getPlatformPractice:','    getLocalPractice:')+
-  'handle:async(path,req,res)=>{'+between("    if(path==='/api/bili-duty/local-workbench')",'    const localThoughtAccess=')+'}})'
+ const js=between('  const platformSkillLearningScope=','  const isLocalOwnerContactScope=')+
+  '\n;({revision:platformSkillLearningRevision,'+between('    getStudyStart:','    studyAvailable:')+between('    getPlatformPractice:','    getLocalPractice:')+
+  'handle:async(path,req,res)=>{'+between("    if(path==='/api/bili-duty/local-skill-learning')",'    const localThoughtAccess=')+'}})'
  const api=vm.runInNewContext(js,ctx)
- const call=(body,ip='127.0.0.1')=>api.handle('/api/bili-duty/local-workbench',{method:body?'POST':'GET',body,
+ const call=(body,ip='127.0.0.1')=>api.handle('/api/bili-duty/local-skill-learning',{method:body?'POST':'GET',body,
   headers:{host:'localhost','x-dafeiyu-management-intent':'1'},socket:{remoteAddress:ip}})
  ctx.url.searchParams.set('activity','1')
  const activity=await call()

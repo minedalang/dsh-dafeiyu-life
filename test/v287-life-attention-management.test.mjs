@@ -146,13 +146,13 @@ test('attention filter uses an explicit retained reference with a matching resul
 test('主会话变更送达实际打开的工作台和认知页，切页后放弃旧响应',async()=>{
  const {api,context,scope,reads,pending}=fixture()
  let feed=0,reload=0,cleared=0
- Object.assign(context,{active:'workbench',refreshStudyActivity:async s=>{assert.equal(s,scope);feed++},
+ Object.assign(context,{active:'skills',refreshStudyActivity:async s=>{assert.equal(s,scope);feed++},
   cognitionView:'roles',cognitionScope:()=>context.active==='meme',cognitionData:{verified:true,revision:1,identity:'current'},
   loadCognition:async()=>{reload++},clearCognition:()=>{cleared++}})
  const change=()=>{api.scheduleLifeChange('plans');return api.flushLifeChanges()}
  await change();assert.equal(feed,1);assert.equal(reads.length,0)
  context.active='meme'
- let p=change();assert.equal(reads.at(-1).path,'/local-workbench?activity=1')
+ let p=change();assert.equal(reads.at(-1).path,'/local-skill-learning?activity=1')
  pending.shift().resolve({revision:2,localLifePlansRevision:'current'});await p;assert.equal(reload,1)
  p=change();pending.shift().resolve({revision:2,localLifePlansRevision:'other'});await p;assert.equal(cleared,1)
  p=change();context.active='life';pending.shift().resolve({revision:3,localLifePlansRevision:'current'});await p

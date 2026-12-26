@@ -899,12 +899,12 @@ test('retained quiet-life thought remains readable after the same authorized loc
 })
 
 test('private local practice reopens across planners, carries verified mood only and never reaches a contact menu',async t=>{
- const {createLifeWorkbench}=await import('../lib/life-workbench.mjs')
+ const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
  const stateDir=temp();t.after(()=>rmSync(stateDir,{recursive:true,force:true}))
- const book=createLifeWorkbench({stateDir})
+ const book=createLifeSkillLearning({stateDir})
  assert.ok(book.manage(SCOPE,{op:'permission',kind:'text',enabled:true,revision:0},()=>true).ok)
  const run=async({ready=false,respond=()=>{},mood=true,record=true,contact=false}={})=>{
-  const x=plannerFixture(t,{ready,extra:{recordLifePrivateFeeling:()=>({ok:record}),getLocalPractice:(scope,opts)=>createLifeWorkbench({stateDir}).offer(scope,opts)},
+  const x=plannerFixture(t,{ready,extra:{recordLifePrivateFeeling:()=>({ok:record}),getLocalPractice:(scope,opts)=>createLifeSkillLearning({stateDir}).offer(scope,opts)},
    answer:p=>JSON.stringify(respond(p))})
   x.cfg.ownerSpontaneousChatEnabled=contact;x.cfg.emotionSystemEnabled=mood
   const result=await x.planner.tick()
@@ -914,13 +914,13 @@ test('private local practice reopens across planners, carries verified mood only
   return result
  }
  const answer={action:'consider_inner_life',practice:{kind:'text',title:'练习甲',body:'一场小雨',method:'先想好结构'},mood_update:{mood:'curious',intensity:2}}
- const first=await run({respond:p=>{assert.match(p,/本地自由工作台/);return answer}})
+ const first=await run({respond:p=>{assert.match(p,/本地自主技能学习/);return answer}})
  assert.equal(first.practiceReceipt?.number,1)
  assert.equal(book.inspect(SCOPE).works[0].latest.mood.mood,'curious')
  const second=await run({record:false,respond:p=>{assert.match(p,/先想好结构/);assert.match(p,/historicalMood/);return {...answer,practice:{...answer.practice,title:'换题',review:'仍然适合',useMethodFrom:1}}}})
  assert.equal(second.practiceReceipt?.number,2)
  assert.equal(book.inspect(SCOPE).works[0].latest.mood,undefined)
- await run({ready:true,contact:true,respond:p=>{assert.doesNotMatch(p,/本地自由工作台|先想好结构/);return {action:'skip'}}})
+ await run({ready:true,contact:true,respond:p=>{assert.doesNotMatch(p,/本地自主技能学习|先想好结构/);return {action:'skip'}}})
  await run({mood:false,respond:p=>{assert.doesNotMatch(p,/historicalMood/);return {action:'skip'}}})
  const interrupted=await run({respond:()=>{
    book.manage(SCOPE,{op:'permission',kind:'text',enabled:false,revision:3},()=>true)
@@ -949,10 +949,10 @@ test('activity projection is scoped, transient and distinguishes no proposal fro
 })
 
 
-test('revoked workbench response cannot turn a scope interruption into model backoff',async t=>{
- const {createLifeWorkbench}=await import('../lib/life-workbench.mjs')
+test('revoked skills response cannot turn a scope interruption into model backoff',async t=>{
+ const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
  const stateDir=temp();t.after(()=>rmSync(stateDir,{recursive:true,force:true}))
- const w=createLifeWorkbench({stateDir})
+ const w=createLifeSkillLearning({stateDir})
  assert.ok(w.manage(SCOPE,{op:'permission',kind:'text',enabled:true,revision:0},()=>true).ok)
  let calls=0
  const x=plannerFixture(t,{extra:{
@@ -983,10 +983,10 @@ test('revoked workbench response cannot turn a scope interruption into model bac
  assert.equal(x.ownerCalls,0)
 })
 
-test('workbench provider outage still backs off while unchanged grant remains current',async t=>{
- const {createLifeWorkbench}=await import('../lib/life-workbench.mjs')
+test('skills provider outage still backs off while unchanged grant remains current',async t=>{
+ const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
  const stateDir=temp();t.after(()=>rmSync(stateDir,{recursive:true,force:true}))
- const w=createLifeWorkbench({stateDir})
+ const w=createLifeSkillLearning({stateDir})
  assert.ok(w.manage(SCOPE,{op:'permission',kind:'text',enabled:true,revision:0},()=>true).ok)
  const x=plannerFixture(t,{extra:{
   getLocalPractice:(s,opts)=>w.offer(s,opts),
@@ -1003,11 +1003,11 @@ test('workbench provider outage still backs off while unchanged grant remains cu
 })
 
 test('daily restart continues one voluntary practice and retains real method evidence, then can rest and release an interest',async t=>{
- const {createLifeWorkbench}=await import('../lib/life-workbench.mjs')
+ const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
  const {retainedThoughtReference}=await import('../lib/life-opportunities.mjs')
  const dir=temp();t.after(()=>rmSync(dir,{recursive:true,force:true}))
  const day=86400000,thought='想试试用声音描写不同天气',method='先记录声音，再描述环境'
- const open=(at,answer)=>{const w=createLifeWorkbench({stateDir:dir,now:()=>at})
+ const open=(at,answer)=>{const w=createLifeSkillLearning({stateDir:dir,now:()=>at})
   const x=plannerFixture(t,{stateDir:dir,startAt:at,ready:false,extra:{getLocalPractice:(scope,opts)=>w.offer(scope,opts),recordLifePrivateFeeling:()=>({ok:true})},answer})
   x.cfg.ownerSpontaneousChatEnabled=false;x.cfg.emotionSystemEnabled=true
   return {x,w}
@@ -1038,10 +1038,10 @@ test('daily restart continues one voluntary practice and retains real method evi
 })
 
 test('local Planner autonomously starts a subject, separates query preparation, chooses a slot and cites a later read',async t=>{
- const {createLifeWorkbench}=await import('../lib/life-workbench.mjs')
+ const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
  const dir=temp();t.after(()=>rmSync(dir,{force:true,recursive:true}))
  const calls=[]
- const book=createLifeWorkbench({stateDir:dir,request:async url=>{
+ const book=createLifeSkillLearning({stateDir:dir,request:async url=>{
   calls.push(url.searchParams.get('gsrsearch'))
   return Response.json({query:{pages:[{pageid:7,ns:0,title:'毛细作用',extract:'液面在狭管内上升或下降。'}]}})
  }})
@@ -1077,9 +1077,9 @@ test('local Planner autonomously starts a subject, separates query preparation, 
 })
 
 test('mixed contact menu cannot see the suggestion, chosen local solitude can work on it',async t=>{
- const {createLifeWorkbench}=await import('../lib/life-workbench.mjs')
+ const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
  const dir=temp();t.after(()=>rmSync(dir,{force:true,recursive:true}))
- const book=createLifeWorkbench({stateDir:dir})
+ const book=createLifeSkillLearning({stateDir:dir})
  assert.ok(book.manage(SCOPE,{op:'studyPermission',key:'enabled',enabled:true,revision:0},()=>true).ok)
  const {id}=book.manage(SCOPE,{op:'suggest',title:'植物插画',goal:'区分叶脉的走向',revision:1},()=>true)
  const x=plannerFixture(t,{stateDir:dir,extra:{studyAvailable:s=>book.studyEnabled(s),getLocalPractice:(s,o)=>book.offer(s,o)},answer:p=>
@@ -1094,10 +1094,10 @@ test('mixed contact menu cannot see the suggestion, chosen local solitude can wo
 })
 
 for(const variant of ['overlap','quota','outage','decline','private-result'])test('study research stays private and preserves the original ledger on '+variant,async t=>{
- const {createLifeWorkbench}=await import('../lib/life-workbench.mjs')
+ const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
  const dir=temp();t.after(()=>rmSync(dir,{recursive:true,force:true}))
  let network=0
- const book=createLifeWorkbench({stateDir:dir,request:async()=>{network++;throw Error('unexpected')}})
+ const book=createLifeSkillLearning({stateDir:dir,request:async()=>{network++;throw Error('unexpected')}})
  for(const [i,key] of ['enabled','web'].entries())assert.ok(book.manage(SCOPE,{op:'studyPermission',key,enabled:true,revision:i},()=>true).ok)
  const {id}=book.manage(SCOPE,{op:'suggest',title:'云层',goal:'观察自家窗边的晚霞',revision:2},()=>true)
  const x=plannerFixture(t,{stateDir:dir,ready:false,extra:{getLocalPractice:(s,o)=>book.offer(s,o)},answer:p=>{

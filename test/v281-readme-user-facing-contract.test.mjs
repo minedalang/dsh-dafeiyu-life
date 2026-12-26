@@ -60,8 +60,8 @@ test('2.8.3 user-facing feature introduction is honest and uses a self-contained
  assert.match(will,/复杂任务可以先查公开资料，再决定是否读取私人素材或对外发布/,'ordinary mode must use progressive intention decisions');
  const largeTask=will.slice(will.indexOf('目前适合先尝试小任务'));
  assert.ok(largeTask.startsWith('目前适合先尝试小任务'));
- assert.match(largeTask,/长期学习和创作留待规划中的 2\.9\.x 自由工作台/);
- assert.match(readme,/工作台可以保存作品、方法和复盘/);
+ assert.match(largeTask,/长期学习和创作留待规划中的 2\.9\.x 自主技能学习/);
+ assert.match(readme,/「鱼鱼的技能」可以保存学习方法、练习记录、复盘和可选产物/);
  assert.match(readme,/不是固定回复模板/);
  const guide=readFileSync(new URL('../docs/release/2.8.3-user-upgrade-guide.md',import.meta.url),'utf8');
  assert.match(readme,/\[离线救援操作步骤\]\(docs\/release\/2\.8\.3-user-upgrade-guide\.md#离线救援操作步骤\)/);
@@ -76,7 +76,7 @@ test('four-core product illustration is local and separates concrete work from u
  const svg=readFileSync(new URL('../'+name,import.meta.url),'utf8')
  assert.match(svg,/<svg[^>]+viewBox=/);assert.match(svg,/自主学习/);assert.doesNotMatch(svg,/文字与画布分别开启/);assert.match(svg,/非实机截图/)
  assert.doesNotMatch(svg,/<script|<foreignObject|<image|(?:href=|xlink:href=)["']https?:\/\//)
- assert.match(readme,/工作台可以保存作品、方法和复盘/)
+ assert.match(readme,/「鱼鱼的技能」可以保存学习方法、练习记录、复盘和可选产物/)
 })
 
 
@@ -101,6 +101,5 @@ test('用户首页先给市场入口，成长与技能学习不限定媒介或�
  assert.match(readme,/任何感兴趣的技能/);assert.match(readme,/不会自动公开作品/)
  const growth=readFileSync(new URL('../docs/architecture/assets/287-four-cores.svg',import.meta.url),'utf8')
  for(const term of ['记忆','成长性人格','自主技能学习'])assert.ok(growth.includes(term))
- const exercise=readFileSync(new URL('../docs/architecture/assets/life-learning-workbench-plan.svg',import.meta.url),'utf8')
- assert.match(exercise,/自主学习示例/);assert.doesNotMatch(exercise,/<script|<foreignObject|<image|href="(?!#)/)
+ assert.match(readme,/B站学学怎么手绘一个奶蛙/);assert.doesNotMatch(readme,/骰子|life-learning-workbench-plan/);assert.match(readme.split('## 🌱 未来规划')[1],/DSH Skill/)
 })

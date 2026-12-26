@@ -1299,11 +1299,11 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceOffer["新工作台预选取材，授权后自选首记或复练 · 分主体续查与多视角核对"]
+  practiceOffer["自主技能学习预选取材，授权后自选首记或复练 · 分主体续查与多视角核对"]
   ownerStudyInput["主会话待核参考 · 可接受、调整、推迟或放下"]
   ownerStudyInput --> practiceOffer
 %% @code ownerStudyInput | lib/long-term-memory.mjs | function sendStudy(args,exec,automatic=false)
-%% @code ownerStudyInput | lib/life-workbench.mjs | function fromSession(scope,args,request,current,source={})
+%% @code ownerStudyInput | lib/life-skill-learning.mjs | function fromSession(scope,args,request,current,source={})
 %% @code practiceOffer | lib/life-study.mjs | const comparisonCurrent=
 %% @code practiceOffer | lib/study-recognition.mjs | export function recognitionCatalog
 %% @code practiceOffer | lib/long-term-memory.mjs | dafeiyu_study_suggest
@@ -1311,7 +1311,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code practiceOffer | lib/autonomous-planner.mjs | practice=getLocalPractice(
   platformPracticeNow["B站账号独立授权 · 自选深入独处，无认识修订候选 · 仅本机私稿"]
   platformPracticeNow --> practiceOffer
-%% @code platformPracticeNow | index.js | const platformWorkbenchScope=
+%% @code platformPracticeNow | index.js | const platformSkillLearningScope=
 %% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=getPlatformPractice(
   actionFeelingNow["已核验行动的自愿感受 · 精确来源复查与行动去重"]
   actionFeelingNow --> lifeFeeling166

@@ -4000,6 +4000,41 @@
       "newCheck": "if(mode==='desktop-settings'){\n      assert.ok(guide);assert.notEqual(guide.props.hidden,true)",
       "date": "2026-12-26",
       "reason": "桌面设置入口由宿主能力决定。保留首次开启引导，补齐普通客户端、配对和能力未知时不显示专属说明的检查。"
+    },
+    {
+      "file": "v287-cognition-ui.test.mjs",
+      "oldCheck": "assert.match(html,/data-tab=\"workbench\"[^>]*>🎨 自由工作台/)",
+      "newCheck": "assert.match(html,/data-tab=\"skills\"[^>]*>🧭 鱼鱼的技能/)",
+      "date": "2026-12-26",
+      "reason": "页面使用面向开放技能的名称，保留独立一级入口与原身份/授权。"
+    },
+    {
+      "file": "v281-release-onboarding-vision-guidance.test.mjs",
+      "oldCheck": "assert.equal(rows.length,6)",
+      "newCheck": "assert.equal(rows.length,10)",
+      "date": "2026-12-26",
+      "reason": "教程增加本地及平台想法、技能和认知，保留原只读、可退出与最多两处/页约束。"
+    },
+    {
+      "file": "v281-readme-user-facing-contract.test.mjs",
+      "oldCheck": "assert.match(readme,/工作台可以保存作品、方法和复盘/)",
+      "newCheck": "assert.match(readme,/「鱼鱼的技能」可以保存学习方法、练习记录、复盘和可选产物/)",
+      "date": "2026-12-26",
+      "reason": "明确学习记录而非强制创作，保留可选产物。"
+    },
+    {
+      "file": "v281-readme-user-facing-contract.test.mjs",
+      "oldCheck": "const exercise=readFileSync(new URL('../docs/architecture/assets/life-learning-workbench-plan.svg',import.meta.url),'utf8')",
+      "newCheck": "assert.match(readme,/B站学学怎么手绘一个奶蛙/)",
+      "date": "2026-12-26",
+      "reason": "维护者明确删除骰子图，以奶蛙为单一 2.8.7 技能学习示例，并保留成长图。"
+    },
+    {
+      "file": "v281-dev3b3321-scheduler-live-export.test.mjs",
+      "oldCheck": "包含私信正文、私人记忆、关系、业务记录、实时调度诊断及开发版模型原始输入输出",
+      "newCheck": "包含私信正文、私人记忆、尚存的即时想法正文、关系、业务记录、实时调度诊断及开发版模型原始输入输出",
+      "date": "2026-12-26",
+      "reason": "完整私人导出的确认说明包含现有即时想法正文投影，权限不扩大。"
     }
   ]
 }

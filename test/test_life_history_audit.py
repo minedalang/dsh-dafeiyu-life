@@ -46,7 +46,7 @@ class LifeHistoryTest(unittest.TestCase):
             self.assertEqual(out['modelFailures'],1)
             self.assertEqual(out['timeline'],2)
             self.assertEqual(out['pausedErrors'],1)
-            self.assertEqual(out['snapshots'][0]['workbenchIndexes'],0)
+            self.assertEqual(out['snapshots'][0]['skillLearningIndexes'],0)
             self.assertNotRegex(json.dumps(out),'private|hidden')
 
     def test_invalid_zip_is_not_an_empty_history(self):
@@ -55,3 +55,17 @@ class LifeHistoryTest(unittest.TestCase):
             path.write_bytes(b'broken')
             with self.assertRaises(BadZipFile):
                 audit([path])
+
+    def test_private_thought_coverage_and_legacy_skill_data_do_not_print_text(self):
+        with TemporaryDirectory() as root:
+            path = Path(root)/'private.zip'
+            with ZipFile(path,'w') as z:
+                z.writestr('_diagnostics/instant-thought-text-evidence.json', json.dumps({
+                    'sourceState':'present','availableRows':2,'observedTraceRefs':3,'matchedTraceRefs':1,
+                    'rows':[{'text':'DO NOT PRINT','ref':'PRIVATE_REF'}]}))
+                z.writestr('_diagnostics/life-continuity-diagnostics.json', json.dumps({
+                    'workbenchHeadCoverage':{'listed':4,'readable':3}}))
+            result=audit([path])['snapshots'][0]
+            self.assertEqual(result['instantThoughtTextCoverage'],{'sourceState':'present','availableRows':2,'observedTraceRefs':3,'matchedTraceRefs':1})
+            self.assertEqual(result['projectCoverage'],{'listed':4,'readable':3})
+            self.assertNotRegex(json.dumps(result),'DO NOT PRINT|PRIVATE_REF')

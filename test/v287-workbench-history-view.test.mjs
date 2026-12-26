@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import vm from 'node:vm'
 const src=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
-const block=src.slice(src.indexOf('  const workbenchEdits='),src.indexOf('  const workbenchVersion='))
-const edits=vm.runInNewContext(block+'\nworkbenchEdits')
+const block=src.slice(src.indexOf('  const skillLearningEdits='),src.indexOf('  const skillLearningVersion='))
+const edits=vm.runInNewContext(block+'\nskillLearningEdits')
 const plain=value=>JSON.parse(JSON.stringify(value))
 test('history text survives either projection including repeated words, emoji and combined marks',()=>{
  for(const [a,b] of [['','鱼'],['雾中来',''],['风 吹过\n树梢','风又吹过\n树梢'],['👩‍🎨','🌈'],['海'.repeat(1200),'海'.repeat(1199)+'风'],['ááb','áb'],['<img src=x>','<script>']]){
@@ -29,7 +29,7 @@ test('only changed work fields are rendered, non-markup text and optional fields
  const calls=[]
  const node=(tag,text='')=>({tag,text,appendChild(item){calls.push(item)}})
  const context={node,add:(p,...items)=>{items.forEach(e=>p.appendChild(e));return p}}
- const compare=vm.runInNewContext(block+'\nworkbenchComparison',context)
+ const compare=vm.runInNewContext(block+'\nskillLearningComparison',context)
  compare(node('div'),{changedFields:['next','thought','review'],thought:'private',review:'<b>hello</b>'},{kind:'text',next:'<img>',thought:'SECRET'})
  assert.equal(calls.filter(c=>c.text==='未填写').length,2)
  assert.ok(calls.some(c=>c.tag==='ins'&&c.text==='<img>'))
@@ -37,8 +37,8 @@ test('only changed work fields are rendered, non-markup text and optional fields
  assert.doesNotMatch(JSON.stringify(calls),/private|SECRET/)
 })
 
-const studioBlock=src.slice(src.indexOf('  let studioView='),src.indexOf('  const loadWorkbench='))
-test('workbench filters by goal, guidance and status without searching private sources or damaged rows',()=>{
+const studioBlock=src.slice(src.indexOf('  let skillLearningView='),src.indexOf('  const loadSkillLearning='))
+test('skills filters by goal, guidance and status without searching private sources or damaged rows',()=>{
  const matches=vm.runInNewContext(studioBlock+'\nstudyMatches')
  const a={id:2,title:'星图',goal:'Read NORTH',status:'active',sources:[{excerpt:'hidden'}]}
  const b={id:3,title:'回声',guidance:'先去海边',status:'paused',reference:{label:'虚构形象',edition:'版画集',aliases:['小帽子']},artifact:{name:'阴影稿'}}
@@ -59,7 +59,7 @@ test('desktop selection and mobile selector share numeric project identity and c
  })
  const add=(el,...items)=>{for(const item of items)if(item)el.appendChild(item);return el}
  const mount=node('main')
- const context={node,add,btn:text=>node('button',text),info:text=>node('p',text),workbenchWorks:mount,mobileViewOnly:false}
+ const context={node,add,btn:text=>node('button',text),info:text=>node('p',text),skillLearningContent:mount,mobileViewOnly:false}
  const render=vm.runInNewContext(studioBlock+'\nrenderStudy',context)
  const data={projects:[51,22].map(id=>({id,status:'active',title:'学习'+id,goal:'目标',sources:[]}))}
  const find=(root,predicate)=>predicate(root)?root:root.children.map(el=>find(el,predicate)).find(Boolean)
@@ -87,8 +87,8 @@ test('主会话回执在零课题时可见，临时自述需明确提交，带�
  const add=(e,...items)=>{items.filter(Boolean).forEach(x=>e.appendChild(x));return e}
  const root=node('main')
  const context={node,add,btn:(text,run)=>Object.assign(node('button',text),{run}),info:text=>node('p',text),
-   formatLocalTime:String,workbenchWorks:root,mobileViewOnly:false}
- const render=vm.runInNewContext(studioBlock+'\nObject.assign(renderStudy,{role:()=>{studioView.draft={kind:\"role\"}}})',context)
+   formatLocalTime:String,skillLearningContent:root,mobileViewOnly:false}
+ const render=vm.runInNewContext(studioBlock+'\nObject.assign(renderStudy,{role:()=>{skillLearningView.draft={kind:\"role\"}}})',context)
  const find=(el,p)=>p(el)?el:el.children.map(x=>find(x,p)).find(Boolean)
  const byText=(s,el=root)=>find(el,x=>x.text===s)
  const saved=[]
@@ -120,14 +120,14 @@ test('主会话回执在零课题时可见，临时自述需明确提交，带�
  let respond,reads=0
  context.document={hidden:false}
  context.request=(path,body,opts)=>{
-   assert.equal(path,'/local-workbench?activity=1');assert.equal(body,undefined);assert.equal(opts.background,true)
+   assert.equal(path,'/local-skill-learning?activity=1');assert.equal(body,undefined);assert.equal(opts.background,true)
    reads++;return new Promise(resolve=>{respond=resolve})
  }
  const scope={cancelled:false}
  // A focused editor must retain its draft while the activity panel updates.
  root.querySelector=selector=>selector.includes('dialog[open]')?dialog:null
  let reloads=0
- context.loadWorkbench=async()=>{reloads++}
+ context.loadSkillLearning=async()=>{reloads++}
  const pending=refresh(scope);await refresh(scope);assert.equal(reads,1)
  respond({recentActivity:[{kind:'search',state:'empty',at:9}],localLifePlansRevision:'account',revision:3})
  await new Promise(r=>setImmediate(r));assert.equal(reads,2)

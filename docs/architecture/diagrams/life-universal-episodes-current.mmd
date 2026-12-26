@@ -1317,15 +1317,15 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   ownerStudyInput["主会话交接 · 待核文字和人工确认分开"]
   ownerStudyInput --> practiceScope
 %% @code ownerStudyInput | lib/long-term-memory.mjs | function sendStudy(args,exec,automatic=false)
-%% @code ownerStudyInput | lib/life-workbench.mjs | function fromSession(scope,args,request,current,source={})
+%% @code ownerStudyInput | lib/life-skill-learning.mjs | function fromSession(scope,args,request,current,source={})
 %% @code practiceScope | lib/life-study-vision.mjs | export async function localStudyVision
 %% @code practiceScope | lib/life-study-studio.mjs | export function studioOffer
 %% @code practiceScope | lib/study-image-crop.py | def crop(raw, loc):
   localOwnerChoiceEpisode286 --> practiceScope
-%% @code practiceScope | lib/life-workbench.mjs | export function createLifeWorkbench
+%% @code practiceScope | lib/life-skill-learning.mjs | export function createLifeSkillLearning
   platformPracticeNow["B站账号独立授权 · 自选深入独处，无认识修订候选 · 仅本机私稿"]
   platformPracticeNow --> practiceScope
-%% @code platformPracticeNow | index.js | const platformWorkbenchScope=
+%% @code platformPracticeNow | index.js | const platformSkillLearningScope=
 %% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=getPlatformPractice(
   actionFeelingNow["已核验行动的自愿感受 · 精确来源复查与行动去重"]
   actionFeelingNow --> lifeFeeling166

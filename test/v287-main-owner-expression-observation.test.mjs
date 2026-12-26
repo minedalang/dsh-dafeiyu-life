@@ -7,7 +7,7 @@ import {createMainSessionRecovery} from '../lib/main-session-recovery.mjs'
 import {createMainSessionSource} from '../lib/main-session-source.mjs'
 import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
 import {createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
-import {createLifeWorkbench} from '../lib/life-workbench.mjs'
+import {createLifeSkillLearning} from '../lib/life-skill-learning.mjs'
 import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
 import {createLifeDecisionTrace} from '../lib/life-decision-trace.mjs'
 import {buildLifeTimeline} from '../lib/life-timeline.mjs'
@@ -344,7 +344,7 @@ for(const mode of ['autonomous-life','memory-foundation'])for(const variant of [
   x.session.deriveMessages=async()=>{reads++;if(variant==='no-source')throw Error('unavailable');return originalRead()}
   const store=createLifeOpportunities({stateDir:x.dir,getCredential:()=>null,getAccountTag:()=>mode==='autonomous-life'?x.getAccount():'',getThoughtScope:()=>tag,now:()=>clock})
   const seed='原来就有的独处想法。'
-  const work=createLifeWorkbench({stateDir:x.dir}),practice=variant.startsWith('practice'),draft={kind:'text',title:'风声',body:'风吹过稻田。'}
+  const work=createLifeSkillLearning({stateDir:x.dir}),practice=variant.startsWith('practice'),draft={kind:'text',title:'风声',body:'风吹过稻田。'}
   if(variant==='study')assert.ok(work.manage(tag,{op:'studyPermission',key:'enabled',enabled:true,revision:0},()=>true).ok)
   if(practice)assert.ok(work.manage(tag,{kind:'text',op:'permission',enabled:true,revision:0},()=>true).ok)
   assert.ok(store.updateThoughts({accountTag:tag,offered:[],updates:[{op:'retain',text:seed}],isCurrent:()=>true}).ok)
@@ -369,7 +369,7 @@ for(const mode of ['autonomous-life','memory-foundation'])for(const variant of [
    invokeModel:async prompt=>{
     modelCount++
     const privateStep=prompt.startsWith('【Life 自主选择后的私域独处】')
-    assert.equal(prompt.includes('【自由工作台】'),(practice||variant==='study')&&privateStep)
+    assert.equal(prompt.includes('【自主技能学习】'),(practice||variant==='study')&&privateStep)
     if(!privateStep){assert.ok(!prompt.includes(secret));return JSON.stringify(variant==='contact'?{action:'talk_to_owner',id:'owner-idle'}:{action:variant==='skip'?'skip':'consider_inner_life',...(variant==='skip'?{}:{deepen_inner_life:true})})}
     privateCount++
     assert.equal(prompt.includes(secret),!['no-source','recognition'].includes(variant))
@@ -535,10 +535,10 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
  const {spawnSync}=await import('node:child_process')
  const root=mkdtempSync(join(tmpdir(),'life-continuity-export-'))
  try{
-  const {createLifeWorkbench}=await import('../lib/life-workbench.mjs')
+  const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
   const duty=join(root,'duty'),trace=join(duty,'life-decision-traces','opaque'),opinions=join(duty,'life-opportunities')
   mkdirSync(trace,{recursive:true});mkdirSync(opinions,{recursive:true})
-  const work=createLifeWorkbench({stateDir:duty}),id='d'.repeat(16)
+  const work=createLifeSkillLearning({stateDir:duty}),id='d'.repeat(16)
   for(const key of ['enabled','inbox','sessionImages'])assert.ok(work.manage(id,{op:'studyPermission',key,enabled:true,revision:work.inspect(id).revision},()=>true).ok)
   const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aGl8AAAAASUVORK5CYII='
   assert.ok(work.fromSession(id,{title:'色彩',goal:'PRIVATE EXPRESSION',reference_label:'某角色',reference_features:'蓝色',save_image:true},'参考形象',()=>true,{data:png}).ok)
@@ -606,9 +606,9 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
    assert.doesNotMatch(JSON.stringify(observations),/PRIVATE_ID|talker_id类型/)
    const summary=JSON.parse(readFileSync(file,'utf8'))
    assert.equal(summary.privateEvidenceOccurrences['owner-expression-recall/offered-after-choice'],1)
-   assert.equal(summary.workbenchHeadCoverage.sessionSuggestions,1)
-   assert.equal(summary.workbenchHeadCoverage.storedOwnerImages,1)
-   assert.equal(summary.workbenchHeadCoverage.pendingReview,1)
+   assert.equal(summary.skillLearningHeadCoverage.sessionSuggestions,1)
+   assert.equal(summary.skillLearningHeadCoverage.storedOwnerImages,1)
+   assert.equal(summary.skillLearningHeadCoverage.pendingReview,1)
    assert.doesNotMatch(JSON.stringify(summary),/某角色|蓝色|iVBOR|dddddddddddddddd/)
    assert.doesNotMatch(JSON.stringify(summary),/PRIVATE EXPRESSION/)
    assert.deepEqual(summary.menuOccurrences,{'inner-life':4,'owner-contact':3})

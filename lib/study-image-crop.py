@@ -1,4 +1,4 @@
-"""Crop only verified in-memory workbench JPEGs. No path or network input."""
+"""Crop only verified in-memory skills JPEGs. No path or network input."""
 import io
 import json
 import sys

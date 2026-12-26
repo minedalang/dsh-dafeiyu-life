@@ -5,7 +5,7 @@ const read=n=>readFileSync(new URL('../'+n,import.meta.url),'utf8');
 
 test('2.8.7 release and existing video-perception optimization are clear in README, DSH settings and relevant management sections',()=>{
   const client=read('client.js'), html=read('lib/management-console.html'), doc=read('README.md'),history=read('docs/近期版本新功能.md');
-  for (const value of ['2.8.7 · 独处、思考与自主成长','自主关注','经历影响未来','自由工作台'])assert.ok(client.includes(value),value);
+  for (const value of ['2.8.7 · 独处、思考与自主成长','自主关注','经历影响未来','鱼鱼的技能'])assert.ok(client.includes(value),value);
   for (const value of ['视频观察方式：先了解全貌','选择看得多细','选择上限 · 非强制观看'])assert.ok(html.includes(value),value);
   for (const value of ['先看全貌，再看细节','看几段，由鱼鱼自己决定','看过什么，有迹可循'])assert.ok(history.includes(value),value);
   for (const value of ['多候选视频探索与分镜核验','可回溯的真实观察经历','Life 自主多选与随时停止'])assert.ok(!client.includes(value),value);

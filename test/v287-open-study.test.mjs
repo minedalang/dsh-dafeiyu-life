@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {createLifeWorkbench} from '../lib/life-workbench.mjs'
+import {createLifeSkillLearning} from '../lib/life-skill-learning.mjs'
 import {readStudySource} from '../lib/life-study-sources.mjs'
 
 const scope='b'.repeat(16),live=()=>true
@@ -14,7 +14,7 @@ const bv='BV1abc234567'
 function setup(t,options={}){
  const stateDir=mkdtempSync(join(tmpdir(),'study-'))
  t.after(()=>rmSync(stateDir,{recursive:true,force:true}))
- const open=()=>createLifeWorkbench({stateDir,...options})
+ const open=()=>createLifeSkillLearning({stateDir,...options})
  const book=open(),read=()=>open().inspect(scope),manage=x=>book.manage(scope,{...x,revision:read().revision},live)
  const grant=(key='enabled',enabled=true)=>manage({op:'studyPermission',key,enabled})
  const offer=(platform=false)=>open().offer(scope,{platform})

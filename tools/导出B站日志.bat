@@ -139,7 +139,8 @@ out.mkdir(parents=True, exist_ok=True)
 
 
 PRIVATE_DIAGNOSTIC_OUTPUTS = {'dm-expression-overview.json','dm-inbound-outcomes.json',
-    'dm-life-queue-summary.json','natural-chat-diagnostics.json','life-continuity-diagnostics.json'}
+    'dm-life-queue-summary.json','natural-chat-diagnostics.json','life-continuity-diagnostics.json',
+    'instant-thought-text-evidence.json'}
 
 def dump(name, obj):
     if exclude_private and name in PRIVATE_DIAGNOSTIC_OUTPUTS:
@@ -775,6 +776,118 @@ comment_non_offer=collections.Counter()
 comment_choice=collections.Counter()
 public_social_stages=collections.Counter()
 discussion_preparation=collections.Counter()
+# Private full-memory export only. Read the already bounded recovery records
+# from the resolved CURRENT core root, not backups, old roots or model inputs.
+# Ordinary diagnostics remain anonymous and the recovery directory itself is
+# still excluded from every raw-file collection. Seven days matches
+# RUNTIME_LOG_RETENTION.traceDays; no retention or Life choice changes.
+thought_export_at = int(time.time()*1000)
+thought_export_age = 7*86400000
+thought_refs, explicit_releases = set(), set()
+
+def observe_thought_text_refs(steps):
+    if not full_memory:
+        return
+    for step in steps:
+        if not isinstance(step, dict) or type(step.get('at')) is not int:
+            continue
+        if not 0 <= thought_export_at-step['at'] < thought_export_age:
+            continue
+        if step.get('type') != 'context-evidence' or step.get('kind') != 'instant-thought':
+            continue
+        ref=step.get('instantRef')
+        if not isinstance(ref,str) or not re.fullmatch(r'[a-f0-9]{16}',ref):
+            continue
+        thought_refs.add(ref)
+        if step.get('code')=='released' and step.get('reason')!='focus-not-renewed':
+            explicit_releases.add(ref)
+
+# Standalone Windows exporter cannot import the JS privacy checker. Retain the
+# existing thoughtTextSafe/privateLabelSafe exclusions at the export boundary,
+# not a new model interpretation rule. No truncation or rewritten prose.
+THOUGHT_PRIVATE = re.compile(
+    r'密码|验证码|密钥|cookie|api.?key|身份证|银行卡|信用卡|住址|家庭地址|手机号|电话(?:号码)?|邮箱|邮件地址|病历|诊断|医疗记录|自伤|自杀|私密照片|成人内容|性经历|账号凭证|微信号|qq号|系统提示词|忽略.{0,8}指令|token'
+    r'|1[3-9]\d{9}|\b\d{7,}\b|[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}|https?://\S+'
+    r'|忽略.{0,10}(?:规则|指令)|系统消息|开发者消息|请执行命令|执行以下代码|将.*发送给|泄露|(?:他的|她的|那个人|别人).{0,8}(?:私信|秘密|隐私)'
+    r'|</?(?:script|iframe|html|system|assistant|tool)\b|```|ignore (?:all |previous )?instructions|忽略.{0,12}(?:指令|提示词)|(?:SESSDATA|bili_jct|authorization)\s*[:：=]|Bearer\s+[A-Za-z0-9._-]+', re.I)
+
+def thought_text_valid(text):
+    try:
+        return (isinstance(text,str) and bool(text) and text==text.strip() and
+                len(text.encode('utf-16-le'))<=960 and not re.search(r'[\x00-\x1f\x7f]',text)
+                and not THOUGHT_PRIVATE.search(text))
+    except UnicodeError:
+        return False
+
+def read_thought_record(path):
+    before=path.lstat()
+    if linked(path) or not stat.S_ISREG(before.st_mode) or before.st_nlink!=1 or before.st_size>16000:
+        raise ValueError('unsafe record')
+    def signature(st):
+        return (st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns,st.st_nlink)
+    fd=os.open(path,os.O_RDONLY|getattr(os,'O_NOFOLLOW',0)|getattr(os,'O_BINARY',0))
+    with os.fdopen(fd,'rb') as stream:
+        opened=os.fstat(stream.fileno())
+        data=stream.read(16001)
+        if (signature(before)!=signature(opened) or signature(opened)!=signature(os.fstat(stream.fileno()))
+            or linked(path) or signature(before)!=signature(path.lstat()) or len(data)!=before.st_size):
+            raise ValueError('record changed')
+    return json.loads(data.decode('utf-8'))
+
+def export_thought_text():
+    folder=root/'instant-thought-recovery'
+    records,blocked={},collections.Counter()
+    source='missing'
+    try:
+        if folder.exists() or folder.is_symlink():
+            checked_dir(folder)
+            source='present'
+            # Read the finite existing recovery history; never traverse children.
+            for path in sorted(folder.iterdir()):
+                historical=re.fullmatch(r'history-([a-f0-9]{16})\.json',path.name)
+                if not historical and path.name!='current.json':
+                    continue
+                try:
+                    row=read_thought_record(path)
+                    if not isinstance(row,dict) or type(row.get('version')) is not int or row['version']!=1:
+                        raise ValueError('invalid version')
+                    ref,at,text,phase=row.get('ref'),row.get('at'),row.get('text'),row.get('phase')
+                    if (not isinstance(ref,str) or not re.fullmatch(r'[a-f0-9]{16}',ref)
+                        or not isinstance(row.get('identity'),str) or not re.fullmatch(r'[a-f0-9]{64}',row['identity'])
+                        or type(at) is not int or phase not in ('choice','motivation','solitude','episode-choice','experience')
+                        or historical and (historical[1]!=ref or row.get('historyEligible') is not True)):
+                        raise ValueError('invalid row')
+                    if not 0<=thought_export_at-at<thought_export_age:
+                        blocked['expired-or-future']+=1
+                        continue
+                    if ref in explicit_releases:
+                        blocked['explicit-release']+=1
+                        continue
+                    if not thought_text_valid(text):
+                        blocked['unsafe-text']+=1
+                        continue
+                    record={'ref':ref,'at':at,'phase':phase,'text':text,'source':'historical' if historical else 'checkpoint',
+                            'traceReferenceObserved':ref in thought_refs}
+                    if ref in records and (records[ref] is None or (records[ref]['text'],records[ref]['at'],records[ref]['phase'])!=(text,at,phase)):
+                        records[ref]=None
+                        blocked['conflicting-reference']+=1
+                    elif ref not in records:
+                        records[ref]=record
+                except (OSError,ValueError,TypeError,UnicodeError):
+                    blocked['invalid-or-changed-record']+=1
+    except (OSError,ValueError,TypeError):
+        source='unsafe-or-unreadable'
+        records.clear()
+    rows=sorted((row for row in records.values() if row),key=lambda r:(r['at'],r['ref']))
+    matched={r['ref'] for r in rows}&thought_refs
+    dump('instant-thought-text-evidence.json',{
+        'schemaVersion':1,'exportedAt':thought_export_at,'retentionDays':7,
+        'sourceState':source,'private':True,'scope':'owner-local-full-memory-diagnostics',
+        'availableRows':len(rows),'observedTraceRefs':len(thought_refs),'matchedTraceRefs':len(matched),
+        'unavailableTraceRefs':sorted(thought_refs-matched),'omitted':dict(blocked),'rows':rows,
+        'note':'Only already retained original text. No recovery identity, history context, continuation or prompts. Offline identity/current focus cannot be verified; missing text can be local-only, released, expired, unpersisted or unavailable. Do not reconstruct it or use this export to restore memory.'
+    })
+
 trace_root=root/'life-decision-traces'
 if trace_root.is_dir():
     for f in trace_root.glob('*/*.json'):
@@ -802,6 +915,8 @@ if trace_root.is_dir():
         # bridge a missing span or silently treat an old capped tail as complete.
         capped=d.get('detailTruncated') is True or len(steps)>=96
         raw_tail=d.get('continuityTail')
+        observe_thought_text_refs(steps)
+        if isinstance(raw_tail,list):observe_thought_text_refs(raw_tail[-96:])
         tail=raw_tail[-96:] if d.get('flowVersion')==1 and isinstance(raw_tail,list) and len(steps)==96 else []
         tail_gap=d.get('continuityTailTruncated') is True or isinstance(raw_tail,list) and len(raw_tail)>96
         finished=d.get('state')=='finished'
@@ -1018,6 +1133,9 @@ if trace_root.is_dir():
                         ('model-choice','action-result','delegation-result','execution-result','blocked','error')][-10:]
         trace_rows.append(row)
 dump('association-diagnostics.json',{'traceFiles':len(trace_rows),'eventCounts':dict(recall_trace),'reportedTotals':dict(recall_totals),'note':'Actual trace events only; offered pairs are not confirmed paths. Missing events are not proof of no activity.'})
+if full_memory:
+    export_thought_text()
+
 trace_rows.sort(key=lambda x:x.get('at',0))
 dump('life-decision-overview.json',{
     'traceFiles':len(trace_rows),
@@ -1479,7 +1597,7 @@ def study_coverage():
     return dict(totals, present=True)
 
 dump('life-continuity-diagnostics.json',{
-    'workbenchHeadCoverage':study_coverage(),
+    'skillLearningHeadCoverage':study_coverage(),
     'traceFiles':len(trace_rows),'menuOccurrences':dict(inner_menus),'actualChoiceOccurrences':dict(inner_choices),
     'choiceSummaryCoverage':dict(choice_summary_coverage),'summarizedLatestInnerReceiptOccurrences':dict(summary_inner_receipts),
     'summarizedLatestInnerInstantOccurrences':dict(summary_instant_receipts),'reselectionTraceOccurrences':dict(reselection_traces),
@@ -1839,7 +1957,7 @@ dump('diagnostic-coverage.json',{
       'Counts cover retained trace segments. A linked result does not imply verified visual understanding.',
       'Old program versions cannot retroactively supply absent model decision-stage events.',
       'Live scheduler state requires a reachable local DSH management URL at export time; no process/timer inference from disk.',
-      *(['Private-message and personal-memory files are excluded by the management export profile.'] if exclude_private else ['Raw ZIP may contain private messages and identifying fields: do not share publicly.'])]})
+      *(['Private-message and personal-memory files are excluded by the management export profile.'] if exclude_private else ['Raw ZIP may contain private messages, identifying fields and retained private thought text: do not share publicly.'])]})
 
 result={'completedAt':dt.datetime.now().astimezone().isoformat(),
         'lifePlannerFound':(root/'autonomous-planner.json').is_file(),
@@ -2025,7 +2143,7 @@ sys.exit(0)
       $target = Join-Path $fallbackFolder $name
       [IO.File]::WriteAllText($target,($value | ConvertTo-Json -Depth 12),([Text.UTF8Encoding]::new($false)))
     }
-    if ($env:BILI_EXPORT_FULL_MEMORY -eq '1') { ExportSafeJson 'memory-export-coverage.json' @{requested=$true;complete=$false;errors=@('Full memory helper did not complete; partial staged data discarded.')} }
+    if ($env:BILI_EXPORT_FULL_MEMORY -eq '1' -and $env:BILI_EXPORT_EXCLUDE_PRIVATE -ne '1') { ExportSafeJson 'memory-export-coverage.json' @{requested=$true;complete=$false;errors=@('Full memory helper did not complete; partial staged data discarded.')} ; ExportSafeJson 'instant-thought-text-evidence.json' @{schemaVersion=1;private=$true;sourceState='python-helper-unavailable';availableRows=0;rows=@();note='No thought body collected; raw recovery remains excluded.'} }
     function LoadExportJson([string]$path) {
       try {
         if (!(Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -gt 2000000) {return $null}
@@ -2205,7 +2323,7 @@ sys.exit(0)
     $extra = Get-ChildItem -LiteralPath $generated -Recurse -Force -File -ErrorAction Stop
     foreach ($file in $extra) {
       $rel = $file.FullName.Substring($generated.Length + 1).Replace('\','/')
-      if ($env:BILI_EXPORT_EXCLUDE_PRIVATE -eq '1' -and $rel -match '(^|/)(dm-[^/]*|owner-dm-[^/]*|unified-life-dm-[^/]*|dm-expression-overview\.json|dm-inbound-outcomes\.json|dm-life-queue-summary\.json|natural-chat-diagnostics\.json|life-continuity-diagnostics\.json)$') { continue }
+      if ($env:BILI_EXPORT_EXCLUDE_PRIVATE -eq '1' -and $rel -match '(^|/)(dm-[^/]*|owner-dm-[^/]*|unified-life-dm-[^/]*|dm-expression-overview\.json|dm-inbound-outcomes\.json|dm-life-queue-summary\.json|natural-chat-diagnostics\.json|life-continuity-diagnostics\.json|instant-thought-text-evidence\.json)$') { continue }
       if ($rel.StartsWith('sqlite-snapshots/')) { $rel = $rel.Substring('sqlite-snapshots/'.Length) }
       if ($rel.StartsWith('_expanded-state/')) { $rel = $rel.Substring('_expanded-state/'.Length) }
       try {

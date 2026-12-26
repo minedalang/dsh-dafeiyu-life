@@ -4,7 +4,7 @@ import {mkdtempSync,mkdirSync,rmSync,writeFileSync,existsSync,cpSync,readFileSyn
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createLongTermMemory} from '../lib/long-term-memory.mjs'
-import {createLifeWorkbench} from '../lib/life-workbench.mjs'
+import {createLifeSkillLearning} from '../lib/life-skill-learning.mjs'
 import {addLifeVideoGallery,pruneLifeVideoGallery} from '../lib/life-video-gallery.mjs'
 import {createColdSnapshot,verifyColdSnapshot} from '../lib/cold-state-snapshot.mjs'
 import {collectBackupFiles} from '../lib/data-backup.mjs'
@@ -35,7 +35,7 @@ function setup(t,extra={}){
    calls.push(['vision',input.images.length])
    return {features:'测试特征，蓝色小帽',doubt:'局部遮挡',verdict:'similar',cell:2}
  },...extra}
- const book=createLifeWorkbench(options),read=()=>book.inspect(scope),row=()=>read().study.projects[0]
+ const book=createLifeSkillLearning(options),read=()=>book.inspect(scope),row=()=>read().study.projects[0]
  const manage=x=>book.manage(scope,{revision:read().revision,...x},live)
  const grant=(key,enabled=true)=>manage({op:'studyPermission',key,enabled})
  const offer=()=>book.offer(scope,{platform:true,account})
@@ -106,7 +106,7 @@ test('bound human suggestion through review, query, verified capture, recall, dr
  assert.ok(verifyColdSnapshot(snapshot).ok)
  const copy=join(x.parent,'copy')
  cpSync(join(snapshot,'payload','local-workbench'),join(copy,'local-workbench'),{recursive:true})
- assert.equal(createLifeWorkbench({stateDir:copy}).image(scope,{id,frame:1,revision:x.read().revision},live).jpeg,first)
+ assert.equal(createLifeSkillLearning({stateDir:copy}).image(scope,{id,frame:1,revision:x.read().revision},live).jpeg,first)
  assert.doesNotMatch(JSON.stringify(collectBackupFiles(x.stateDir,{})),/local-workbench|蓝色小帽/)
  x.gallery(account,'BV2abc234567')
  assert.equal((await x.save({collect:1})).research,'received')
@@ -260,16 +260,16 @@ test('production studio panel uses scoped preview, confirms an image and offers 
  await x.save({collect:1});await x.save({observe:{frame:1,label:'奶蛙'}})
  await x.save({...attempt,sketch:undefined})
  const src=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
- const block=src.slice(src.indexOf('  let studioView='),src.indexOf('  const loadWorkbench='))
+ const block=src.slice(src.indexOf('  let skillLearningView='),src.indexOf('  const loadSkillLearning='))
  const node=(tag,text='',kind='')=>({tag,text,kind,isConnected:true,children:[],dataset:{},classList:{add(){}},listeners:{},
    appendChild(el){this.children.push(el)},replaceChildren(...items){this.children=items},
    setAttribute(key,value){this[key]=value},addEventListener(name,fn){this.listeners[name]=fn},querySelector(){return null}})
  const add=(el,...items)=>{for(const item of items)if(item)el.appendChild(item);return el}
  const root=node('main')
  const ctx={node,add,btn:(text,run)=>Object.assign(node('button',text),{run}),info:text=>node('p',text),
-  workbenchWorks:root,mobileViewOnly:false,formatLocalTime:String,confirmAction:async()=>true,
+  skillLearningContent:root,mobileViewOnly:false,formatLocalTime:String,confirmAction:async()=>true,
   request:async(path,body)=>{
-   assert.equal(path,'/local-workbench');assert.equal(body.localLifePlansRevision,'identity')
+   assert.equal(path,'/local-skill-learning');assert.equal(body.localLifePlansRevision,'identity')
    assert.equal(body.op,'studyImage')
    return {...x.book.image(scope,body,live),localLifePlansRevision:'identity'}
   }}
@@ -277,7 +277,7 @@ test('production studio panel uses scoped preview, confirms an image and offers 
  const find=(p,test)=>test(p)?p:p.children.map(el=>find(el,test)).find(Boolean)
  const data=x.read()
  render(data.study,false,x.manage,live,'identity',data.revision)
- find(root,e=>e.dataset.section==='studio').listeners.click()
+ find(root,e=>e.dataset.section==='records').listeners.click()
  const file=find(root,e=>e.download)
  assert.equal(JSON.parse(decodeURIComponent(file.href.split(',')[1])).body,attempt.work.body)
  await find(root,e=>e.text==='查看分镜 1').listeners.click()
@@ -294,7 +294,7 @@ test('production watch adapter binds the receipt to the selected BV and sends on
  const block=src.slice(src.indexOf('  const studyVisualCurrent='),src.indexOf('  const autonomousPlanner=createAutonomousPlanner('))
  const route={provider:'test',model:'demo'},cfg={visionEnabled:true}
  let reads=0,vision=0
- const ctx={cfg,live,studyVisionPrompt,createLifeWorkbench,stateDir:x.stateDir,refreshCfg(){},
+ const ctx={cfg,live,studyVisionPrompt,createLifeSkillLearning,stateDir:x.stateDir,refreshCfg(){},
    platformPracticeActive:live,platformReady:live,lifeOpportunityAccountReady:live,automaticSession:{current:live},
    accountBinding:{status:()=>({blocked:false})},trustedLifeAccountTag:()=>account,videoVisionState:{epoch:'one'},
    videoVisionCurrent:e=>cfg.visionEnabled&&e==='one',withLifeVideoVisualLease,freshVideoReplayId,
@@ -311,7 +311,7 @@ test('production watch adapter binds the receipt to the selected BV and sends on
      assert.doesNotMatch(packet.prompt,/local-workbench|\.jpg|主人原话/)
      return JSON.stringify({features:'测试图形',verdict:'candidate',doubt:'没有侧面'})
    }}
- const book=vm.runInNewContext(block+'\nlocalWorkbench',ctx)
+ const book=vm.runInNewContext(block+'\nlocalSkillLearning',ctx)
  const {id}=x.start()
  const save=p=>book.offer(scope,{platform:true,account}).study({kind:'study',id,...p},live,null,live)
  assert.equal((await save({search:{provider:'bili',index:1}})).research,'received')
@@ -582,7 +582,7 @@ test('日常公开分镜可自主立题，过期和撤权不留空题，跨重�
  assert.equal(x.row().origin,'self');assert.equal(x.row().step,undefined)
  assert.equal(x.image().jpeg,g.bytes.toString('base64'))
  assert.equal((await x.offer().study(draft,live)).reason,'unchanged')
- const reopened=createLifeWorkbench({stateDir:x.stateDir,vision:async()=>({subjects:[{cell:1,box:[20,40,640,800],features:'蓝帽',doubt:'背光'}]})})
+ const reopened=createLifeSkillLearning({stateDir:x.stateDir,vision:async()=>({subjects:[{cell:1,box:[20,40,640,800],features:'蓝帽',doubt:'背光'}]})})
  const act=p=>reopened.offer(scope,{platform:true,account}).study({kind:'study',id:r.id,...p},live,null,live)
  assert.equal((await act({locate:{frame:1}})).research,'received')
  assert.equal(x.row().recognitionView.subjects[0].features,'蓝帽')
@@ -679,7 +679,7 @@ test('主会话 learning 和真实课题各有回执，图不入模型，确认�
  const dir=join(x.parent,'snapshot')
  assert.ok(createColdSnapshot({root:x.stateDir,destination:dir,stoppedConfirmed:true,checkStopped:()=>({ok:true})}).ok)
  assert.ok(verifyColdSnapshot(dir).ok)
- const restored=createLifeWorkbench({stateDir:join(dir,'payload')})
+ const restored=createLifeSkillLearning({stateDir:join(dir,'payload')})
  assert.equal(restored.ownerImage(scope,{id,revision:x.read().revision},live).data,tiny)
  assert.doesNotMatch(JSON.stringify(collectBackupFiles(x.stateDir,{})),/local-workbench|黄橙色/)
  const file=join(x.stateDir,'local-workbench',scope,'projects',String(id),'owner-'+x.row().ownerPicture.hash+'.png')

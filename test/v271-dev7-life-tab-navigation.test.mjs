@@ -132,8 +132,8 @@ test('custom favorites retain one canonical route and never duplicate settings o
   assert.doesNotMatch(other,/data-tab="(?:home|firststart)"/)
   const start=js.indexOf('fixedFavorites=new Set('),end=js.indexOf(';',start)
   const fixed=js.slice(start,end),normalize=js.match(/const normalizeFavorites=items=>[^;]+;/)[0]
-  const cleaned=runInNewContext('const '+fixed+';'+normalize+'normalizeFavorites(items)',{tabNames:tabs,items:['home','firststart','models','life','life-agent','diagnostics','unknown','backup','diagnostics',4]})
-  assert.deepEqual([...cleaned],['life','life-agent','diagnostics','backup'])
+  const cleaned=runInNewContext('const '+fixed+';'+normalize+'normalizeFavorites(items)',{tabNames:tabs,items:['home','firststart','models','life','life-agent','diagnostics','unknown','backup','diagnostics','workbench','skills',4]})
+  assert.deepEqual([...cleaned],['life','life-agent','diagnostics','backup','skills'])
   assert.match(js,/remove.dataset.favoriteRemove=t/)
   assert.match(js,/localStorage\.setItem\(favoriteKey,JSON\.stringify\(customFavorites\)\)/)
   assert.match(js,/b\.hidden=!tabAvailable\(t\)/)

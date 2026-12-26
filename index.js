@@ -46,7 +46,7 @@ import {createStudyActivity} from './lib/study-session-activity.mjs'
 import {localStudyVision} from './lib/life-study-vision.mjs'
 import {studyVisionPrompt} from './lib/life-study-studio.mjs'
 import {cropStudyImage,cropStudyInput} from './lib/study-image-crop.mjs'
-import {createLifeWorkbench} from './lib/life-workbench.mjs'
+import {createLifeSkillLearning} from './lib/life-skill-learning.mjs'
 import {createLifeOpportunities,normalizeLifePublicTopic,assertLifeOpportunityStorageReadable,retainedThoughtReference} from './lib/life-opportunities.mjs'
 import {withLifeVideoVisualLease} from './lib/life-planner-atomic.mjs'
 import {createLifeSharedBiliLinks} from './lib/life-shared-bili-links.mjs'
@@ -2495,7 +2495,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         if(!['bili_watch_video','bili_life_consider_video','bili_video_revisit_moment','bili_search'].includes(spec.name))return read()
         const turn=videoFeelingTurn||captureManualOwnerTurn(exec)
         return studyActivity.track({name:spec.name,bvid:args?.bvid,account:trustedLifeAccountTag(),
-          current:turn,identity:()=>platformWorkbenchRevision()},read)
+          current:turn,identity:()=>platformSkillLearningRevision()},read)
       }
       const presentVideo=value=>{
         const view=safe(videoModelView(spec.name,value))
@@ -4438,8 +4438,8 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   const localOwnerThoughtReadScope=()=>!platformReady()&&!disasterPending()&&!migrationPending()&&cfg.mainSessionMemoryEnabled===true?(localOwnerResumeScope()||(localLifeExplicit()?localLifeResumeScope():'')):''
   const localOwnerThoughtReadiness=(scope=localOwnerThoughtReadScope())=>({localLifePlansReady:Boolean(scope),localLifePlansRevision:scope?createHash('sha256').update('local-life-plan:'+scope).digest('hex').slice(0,24):''})
 
-  // Same workbench ledger, separate namespace and grants for each verified platform account.
-  const platformWorkbenchScope=()=>{
+  // Same skill learning ledger, separate namespace and grants for each verified platform account. Legacy hash salt stays stable for existing records.
+  const platformSkillLearningScope=()=>{
     try{
       if(!platformReady()||!integrationAvailable()||sessionIntegration.getCapabilities()?.autonomous!==true||
         disasterPending()||migrationPending()||cfg.mainSessionMemoryEnabled!==true)return ''
@@ -4447,7 +4447,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       return tag?createHash('sha256').update('platform-workbench:'+tag).digest('hex').slice(0,16):''
     }catch{return ''}
   }
-  const platformWorkbenchRevision=(scope=platformWorkbenchScope())=>scope?createHash('sha256')
+  const platformSkillLearningRevision=(scope=platformSkillLearningScope())=>scope?createHash('sha256')
     .update(JSON.stringify(['platform-workbench',scope,accountBinding.generation(),automaticSession.capture().revision])).digest('hex').slice(0,24):''
   const platformPracticeActive=()=>cfg.masterEnabled===true&&cfg.lifeAgentMode==='active'&&cfg.autonomousPlannerEnabled===true&&getSessionIntegration().mode==='autonomous-life'
 
@@ -7600,23 +7600,23 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     createUserMessage,
     sessionImagesEnabled:()=>{
       refreshCfg()
-      return cfg.masterEnabled===true&&localWorkbench.sessionImagesEnabled(localOwnerThoughtReadScope()||platformWorkbenchScope())
+      return cfg.masterEnabled===true&&localSkillLearning.sessionImagesEnabled(localOwnerThoughtReadScope()||platformSkillLearningScope())
     },
     submitStudy:(args,request,live,source)=>{
       refreshCfg()
-      const scope=localOwnerThoughtReadScope()||platformWorkbenchScope()
-      const current=()=>Boolean(scope&&cfg.masterEnabled===true&&live()&&scope===(localOwnerThoughtReadScope()||platformWorkbenchScope()))
+      const scope=localOwnerThoughtReadScope()||platformSkillLearningScope()
+      const current=()=>Boolean(scope&&cfg.masterEnabled===true&&live()&&scope===(localOwnerThoughtReadScope()||platformSkillLearningScope()))
       if(!current())return {ok:false,reason:'study-unavailable'}
-      const result=localWorkbench.fromSession(scope,args,request,current,source)
-      if(current())studyActivity.suggestion(localOwnerThoughtReadScope()?localOwnerThoughtReadiness(scope).localLifePlansRevision:platformWorkbenchRevision(scope),result,args)
+      const result=localSkillLearning.fromSession(scope,args,request,current,source)
+      if(current())studyActivity.suggestion(localOwnerThoughtReadScope()?localOwnerThoughtReadiness(scope).localLifePlansRevision:platformSkillLearningRevision(scope),result,args)
       return result
     },
     getStudyRecognition:async(query,live)=>{
       refreshCfg()
-      const scope=localOwnerThoughtReadScope()||platformWorkbenchScope()
-      const current=()=>Boolean(scope&&cfg.masterEnabled===true&&live()&&scope===(localOwnerThoughtReadScope()||platformWorkbenchScope()))
+      const scope=localOwnerThoughtReadScope()||platformSkillLearningScope()
+      const current=()=>Boolean(scope&&cfg.masterEnabled===true&&live()&&scope===(localOwnerThoughtReadScope()||platformSkillLearningScope()))
       if(!current())return []
-      const roles=localWorkbench.characterRecall(scope,query,current)
+      const roles=localSkillLearning.characterRecall(scope,query,current)
       const platform=!localOwnerThoughtReadScope()&&platformReady()&&lifeOpportunityAccountReady()
       const culture=platform?await interactionMemeLookup.recallCognition(query,()=>current()&&platformReady()&&lifeOpportunityAccountReady()):[]
       const combined=[...roles,...culture].slice(0,4)
@@ -8917,7 +8917,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     return live()&&platformPracticeActive()&&platformReady()&&lifeOpportunityAccountReady()&&
       automaticSession.current()&&cfg.visionEnabled===true&&!accountBinding.status().blocked
   }
-  const localWorkbench=createLifeWorkbench({stateDir,
+  const localSkillLearning=createLifeSkillLearning({stateDir,
     cropExpression:async(bytes,location,live)=>{
       const mode=resolvedVisionMode(),modelId=cfg.visionLocalModel,epoch=videoVisionState?.epoch,tag=trustedLifeAccountTag()
       const current=()=>studyVisualCurrent(live)&&videoVisionCurrent(epoch)&&resolvedVisionMode()===mode&&cfg.visionLocalModel===modelId&&tag===trustedLifeAccountTag()
@@ -8955,7 +8955,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         if(!python||!current())return null
         const transformed=await instanceWork.run(()=>pauseableHostModels.run(signal=>cropStudyInput(input,
           (bytes,location)=>cropStudyImage(bytes,location,{python,cwd:stateDir,signal,env:storagePyEnv()}),current)),
-          '工作台主体局部裁剪')
+          '技能学习主体局部裁剪')
         if(!transformed||!current())return null
         input=transformed
       }
@@ -8968,7 +8968,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
           return instanceWork.run(()=>pauseableHostModels.run(signal=>localStudyVision({
             mode,modelId,input,current,signal,runtime:embeddingRuntime,ollama:localVisionModels,
             onDispatch:()=>recordModelTask(stateDir,'vision')
-          })),'工作台本地分镜对照')
+          })),'技能学习本地分镜对照')
         })
         return current()?result:null
       }
@@ -8981,10 +8981,10 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         if(!current())return null
         recordModelTask(stateDir,'vision')
         return instanceWork.run(()=>pauseableHostModels.run(signal=>runHostModelText({llm,selection,custom:route,signal,
-          attachmentStore:hostAttachmentStore(ctx),checkCurrent:()=>{if(!current())throw new VideoReadFailure('vision-scope-changed','工作台授权已变化')},
+          attachmentStore:hostAttachmentStore(ctx),checkCurrent:()=>{if(!current())throw new VideoReadFailure('vision-scope-changed','技能学习授权已变化')},
           prompt:studyVisionPrompt(input),maxChars:4096,timeoutMs:60000,
           images:input.images.map((b,i)=>({mimeType:input.review&&(i===1||i===2&&input.task==='critique'&&input.compare)?'image/png':'image/jpeg',data:b.toString('base64')}))
-        })),'工作台分镜对照')
+        })),'技能学习分镜对照')
       })
       return current()&&typeof answer==='string'?JSON.parse(answer):null
     },
@@ -8997,23 +8997,23 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   const autonomousPlanner=createAutonomousPlanner({
     getStudyStart:tag=>{
       const local=isLocalLifeScope(tag)
-      const scope=local?tag:platformWorkbenchScope()
-      const revision=local?automaticSession.capture().revision:platformWorkbenchRevision(scope)
+      const scope=local?tag:platformSkillLearningScope()
+      const revision=local?automaticSession.capture().revision:platformSkillLearningRevision(scope)
       const current=()=>local?isLocalLifeScope(tag)&&automaticSession.capture().revision===revision:
-        Boolean(scope)&&tag===trustedLifeAccountTag()&&platformPracticeActive()&&scope===platformWorkbenchScope()&&revision===platformWorkbenchRevision(scope)
+        Boolean(scope)&&tag===trustedLifeAccountTag()&&platformPracticeActive()&&scope===platformSkillLearningScope()&&revision===platformSkillLearningRevision(scope)
       if(!current())return null
-      const offer=localWorkbench.offerStudyStart(scope)
+      const offer=localSkillLearning.offerStudyStart(scope)
       return offer&&{empty:offer.empty,full:offer.full,overview:offer.overview,save:(draft,live)=>offer.save(draft,()=>current()&&live())}
     },
-    studyAvailable:scope=>localWorkbench.studyEnabled(isLocalLifeScope(scope)?scope:
-      scope&&scope===trustedLifeAccountTag()&&platformPracticeActive()?platformWorkbenchScope():''),
+    studyAvailable:scope=>localSkillLearning.studyEnabled(isLocalLifeScope(scope)?scope:
+      scope&&scope===trustedLifeAccountTag()&&platformPracticeActive()?platformSkillLearningScope():''),
     getLifeCognitionContext:async({scope:tag,query,isCurrent})=>{
-      const local=isLocalLifeScope(tag),scope=local?tag:platformWorkbenchScope()
+      const local=isLocalLifeScope(tag),scope=local?tag:platformSkillLearningScope()
       const epoch=accountBinding.generation(),integration=automaticSession.capture().revision
       const current=()=>isCurrent()===true&&epoch===accountBinding.generation()&&integration===automaticSession.capture().revision&&
-        (local?isLocalLifeScope(tag):Boolean(scope)&&tag===trustedLifeAccountTag()&&scope===platformWorkbenchScope()&&platformPracticeActive())
+        (local?isLocalLifeScope(tag):Boolean(scope)&&tag===trustedLifeAccountTag()&&scope===platformSkillLearningScope()&&platformPracticeActive())
       if(!current())return null
-      const roles=localWorkbench.characterRecall(scope,query,current,{owner:false})
+      const roles=localSkillLearning.characterRecall(scope,query,current,{owner:false})
       const culture=local?[]:await interactionMemeLookup.recallCognition(query,current)
       const isValid=()=>current()&&roles.validateRecall()&&(!culture.validateRecall||culture.validateRecall())
       if(!isValid())return null
@@ -9021,17 +9021,17 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       return rows.length?{rows,isCurrent:isValid}:null
     },
     getPlatformPractice:(tag,options)=>{
-      const scope=platformWorkbenchScope()
+      const scope=platformSkillLearningScope()
       if(!scope||tag!==trustedLifeAccountTag()||!platformPracticeActive())return null
-      const revision=platformWorkbenchRevision(scope)
-      const offer=localWorkbench.offer(scope,{...options,platform:true,account:tag})
+      const revision=platformSkillLearningRevision(scope)
+      const offer=localSkillLearning.offer(scope,{...options,platform:true,account:tag})
       if(!offer)return null
-      const current=()=>platformPracticeActive()&&revision===platformWorkbenchRevision()&&automaticSession.current()
+      const current=()=>platformPracticeActive()&&revision===platformSkillLearningRevision()&&automaticSession.current()
       return {prompt:offer.prompt,current:()=>current()&&offer.current(),
         ...(offer.study?{study:(draft,live,plan,reserve)=>offer.study(draft,()=>live()&&current(),plan,reserve)}:{}),
         save:(draft,live,mood)=>offer.save(draft,()=>live()&&current(),{},mood)}
     },
-    getLocalPractice:(scope,options)=>isLocalLifeScope(scope)?localWorkbench.offer(scope,options):null,
+    getLocalPractice:(scope,options)=>isLocalLifeScope(scope)?localSkillLearning.offer(scope,options):null,
     automaticSession,
     // Completion follow-ups are read-only candidates in the ordinary Life
     // choice. The existing locked ledger and sender remain the sole executor.
@@ -10853,22 +10853,22 @@ logger:{warn:m=>log('社交意图：'+m)}
       (req.method==='POST'&&['/api/bili-duty/local-vision/install','/api/bili-duty/local-vision/cancel','/api/bili-duty/local-vision/verify','/api/bili-duty/local-vision/review','/api/bili-duty/local-vision/select','/api/bili-duty/local-vision/delete','/api/bili-duty/embedding/install','/api/bili-duty/embedding/cancel','/api/bili-duty/embedding/rebuild'].includes(path)))
     const localMemoryAccess=localMemoryReady()&&((req.method==='GET'&&['/api/bili-duty/main-session/memory','/api/bili-duty/main-session/memory/garden','/api/bili-duty/main-session/memory/neural'].includes(path))||(req.method==='POST'&&['/api/bili-duty/main-session/memory/recall','/api/bili-duty/main-session/memory/add','/api/bili-duty/main-session/memory/delete','/api/bili-duty/main-session/memory/consolidate','/api/bili-duty/embedding/install','/api/bili-duty/embedding/disable','/api/bili-duty/embedding/rebuild','/api/bili-duty/embedding/cancel','/api/bili-duty/embedding/delete','/api/bili-duty/embedding/import-model'].includes(path)))
     const localModelTestAccess=localMemoryReady()&&Boolean(hostModel())&&req.method==='POST'&&path==='/api/bili-duty/model-test'
-    if(path==='/api/bili-duty/local-workbench'){
+    if(path==='/api/bili-duty/local-skill-learning'){
       const headers={'cache-control':'no-store'}
       if(!['GET','POST'].includes(req.method)||!explicitManagementIntent(req)||req.headers['x-dafeiyu-management-intent']!=='1'||
         !['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||'')))
-        return sendJson(res,403,{ok:false,error:'仅允许本机管理中心查看或调整工作台'},headers)
+        return sendJson(res,403,{ok:false,error:'仅允许本机管理中心查看或调整技能学习记录'},headers)
       try{
         refreshCfg()
         const local=localOwnerThoughtReadScope()
-        const scope=local||platformWorkbenchScope(),generation=accountBinding.generation()
-        const identity=local?localOwnerThoughtReadiness(scope).localLifePlansRevision:platformWorkbenchRevision(scope)
+        const scope=local||platformSkillLearningScope(),generation=accountBinding.generation()
+        const identity=local?localOwnerThoughtReadiness(scope).localLifePlansRevision:platformSkillLearningRevision(scope)
         const current=()=>integrationAvailable()&&Boolean(scope)&&generation===accountBinding.generation()&&
-          (local?scope===localOwnerThoughtReadScope():identity===platformWorkbenchRevision())
+          (local?scope===localOwnerThoughtReadScope():identity===platformSkillLearningRevision())
         if(!current())return sendJson(res,409,{ok:false,error:'本地身份不可用，请检查绑定与重启状态'},headers)
         const localLifePlansRevision=identity
         if(req.method==='GET'&&url.searchParams.get('activity')==='1'){
-          const {revision,notes}=localWorkbench.activityState(scope)
+          const {revision,notes}=localSkillLearning.activityState(scope)
           if(!current())throw Error('scope')
           if(!notes)studyActivity.clearNotes(identity)
           return sendJson(res,200,{ok:true,localLifePlansRevision,revision,recentActivity:studyActivity.snapshot(identity)},headers)
@@ -10877,26 +10877,26 @@ logger:{warn:m=>log('社交意图：'+m)}
           const body=await readBody(req)
           refreshCfg()
           if(!current()||body?.localLifePlansRevision!==localLifePlansRevision)
-            return sendJson(res,409,{ok:false,error:'本地身份已变化，请重新打开工作台'},headers)
+            return sendJson(res,409,{ok:false,error:'本地身份已变化，请重新打开「鱼鱼的技能」'},headers)
           if(body.op==='readOwnerImage'){
-            return sendJson(res,200,{...localWorkbench.ownerImage(scope,body,current),localLifePlansRevision},headers)
+            return sendJson(res,200,{...localSkillLearning.ownerImage(scope,body,current),localLifePlansRevision},headers)
           }
           if(body.op==='studyImage'){
-            return sendJson(res,200,{...localWorkbench.image(scope,body,current),localLifePlansRevision},headers)
+            return sendJson(res,200,{...localSkillLearning.image(scope,body,current),localLifePlansRevision},headers)
           }
           if(body.op==='studyHistory'){
-            const rows=localWorkbench.studyHistory(scope,body,current)
+            const rows=localSkillLearning.studyHistory(scope,body,current)
             return sendJson(res,200,{ok:true,rows,localLifePlansRevision,revision:body.revision},headers)
           }
           if(local&&(body.op==='adoptView'||body.fromSubject!==undefined||body.op==='studyPermission'&&['archive','bili','visualPractice','visualRecognition','creativeTools','platformSources','commonPlatform','restorePlatformCreativity'].includes(body.key)))return sendJson(res,409,{ok:false,error:'本地模式未接入 B站'},headers)
           const source=!local&&body?.op==='suggest'&&body.replayToken?
             studyActivity.resolve(identity,body.replayToken,trustedLifeAccountTag()):null
-          const result=localWorkbench.manage(scope,body,current,source)
+          const result=localSkillLearning.manage(scope,body,current,source)
           if(result.reason==='replay-expired')return sendJson(res,409,{ok:false,error:'这次回放已过期、不可核验或授权已变化。请取消附图或重新观看。'},headers)
           if(result.cleanupPending)return sendJson(res,409,{ok:false,error:'已移出课题，原图清理未完成。请刷新并检查本机目录权限。'},headers)
-          if(!result.ok)return sendJson(res,409,{ok:false,error:result.reason==='conflict'?'学习记录或授权已有变更，请刷新核对':result.reason==='capacity'?'工作台容量已满，原记录保留':result.reason==='invalid'?'请检查长度、隐私内容和公开检索词格式':'操作未确认，请刷新核对授权和原稿'},headers)
+          if(!result.ok)return sendJson(res,409,{ok:false,error:result.reason==='conflict'?'学习记录或授权已有变更，请刷新核对':result.reason==='capacity'?'技能学习容量已满，原记录保留':result.reason==='invalid'?'请检查长度、隐私内容和公开检索词格式':'操作未确认，请刷新核对授权和原稿'},headers)
         }
-        const snapshot=localWorkbench.inspect(scope)
+        const snapshot=localSkillLearning.inspect(scope)
         if(!snapshot.study.enabled||!snapshot.study.inbox)studyActivity.clearNotes(identity)
         snapshot.study.recentActivity=studyActivity.snapshot(identity)
         const versions=snapshot.works.flatMap(w=>[w.latest,...w.earlier]).filter(Boolean)
@@ -10915,7 +10915,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         const activity=autonomousPlanner.inspectLocalPractice(local||trustedLifeAccountTag())
         if(!current())throw Error('scope')
         return sendJson(res,200,{ok:true,localLifePlansRevision,active,activity,...snapshot},headers)
-      }catch{return sendJson(res,409,{ok:false,error:'工作台暂不可读，请保留原件并重新核对状态'},headers)}
+      }catch{return sendJson(res,409,{ok:false,error:'技能学习记录暂不可读，请保留原件并重新核对状态'},headers)}
     }
     const localThoughtAccess=req.method==='GET'&&path==='/api/bili-duty/life-opportunities'&&Boolean(localOwnerThoughtReadScope())&&explicitManagementIntent(req)
     if(!platformReady() && !setupAccess&&!firstGuideSetupAccess&&!localMemoryAccess&&!localModelTestAccess&&!localThoughtAccess)return sendJson(res,423,{ok:false,blocked:true,error:platformMessage()})
@@ -13499,7 +13499,7 @@ logger:{warn:m=>log('社交意图：'+m)}
 
     if(req.method==='GET' && path==='/api/bili-duty/onboarding/status'){
       refreshCfg()
-      return sendJson(res,200,{...firstStart.status(),feedback:feedbackLink(loadedPluginBuild.version),sessionIntegration:sessionIntegration.status(),capabilities:sessionIntegration.capabilityStatus(),mainDependencyUpdate:mainDependencyUpdateStatus(),localMemoryReady:localMemoryReady(),platformReady:platformReady(),...localOwnerThoughtReadiness(),platformWorkbenchRevision:platformWorkbenchRevision(),memoryFoundationReady:memoryFoundation(),standaloneMemoryModelReady:standaloneMemoryModelReady(),memoryModelEnabled:cfg.mainSessionMemorySemanticEnabled===true,memoryModelReady:sessionMemoryCapabilityReady()})
+      return sendJson(res,200,{...firstStart.status(),feedback:feedbackLink(loadedPluginBuild.version),sessionIntegration:sessionIntegration.status(),capabilities:sessionIntegration.capabilityStatus(),mainDependencyUpdate:mainDependencyUpdateStatus(),localMemoryReady:localMemoryReady(),platformReady:platformReady(),...localOwnerThoughtReadiness(),platformSkillLearningRevision:platformSkillLearningRevision(),memoryFoundationReady:memoryFoundation(),standaloneMemoryModelReady:standaloneMemoryModelReady(),memoryModelEnabled:cfg.mainSessionMemorySemanticEnabled===true,memoryModelReady:sessionMemoryCapabilityReady()})
     }
     if(req.method==='GET' && path==='/api/bili-duty/onboarding/capabilities'){
       refreshCfg()
@@ -14002,7 +14002,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         const localScope=!issue&&!pending?localLifeResumeScope():''
         return {issue,ready,masterAvailable,localScope,scope:String(accountBinding.generation())+':'+trustedLifeAccountTag()}
       }
-      const state=(context=controlContext())=>({...runtimeControls(cfg,context.scope,context.ready,context.masterAvailable,{localScope:context.localScope}),semanticIssue:firstStart.status().firstGuidePending?'':context.issue,disasterPending:disasterPending(),...localOwnerThoughtReadiness(),platformWorkbenchRevision:platformWorkbenchRevision(),pauseStatus:masterPauseStatus(),episodicMigration})
+      const state=(context=controlContext())=>({...runtimeControls(cfg,context.scope,context.ready,context.masterAvailable,{localScope:context.localScope}),semanticIssue:firstStart.status().firstGuidePending?'':context.issue,disasterPending:disasterPending(),...localOwnerThoughtReadiness(),platformSkillLearningRevision:platformSkillLearningRevision(),pauseStatus:masterPauseStatus(),episodicMigration})
       if(req.method==='GET')return sendJson(res,200,{ok:true,...state()})
       try{
         const body=await readBackupBody(req,2048),context=controlContext(),current=state(context)

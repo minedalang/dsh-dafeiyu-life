@@ -30,7 +30,7 @@ def audit(paths):
     writes, reads = defaultdict(set), {}
     integrity, coverage = set(), []
     for path in sorted(paths, key=lambda p: p.name):
-        sample = {'workbenchHeads': 0, 'workbenchIndexes': 0}
+        sample = {'skillLearningHeads': 0, 'skillLearningIndexes': 0}
         with ZipFile(path) as z:
             for name in z.namelist():
                 category = name.partition('/')[0]
@@ -85,8 +85,16 @@ def audit(paths):
                             runs[r['at'], r.get('domain')] = r
                         sample['candidates'] = counts(d['candidates'], 'status', ['reviewed','reflected','pending'])
                     elif category == 'local-workbench' and name.endswith('/index.json'):
-                        sample['workbenchHeads'] += len(json.loads(z.read(name)).get('study', {}).get('projects', []))
-                        sample['workbenchIndexes'] += 1
+                        sample['skillLearningHeads'] += len(json.loads(z.read(name)).get('study', {}).get('projects', []))
+                        sample['skillLearningIndexes'] += 1
+                    elif name == '_diagnostics/instant-thought-text-evidence.json':
+                        d = json.loads(z.read(name))
+                        # Aggregate only. This CLI never prints original private text or reference IDs.
+                        if isinstance(d, dict):
+                            sample['instantThoughtTextCoverage'] = {k:d[k] for k in
+                                ('availableRows','observedTraceRefs','matchedTraceRefs') if type(d.get(k)) is int}
+                            if d.get('sourceState') in ('present','missing','unsafe-or-unreadable','python-helper-unavailable'):
+                                sample['instantThoughtTextCoverage']['sourceState'] = d['sourceState']
                     elif name == '_diagnostics/life-continuity-diagnostics.json':
                         d = json.loads(z.read(name))
                         for field in ('traceFiles', 'retainedThoughtRows'):
@@ -97,7 +105,7 @@ def audit(paths):
                             ('instant','instant/receipt-recorded','instant/receipt-not-recorded',
                              'retained','retained/receipt-recorded','retained/receipt-not-recorded')
                             if type(links.get(k)) is int}
-                        work = d.get('workbenchHeadCoverage')
+                        work = d.get('skillLearningHeadCoverage', d.get('workbenchHeadCoverage'))
                         if isinstance(work, dict):
                             sample['projectCoverage'] = {k:work[k] for k in
                                 ('listed','readable','unreadable','unreadableScopes','sessionSuggestions',

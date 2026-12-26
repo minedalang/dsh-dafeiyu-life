@@ -133,7 +133,7 @@ test('顶部提示栏按三种真实用户状态展示正确动作，不让新�
   const production=js.slice(begin,end).replace(/const mountWizardPage=stage=>\{[\s\S]*?\r?\n  \};\r?\n  const renderSetupGuide=/,'const mountWizardPage=stage=>{wizardMounted=stage};\n  const renderSetupGuide=');
   const mobilePolicy=js.match(/^  const mobileLocal=.*$/m)?.[0];
   assert.ok(mobilePolicy);
-  const identity=js.slice(js.indexOf('  const workbenchIdentity='),js.indexOf('  const resetPlanView='))
+  const identity=js.slice(js.indexOf('  const skillLearningIdentity='),js.indexOf('  const resetPlanView='))
   const render=runInNewContext(mobilePolicy+'\n'+policy+identity+production+'\n({renderFirstStart,getStep:()=>wizardMounted,advance:()=>wizardAdvance(),setDefaultDone:()=>{wizardDefaultDone=true;renderSetupGuide(onboarding)},setRuntimeReady:value=>{setupMainReady=value;renderSetupGuide(onboarding)},setQuickOptions:value=>{quickOptions=value;renderSetupGuide(onboarding)},setStep:value=>{rememberWizard(value);renderSetupGuide(onboarding)},setEmbeddingPreparing:value=>{embeddingPreparing=value;renderSetupGuide(onboarding)}})',context)
   const show=state=>{render.renderFirstStart(state);return element('fs-warning')}
   const old={ok:true,welcomeCompleted:true,completed:true,requiredReady:true,quickSetupSeen:false,
@@ -321,8 +321,8 @@ test('dev.33 教程复用实时生活形象，导航最多两处/页、支持退
  assert.match(hero,/src="\/api\/bili-duty\/life-character\.png"/);assert.match(card,/src="\/api\/bili-duty\/life-character\.png"/);
  const code=js.slice(js.indexOf('  const setupTourStops='),js.indexOf('  const selectedCapabilities='));
  const rows=runInNewContext(code.slice(0,code.indexOf('  const clearSetupTourTarget='))+'\nsetupTourStops');
- assert.equal(rows.length,6);assert.ok(rows.some(([,id])=>id==='fs-owner-uid-section'));const counts=new Map();for(const [tab,id] of rows){counts.set(tab,(counts.get(tab)||0)+1);assert.ok(html.includes('id="'+id+'"'))};assert.ok([...counts.values()].every(n=>n<=2));assert.deepEqual([...counts.keys()],['life-agent','life','models','firststart']);
- assert.doesNotMatch(code,/request\(|fetch\(|persistCfg/);assert.match(code,/event.key==='Escape'/);assert.match(code,/setup-tour-replay/);assert.match(code,/switchTab\(tab,setupTourNavigation\)/);assert.match(js,/if\(setupTourIndex>=0&&authority!==setupTourNavigation\)return/);assert.match(code,/management-shell'\)\.inert=true/);assert.match(code,/management-shell'\)\.inert=false/);assert.match(code,/setupTourEpoch\+\+;setupTourIndex=-1/);assert.match(code,/setupTourDemo\?\.remove\(\)/);assert.match(html,/id="fs-wizard-launch"[^>]*>打开逐步配置引导<\/button><button id="setup-tour-replay"[^>]*>重新看教程/);for(const kind of ['action','neural','health'])assert.match(html,new RegExp('data-setup-tour-demo="'+kind+'"'));assert.match(card,/跳过教程/);
+ assert.equal(rows.length,10);assert.ok(rows.some(([,id])=>id==='fs-owner-uid-section'));assert.ok(rows.some(([,id])=>id==='skill-learning-panel'));assert.ok(rows.some(([,id])=>id==='cognition-guide-head'));const counts=new Map();for(const [tab,id] of rows){counts.set(tab,(counts.get(tab)||0)+1);assert.ok(html.includes('id="'+id+'"'))};assert.ok([...counts.values()].every(n=>n<=2));assert.deepEqual([...counts.keys()],['life-agent','plans','skills','meme','life','models','firststart']);
+ assert.doesNotMatch(code,/request\(|fetch\(|persistCfg/);assert.match(code,/event.key==='Escape'/);assert.match(code,/setup-tour-replay/);assert.match(code,/switchTab\(tab,setupTourNavigation\)/);assert.match(js,/if\(setupTourIndex>=0&&authority!==setupTourNavigation\)return/);assert.match(code,/management-shell'\)\.inert=true/);assert.match(code,/management-shell'\)\.inert=false/);assert.match(code,/setupTourEpoch\+\+;setupTourIndex=-1/);assert.match(code,/setupTourDemo\?\.remove\(\)/);assert.match(html,/id="fs-wizard-launch"[^>]*>打开逐步配置引导<\/button><button id="setup-tour-replay"[^>]*>重新看教程/);for(const kind of ['action','neural','health'])assert.match(html,new RegExp('data-setup-tour-demo="'+kind+'"'));assert.match(card,/跳过教程/);assert.match(html,/128 \/ 16,000/);assert.match(html,/\.setup-demo-meter span\{display:block;width:0\.8%/);
 })
 
 
@@ -365,4 +365,14 @@ test('首次模型引导使用原生宿主验证和保存，不恢复退役的 H
  assert.match(status,/button.disabled=mobileViewOnly\|\|!ready/);
  assert.match(html,/wizard-headless-status\[data-state="verified"\]/);
  assert.match(html,/fs-guide-next-title:focus-visible/);
+})
+
+test('updated tutorial selects only current local or platform thought page, honors unavailable skills',()=>{
+ const js=read('lib/management-console.js');
+ const code=js.slice(js.indexOf('  const setupTourStops='),js.indexOf('  const clearSetupTourTarget='));
+ const context={onboarding:{},tabAvailable:tab=>tab!=='skills',localPlansAvailable:()=>true,$:()=>({})};
+ const local=runInNewContext(code+'\nsetupTourStops.filter(setupTourStopAvailable).map(row=>row[1])',context);
+ assert.ok(local.includes('local-life-plans'));assert.ok(!local.includes('life-plan-hub'));assert.ok(!local.includes('skill-learning-panel'));
+ const platform=runInNewContext(code+'\nsetupTourStops.filter(setupTourStopAvailable).map(row=>row[1])',{...context,localPlansAvailable:()=>false,tabAvailable:()=>true});
+ assert.ok(!platform.includes('local-life-plans'));assert.ok(platform.includes('life-plan-hub'));assert.ok(platform.includes('skill-learning-panel'));assert.ok(platform.includes('cognition-guide-head'));
 })

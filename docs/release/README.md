@@ -1,6 +1,8 @@
 # 发布说明与升级资料
 
-**当前开发交付 2.8.7-dev.26** · [意愿、想法接续与管理中心兼容](2.8.7-dev26-audit.md)。基于 dev.25，尚未发行。
+**当前开发交付 2.8.7-dev.27** · [自主技能学习命名、首次教程与诊断导出](2.8.7-dev27-audit.md)。基于 dev.26，尚未发行。
+
+**此前开发交付 2.8.7-dev.26** · [意愿、想法接续与管理中心兼容](2.8.7-dev26-audit.md)。基于 dev.25，尚未发行。
 
 **此前开发交付 2.8.7-dev.25** · [首页与生活节奏升级引导](2.8.7-dev25-audit.md)。基于 dev.24，尚未发行。
 
@@ -24,7 +26,7 @@
 
 **此前正式开发交付 2.8.7-dev.14** · [兴趣、取材与复练](../architecture/2.8.7-workbench.md#兴趣与练习证据) · [首次使用](2.8.7-user-upgrade-guide.md#给鱼鱼一个能反复验证的问题)，releaseReady:false。
 
-**此前正式开发交付 2.8.7-dev.13** · [管理中心与自由工作台](2.8.7-development-scope.md#管理中心与自由工作台) · [操作说明](2.8.7-user-upgrade-guide.md#从管理中心进入工作台)。未发行，releaseReady:false。
+**此前正式开发交付 2.8.7-dev.13** · [管理中心与鱼鱼的技能](2.8.7-development-scope.md#管理中心与自由工作台) · [操作说明](2.8.7-user-upgrade-guide.md#从管理中心进入工作台)。未发行，releaseReady:false。
 
 **此前正式开发交付 2.8.7-dev.12** · [多课题自主学习与只读取材](../architecture/2.8.7-workbench.md) · [使用与升级](../release/2.8.7-user-upgrade-guide.md)。开发交付，真实长期表现和正式发行待验收，releaseReady:false。
 

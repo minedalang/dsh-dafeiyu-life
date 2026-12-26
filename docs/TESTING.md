@@ -359,3 +359,8 @@ Linux Node 定向 127/127（`dev13-browser-read-admission`, `dev13-managed-brows
 `npm run dev:simulate-social` 启动完全离线模拟器；`npm run dev:simulate-social -- --receive-only` 不加载回复引擎。输入 `pause-replies`、`dm 模拟来信`、`resume-replies`、`duplicate`、`status`、`quit` 可核对暂停期间没有生成/外发，恢复后执行一次模拟处理，重复提示不重复发送。`deny-send` 模拟私信发送限制，不解除任何真实平台限制；`drop`/`connect` 模拟传输切换。所有确认回执都是合成的；不使用真实凭据、模型、记忆或 B站接口。
 
 Chromium 安装器离线回归 `node --test test/dev13-browser-runtime-install.test.mjs` 验证三阶段安装、失败不就绪、越界可执行路径及不支持宿主；真实下载、启动、扫码需要在目标 DSH 宿主验收。
+
+
+### 即时想法正文诊断（dev.27）
+
+完整私人诊断中的 `_diagnostics/instant-thought-text-evidence.json` 是原恢复数据的限时只读投影，含真实正文、形成时间、阶段、匿名引用及匹配/缺失覆盖；普通和可移植运行诊断不含此文件，原恢复目录始终不复制。Python 不可用时只报告缺失。正文可能含个人兴趣或经历，不能公开分享；无正文或中间缺口不证明鱼鱼没有想法。局部记录不能代替自然跨日观察。`tools/life-history-audit.py` 只输出覆盖计数，不打印正文。

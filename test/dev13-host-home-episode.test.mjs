@@ -4807,9 +4807,9 @@ test('fresh verified public discussion reaches voluntarily chosen solitude witho
 }))
 
 for(const variant of ['saved','conflict','invalid','unchanged'])test('private motivation can start a project and settle its own mood with one call: '+variant,()=>temp(async dir=>{
- const {createLifeWorkbench}=await import('../lib/life-workbench.mjs')
+ const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
  const {createEmotionalState}=await import('../lib/emotional-state.mjs')
- const book=createLifeWorkbench({stateDir:dir,now:()=>T})
+ const book=createLifeSkillLearning({stateDir:dir,now:()=>T})
  const emotions=createEmotionalState({dataDir:dir,now:()=>T})
  const grant=(enabled,revision)=>book.manage(scope,{op:'studyPermission',key:'enabled',enabled,revision},()=>true)
  assert.ok(grant(true,0).ok)
@@ -4840,8 +4840,8 @@ for(const variant of ['saved','conflict','invalid','unchanged'])test('private mo
 }))
 
 test('a private first note survives choose_life but never enters the following action menu',()=>temp(async dir=>{
- const {createLifeWorkbench}=await import('../lib/life-workbench.mjs')
- const book=createLifeWorkbench({stateDir:dir,now:()=>T})
+ const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
+ const book=createLifeSkillLearning({stateDir:dir,now:()=>T})
  assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',enabled:true,revision:0},()=>true).ok)
  const start={title:'山水速写',goal:'练习阴影',note:'沿着山脊先画暗面',next:'观察光线的走向'}
  const r=rig(dir,{native:true,primary:'skip',thoughtSupport:true,searchMemory:{

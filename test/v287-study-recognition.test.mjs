@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,mkdirSync,rmSync,writeFileSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {createLifeWorkbench} from '../lib/life-workbench.mjs'
+import {createLifeSkillLearning} from '../lib/life-skill-learning.mjs'
 import {studyVisionPrompt} from '../lib/life-study-studio.mjs'
 import {addLifeVideoGallery} from '../lib/life-video-gallery.mjs'
 import {validRecognition,validRegion} from '../lib/study-recognition.mjs'
@@ -29,7 +29,7 @@ function fixture(t){
       captures:[{id,kind:'storyboard',images:[{file,times:[1,3],gridCols:2,gridRows:1}]}]})
     assert.ok(result.ok);return {bytes,video}
   }
-  const book=createLifeWorkbench({stateDir,now:()=>++clock,vision:async input=>{
+  const book=createLifeSkillLearning({stateDir,now:()=>++clock,vision:async input=>{
     calls.push(input);assert.ok(input.live());assert.ok(studyVisionPrompt(input).length);return handler(input)
   }})
   const inspect=(s=scope)=>book.inspect(s),find=id=>inspect().study.projects.find(r=>r.id===id)
@@ -237,7 +237,7 @@ test('真实工作台页面代码展示定位、局部裁剪、候选及清除�
   x.setHandler(input=>({matches:[{id:input.catalog[0].id,reason:'帽檐相近'}]}))
   await x.save(id,{recognize:{subject:1}})
   const src=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
-  const block=src.slice(src.indexOf('  let studioView='),src.indexOf('  const loadWorkbench='))
+  const block=src.slice(src.indexOf('  let skillLearningView='),src.indexOf('  const loadSkillLearning='))
   const crops=[]
   const node=(tag,text='',kind='')=>({tag,text,kind,isConnected:true,children:[],dataset:{},classList:{add(){}},removeAttribute(){},showModal(){this.open=true},listeners:{},naturalWidth:200,naturalHeight:100,get firstChild(){return this.children[0]},
     appendChild(el){this.children.push(el)},replaceChildren(...items){this.children=items},
@@ -245,7 +245,7 @@ test('真实工作台页面代码展示定位、局部裁剪、候选及清除�
     getContext(){return {drawImage(...args){crops.push(args.slice(1))}}}})
   const add=(el,...items)=>{for(const item of items)if(item)el.appendChild(item);return el}
   const root=node('main'),ctx={node,add,btn:(text,run)=>Object.assign(node('button',text),{run}),info:text=>node('p',text),
-    workbenchWorks:root,mobileViewOnly:false,formatLocalTime:String,confirmAction:async()=>true,
+    skillLearningContent:root,mobileViewOnly:false,formatLocalTime:String,confirmAction:async()=>true,
     request:async(path,body)=>({...x.book.image(scope,body,live),localLifePlansRevision:'identity'})}
   const render=vm.runInNewContext(block+'\nrenderStudy',ctx)
   const find=(p,predicate)=>predicate(p)?p:p.children.map(el=>find(el,predicate)).find(Boolean)
@@ -257,7 +257,7 @@ test('真实工作台页面代码展示定位、局部裁剪、候选及清除�
   assert.equal(find(root,e=>/开启课题绘图|关闭课题绘图|看图试画与自检|关闭角色再认/.test(e.text)),undefined)
   assert.ok(find(root,e=>e.text==='取材来源与主会话权限'))
   assert.ok(find(root,e=>e.text==='开启常用取材'))
-  find(root,e=>e.dataset.section==='studio').listeners.click()
+  find(root,e=>e.dataset.section==='records').listeners.click()
   assert.ok(find(root,e=>e.text?.includes('主体定位 · 2 个')))
   assert.ok(find(root,e=>e.text?.includes('已检索 1 / 1')))
   assert.ok(find(root,e=>e.text?.includes('帽檐相近')))
@@ -288,7 +288,7 @@ test('生产视觉适配器三条路线共用真实局部输入准备，不把�
   const answer={matches:[]},route={provider:'test',model:'demo'},cfg={visionEnabled:true,visionLocalModel:'demo',pythonPath:'main-runtime'}
   let mode='independent_dsh',count=0,cropCount=0,fail=false,revoke=false
   const signal=new AbortController().signal
-  const ctx={cfg,studyVisionPrompt,localStudyVision,cropStudyInput,stateDir:'test-state',refreshCfg(){},createLifeWorkbench:args=>args,
+  const ctx={cfg,studyVisionPrompt,localStudyVision,cropStudyInput,stateDir:'test-state',refreshCfg(){},createLifeSkillLearning:args=>args,
     platformPracticeActive:live,platformReady:live,lifeOpportunityAccountReady:live,automaticSession:{current:live},
     accountBinding:{status:()=>({blocked:false})},trustedLifeAccountTag:()=>account,videoVisionState:{epoch:'one'},
     videoVisionCurrent:e=>cfg.visionEnabled&&e==='one',resolvedVisionMode:()=>mode,
@@ -311,7 +311,7 @@ test('生产视觉适配器三条路线共用真实局部输入准备，不把�
     localVisionModels:{reviewStudyImages:async(model,prompt,images,{onDispatch})=>{
       assert.equal(images[0],local.toString('base64'));assert.match(prompt,/已.*裁剪/);onDispatch();return JSON.stringify(answer)
     }}}
-  const api=vm.runInNewContext(block+'\nlocalWorkbench',ctx)
+  const api=vm.runInNewContext(block+'\nlocalSkillLearning',ctx)
   const input={task:'recognize',images:[raw],grid:[2,1],times:[1,3],subject:first,catalog:[],live}
   for(mode of ['independent_dsh','independent_native','independent_local'])assert.equal(JSON.stringify(await api.vision(input)),JSON.stringify(answer))
   assert.equal(count,3);assert.equal(cropCount,3)

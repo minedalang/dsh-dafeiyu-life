@@ -361,7 +361,7 @@ test('runtime log page shows only the latest 80 events inside a bounded internal
  assert.match(html,/id="report-export-private" type="button">完整私人诊断/);assert.doesNotMatch(html,/导出运行日志摘要|导出完整诊断 ZIP/)
  const js=readFileSync(join(root,'lib','management-console.js'),'utf8')
  assert.match(js,/runtime-logs-export/);assert.match(js,/dafeiyu-simple-logs\.zip/)
- assert.match(js,/排除私信和私人记忆账本文件/);assert.match(js,/包含私信正文、私人记忆、关系、业务记录、实时调度诊断及开发版模型原始输入输出/)
+ assert.match(js,/排除私信和私人记忆账本文件/);assert.match(js,/包含私信正文、私人记忆、尚存的即时想法正文、关系、业务记录、实时调度诊断及开发版模型原始输入输出/)
  assert.match(js,/EXPORT_PRIVATE_MEMORY_DIAGNOSTICS/);assert.match(exporter,/BILI_EXPORT_MANAGEMENT_PRIVATE/)
 })
 
@@ -869,3 +869,34 @@ test('Life 分镜按父选择与各窗口回执统计，无旧轮次也可定位
   assert.doesNotMatch(JSON.stringify([v,read('visual-model-last-run.json')]),/SECRET|bbbbbbbbbbbbbbbb/)
  }
 })
+
+test('private full export projects only surviving original instant thought text with trace coverage',async t=>{
+ const now=Date.now(),a='a'.repeat(16),b='b'.repeat(16),c='c'.repeat(16),d='d'.repeat(16),e='e'.repeat(16),f='f'.repeat(16),g='0'.repeat(16);
+ const identity='1'.repeat(64);
+ const prepare=({duty})=>{
+  const folder=join(duty,'instant-thought-recovery'),traces=join(duty,'life-decision-traces','2'.repeat(16));
+  mkdirSync(folder);mkdirSync(traces,{recursive:true});
+  const row=(ref,text,extra={})=>({version:1,identity,ref,text,at:now-1000,phase:'solitude',historyEligible:true,...extra});
+  const write=(name,data)=>writeFileSync(join(folder,name),JSON.stringify(data));
+  write('current.json',row(a,'也许可以先比较两种方法',{context:[{ref:g,text:'PRIVATE CONTEXT ONLY'}]}));
+  write('history-'+b+'.json',row(b,'换个角度看看'));write('history-'+c+'.json',row(c,'明确放下的旧念头'));
+  write('history-'+d+'.json',row(d,'过期正文',{at:now-8*86400000}));
+  write('history-'+e+'.json',row(e,'cookie=secret'));
+  write('history-'+f+'.json',row(f,'尚未获得历史保留资格',{historyEligible:false}));
+  write('continuation.json',{identity,text:'PRIVATE CONTINUATION'});
+  const event=(instantRef,code,extra={})=>({at:now-500,type:'context-evidence',kind:'instant-thought',instantRef,code,...extra});
+  writeFileSync(join(traces,'trace.json'),JSON.stringify({at:now-500,state:'done',steps:[event(a,'accepted'),event(b,'accepted'),event(c,'released'),event(g,'accepted')]}));
+ };
+ const result=await helper(t,'',{prepare,full:true});
+ const snapshot=result.read('instant-thought-text-evidence.json');
+ assert.equal(snapshot.availableRows,2);assert.equal(snapshot.observedTraceRefs,4);assert.equal(snapshot.matchedTraceRefs,2);
+ assert.deepEqual(snapshot.rows.map(r=>r.text),['也许可以先比较两种方法','换个角度看看']);
+ assert.deepEqual(snapshot.unavailableTraceRefs,[g,c]);assert.equal(snapshot.omitted['explicit-release'],1);
+ assert.equal(snapshot.omitted['expired-or-future'],1);assert.equal(snapshot.omitted['unsafe-text'],1);assert.equal(snapshot.omitted['invalid-or-changed-record'],1);
+ assert.doesNotMatch(JSON.stringify(snapshot),/PRIVATE CONTEXT|PRIVATE CONTINUATION|cookie=secret|明确放下|过期正文|1111111111111111/);
+ assert.equal(existsSync(join(result.out,'_expanded-state','instant-thought-recovery')),false);
+ for (const options of [{full:false},{full:true,excludePrivate:true}]){
+  const ordinary=await helper(t,'',{prepare,...options});
+  assert.equal(existsSync(join(ordinary.out,'_diagnostics','instant-thought-text-evidence.json')),false);
+ }
+});
