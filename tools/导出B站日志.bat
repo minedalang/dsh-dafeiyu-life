@@ -805,6 +805,14 @@ if trace_root.is_dir():
                 value=s.get(key)
                 if isinstance(value,int) and not isinstance(value,bool) and value>=0:recall_totals[kind+'/'+label+'/'+key]+=value
         run_inner_menus=collections.Counter()
+        # Include only the bounded, non-overlapping continuation receipts.
+        for s in steps+tail:
+            if not isinstance(s,dict):continue
+            if s.get('type')=='context-evidence' and s.get('kind') in ('private-inner-experiences','inner-life-persistence','retained-thoughts','recognition-update','owner-expression-recall','owner-self-thoughts','owner-private-feeling','inner-private-feeling','ordinary-private-feeling','free-private-feeling','continuation-private-feeling','local-practice','thought-draft'):
+                # Only original finite diagnostic codes, never model text.
+                label=s.get('code')
+                if label in ('solitude-completed','offered-after-choice','not-expanded-budget-or-scope','not-delivered','response-unavailable','format-rejected','scope-changed','saved','rejected','unknown','not-requested','not-applicable','not-attempted','offered','offered-empty','recorded','not-proposed','empty-updates','reference-changed','scope-or-format-rejected','storage-busy','storage-unavailable','write-rejected','write-outcome-unknown','omitted','unchanged','duplicate','unavailable','not-offered','observation-route','prepared','invalid','no-draft','interrupted','not-saved','conflict','capacity'):
+                    inner_evidence[s['kind']+'/'+label]+=1
         run_inner_choices=collections.Counter()
         for s in steps:
             if not isinstance(s,dict):continue
@@ -852,11 +860,6 @@ if trace_root.is_dir():
                 inner_evidence['owner-idle-consideration/'+s['code']]+=1
             if s.get('type')=='context-evidence' and s.get('kind')=='private-inner-format-recovery' and s.get('code') in ('reserved','not-available'):
                 inner_evidence['private-inner-format-recovery/'+s['code']]+=1
-            if s.get('type')=='context-evidence' and s.get('kind') in ('private-inner-experiences','inner-life-persistence','retained-thoughts','recognition-update','owner-expression-recall','owner-self-thoughts','owner-private-feeling','inner-private-feeling','ordinary-private-feeling','thought-draft'):
-                # Only original finite diagnostic codes, never model text.
-                label=s.get('code')
-                if label in ('solitude-completed','offered-after-choice','not-expanded-budget-or-scope','not-delivered','response-unavailable','format-rejected','scope-changed','saved','rejected','unknown','not-requested','not-applicable','not-attempted','offered','offered-empty','recorded','not-proposed','empty-updates','reference-changed','scope-or-format-rejected','storage-busy','storage-unavailable','write-rejected','write-outcome-unknown','omitted','duplicate','unavailable','not-offered','prepared'):
-                    inner_evidence[s['kind']+'/'+label]+=1
         # A capped trace may have a code-only summary of the actual emitted
         # menu/choice records. Use complete counts once, not prefix + summary.
         # Other detailed event/receipt counts remain prefix-only.

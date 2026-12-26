@@ -8961,7 +8961,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         recordModelTask(stateDir,'vision')
         return instanceWork.run(()=>pauseableHostModels.run(signal=>runHostModelText({llm,selection,custom:route,signal,
           prompt:studyVisionPrompt(input),maxChars:4096,timeoutMs:60000,
-          images:input.images.map((b,i)=>({mimeType:input.review&&i===1?'image/png':'image/jpeg',data:b.toString('base64')}))
+          images:input.images.map((b,i)=>({mimeType:input.review&&(i===1||i===2&&input.task==='critique'&&input.compare)?'image/png':'image/jpeg',data:b.toString('base64')}))
         })),'工作台分镜对照')
       })
       return current()&&typeof answer==='string'?JSON.parse(answer):null
@@ -8973,6 +8973,16 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     return current()?parseMaybeJson(raw):null
   }})
   const autonomousPlanner=createAutonomousPlanner({
+    getStudyStart:tag=>{
+      const local=isLocalLifeScope(tag)
+      const scope=local?tag:platformWorkbenchScope()
+      const revision=local?automaticSession.capture().revision:platformWorkbenchRevision(scope)
+      const current=()=>local?isLocalLifeScope(tag)&&automaticSession.capture().revision===revision:
+        Boolean(scope)&&tag===trustedLifeAccountTag()&&platformPracticeActive()&&scope===platformWorkbenchScope()&&revision===platformWorkbenchRevision(scope)
+      if(!current())return null
+      const offer=localWorkbench.offerStudyStart(scope)
+      return offer&&{empty:offer.empty,full:offer.full,save:(draft,live)=>offer.save(draft,()=>current()&&live())}
+    },
     studyAvailable:scope=>localWorkbench.studyEnabled(isLocalLifeScope(scope)?scope:
       scope&&scope===trustedLifeAccountTag()&&platformPracticeActive()?platformWorkbenchScope():''),
     getPlatformPractice:(tag,options)=>{
@@ -10840,7 +10850,7 @@ logger:{warn:m=>log('社交意图：'+m)}
             const rows=localWorkbench.studyHistory(scope,body,current)
             return sendJson(res,200,{ok:true,rows,localLifePlansRevision,revision:body.revision},headers)
           }
-          if(local&&body.op==='studyPermission'&&['archive','bili','visualPractice','visualRecognition'].includes(body.key))return sendJson(res,409,{ok:false,error:'本地模式未接入 B站'},headers)
+          if(local&&(body.fromSubject!==undefined||body.op==='studyPermission'&&['archive','bili','visualPractice','visualRecognition','creativeTools','platformSources'].includes(body.key)))return sendJson(res,409,{ok:false,error:'本地模式未接入 B站'},headers)
           const source=!local&&body?.op==='suggest'&&body.replayToken?
             studyActivity.resolve(identity,body.replayToken,trustedLifeAccountTag()):null
           const result=localWorkbench.manage(scope,body,current,source)

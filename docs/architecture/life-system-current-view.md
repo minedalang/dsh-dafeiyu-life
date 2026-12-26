@@ -1759,7 +1759,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceLocal["即时取材动态与长期课题分开 · 主体局部、档案再认、三路视觉"]
+  practiceLocal["自由思考可留首记 · 私域多主体建档、三路视觉与改稿对照"]
 %% @code practiceLocal | lib/study-session-activity.mjs | export function createStudyActivity
 %% @code practiceLocal | lib/life-study-studio.mjs | export function studyVisionPrompt
 %% @code practiceLocal | lib/study-image-crop.mjs | export async function cropStudyInput
@@ -3078,7 +3078,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceOffer["自选课题或临时自述 · 主体定位与分批候选 · 不自动合并"]
+  practiceOffer["自选首记或独处复练 · 分主体续查和多视角核对"]
 %% @code practiceOffer | lib/life-study.mjs | const comparisonCurrent=
 %% @code practiceOffer | lib/study-recognition.mjs | export function recognitionCatalog
 %% @code practiceOffer | lib/long-term-memory.mjs | dafeiyu_study_suggest
@@ -4569,7 +4569,7 @@ scopedWatch134 --> outbox
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceLedger["主参考、补充视角、当前再认判断 · 冻结画稿、新视频检验"]
+  practiceLedger["课题首记、独立角色与各主体视角证据 · 同参考两版复盘"]
 %% @code practiceLedger | lib/study-sketch.mjs | export function sketchPng
 %% @code practiceLedger | lib/life-study-studio.mjs | export function projectMedia
 %% @code practiceLedger | lib/study-recognition.mjs | export function validRecognition
@@ -5902,7 +5902,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceScope["授权独处 · 真实主体局部、分批再认、看图练习与新视频检验"]
+  practiceScope["私域立题与独处续作 · 多主体视角核对、同源复盘和新视频检验"]
 %% @code practiceScope | lib/life-study-vision.mjs | export async function localStudyVision
 %% @code practiceScope | lib/life-study-studio.mjs | export function studioOffer
 %% @code practiceScope | lib/study-image-crop.py | def crop(raw, loc):

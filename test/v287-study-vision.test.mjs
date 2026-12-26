@@ -101,3 +101,16 @@ test('Ollama 只能复看已验收的固定模型，摘要变更即撤销结果�
  assert.equal(await localStudyVision(opts),null)
  assert.equal(count,2)
 })
+
+test('同一参考改稿对照使用两份 PNG，新场景检验第三张仍为 JPEG',async()=>{
+ const types=[]
+ const runtime={withVisionRuntime(id,fn){return fn({model:id,signal,request:async body=>{
+   types.push(body.messages[0].content.slice(1).map(image=>image.image_url.url.split(';')[0]))
+   return {choices:[{finish_reason:'stop',message:{content:JSON.stringify(answer)}}]}
+ }})}}
+ for(const task of ['critique','validateDrawing']){
+   const triple={...input,task,compare:task==='critique',images:[...input.images,Buffer.from('old')]}
+   assert.deepEqual(await localStudyVision({mode:'independent_native',input:triple,modelId,current:()=>true,runtime,signal,onDispatch(){}}),answer)
+ }
+ assert.deepEqual(types,[['data:image/jpeg','data:image/png','data:image/png'],['data:image/jpeg','data:image/png','data:image/jpeg']])
+})

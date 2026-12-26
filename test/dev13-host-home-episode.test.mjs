@@ -4065,7 +4065,7 @@ for(const mode of ['record','omitted','disabled'])test('free rest final JSON con
  const contract=prompt.split('\n').find(line=>line.startsWith('只返回一个 JSON 对象：'))
  assert.ok(contract)
  if(mode==='disabled')assert.doesNotMatch(contract,/mood_update/)
- else assert.match(contract,/同一 JSON 还可按上述原格式自愿提供 mood_update/)
+ else assert.match(contract,/请先答 mood_update.*无变化填 null/)
  assert.equal(writes,mode==='record'?1:0)
  const state=emotions.snapshot()
  assert.equal(state.history.length,writes)
@@ -4800,4 +4800,51 @@ test('fresh verified public discussion reaches voluntarily chosen solitude witho
  const result=await r.planner.tick({force:true})
  assert.equal(readCalls,1,JSON.stringify(result));assert.equal(post,1,JSON.stringify(result));assert.equal(deepCalls,1,JSON.stringify(result))
  assert.equal(result.continuation.reason,'inner-life-considered')
+}))
+
+for(const variant of ['saved','conflict','invalid','unchanged'])test('private motivation can start a project and settle its own mood with one call: '+variant,()=>temp(async dir=>{
+ const {createLifeWorkbench}=await import('../lib/life-workbench.mjs')
+ const {createEmotionalState}=await import('../lib/emotional-state.mjs')
+ const book=createLifeWorkbench({stateDir:dir,now:()=>T})
+ const emotions=createEmotionalState({dataDir:dir,now:()=>T})
+ const grant=(enabled,revision)=>book.manage(scope,{op:'studyPermission',key:'enabled',enabled,revision},()=>true)
+ assert.ok(grant(true,0).ok)
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ const note={title:'观察水波',goal:'怎样画反光',note:'改用短折线表达亮面',next:'换个光源试试'}
+ let calls=0
+ const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
+   getStudyStart:s=>book.offerStudyStart(s),beginDecisionTrace:o=>trace.begin(o),
+   recordLifePrivateFeeling:({feeling,eventKey,isCurrent})=>{assert.ok(isCurrent());return emotions.update({...feeling,source:'life-reflection',eventKey})},
+   invokeMotivation:async prompt=>{
+     calls++;assert.match(prompt,/study_start/);assert.match(prompt,/无变化填 null/)
+     if(variant==='conflict')assert.ok(grant(false,1).ok)
+     return JSON.stringify({next:'rest',study_start:variant==='invalid'?{...note,id:99}:note,
+       mood_update:variant==='unchanged'?null:{mood:'curious',intensity:2,additional_feelings:[{mood:'calm',intensity:1}]}})
+   }
+ },hostReply:()=>assert.fail('no extra menu')})
+ const result=await r.planner.tick()
+ assert.equal(result.result,'voluntary-rest',JSON.stringify(result))
+ assert.equal(calls,1);assert.equal(r.modelCalls,0);assert.deepEqual(r.calls,[])
+ const saved=['saved','unchanged'].includes(variant)
+ assert.equal(book.inspect(scope).study.projects.length,saved?1:0)
+ assert.equal(emotions.snapshot().history.length,variant==='unchanged'?0:1)
+ const flow=trace.list().runs[0].thoughtFlow.events
+ assert.ok(flow.some(e=>e.kind==='free-private-feeling'&&e.code===(variant==='unchanged'?'unchanged':'recorded')))
+ assert.ok(flow.some(e=>e.kind==='local-practice'&&e.code===(saved?'saved':variant)))
+ assert.doesNotMatch(JSON.stringify(trace.list()),/观察水波|短折线/)
+ if(saved)assert.match(book.offer(scope).prompt,/怎样画反光/)
+}))
+
+test('a private first note survives choose_life but never enters the following action menu',()=>temp(async dir=>{
+ const {createLifeWorkbench}=await import('../lib/life-workbench.mjs')
+ const book=createLifeWorkbench({stateDir:dir,now:()=>T})
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',enabled:true,revision:0},()=>true).ok)
+ const start={title:'山水速写',goal:'练习阴影',note:'沿着山脊先画暗面',next:'观察光线的走向'}
+ const r=rig(dir,{native:true,primary:'skip',thoughtSupport:true,searchMemory:{
+   getStudyStart:s=>book.offerStudyStart(s),
+   invokeMotivation:async()=>JSON.stringify({next:'choose_life',study_start:start})
+ },hostReply:p=>{assert.doesNotMatch(p,/山水速写|山脊先画|study_start/);return JSON.stringify({action:'skip'})}})
+ const result=await r.planner.tick()
+ assert.equal(r.modelCalls,1);assert.equal(result.result,'voluntary-rest')
+ assert.equal(book.inspect(scope).study.projects[0].step.note,start.note)
 }))

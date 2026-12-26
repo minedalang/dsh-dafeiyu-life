@@ -88,6 +88,11 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  const chart=ids['life-panorama-chart'],history=ids['life-panorama-thought-history']
  const journalRows=[{id:'video-a',at:at(10),type:'life-visual',label:'视频观察',title:'精确的观察'},{id:'video-b',at:at(20),type:'life-visual',label:'视频观察',title:'别的观察'},{at:at(60),type:'life-consider',label:'主动交流',title:'主 Session 已受理',detail:'未确认送达'},{at:at(90),type:'life-read',title:'公开资料'},{at:at(45),type:'video',dateOnly:true,title:'不绘制'}];
  ui.setDiary(journalRows);
+ ui.setFlow([{steps:['unchanged','recorded','omitted','format-rejected','rejected','private text'].map(code=>({type:'context-evidence',kind:'free-private-feeling',at:at(4),code}))}]);
+ const feelingLine=ids['life-panorama-feeling-status']
+ assert.match(feelingLine.textContent,/明确无变化 1.*已记录 1.*未回答 1.*格式不符 1.*写入未通过 1/)
+ assert.doesNotMatch(feelingLine.textContent,/private text/)
+ ui.setFlow([]);assert.equal(feelingLine.hidden,true)
  ui.setMood({enabled:true,layers:{status:'current',longTermMood:10,shortTermValence:32,feelings:[{mood:'curious',intensity:72}]},history:[{at:new Date(at(70)).toISOString(),layerState:{status:'current',longTermMood:-5,shortTermValence:25,feelings:[]},state:{energy:50}}]})
  const retained=[{id:'r',createdAt:at(110),updatedAt:at(30),text:'<img onerror=alert(1)>当前版本'}]
  const instant={state:'current',at:at(4),phase:'experience',receipt:'accepted',text:'<img onerror=alert(2)>真实经历之后的即时念头'}
@@ -424,17 +429,19 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  assert.doesNotMatch(chart.textContent,/一周前的行为|历史行为/);
  assert.ok(find('flow-'+weekInstant+'-'+freshRef),'fresh exact action remains visible');
  const cleanHeight=chart.attrs.viewBox;
- assert.equal(chart.querySelectorAll('[data-pan-key]').filter(e=>e.dataset.panKey.startsWith('flow-')&&e.attrs.visibility==='visible').length,1,'historical fan does not contribute a single default line');
- assert.equal(find('retained-source-'+weekRef+'-'+weekInstant),undefined);
- assert.equal(find('flow-'+weekRef+'-'+weekRecentAction),undefined);
- hover('retained-use-'+weekRef+'-'+at(7)+'-referenced');assert.match(tip.textContent,/长期想法仍有效/);assert.equal(find('flow-'+weekRef+'-'+weekRecentAction),undefined);blur();
+ assert.equal(chart.querySelectorAll('[data-pan-key]').filter(e=>e.dataset.panKey.startsWith('flow-')&&e.attrs.visibility==='visible').length,2,'only the two in-window actions are linked');
+ assert.ok(find('retained-source-'+weekRef+'-'+weekInstant));
+ assert.ok(find('flow-'+weekRef+'-'+weekRecentAction));
+ hover('retained-use-'+weekRef+'-'+at(7)+'-referenced');assert.match(tip.textContent,/长期想法仍有效/);assert.ok(find('flow-'+weekRef+'-'+weekRecentAction));blur();
  chart.listeners.click({target:{closest:()=>oldUse}});assert.match(content.textContent,/长期想法仍有效/);assert.match(content.textContent,/今天的行为/);modal.close();
  outside.listeners.click();
+ assert.ok(find('retained-use-'+weekRef+'-'+at(7)+'-referenced'),'the in-window use stays mounted with its original timestamp');
+ assert.ok(find('retained-version-'+weekRef+'-'+at(7)+'-referenced'),'exact boundary version connects to the local use');
  assert.ok(find('retained-source-'+weekRef+'-'+weekInstant));
  assert.ok(find('flow-'+weekRef+'-'+weekRecentAction));
  assert.ok(chart.querySelectorAll('[data-pan-key]').some(e=>e.attrs['aria-label']?.includes('一周前的行为')&&e.attrs['data-pan-boundary']==='before'));
  outside.listeners.click();
- assert.equal(find('flow-'+weekRef+'-'+weekRecentAction),undefined);
+ assert.ok(find('flow-'+weekRef+'-'+weekRecentAction));
  assert.ok(!chart.querySelectorAll('[data-pan-key]').some(e=>e.attrs['data-pan-boundary']));
  assert.equal(chart.attrs.viewBox,cleanHeight,'closing the scope restores the compact layout');
  // Widening the chart genuinely includes the original timestamps.

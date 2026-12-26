@@ -1,5 +1,7 @@
 # 当前测试入口（2.8.7）
 
+dev.18 新增首记接续、无变化回执和隔离检验，入口为 `node --test test/dev13-host-home-episode.test.mjs test/v287-open-study.test.mjs test/v287-life-panorama.test.mjs test/v287-main-owner-expression-observation.test.mjs`。角色、对照及三路适配器沿用下方专项。
+
 dev.17 角色再认专项 `node --test test/v287-study-recognition.test.mjs`，实际 Pillow 局部裁剪 `python -m unittest discover -s test -p test_v287_study_image_crop.py`。测试使用生成几何图或隔离回放/模型夹具，覆盖全档案分批、跨域、区域越界、原图不变、冻结作品、撤权与旧结果失效，以及生产页面投影。Python 需原 B站依赖中的 Pillow；不访问外部平台，不调用真实模型。
 
 角色与工作台可定向运行 `node --test test/v287-study-vision.test.mjs test/v287-study-studio.test.mjs test/v287-local-workbench.test.mjs test/v287-workbench-history-view.test.mjs test/v287-open-study.test.mjs`。含模拟模型回执，不能替代[实机与跨日验收](release/2.8.7-release-checklist.md)。

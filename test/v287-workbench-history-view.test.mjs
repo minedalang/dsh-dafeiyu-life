@@ -41,9 +41,10 @@ const studioBlock=src.slice(src.indexOf('  let studioView='),src.indexOf('  cons
 test('workbench filters by goal, guidance and status without searching private sources or damaged rows',()=>{
  const matches=vm.runInNewContext(studioBlock+'\nstudyMatches')
  const a={id:2,title:'星图',goal:'Read NORTH',status:'active',sources:[{excerpt:'hidden'}]}
- const b={id:3,title:'回声',guidance:'先去海边',status:'paused'}
+ const b={id:3,title:'回声',guidance:'先去海边',status:'paused',reference:{label:'虚构形象',edition:'版画集',aliases:['小帽子']},artifact:{name:'阴影稿'}}
  const c={id:4,title:'海边的浪',status:'shelved'}
  const rows=Object.freeze([a,b,c,{unreadable:true,title:'海边'}])
+ for(const query of ['虚构形象','版画集','小帽子','阴影稿'])assert.deepEqual(matches(rows,query,'all'),[b])
  assert.deepEqual(matches(rows,' north ','all'),[a])
  assert.deepEqual(matches(rows,'海边','rest'),[b,c])
  assert.deepEqual(matches(rows,'','active'),[a])

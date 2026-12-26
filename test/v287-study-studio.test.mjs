@@ -386,6 +386,7 @@ test('视觉原图试画、自检和改稿使用原始笔迹，撤权、旧版�
  assert.ok(x.manage({op:'confirmCard',id}).ok)
  assert.equal(x.row().anchorCell,2)
  assert.equal(x.row().reference.traits.palette,'蓝白')
+ assert.ok(x.grant('visualPractice',false).ok)
  assert.equal((await x.save(draw)).ok,false)
  assert.ok(x.grant('visualPractice').ok)
  assert.equal((await x.save(draw,()=>false)).research,'deferred')
@@ -413,9 +414,19 @@ test('视觉原图试画、自检和改稿使用原始笔迹，撤权、旧版�
  assert.equal(x.row().visualReview,undefined)
  assert.equal(x.row().progress.revisions,1)
  assert.equal((await x.save(check)).ok,false)
+ const compare={critique:{frame:1,base:2,compare:true}}
+ assert.equal((await x.save(compare)).research,'received')
+ const triple=inputs.at(-1)
+ assert.equal(triple.images.length,3)
+ assert.deepEqual(triple.images[2],pair.images[1])
+ assert.notDeepEqual(triple.images[1],pair.images[1])
+ assert.match(studyVisionPrompt(triple),/直接上一稿/)
+ assert.equal(x.row().visualReview.comparedEntry,v1.entry)
+ assert.equal(x.row().artifact.version,2)
+ const old=x.row().visualReview
  switched=true
  assert.equal((await x.save({critique:{frame:1,base:2}})).reason,'revoked')
- assert.equal(x.row().visualReview,undefined)
+ assert.deepEqual(x.row().visualReview,old)
  assert.ok(x.manage({op:'restoreWork',id,entry:v1.entry}).ok)
  assert.deepEqual(x.row().artifact.lines,v1.lines)
  assert.ok(x.manage({op:'removeFrame',id,frame:1}).ok)

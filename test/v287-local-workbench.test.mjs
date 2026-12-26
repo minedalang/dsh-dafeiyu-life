@@ -117,7 +117,7 @@ test('management route requires explicit loopback intent, same identity after bo
  assert.equal((await api(change)).status,409)
  assert.equal(w.offer(other),null)
  const post=body=>api(()=>({localLifePlansRevision:scope+'-rev',...body}))
- assert.equal((await post({op:'studyPermission',key:'bili',enabled:true,revision:1})).status,409)
+ for(const key of ['bili','creativeTools','platformSources'])assert.equal((await post({op:'studyPermission',key,enabled:true,revision:1})).status,409)
  const result=await post({op:'suggest',revision:1,title:'潮汐',goal:'画一张潮汐表'})
  assert.equal(result.status,200)
  const id=result.body.study.projects[0].id
@@ -232,12 +232,12 @@ test('platform workbench uses the real account projection, independent grants an
  const between=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a)))
  const ctx={createHash,explicitManagementIntent,url:new URL('http://localhost/'),studyActivity:createStudyActivity(),localWorkbench:w,autonomousPlanner:{inspectLocalPractice:()=>null},
   cfg:{masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active',mainSessionMemoryEnabled:true},
-  platformReady:()=>ready,sessionIntegration:{getCapabilities:()=>({autonomous:true})},trustedLifeAccountTag:()=>account,
+  isLocalLifeScope:()=>false,platformReady:()=>ready,sessionIntegration:{getCapabilities:()=>({autonomous:true})},trustedLifeAccountTag:()=>account,
   accountBinding:{generation:()=>epoch},automaticSession:{capture:()=>({revision}),current:live},
   integrationAvailable:live,getSessionIntegration:()=>({mode:'autonomous-life'}),disasterPending:()=>false,migrationPending:()=>false,
   refreshCfg:()=>{},localOwnerThoughtReadScope:()=>'',readBody:req=>req.body(),sendJson:(_,status,body)=>({status,body})}
  const js=between('  const platformWorkbenchScope=','  const isLocalOwnerContactScope=')+
-  '\n;({revision:platformWorkbenchRevision,'+between('    getPlatformPractice:','    getLocalPractice:')+
+  '\n;({revision:platformWorkbenchRevision,'+between('    getStudyStart:','    studyAvailable:')+between('    getPlatformPractice:','    getLocalPractice:')+
   'handle:async(path,req,res)=>{'+between("    if(path==='/api/bili-duty/local-workbench')",'    const localThoughtAccess=')+'}})'
  const api=vm.runInNewContext(js,ctx)
  const call=(body,ip='127.0.0.1')=>api.handle('/api/bili-duty/local-workbench',{method:body?'POST':'GET',body,
@@ -272,6 +272,16 @@ test('platform workbench uses the real account projection, independent grants an
  const active=api.getPlatformPractice(account,{})
  revision++
  assert.equal(active.current(),false)
+ const permission={op:'studyPermission',key:'enabled',enabled:true,localLifePlansRevision:api.revision(),revision:2}
+ assert.equal((await call(()=>permission)).status,200)
+ const start=api.getStudyStart(scope)
+ assert.equal(api.getStudyStart(other),null)
+ const note={title:'晨雾',goal:'观察色彩',note:'近处颜色更浓',next:'再次观察'}
+ assert.equal(start.empty,true)
+ revision++
+ assert.equal(start.save(note,live).ok,false)
+ assert.equal(api.getStudyStart(scope).save(note,live).ok,true)
+ assert.equal((await call()).body.study.projects[0].step.note,note.note)
  ctx.cfg.mainSessionMemoryEnabled=false
  assert.equal((await call()).status,409)
  ctx.cfg.mainSessionMemoryEnabled=true;ready=false

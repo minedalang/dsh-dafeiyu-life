@@ -563,6 +563,9 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
    {type:'context-evidence',kind:'thought-draft',code:'offered-after-choice',text:'PRIVATE DRAFT'},
    {type:'context-evidence',kind:'owner-private-feeling',code:'recorded',text:'PRIVATE MOOD'},
    {type:'context-evidence',kind:'inner-private-feeling',code:'omitted'},
+   {type:'context-evidence',kind:'free-private-feeling',code:'unchanged'},
+   {type:'context-evidence',kind:'continuation-private-feeling',code:'recorded'},
+   {type:'context-evidence',kind:'local-practice',code:'saved'},
    {type:'context-evidence',kind:'instant-thought',code:'not-proposed'},
    {type:'context-evidence',kind:'instant-thought',code:'not-proposed-carried',text:'PRIVATE INSTANT'},
    {type:'context-evidence',kind:'owner-idle-consideration',code:'recorded',text:'PRIVATE DECLINE'},
@@ -612,6 +615,9 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
    assert.equal(summary.privateEvidenceOccurrences['thought-draft/offered-after-choice'],1)
    assert.equal(summary.privateEvidenceOccurrences['owner-private-feeling/recorded'],1)
    assert.equal(summary.privateEvidenceOccurrences['inner-private-feeling/omitted'],1)
+   assert.equal(summary.privateEvidenceOccurrences['free-private-feeling/unchanged'],1)
+   assert.equal(summary.privateEvidenceOccurrences['continuation-private-feeling/recorded'],1)
+   assert.equal(summary.privateEvidenceOccurrences['local-practice/saved'],1)
    assert.equal(summary.privateEvidenceOccurrences['instant-thought/not-proposed'],1)
    assert.equal(summary.privateEvidenceOccurrences['instant-thought/not-proposed-carried'],1)
    assert.equal(summary.privateEvidenceOccurrences['owner-idle-consideration/recorded'],1)

@@ -55,6 +55,8 @@ function fixture(t){
 test('多主体定位走原课题与视觉授权，区域校验和撤权失败不覆盖当前结果',async t=>{
   const x=fixture(t);x.ready()
   const id=x.suggest();x.gallery();assert.equal((await x.save(id,{collect:1})).research,'received')
+  assert.equal(x.inspect().study.visualRecognition,true)
+  x.grant('visualRecognition',false)
   assert.equal((await x.save(id,{locate:{frame:1}})).ok,false)
   x.grant('visualRecognition');x.setHandler(()=>({subjects:[first,second]}))
   assert.equal((await x.save(id,{locate:{frame:1}},()=>false)).research,'deferred')
@@ -237,7 +239,7 @@ test('真实工作台页面代码展示定位、局部裁剪、候选及清除�
   const src=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
   const block=src.slice(src.indexOf('  let studioView='),src.indexOf('  const loadWorkbench='))
   const crops=[]
-  const node=(tag,text='',kind='')=>({tag,text,kind,isConnected:true,children:[],dataset:{},classList:{add(){}},listeners:{},naturalWidth:200,naturalHeight:100,get firstChild(){return this.children[0]},
+  const node=(tag,text='',kind='')=>({tag,text,kind,isConnected:true,children:[],dataset:{},classList:{add(){}},removeAttribute(){},showModal(){this.open=true},listeners:{},naturalWidth:200,naturalHeight:100,get firstChild(){return this.children[0]},
     appendChild(el){this.children.push(el)},replaceChildren(...items){this.children=items},
     setAttribute(key,value){this[key]=value},addEventListener(name,fn){this.listeners[name]=fn},querySelector(){return null},
     getContext(){return {drawImage(...args){crops.push(args.slice(1))}}}})
@@ -249,6 +251,11 @@ test('真实工作台页面代码展示定位、局部裁剪、候选及清除�
   const find=(p,predicate)=>predicate(p)?p:p.children.map(el=>find(el,predicate)).find(Boolean)
   const data=x.inspect()
   render(data.study,false,x.manage,live,'identity',data.revision)
+  find(root,e=>e.text==='学习设置').listeners.click()
+  assert.equal(find(root,e=>e.id==='study-settings').hidden,false)
+  assert.equal(find(root,e=>/开启课题绘图|关闭课题绘图|看图试画与自检|关闭角色再认/.test(e.text)),undefined)
+  assert.ok(find(root,e=>e.text==='取材来源与主会话权限'))
+  assert.ok(find(root,e=>e.text==='开启常用取材'))
   find(root,e=>e.dataset.section==='studio').listeners.click()
   assert.ok(find(root,e=>e.text?.includes('主体定位 · 2 个')))
   assert.ok(find(root,e=>e.text?.includes('已检索 1 / 1')))
@@ -257,6 +264,16 @@ test('真实工作台页面代码展示定位、局部裁剪、候选及清除�
   find(root,e=>e.alt==='第 1 张参考分镜').onload()
   assert.deepEqual(crops[0].slice(0,4),[10,20,30,70])
   assert.deepEqual(crops[1].slice(0,4),[150,0,45,80])
+  await find(root,e=>e.text==='主体 2 独立建档').run()
+  const modal=find(root,e=>e.tag==='dialog')
+  assert.ok(modal.open)
+  const field=label=>find(modal,e=>e.tag==='label'&&e.children[0].text===label).children[1]
+  assert.equal(field('辨识特征与画法').value,second.features)
+  field('想学什么').value='第二个主体'
+  field('希望她能解决什么问题').value='观察耳朵'
+  field('角色名或自定义代号').value='长耳'
+  await find(modal,e=>e.text==='确认并独立建档').listeners.click()
+  assert.deepEqual(x.inspect().study.projects[0].anchorRegion,second.box)
   await find(root,e=>e.text==='清除当前再认判断').run()
   assert.equal(x.find(id).recognition,undefined)
 })
@@ -299,4 +316,87 @@ test('生产视觉适配器三条路线共用真实局部输入准备，不把�
   assert.equal(count,3);assert.equal(cropCount,3)
   fail=true;assert.equal(await api.vision(input),null);assert.equal(count,3)
   fail=false;revoke=true;assert.equal(await api.vision(input),null);assert.equal(count,3)
+})
+
+test('多主体各自续查、切换后复核补充视角，冲突不能作相似依据，主档失效同步清空当前投影',async t=>{
+ const x=fixture(t)
+ for(const k of ['enabled','archive','bili'])x.grant(k)
+ const {id:ref,g}=await x.setupAnchor()
+ const profile=x.gallery()
+ await x.save(ref,{collect:1})
+ x.setHandler(()=>({...report,verdict:'similar',traits:{view:'左侧面'},cell:2}))
+ await x.save(ref,{observe:{frame:2,label:reference.label}})
+ assert.ok(x.manage({op:'confirmCard',id:ref,additional:true}).ok)
+ for(let i=0;i<8;i++)x.suggest({label:'参照'+i,features:'待核对'})
+ const id=x.suggest(),target=x.gallery()
+ await x.save(id,{collect:1})
+ x.setHandler(()=>({subjects:[first,second]}))
+ await x.save(id,{locate:{frame:1}})
+ x.setHandler(({catalog})=>({matches:catalog.some(r=>r.id===ref)?[{id:ref,reason:'圆形帽檐相似'}]:[]}))
+ for(const subject of [1,2,1])assert.equal((await x.save(id,{recognize:{subject}})).research,'received')
+ const r=x.find(id).recognition
+ assert.equal(r.scan.checked,9);assert.equal(r.others[0].checked,8)
+ assert.equal(validRecognition({...r,others:[r.scan]},x.find(id).frames),false)
+ assert.equal(validRecognition({...r,others:[{...r.others[0],total:8}]},x.find(id).frames),false)
+ assert.equal(x.find(id).recognitionView.scan.matches[0].views[1],'左侧面')
+ const verify=(subject,view)=>x.save(id,{verifyRecognition:{subject,view,id:ref}})
+ x.setHandler(input=>{
+   assert.deepEqual(input.subject,second)
+   assert.deepEqual(input.images,[target.bytes,g.bytes])
+   return {verdict:'similar',evidence:'主图相近'}
+ })
+ assert.equal((await verify(2,1)).research,'received')
+ assert.equal(x.find(id).recognition.scan.subject,2)
+ assert.equal(x.find(id).recognition.others[0].checked,9)
+ x.setHandler(input=>{
+   assert.deepEqual(input.images,[target.bytes,profile.bytes])
+   assert.equal(input.reference.cell,2)
+   assert.equal(input.reference.traits.view,'左侧面')
+   return {verdict:'different',evidence:'侧面轮廓不一致'}
+ })
+ assert.equal((await verify(2,2)).research,'received')
+ const m=x.find(id).recognitionView.scan.matches[0]
+ assert.equal(m.state,'conflict');assert.equal(m.comparison.verdict,'similar')
+ assert.equal(m.angles[0].comparison.verdict,'different')
+ assert.match(x.offer().prompt,/"state":"conflict"/)
+ assert.equal((await x.save(id,{observe:{frame:1,label:reference.label,subject:2,compareTo:ref}})).ok,false)
+ const calls=x.calls.length
+ assert.equal((await verify(2,3)).research,'unavailable')
+ assert.equal((await verify(3,1)).ok,false)
+ assert.equal(x.calls.length,calls)
+ assert.ok(x.manage({op:'removeFrame',id:ref,frame:2}).ok)
+ assert.equal(x.find(id).recognitionView.stale,true)
+ assert.equal(x.find(id).recognitionView.others,undefined)
+ assert.equal((await verify(2,1)).ok,false)
+ assert.equal(x.calls.length,calls)
+})
+
+test('主人核对同一分镜内两个主体后分别建档，原题不变，移图不串档，越权及伪造区域拒绝',async t=>{
+ const x=fixture(t)
+ x.grant('enabled');x.grant('platformSources')
+ const state=x.inspect().study
+ assert.ok(state.web&&state.library&&state.archive&&state.bili)
+ assert.ok(!state.inbox&&!state.internet&&!state.subjects)
+ const id=x.suggest(),original=x.gallery()
+ await x.save(id,{collect:1})
+ x.setHandler(()=>({subjects:[first,second]}))
+ await x.save(id,{locate:{frame:1}})
+ const before=x.find(id)
+ const request=subject=>({op:'suggest',fromSubject:{id,subject},title:'多角色练习',goal:'练习侧脸',reference:{...reference,edition:'版本'+subject}})
+ assert.equal(x.manage({...request(1),replayToken:'x'}).ok,false)
+ assert.equal(x.manage({...request(1),fromSubject:{id,subject:1,box:first.box}}).ok,false)
+ assert.equal(x.manage(request(3)).ok,false)
+ assert.equal(x.manage(request(1),other).ok,false)
+ const a=x.manage(request(1)),b=x.manage(request(2))
+ assert.ok(a.ok&&b.ok);assert.notEqual(a.id,b.id)
+ assert.deepEqual(x.find(a.id).anchorRegion,first.box)
+ assert.deepEqual(x.find(b.id).anchorRegion,second.box)
+ assert.equal(x.find(b.id).anchorCell,second.cell)
+ assert.deepEqual(x.find(id),before)
+ x.grant('archive',false);assert.equal(x.manage(request(1)).ok,false)
+ x.grant('archive')
+ assert.ok(x.manage({op:'removeFrame',id,frame:1}).ok)
+ assert.ok(x.manage({op:'removeFrame',id:a.id,frame:1}).ok)
+ assert.equal(x.book.image(scope,{id:b.id,frame:1,revision:x.inspect().revision},live).jpeg,original.bytes.toString('base64'))
+ assert.equal(x.manage(request(1)).ok,false)
 })
