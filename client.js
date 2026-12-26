@@ -1838,7 +1838,7 @@ window.__ModuleLoader__.load({
           h('div', {'data-bd-about-author':''},
             h('div', {'data-bd-grow':''},
               h('h4', null, '作者的 B站主页'),
-              h('p', null, '欢迎私信反馈 Bug 与改进建议')),
+              h('p', null, '欢迎私信反馈 Bug 与改进建议。插件开发进展会第一时间发布在这个账号的动态中。')),
             h('a', { href:'https://space.bilibili.com/210228238', target:'_blank', rel:'noopener noreferrer', 'data-bd-author-link': '' }, '长条动物')),
           h('details', {'data-bd-about-support':''},
             h('summary',null,'支持项目 · 爱发电',h('span',{'data-bd-support-caption':''},'如果你喜欢大肥鱼，欢迎自愿支持后续开发。')),
