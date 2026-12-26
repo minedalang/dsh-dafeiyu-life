@@ -320,4 +320,181 @@ test('production watch adapter binds the receipt to the selected BV and sends on
  cfg.visionEnabled=false
  assert.equal((await save({observe:{frame:1,label:'奶蛙'}})).research,'unavailable')
  assert.equal(reads,1);assert.equal(vision,1)
+ cfg.visionEnabled=true;cfg.visionLocalModel='qwen3.5-4b'
+ const {localStudyVision}=await import('../lib/life-study-vision.mjs')
+ const answer=JSON.stringify({features:'本地模型测试',verdict:'candidate',doubt:'局部遮挡'})
+ Object.assign(ctx,{localStudyVision,embeddingRuntime:{withVisionRuntime:(model,fn)=>fn({model,
+   signal:new AbortController().signal,request:async body=>{
+    assert.equal(body.messages[0].content[1].image_url.url,'data:image/jpeg;base64,'+x.image().jpeg)
+    return {choices:[{finish_reason:'stop',message:{content:answer}}]}
+   }})},localVisionModels:{reviewStudyImages:async(id,prompt,images)=>{
+     assert.equal(id,'qwen3.5-4b');assert.equal(images[0],x.image().jpeg);return answer
+   }}})
+ for(const mode of ['independent_native','independent_local']){
+   ctx.resolvedVisionMode=()=>mode
+   assert.equal((await save({observe:{frame:1,label:'奶蛙'}})).research,'received')
+   assert.equal(x.row().studyCard.features,'本地模型测试')
+ }
+ ctx.localVisionModels.reviewStudyImages=async()=>{cfg.visionLocalModel='qwen3.5-2b';return answer}
+ assert.equal((await save({observe:{frame:1,label:'奶蛙'}})).research,'unavailable')
+ assert.equal(vision,1)
+})
+
+test('主会话看见的第一板可手动立题，同 BV 的新回放不会替代旧图',async t=>{
+ const {createStudyActivity}=await import('../lib/study-session-activity.mjs')
+ const {attachVideoObservationReceipt}=await import('../lib/life-episode-video-visual.mjs')
+ const x=setup(t),a=createStudyActivity(),first=x.gallery()
+ const value=attachVideoObservationReceipt({ok:true,bvid:bv},{proof:{bvid:bv},accountTag:account,bvid:bv,
+   visual:{status:'analyzed'},visualGalleryId:first.id,frameTimesMs:[2000,5000]})
+ const opts={identity:()=>scope,current:live,account,bvid:bv,name:'bili_watch_video'}
+ assert.equal(await a.track(opts,async()=>value),value)
+ const [event]=a.snapshot(scope)
+ assert.equal(event.state,'seen');assert.ok(event.token)
+ assert.equal(x.read().study.projects.length,0)
+ assert.equal(a.resolve(scope,event.token,other),null)
+ assert.equal(a.resolve(other,event.token,account),null)
+ assert.equal(a.resolve(scope,first.id,account),null)
+ const source=a.resolve(scope,event.token,account)
+ const suggest=()=>x.book.manage(scope,{op:'suggest',title:proposal.title,goal:proposal.goal,replayToken:event.token,revision:x.read().revision},live,source)
+ assert.equal(suggest().reason,'replay-expired')
+ x.enable()
+ x.gallery()
+ assert.ok(suggest().ok)
+ assert.equal(x.image().jpeg,first.bytes.toString('base64'))
+ assert.deepEqual(x.row().frames[0].grid,[2,1])
+ x.expire()
+ assert.equal(suggest().reason,'replay-expired')
+ assert.equal(x.read().study.projects.length,1)
+ assert.equal(x.image().jpeg,first.bytes.toString('base64'))
+})
+
+test('视觉原图试画、自检和改稿使用原始笔迹，撤权、旧版本和无效输出不改稿',async t=>{
+ const inputs=[]
+ let bad=false,switched=false
+ const x=setup(t,{vision:async input=>{
+   inputs.push(input)
+   if(switched)x.grant('visualPractice',false)
+   if(input.task)return {lines:bad?[[[7,0],[258,12]]]:[[[8,12],[input.feedback?150:110,170]]],
+     note:'保留帽檐曲线',review:'右侧偏短',next:'抬高右侧'}
+   return {features:'测试蓝色帽子',traits:{palette:'蓝白',view:'正面',marks:'圆帽'},verdict:'candidate',cell:2,doubt:'侧脸未见'}
+ }})
+ const {id}=x.start(),pic=x.gallery()
+ await x.save({collect:1})
+ const draw={draw:{frame:1}},check={critique:{frame:1,base:1}},redraw={draw:{frame:1,base:1}}
+ assert.equal((await x.save(draw)).ok,false)
+ await x.save({observe:{frame:1,label:'奶蛙'}})
+ assert.ok(x.manage({op:'confirmCard',id}).ok)
+ assert.equal(x.row().anchorCell,2)
+ assert.equal(x.row().reference.traits.palette,'蓝白')
+ assert.equal((await x.save(draw)).ok,false)
+ assert.ok(x.grant('visualPractice').ok)
+ assert.equal((await x.save(draw,()=>false)).research,'deferred')
+ assert.equal((await x.save(draw)).research,'received')
+ const v1=x.row().artifact
+ assert.equal(v1.version,1);assert.equal(inputs.at(-1).cell,2)
+ assert.deepEqual(inputs.at(-1).images,[pic.bytes])
+ assert.equal((await x.save(redraw)).ok,false)
+ assert.equal((await x.save(check)).research,'received')
+ const pair=inputs.at(-1)
+ assert.equal(pair.images.length,2);assert.deepEqual(pair.images[0],pic.bytes)
+ assert.equal(pair.images[1].toString('hex',0,8),'89504e470d0a1a0a')
+ assert.match(studyVisionPrompt(pair),/第二张为实际旧稿/)
+ assert.match(x.offer().prompt,/抬高右侧/)
+ const {inflateSync}=await import('node:zlib')
+ const png=pair.images[1],pixels=inflateSync(png.subarray(41,41+png.readUInt32BE(33)))
+ assert.equal(pixels[12*258+9],0);assert.equal(pixels[12*258+200],255)
+ bad=true
+ assert.equal((await x.save(redraw)).research,'unavailable')
+ assert.deepEqual(x.row().artifact,v1)
+ bad=false
+ assert.equal((await x.save(redraw)).research,'received')
+ assert.equal(inputs.at(-1).feedback.next,'抬高右侧')
+ assert.equal(x.row().artifact.version,2);assert.equal(x.row().artifact.parent,v1.entry)
+ assert.equal(x.row().visualReview,undefined)
+ assert.equal(x.row().progress.revisions,1)
+ assert.equal((await x.save(check)).ok,false)
+ switched=true
+ assert.equal((await x.save({critique:{frame:1,base:2}})).reason,'revoked')
+ assert.equal(x.row().visualReview,undefined)
+ assert.ok(x.manage({op:'restoreWork',id,entry:v1.entry}).ok)
+ assert.deepEqual(x.row().artifact.lines,v1.lines)
+ assert.ok(x.manage({op:'removeFrame',id,frame:1}).ok)
+ assert.equal(x.row().anchorCell,undefined);assert.equal(x.row().reference,undefined)
+})
+
+test('别名只用于候选检索，版本与跨题参考不自动合并，来源变化后重新核对',async t=>{
+ const x=setup(t)
+ const {id}=x.start()
+ x.gallery()
+ await x.save({collect:1});await x.save({observe:{frame:1,label:'奶蛙'}})
+ assert.ok(x.manage({op:'confirmCard',id}).ok)
+ const anchor=x.row().anchor
+ const reference={...x.row().reference,aliases:['小白蛙'],edition:'画册甲'}
+ assert.ok(x.manage({op:'guide',id,term:'',guidance:'',reference}).ok)
+ assert.equal(x.row().anchor,anchor)
+ assert.match(x.book.characterRecall(scope,'小白蛙',live)[0].summary,/画册甲/)
+ const second=x.manage({op:'suggest',title:'画册乙',goal:'对照新版',reference:{...reference,edition:'画册乙',features:'蓝靴子'}})
+ assert.ok(second.ok)
+ const matches=x.book.characterRecall(scope,'小白蛙',live)
+ assert.equal(matches.length,2);assert.match(matches[0].summary,/区分作品版本/)
+ const exact=x.book.characterRecall(scope,'画册乙里的小白蛙',live)
+ assert.equal(exact.length,1);assert.match(exact[0].summary,/蓝靴子/)
+ x.gallery(account,'BV2abc234567')
+ await x.save({collect:1})
+ assert.equal((await x.save({observe:{frame:1,label:'其他角色',compareTo:id}})).ok,false)
+ const p={kind:'study',id:second.id,observe:{frame:1,label:'小白蛙',compareTo:id}}
+ assert.equal((await x.save(p)).research,'received')
+ assert.deepEqual(x.calls.at(-1),['vision',2])
+ assert.equal(x.row().studyCard.verdict,'similar')
+ assert.equal(x.row().reference.edition,'画册乙')
+ assert.ok(x.manage({op:'pause',id}).ok)
+ assert.equal(matches.validateRecall(),false)
+ assert.equal(x.manage({op:'confirmCard',id:second.id}).reason,'conflict')
+ assert.equal((await x.save(p)).ok,false)
+ assert.equal(x.book.characterRecall(other,'奶蛙',live).length,0)
+})
+
+test('同一主会话即时自述不建题，关闭联动后拒绝，不能夹带公开检索词',t=>{
+ const x=setup(t);x.enable()
+ const report={instant:true,title:'速写',goal:'只按字幕尝试，未取得形象'}
+ assert.equal(x.book.fromSession(scope,report,ask,live).status,'instant')
+ assert.equal(x.book.fromSession(scope,{...report,subject:'奶蛙'},ask,live).ok,false)
+ assert.equal(x.book.fromSession(scope,report,ask,()=>false).ok,false)
+ assert.equal(x.read().study.projects.length,0)
+ x.grant('inbox',false)
+ assert.equal(x.book.fromSession(scope,report,ask,live).reason,'enable-study-inbox')
+})
+
+test('工作台繁忙回执与观看无画面、预约失败分开',async t=>{
+ const busy=async()=>{throw Object.assign(Error('private'),{code:'vision-native-runtime-busy'})}
+ const x=setup(t,{watch:busy,vision:busy});x.start()
+ await x.save({search:{provider:'bili',index:1}})
+ assert.equal((await x.save({watch:1})).research,'busy')
+ x.gallery();await x.save({collect:1})
+ assert.equal((await x.save({observe:{frame:1,label:'奶蛙'}})).research,'busy')
+ assert.equal(x.row().studyCard,undefined)
+})
+
+test('同版多视角由主人选择，补充不覆盖主图，移除主图解除关联而不删除其他分镜',async t=>{
+ let seen=0
+ const x=setup(t,{vision:async()=>({features:'戴小帽',verdict:'similar',doubt:'看不到脚',cell:2,
+   traits:{view:++seen===1?'正面':'左侧面',expression:'微笑'}})})
+ const {id}=x.start()
+ for(const additional of [false,true]){
+   x.gallery()
+   assert.equal((await x.save({collect:1})).research,'received')
+   assert.equal((await x.save({observe:{frame:seen+1,label:'奶蛙'}})).research,'received')
+   assert.ok(x.manage({op:'confirmCard',id,additional}).ok)
+ }
+ const row=x.row()
+ assert.equal(row.reference.traits.view,'正面')
+ assert.equal(row.frames[1].portrait.traits.view,'左侧面')
+ assert.match(x.book.characterRecall(scope,'奶蛙',live)[0].summary,/左侧面/)
+ assert.match(x.offer().prompt,/左侧面/)
+ assert.ok(x.manage({op:'removeFrame',id,frame:1}).ok)
+ assert.equal(x.row().frames.length,1)
+ assert.equal(x.row().frames[0].portrait,undefined)
+ assert.equal(x.row().reference,undefined)
+ assert.equal(x.book.characterRecall(scope,'奶蛙',live).length,0)
+ assert.ok(x.image().jpeg)
 })

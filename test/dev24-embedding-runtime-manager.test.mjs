@@ -268,7 +268,9 @@ test('native production lease refuses missing assets and excludes maintenance un
     assert.throws(()=>manager.beginEmbeddingMaintenance(),/共享运行时/)
     assert.throws(()=>manager.runVision('install','qwen3.5-4b'),/共享运行时/)
     await assert.rejects(lease,/视觉资源尚未安装/)
-    const release=manager.beginEmbeddingMaintenance();release()
+    const release=manager.beginEmbeddingMaintenance()
+    assert.throws(()=>manager.withVisionRuntime('qwen3.5-2b',assert.fail),e=>e.code==='vision-native-runtime-busy'&&e.occupied==='向量模型维护')
+    release()
     assert.throws(()=>manager.withVisionRuntime('../model',()=>{}),/受管视觉模型/)
   }finally{await rm(home,{recursive:true,force:true})}
 })

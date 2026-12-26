@@ -75,3 +75,60 @@ test('desktop selection and mobile selector share numeric project identity and c
  assert.equal(draw('a').list.children[1]['aria-pressed'],'true')
  assert.equal(draw('b').list.children[0]['aria-pressed'],'true')
 })
+
+test('主会话回执在零课题时可见，临时自述需明确提交，带图建议仅传服务端令牌',async()=>{
+ const node=(tag,text='',kind='')=>({
+   tag,text,kind,children:[],dataset:{},classList:{add(){}},listeners:{},
+   appendChild(e){this.children.push(e)},replaceChildren(...items){this.children=items},
+   setAttribute(k,v){this[k]=v},addEventListener(k,fn){this.listeners[k]=fn},
+   removeAttribute(){},showModal(){this.open=true},querySelector(){return null}
+ })
+ const add=(e,...items)=>{items.filter(Boolean).forEach(x=>e.appendChild(x));return e}
+ const root=node('main')
+ const context={node,add,btn:(text,run)=>Object.assign(node('button',text),{run}),info:text=>node('p',text),
+   formatLocalTime:String,workbenchWorks:root,mobileViewOnly:false}
+ const render=vm.runInNewContext(studioBlock+'\nrenderStudy',context)
+ const find=(el,p)=>p(el)?el:el.children.map(x=>find(x,p)).find(Boolean)
+ const byText=(s,el=root)=>find(el,x=>x.text===s)
+ const saved=[]
+ const recentActivity=[
+   {kind:'video',at:1,state:'busy',occupied:'向量模型启动',speech:'asr-success'},
+   {kind:'instant',at:2,state:'reported',title:'轮廓',detail:'没有清晰的画面'},
+   {kind:'video',at:3,state:'seen',bvid:'BV1abc234567',replay:true,token:'opaque'}]
+ let refresh
+ const draw=archive=>{
+   root.replaceChildren()
+   refresh=render({enabled:true,bili:true,archive,projects:[],recentActivity},false,x=>saved.push(plain(x)),()=>true,'account',2)
+ }
+ draw(false)
+ assert.ok(byText('还没有学习课题'))
+ assert.ok(find(root,x=>x.text.includes('等待向量模型启动结束')&&x.text.includes('取得语音转写')))
+ assert.equal(byText('带图提学习建议'),undefined)
+ await byText('转为学习建议').run()
+ assert.equal(saved.length,0)
+ await byText('提交建议').listeners.click()
+ assert.equal(saved[0].title,'轮廓');assert.equal(saved[0].goal,'没有清晰的画面')
+ draw(true)
+ await byText('带图提学习建议').run()
+ const dialog=find(root,x=>x.tag==='dialog')
+ const label=text=>find(dialog,x=>x.tag==='label'&&x.children[0]?.text===text).children[1]
+ label('想学什么').value='视角';label('希望她能解决什么问题').value='对照两张图'
+ await byText('提交建议',dialog).listeners.click()
+ assert.equal(saved[1].replayToken,'opaque')
+ assert.equal(JSON.stringify(saved).includes('BV1'),false)
+ let respond,reads=0
+ context.document={hidden:false}
+ context.request=(path,body,opts)=>{
+   assert.equal(path,'/local-workbench?activity=1');assert.equal(body,undefined);assert.equal(opts.background,true)
+   reads++;return new Promise(resolve=>{respond=resolve})
+ }
+ const scope={cancelled:false}
+ const pending=refresh(scope);await refresh(scope);assert.equal(reads,1)
+ respond({recentActivity:[{kind:'search',state:'empty',at:9}],localLifePlansRevision:'account',revision:3})
+ await new Promise(r=>setImmediate(r));assert.equal(reads,2)
+ assert.ok(byText('没有搜索结果'));assert.equal(label('想学什么').value,'视角')
+ scope.cancelled=true
+ respond({recentActivity,localLifePlansRevision:'account',revision:3})
+ await pending
+ assert.ok(byText('没有搜索结果'));assert.equal(byText('带图提学习建议'),undefined)
+})

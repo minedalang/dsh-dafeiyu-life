@@ -1,5 +1,7 @@
 # 当前测试入口（2.8.7）
 
+角色与工作台可定向运行 `node --test test/v287-study-vision.test.mjs test/v287-study-studio.test.mjs test/v287-local-workbench.test.mjs test/v287-workbench-history-view.test.mjs test/v287-open-study.test.mjs`。含模拟模型回执，不能替代[实机与跨日验收](release/2.8.7-release-checklist.md)。
+
 工作台定向回归用 `node --test test/v287-local-workbench.test.mjs test/v286-local-owner-contact-lane.test.mjs test/v287-life-attention-management.test.mjs`。覆盖数据、真实 Planner 入口与控制器。Windows、宿主与发行证据见[验收清单](release/2.8.7-release-checklist.md)。
 
 ## 开发 Agent 与真实验收门禁（现行）

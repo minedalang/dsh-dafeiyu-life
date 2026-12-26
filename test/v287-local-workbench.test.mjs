@@ -1,3 +1,4 @@
+import {createStudyActivity} from '../lib/study-session-activity.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {mkdtempSync,readFileSync,rmSync,writeFileSync,cpSync,symlinkSync,mkdirSync} from 'node:fs'
@@ -100,7 +101,7 @@ test('management route requires explicit loopback intent, same identity after bo
  const start=source.indexOf("    if(path==='/api/bili-duty/local-workbench')"),end=source.indexOf('    const localThoughtAccess=',start)
  let identity=scope,generation=1
  const handler=vm.runInNewContext('(async(path,req,res)=>{'+source.slice(start,end)+'})',{
-   explicitManagementIntent,localWorkbench:w,autonomousPlanner:{inspectLocalPractice:()=>null},refreshCfg:()=>{},localOwnerThoughtReadScope:()=>identity,
+   explicitManagementIntent,url:new URL('http://localhost/'),studyActivity:createStudyActivity(),localWorkbench:w,autonomousPlanner:{inspectLocalPractice:()=>null},refreshCfg:()=>{},localOwnerThoughtReadScope:()=>identity,
    integrationAvailable:live,accountBinding:{generation:()=>generation},localOwnerThoughtReadiness:s=>({localLifePlansRevision:s+'-rev'}),
    cfg:{},isLocalLifeScope:live,readBody:req=>req.body(),sendJson:(_,status,body,headers)=>({status,body,headers})})
  const api=(body,extra={})=>handler('/api/bili-duty/local-workbench',{method:body?'POST':'GET',body,headers:{host:'localhost','x-dafeiyu-management-intent':'1'},socket:{remoteAddress:'127.0.0.1'},...extra})
@@ -150,7 +151,7 @@ test('management projection joins only live current-scope thought and respects d
  const start=source.indexOf("    if(path==='/api/bili-duty/local-workbench')"),end=source.indexOf('    const localThoughtAccess=',start)
  const cfg={emotionSystemEnabled:true}
  const handler=vm.runInNewContext('(async(path,req,res)=>{'+source.slice(start,end)+'})',{
-  explicitManagementIntent,localWorkbench:w,lifeOpportunities:ledger,retainedThoughtReference,
+  explicitManagementIntent,url:new URL('http://localhost/'),studyActivity:createStudyActivity(),localWorkbench:w,lifeOpportunities:ledger,retainedThoughtReference,
   autonomousPlanner:{inspectLocalPractice:()=>null},refreshCfg:()=>{},localOwnerThoughtReadScope:()=>scope,
   integrationAvailable:live,accountBinding:{generation:()=>1},localOwnerThoughtReadiness:s=>({localLifePlansRevision:s+'-rev'}),
   cfg,isLocalLifeScope:live,sendJson:(_,status,body)=>({status,body})})
@@ -229,7 +230,7 @@ test('platform workbench uses the real account projection, independent grants an
  let account=scope,epoch=1,revision=10,ready=true
  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  const between=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a)))
- const ctx={createHash,explicitManagementIntent,localWorkbench:w,autonomousPlanner:{inspectLocalPractice:()=>null},
+ const ctx={createHash,explicitManagementIntent,url:new URL('http://localhost/'),studyActivity:createStudyActivity(),localWorkbench:w,autonomousPlanner:{inspectLocalPractice:()=>null},
   cfg:{masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active',mainSessionMemoryEnabled:true},
   platformReady:()=>ready,sessionIntegration:{getCapabilities:()=>({autonomous:true})},trustedLifeAccountTag:()=>account,
   accountBinding:{generation:()=>epoch},automaticSession:{capture:()=>({revision}),current:live},
@@ -241,6 +242,11 @@ test('platform workbench uses the real account projection, independent grants an
  const api=vm.runInNewContext(js,ctx)
  const call=(body,ip='127.0.0.1')=>api.handle('/api/bili-duty/local-workbench',{method:body?'POST':'GET',body,
   headers:{host:'localhost','x-dafeiyu-management-intent':'1'},socket:{remoteAddress:ip}})
+ ctx.url.searchParams.set('activity','1')
+ const activity=await call()
+ assert.equal(activity.status,200)
+ assert.deepEqual(Object.keys(activity.body).sort(),['localLifePlansRevision','ok','recentActivity','revision'])
+ ctx.url.searchParams.delete('activity')
  const initial=await call()
  assert.equal(initial.status,200)
  assert.equal(initial.body.localLifePlansRevision,api.revision())

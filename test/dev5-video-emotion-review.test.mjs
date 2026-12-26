@@ -1,3 +1,4 @@
+import {createStudyActivity} from '../lib/study-session-activity.mjs'
 // Exact history and offline model-protocol integration regression.
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -696,7 +697,7 @@ function mainFeelingFixture(t,f,{todoEngine=null,executeTodo,dm=null}={}){
  const memory=createLongTermMemory({dataDir:f.dir,agents:{get:()=>agent},getConfig:()=>cfg,defineTool:x=>x,captureRecallObservation:()=>({accountTag:f.account(),epoch}),getTodoEngine:()=>todoEngine,runTodo:(...args)=>mountedTodo(...args),onOwnerEmotion:x=>{chat.push(x);return {ok:true}}})
  memory.start();t.after(()=>memory.stop())
  const state=createEmotionalState({dataDir:f.dir,now:()=>f.clock}),policy={mode:'autonomous-life',revision:1}
- const ctx={isOwnerExperienceRead,randomUUID,ctx:{tools:{register:s=>hostTools.set(s.name,s)}},defineTool:x=>x,instanceWork:{enter:()=>()=>{}},registeredLifeTool,registeredLifeRead,executeRegisteredLifeRead,isPrivateSessionRead:()=>false,platformReady:()=>true,integrationAvailable:()=>true,sessionIntegration:{getCapabilities:()=>({persona})},getSessionIntegration:()=>policy,accountBinding:{generation:()=>epoch,status:()=>({blocked:false})},trustedLifeAccountTag:f.account,refreshCfg:()=>{},cfg,longTermMemory:memory,projectVideoModelView,projectVideoRevisitModelView,projectVideoTodoModelView,verifiedCompletedVideoTodo,runOwnerTodoWithFollowup:executeTodo,mainSessionVideoFeelingSource,settleVerifiedVideoFeeling,lifeMemory:f.g,emotionalState:state}
+ const ctx={studyActivity:createStudyActivity(),platformWorkbenchRevision:()=>String(epoch),isOwnerExperienceRead,randomUUID,ctx:{tools:{register:s=>hostTools.set(s.name,s)}},defineTool:x=>x,instanceWork:{enter:()=>()=>{}},registeredLifeTool,registeredLifeRead,executeRegisteredLifeRead,isPrivateSessionRead:()=>false,platformReady:()=>true,integrationAvailable:()=>true,sessionIntegration:{getCapabilities:()=>({persona})},getSessionIntegration:()=>policy,accountBinding:{generation:()=>epoch,status:()=>({blocked:false})},trustedLifeAccountTag:f.account,refreshCfg:()=>{},cfg,longTermMemory:memory,projectVideoModelView,projectVideoRevisitModelView,projectVideoTodoModelView,verifiedCompletedVideoTodo,runOwnerTodoWithFollowup:executeTodo,mainSessionVideoFeelingSource,settleVerifiedVideoFeeling,lifeMemory:f.g,emotionalState:state}
  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8').replaceAll('\r\n','\n'),a=source.indexOf('  const textOutput ='),b=source.indexOf("  tool({\n    name: 'bili_whoami'",a),c=source.indexOf('  const captureManualOwnerTurn='),d=source.indexOf('  const callOwnerManual=',c),e=source.indexOf('  const settleVideoObservationFeeling='),end=source.indexOf('  const readSharedVideoObservation=',e)
  assert.ok(a>=0&&b>a&&c>=0&&d>c&&e>=0&&end>e)
  let code=source.slice(a,b)+source.slice(c,d)+source.slice(e,end)
@@ -740,9 +741,9 @@ function mainFeelingFixture(t,f,{todoEngine=null,executeTodo,dm=null}={}){
  mountedTodo=ctx.mountedTodo
  for(const name of ['bili_watch_video','bili_life_consider_video','bili_video_revisit_moment'])ctx.register({name,execute:args=>args.result})
  const claim=(text='看看这段视频吧')=>{const message={role:'user',id:'turn-'+(++turn),content:text};handlers.get('agent/inbox/inserted')({message});handlers.get('agent/inbox/claimed')({message,turn})}
- const execute=(result,name='bili_watch_video',exec={agent})=>hostTools.get(name).execute({result},exec)
+ const execute=(result,name='bili_watch_video',exec={agent})=>hostTools.get(name).execute({result,bvid:result.bvid},exec)
  const feel=(args,exec={agent})=>tools.get('dafeiyu_feel').execute(args,exec)
- return {claim,execute,feel,state,chat,agent,manual:(name,args,exec={agent})=>hostTools.get(name).execute(args,exec),executeTodo:(id,exec={agent})=>tools.get('dafeiyu_todo_execute').execute({id},exec),bump:()=>epoch++,end:()=>handlers.get('session/event')(agent.session,{type:'turn/end',data:{turn}}),persona:v=>persona=v}
+ return {activity:()=>ctx.studyActivity.snapshot(String(epoch)),claim,execute,feel,state,chat,agent,manual:(name,args,exec={agent})=>hostTools.get(name).execute(args,exec),executeTodo:(id,exec={agent})=>tools.get('dafeiyu_todo_execute').execute({id},exec),bump:()=>epoch++,end:()=>handlers.get('session/event')(agent.session,{type:'turn/end',data:{turn}}),persona:v=>persona=v}
 }
 function mainViewObservation(f,n,options={}){
  const original=f.observation(n,options),evidence=buildVideoEvidenceBundle({bvid:BV,info:original.info,visual:original.visual})
@@ -751,6 +752,7 @@ function mainViewObservation(f,n,options={}){
 test('main Session: direct private watch and two same-BV observations keep independent feelings and ordinary chat',async t=>{
  const f=fixture(t),m=mainFeelingFixture(t,f);m.claim()
  const a=await m.execute(mainViewObservation(f,1,{source:'main-session'})),b=await m.execute(mainViewObservation(f,2,{source:'main-session'}))
+ assert.equal(m.activity().length,2);assert.equal(m.activity()[0].state,'seen')
  assert.ok(a.observation_ref&&b.observation_ref&&a.observation_ref!==b.observation_ref,JSON.stringify(a));assert.equal(a.observation_ref_scope,'global');assert.ok(!JSON.stringify(a).includes('observationReceipt'))
  assert.equal((await m.feel({observation_ref:b.observation_ref,mood:'warm',intensity:3})).historyRecorded,true)
  assert.equal((await m.feel({observation_ref:a.observation_ref,mood:'curious',intensity:2,additional_feelings:[{mood:'sad',intensity:1}]})).currentRecorded,true)
