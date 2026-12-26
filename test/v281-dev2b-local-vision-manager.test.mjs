@@ -256,7 +256,7 @@ test('页面展示大肥鱼原图、模型完整回复与明确的用户认可�
   assert.match(page,/id="vision-probe-approve"/)
   assert.match(page,/id="vision-probe-reject"/)
   assert.match(page,/id="vision-probe-verify"/)
-  assert.match(page,/共用同一张原图/)
+  assert.match(page,/id="vision-probe-image" src="\/api\/bili-duty\/local-vision\/selftest-image"/)
   assert.match(js,/visionIsLocal\(\)/)
   assert.match(js,/local-vision\/review/)
   assert.match(js,/vision-probe-answer'\)\.textContent/)

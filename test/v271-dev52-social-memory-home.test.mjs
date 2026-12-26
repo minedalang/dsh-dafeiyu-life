@@ -53,7 +53,7 @@ test('Life UI removes obsolete provenance atlas and keeps memory near the top',(
 test('project homepage is user-facing and dev updates are not prepended',()=>{
  const doc=read('README.md').replace(/\r\n/g,'\n'),policy=read('docs/development-workflow.md')
  assert.match(doc,/大肥鱼 · DSH 生活系统/)
- assert.match(doc,/2\.8\.0/)
+ assert.match(doc,/最近正式版：\d+\.\d+\.\d+/)
  assert.match(doc,/神经回忆场/)
  assert.doesNotMatch(doc,/生活脉络/)
  assert.match(policy,/README 是用户首页/);assert.match(policy,/不得将候选冒充已发布正式版/);assert.match(policy,/不把旧版亮点继续堆在首页/)

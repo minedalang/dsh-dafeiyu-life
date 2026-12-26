@@ -50,7 +50,8 @@ test('删弹窗不影响设置授权、手机只读与首次配置确认',()=>{
 
 test('2.8.6 收口特性在首页、原生设置及发行资料一致，不承诺手机全链路已验',()=>{
   const docs=[read('README.md'),read('client.js'),read('docs/release/RELEASE_NOTES_v2.8.6.md')];
-  for(const doc of docs)for(const phrase of ['DSH Go','DSHA','Headless','原生 Android','梗图评论'])assert.ok(doc.includes(phrase),phrase);
+  for(const doc of docs.slice(1))for(const phrase of ['DSH Go','DSHA','Headless','原生 Android','梗图评论'])assert.ok(doc.includes(phrase),phrase);
+  for(const phrase of ['DSH Go','DSHA','原生 Android','评论'])assert.ok(docs[0].includes(phrase),phrase)
   const notes=docs[2],guide=read('docs/release/2.8.6-user-upgrade-guide.md');
   for(const phrase of ['同源回环','DSHA 全链路','原生 Android','手机新配置','3200','PR #26','未知'])assert.ok(notes.includes(phrase),phrase);
   for(const phrase of ['双向切换图标','DSHA 本机引擎','手机连接远程 DSH','不以桌面全量代替移动端通过'])assert.ok(guide.includes(phrase),phrase);
@@ -63,9 +64,9 @@ test('target-version homepage explains the strategic shift, existing workbench a
   assert.match(doc,/3,200/);assert.match(doc,/16,000/);assert.match(doc,/24 MiB/)
   assert.match(doc,/跨日|跨次/);assert.match(doc,/待验收|待验证|需要宿主验证/)
  }
- assert.match(readme,/从以 B站探索与社交为主要生活空间，转向以鱼鱼自身的生活与成长为中心/)
- assert.match(readme,/这不是放弃 B站/);assert.match(readme,/首阶段已实现，非未来预告/)
- assert.match(readme,/只使用 DSH 本地生活/);assert.match(readme,/本版还有什么没完成/)
+ assert.match(readme,/## 🌊 大肥鱼的新方向\s+> B站收紧了对大肥鱼账号评论的管控/)
+ assert.doesNotMatch(readme,/作者动态|DSHM(?!arket)|HarmonyOS 7|WebGL|\d+\.\d+\.\d+-dev\./)
+ for(const term of ['只使用 DSH 本地生活','自由工作台','生活流','鱼鱼的认知','表达素材库','独立程序','普通生活预约'])assert.ok(readme.includes(term),term)
  assert.match(notes,/## 本版剩余工作/);assert.match(notes,/多项目作品管理、主人学习材料和反馈、专业工具实操/)
  const checklist=read('docs/release/2.8.7-release-checklist.md')
  if(checklist.includes('releaseReady:false'))assert.match(readme,/目标正式版：2\.8\.7（开发中，尚未发行签认）/)

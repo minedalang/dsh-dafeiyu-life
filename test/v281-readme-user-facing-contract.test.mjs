@@ -74,7 +74,7 @@ test('four-core product illustration is local and separates concrete work from u
  const name='docs/architecture/assets/287-four-cores.svg'
  assert.ok(readme.includes(']('+name+')'))
  const svg=readFileSync(new URL('../'+name,import.meta.url),'utf8')
- assert.match(svg,/<svg[^>]+viewBox=/);assert.match(svg,/文字与画布分别开启/);assert.match(svg,/非实机截图/)
+ assert.match(svg,/<svg[^>]+viewBox=/);assert.match(svg,/自主学习/);assert.doesNotMatch(svg,/文字与画布分别开启/);assert.match(svg,/非实机截图/)
  assert.doesNotMatch(svg,/<script|<foreignObject|<image|(?:href=|xlink:href=)["']https?:\/\//)
  assert.match(readme,/工作台可以保存作品、方法和复盘/)
 })

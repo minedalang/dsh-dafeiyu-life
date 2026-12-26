@@ -1,29 +1,46 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 484" role="img" aria-labelledby="t d">
-<title id="t">大肥鱼日常生活里的四个环节</title>
-<desc id="d">机制示意，非实机截图。自主选择、回忆、文字与画布练习、成长。作品版本可以核对，技能提升仍需验证。</desc>
-<style>text{font-family:system-ui,'Microsoft YaHei',sans-serif;fill:#183b4a;font-size:19px}.h{font-weight:700;font-size:25px}.n{font-size:16px;font-weight:bold;fill:#206c67;letter-spacing:2px}.small{font-size:17px;fill:#476471}</style>
-<rect width="1040" height="484" rx="24" fill="#eef5f6"/>
-<text x="36" y="50" class="h">一条鱼，怎样把一次好奇变成一次练习？</text>
-<text x="1004" y="49" text-anchor="end" class="n">DAFEIYU  /  2.8.7</text>
-<g transform="translate(32 78)">
-<rect width="480" height="161" rx="16" fill="#fff"/><text x="24" y="34" class="n">01　自主生活</text>
-<text x="24" y="80" class="h">想做什么，由她选择</text>
-<text x="24" y="120">可以独处、交流、探索，也可以休息。</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="400" viewBox="0 0 900 400" role="img" aria-labelledby="title desc">
+<title id="title">从海边到雨夜车站</title>
+<desc id="desc">鱼鱼听到了潮声，在自主学习时尝试只写声音。下次写车站，她可能想起这个办法。作品可以回看，成长没有固定进度。机制示意，非实机截图。</desc>
+<style>
+text{font-family:"Noto Sans CJK SC","Microsoft YaHei",sans-serif;fill:#14394c}
+.head{font-size:32px;font-weight:700}
+.label{font-size:26px;font-weight:700}
+.small{font-size:21px;fill:#345667}
+.ink{fill:none;stroke:#173e50;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+</style>
+<defs>
+  <linearGradient id="sky" x2="1" y2=".3"><stop stop-color="#d4f3ee"/><stop offset="1" stop-color="#dbe4fc"/></linearGradient>
+</defs>
+<rect width="900" height="400" rx="28" fill="url(#sky)"/>
+<path d="M0 210Q100 165 245 208T470 200T720 191T900 208V372Q900 400 872 400H28Q0 400 0 372Z" fill="#f9fcfc"/>
+<text class="head" x="40" y="56">从海边的潮声，到车站的雨声</text>
+<path d="M105 145Q220 90 340 146T560 146T797 140" stroke="#508493" stroke-width="3" stroke-dasharray="4 10" fill="none"/>
+<g class="ink" transform="translate(120 145)">
+  <circle cy="-17" r="30" fill="#ffce83"/>
+  <path d="M-68 10Q-51-2-34 10T0 10T34 10T68 10M-58 27Q-43 16-29 27T0 27T29 27T58 27M-30 43Q-15 33 0 43T30 43" stroke="#177b83"/>
+  <path d="M-57-33q8-5 14 4q5-10 14-9"/>
 </g>
-<g transform="translate(528 78)">
-<rect width="480" height="161" rx="16" fill="#fff"/><text x="24" y="34" class="n">02　记忆与回忆</text>
-<text x="24" y="80" class="h">发生过什么，看留下的记录</text>
-<text x="24" y="120">她可以想起过去的经历，也会遗忘。</text>
+<g class="ink" transform="translate(338 145) rotate(-9)">
+  <rect x="-43" y="-37" width="87" height="80" rx="10" fill="#fffaf0"/>
+  <path d="M-31-44h66q10 0 10 10M-27-16h33M-27 0h21M-27 16h14"/>
+  <path d="M14 17l3-16 38-44 12 11-39 44Z" fill="#ffad86"/><path d="M17 1l11 11"/>
 </g>
-<g transform="translate(32 254)">
-<rect width="480" height="161" rx="16" fill="#d9f3e9"/><text x="24" y="34" class="n">03　自由工作台</text>
-<text x="24" y="80" class="h">从一份原稿继续试</text>
-<text x="24" y="120">文字与画布分别开启，旧稿可以对照和恢复。</text>
+<g class="ink" transform="translate(559 145)">
+  <path d="M-43 22q-24-28 4-51q14-11 31-6q22-27 47-1q31-1 29 28q-2 27-29 27h-66Z" fill="#fff"/>
+  <circle cx="-27" cy="36" r="6" fill="#fff"/><circle cx="-45" cy="47" r="3"/>
+  <path d="M-19-8v7M-6-21v33M7-29v46M20-16v20M33-9v7" stroke="#27898b"/>
 </g>
-<g transform="translate(528 254)">
-<rect width="480" height="161" rx="16" fill="#fff"/><text x="24" y="34" class="n">04　自主成长</text>
-<text x="24" y="80" class="h">什么值得留下，她还会再想</text>
-<text x="24" y="120">保留、修订或放下想法，记录当时的感受。</text>
+<g class="ink" transform="translate(775 145)">
+  <path d="M-64-24l20-18h83l20 18Z" fill="#80c7c0"/>
+  <path d="M-49-24v68M43-24v68M-63 44H61M-27 27h43M-21 27v16M10 27v16"/>
+  <circle cy="-6" r="19" fill="#fff"/><path d="M0-16v10l9 5"/>
+  <path d="M-73-5l-6 11M-66 17l-5 10M67 8l-5 10M73-22l-6 11" stroke="#3984a3"/>
 </g>
-<text x="36" y="456" class="small">机制示意 · 每项活动都受当前授权约束。是否有进步，可以对照不同题目下的实际作品。</text>
+<g text-anchor="middle">
+ <g class="label"><text x="120" y="262">生活</text><text x="338" y="262">自由工作台</text><text x="559" y="262">记忆</text><text x="775" y="262">再试一次</text></g>
+ <g class="small"><text x="120" y="307">听浪花拍岸</text><text x="120" y="340">听风吹过礁石</text>
+ <text x="338" y="307">只写声音</text><text x="338" y="340">试着写出海边</text>
+ <text x="559" y="307">下次提笔时</text><text x="559" y="340">想起上次的写法</text>
+ <text x="775" y="307">用雨声和汽笛</text><text x="775" y="340">写一座夜里的车站</text></g>
+</g>
 </svg>

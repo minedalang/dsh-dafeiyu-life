@@ -2639,7 +2639,7 @@ dialog[open]::backdrop{opacity:1}
     <div class="integration-heading"><div><span class="integration-kicker">能力设置 / CAPABILITIES</span><h2 id="fs-integration-title">能力开关</h2><p class="muted">独立开关 · 保存后重启生效。</p></div><span id="fs-integration-current" class="integration-status" data-state="loading">正在读取配置</span></div>
     <fieldset id="fs-integration-mode" class="integration-choices" disabled><legend class="integration-legend">按需开启能力</legend>
       <label class="integration-option" for="fs-cap-platform"><span class="integration-option-top"><strong>B站平台接入</strong><input id="fs-cap-platform" type="checkbox" disabled></span><small>需要 B站生活和互动时开启；关闭并重启后，引导不要求 B站登录。</small></label>
-      <label class="integration-option" for="fs-cap-autonomous"><span class="integration-option-top"><strong>自主生活</strong><input id="fs-cap-autonomous" type="checkbox" disabled></span><small>按已设节奏自主探索；当前自主生活需要 B站平台接入及前置核验。</small></label>
+      <label class="integration-option" for="fs-cap-autonomous"><span class="integration-option-top"><strong>自主生活</strong><input id="fs-cap-autonomous" type="checkbox" disabled></span><small>按已设节奏思考、练习或休息。探索 B站内容需要平台接入及前置核验。</small></label>
       <label class="integration-option" for="fs-cap-persona"><span class="integration-option-top"><strong>主 Session 人格与表达</strong><input id="fs-cap-persona" type="checkbox" disabled></span><small>关闭可保留原会话身份、表达方式。</small></label>
       <label class="integration-option" for="fs-cap-automaticMemory"><span class="integration-option-top"><strong>同步 Session 内容到记忆</strong><input id="fs-cap-automaticMemory" type="checkbox" disabled></span><small>自动整理主 Session 对话中的有意义经历。需先开启并验证 AI 辅助记忆检索。</small></label>
       <label class="integration-option" for="fs-cap-bridge"><span class="integration-option-top"><strong>主 Session 自主交流与汇报能力</strong><input id="fs-cap-bridge" type="checkbox" disabled></span><small>总能力开关：允许主 Session 自主联系、短暂停顿续聊和生活汇报。关闭后暂停这些能力，不影响独立自动记忆。当前自主交流与汇报仍需 B站平台接入、自主生活及人格能力；具体授权在 Session 接入页设置。</small></label>
@@ -3359,8 +3359,9 @@ dialog[open]::backdrop{opacity:1}
 <p id="main-session-queue-status" class="muted" role="status">正在读取…</p><button type="button" data-open-tab="home" data-open-anchor="main-session-enabled">前往自动汇报设置</button></div></details>
 </div></section>
 <section id="panel-life-agent" hidden>
-<details id="life-now-settings" class="life-now-settings"><summary>⚙️ 生活节奏与整体方案</summary><div class="settings-section" id="life-settings-v2-panel" style="border-left:4px solid #5d9b88">
+<details id="life-now-settings" class="life-now-settings"><summary>⚙️ 生活节奏与整体方案 <span class="pace-review-tag">升级后建议复查</span><span class="pace-review-copy">一轮探索可能用掉多次普通生活预约。若额度常提前用完，可延长最短考虑间隔，或按预算提高每日上限。</span></summary><div class="settings-section" id="life-settings-v2-panel" style="border-left:4px solid #5d9b88">
 <h3>🌿 鱼鱼的生活</h3>
+<p class="pace-review-guide">原设置已保留。先看下方「普通生活预约」的用量，再选活跃程度。只调间隔和上限，可选「自定义」，再展开「高级设置」。提高上限可能增加模型费用。核对「预览详细变化」后再点「保存生活设置」。</p>
 <p class="muted">鱼鱼自己选择何时探索、聊天或休息；对外互动仍遵守你的授权。日常生活自动考虑遵守设定的最短间隔；新私信／评论等实时事件由独立通道及时处理，不被该间隔延迟。提高每日额度只提高可用模型预算，不强迫鱼鱼行动。旧版已保存额度不会自动上调；请重新选档并确认保存。</p>
 <div class="life-native-settings"><div><label for="life-v2-mode">自主生活</label><select id="life-v2-mode"><option value="off">暂停</option><option value="active">开启生活探索</option><option value="shadow" hidden>历史观察模式（兼容旧配置）</option></select></div>
 <div><label for="life-v2-pace">活跃程度</label><select id="life-v2-pace"><option value="quiet">安静（30 分钟 / 240 次）</option><option value="natural">自然（15 分钟 / 480 次）</option><option value="lively">活跃（10 分钟 / 720 次）</option><option value="custom">自定义（高级）</option></select></div></div><small id="life-legacy-pace-note" class="setting-note" hidden>正在保留你以前的活跃度设置；需要改动时再选安静、自然或活跃。</small>
@@ -4517,8 +4518,14 @@ POST   /api/bili-duty/pet-bridge/v1/world/observations   # 面向未来 3D 世�
 #panel-life-agent .life-hours-footnote{margin:12px 0 0;font-size:11px;line-height:1.65}
 @media(max-width:650px){#panel-life-agent .life-hours-card{padding:15px}#panel-life-agent .life-hours-sliders{grid-template-columns:1fr;gap:9px}#panel-life-agent .life-hours-display{font-size:16px}}
 #panel-life-agent #life-now-settings{margin:12px 0 19px;border:1px solid var(--life-ui-line,var(--stroke));border-radius:20px;background:var(--panel);overflow:hidden}
-#panel-life-agent #life-now-settings>summary{padding:14px 22px;cursor:pointer;font-size:16px;font-weight:800}
+#panel-life-agent #life-now-settings .pace-review-tag{display:inline-block;font-size:12px;color:var(--ink);border:1px solid #549e99;border-radius:20px;padding:2px 9px;vertical-align:middle;white-space:nowrap}
+#panel-life-agent #life-now-settings .pace-review-copy{display:block;font-size:14px;line-height:1.65;font-weight:400;margin-top:7px;color:var(--ink)}
+#panel-life-agent #life-now-settings .pace-review-guide{padding:10px 14px;border-left:3px solid #549e99;background:rgba(84,158,153,.1);line-height:1.75}
+#panel-life-agent #life-now-settings>summary{position:relative;padding:14px 22px;cursor:pointer;font-size:16px;font-weight:800}
 #panel-life-agent #life-now-settings:not([open])>summary{padding:17px 22px}
+#panel-life-agent #life-now-settings>summary{padding-right:42px}
+#panel-life-agent #life-now-settings>summary::after{position:absolute;right:16px;top:16px}
+@media(max-width:560px){#panel-life-agent #life-now-settings .pace-review-tag{display:table;margin-top:7px}}
 #panel-life-agent #life-video-agent-interval-setting{margin-top:14px;border:1px solid var(--stroke);background:var(--tint);border-radius:17px;padding:15px}
 #panel-diagnostics #life-video-manual-diagnostics{margin:14px 0;padding:15px 18px}
 #panel-diagnostics #life-video-manual-diagnostics>summary{cursor:pointer;font-weight:750}

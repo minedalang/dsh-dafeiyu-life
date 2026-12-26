@@ -3986,6 +3986,13 @@
       "newCheck": "assert.equal(c.autonomousPlannerDailyLimit, 480)",
       "date": "2026-12-25",
       "reason": "普通预约按实际多步决策调整，新装自然档每天 480 次，旧值保留并增加旧页面仅改社交或时段的回归。"
+    },
+    {
+      "file": "v271-dev75-owner-life-ui-and-tree.test.mjs",
+      "oldCheck": "assert.match(js,/plans:s=>localPlansAvailable\\(onboarding\\)\\?loadLocalLifePlans\\(undefined,s\\):Promise\\.all\\(\\[loadOwnerTodos\\(undefined,s\\),loadLifeOpportunities\\(undefined,s\\)\\]\\)/)",
+      "newCheck": "assert.match(js,/plans:s=>localPlansAvailable\\(onboarding\\)\\?loadLocalLifePlans\\(undefined,s\\):Promise\\.all\\(\\[loadOwnerTodos\\(undefined,s\\),loadLifeOpportunities\\(undefined,s\\),renderInterests\\(s\\),refreshVisibleLifeThoughts\\(s\\)\\]\\)/)",
+      "date": "2026-12-26",
+      "reason": "计划页已增加兴趣和即时想法读取。保留本地分支、待办与来源的作用域检查，补齐现有的两个读取调用。"
     }
   ]
 }

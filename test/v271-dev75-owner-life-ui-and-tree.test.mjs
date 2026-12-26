@@ -6,7 +6,7 @@ const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'u
 const planner=readFileSync(new URL('../lib/autonomous-planner.mjs',import.meta.url),'utf8')
 const once=id=>assert.equal((html.match(new RegExp(`id="${id}"`,'g'))||[]).length,1,`single ${id}`)
 const within=(panel,id)=>{
-  const a=html.indexOf(`<section id="panel-${panel}"`),b=html.indexOf('</section>',a)
+  const a=html.indexOf(`<section id="panel-${panel}"`),b=html.indexOf('<section id="panel-',a+1)
   assert.ok(a>=0&&b>a,`panel ${panel}`)
   assert.ok(html.slice(a,b).includes(`id="${id}"`),`${id} located in ${panel}`)
 }
@@ -18,7 +18,7 @@ test('life plans retain real todo/source tools without the obsolete duplicate fl
   assert.match(html,/data-life-plan-tool="source"/)
   assert.match(js,/showLifePlanTool/)
   assert.match(js,/if\(tab==='todos'\)tab='plans'/)
-  assert.match(js,/plans:s=>localPlansAvailable\(onboarding\)\?loadLocalLifePlans\(undefined,s\):Promise\.all\(\[loadOwnerTodos\(undefined,s\),loadLifeOpportunities\(undefined,s\)\]\)/)
+  assert.match(js,/plans:s=>localPlansAvailable\(onboarding\)\?loadLocalLifePlans\(undefined,s\):Promise\.all\(\[loadOwnerTodos\(undefined,s\),loadLifeOpportunities\(undefined,s\),renderInterests\(s\),refreshVisibleLifeThoughts\(s\)\]\)/)
 })
 test('life timeline is contained in behavior map and pace remains collapsed by default',()=>{
   once('life-now-settings');once('life-timeline-section');once('life-behavior-tree')
