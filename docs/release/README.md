@@ -1,6 +1,8 @@
 # 发布说明与升级资料
 
-**当前正式开发交付 2.8.7-dev.14** · [兴趣、取材与复练](../architecture/2.8.7-workbench.md#兴趣与练习证据) · [首次使用](2.8.7-user-upgrade-guide.md#给鱼鱼一个能反复验证的问题)，releaseReady:false。
+**当前正式开发交付 2.8.7-dev.15** · [主会话建议、角色档案和作品续作](../architecture/2.8.7-workbench.md#主会话长期素材和角色认知)。下一步验证跨日学习、单格取图与跨作品识别。未发行，releaseReady:false。
+
+**此前正式开发交付 2.8.7-dev.14** · [兴趣、取材与复练](../architecture/2.8.7-workbench.md#兴趣与练习证据) · [首次使用](2.8.7-user-upgrade-guide.md#给鱼鱼一个能反复验证的问题)，releaseReady:false。
 
 **此前正式开发交付 2.8.7-dev.13** · [管理中心与自由工作台](2.8.7-development-scope.md#管理中心与自由工作台) · [操作说明](2.8.7-user-upgrade-guide.md#从管理中心进入工作台)。未发行，releaseReady:false。
 

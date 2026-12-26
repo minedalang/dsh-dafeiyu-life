@@ -1,6 +1,8 @@
 # 大肥鱼 · 未来版本路线图
 
-**当前正式开发交付 2.8.7-dev.12** · [多课题自主学习与只读取材](architecture/2.8.7-workbench.md) · [使用与升级](release/2.8.7-user-upgrade-guide.md)。开发交付，真实长期表现和正式发行待验收，releaseReady:false。
+**当前正式开发交付 2.8.7-dev.15** · [主会话建议、角色档案和作品续作](architecture/2.8.7-workbench.md#主会话长期素材和角色认知)。下一步验证跨日学习、单格取图与跨作品识别。未发行，releaseReady:false。
+
+**此前正式开发交付 2.8.7-dev.12** · [多课题自主学习与只读取材](architecture/2.8.7-workbench.md) · [使用与升级](release/2.8.7-user-upgrade-guide.md)。开发交付，真实长期表现和正式发行待验收，releaseReady:false。
 
 **此前正式开发交付 2.8.7-dev.10** · [工作台历史检索与逐项对照](release/2.8.7-development-scope.md#工作台历史检索与逐项对照) · [用户指南](release/2.8.7-user-upgrade-guide.md) · [发布验收](release/2.8.7-release-checklist.md)。尚未发行，releaseReady:false。
 

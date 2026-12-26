@@ -1759,7 +1759,8 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceLocal["按兴趣续学 · 角色参考与独立绘图授权 · 只读取材"]
+  practiceLocal["主人建议与自主选题 · 已核验视频取材、视觉对照与私域确认卡回忆"]
+%% @code practiceLocal | lib/life-study-studio.mjs | export function studyVisionPrompt
   localPlannerLane286 --> practiceLocal
 %% @code practiceLocal | index.js | const localWorkbench=createLifeWorkbench
   platformPracticeNow["B站账号独立授权 · 自选深入独处，无认识修订候选 · 仅本机私稿"]
@@ -3075,7 +3076,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceOffer["自选或重访兴趣 · 独立拟词后另轮选取 · 隔轮回想或复练 · 可休息"]
+  practiceOffer["主会话建议或自选 · 接受、调整、暂缓或放下 · 自选近期分镜或取材"]
+%% @code practiceOffer | lib/long-term-memory.mjs | dafeiyu_study_suggest
   localOwnerDecision286 --> practiceOffer
 %% @code practiceOffer | lib/autonomous-planner.mjs | practice=getLocalPractice(
   platformPracticeNow["B站账号独立授权 · 自选深入独处，无认识修订候选 · 仅本机私稿"]
@@ -4563,7 +4565,8 @@ scopedWatch134 --> outbox
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceLedger["课题版本链 · 取材与尝试分记 · 回想核对与草图边界偏差 · 撤权复查"]
+  practiceLedger["分镜校验与课题版本链 · 候选和确认卡分离 · 稿件恢复与撤权复查"]
+%% @code practiceLedger | lib/life-study-studio.mjs | export function projectMedia
   localOwnerDecisionReceipt286 --> practiceLedger
 %% @code practiceLedger | lib/life-workbench.mjs | function commit(current,kind,entry)
   platformPracticeNow["B站账号独立授权 · 自选深入独处，无认识修订候选 · 仅本机私稿"]
@@ -5893,7 +5896,8 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceScope["同一 Life 私域学习 · 百科和书库、网页摘要与 B站题录字幕分开授权 · 无平台写入"]
+  practiceScope["独处选题 · 独立授权公开词和长期分镜 · 对照重遇与作品续修"]
+%% @code practiceScope | lib/life-study-studio.mjs | export function studioOffer
   localOwnerChoiceEpisode286 --> practiceScope
 %% @code practiceScope | lib/life-workbench.mjs | export function createLifeWorkbench
   platformPracticeNow["B站账号独立授权 · 自选深入独处，无认识修订候选 · 仅本机私稿"]

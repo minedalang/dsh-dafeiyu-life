@@ -42,6 +42,7 @@ import { growthSuggestionPrompt, parseGrowthSuggestion, growthSuggestionIssue } 
 import {readVideoDiscussionDiagnostics,discussionAccountTag} from './lib/video-discussion-diagnostics.mjs'
 import {currentLifeAccountScope} from './lib/account-life-scope.mjs'
 import {createAccountSocialGrants} from './lib/account-social-grants.mjs'
+import {studyVisionPrompt} from './lib/life-study-studio.mjs'
 import {createLifeWorkbench} from './lib/life-workbench.mjs'
 import {createLifeOpportunities,normalizeLifePublicTopic,assertLifeOpportunityStorageReadable,retainedThoughtReference} from './lib/life-opportunities.mjs'
 import {withLifeVideoVisualLease} from './lib/life-planner-atomic.mjs'
@@ -7578,6 +7579,19 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     }
   longTermMemory = createLongTermMemory({
     createUserMessage,
+    submitStudy:(args,request,live)=>{
+      refreshCfg()
+      const scope=localOwnerThoughtReadScope()||platformWorkbenchScope()
+      const current=()=>Boolean(scope&&cfg.masterEnabled===true&&live()&&scope===(localOwnerThoughtReadScope()||platformWorkbenchScope()))
+      if(!current())return {ok:false,reason:'study-unavailable'}
+      return localWorkbench.fromSession(scope,args,request,current)
+    },
+    getStudyRecognition:(query,live)=>{
+      refreshCfg()
+      const scope=localOwnerThoughtReadScope()||platformWorkbenchScope()
+      const current=()=>Boolean(scope&&cfg.masterEnabled===true&&live()&&scope===(localOwnerThoughtReadScope()||platformWorkbenchScope()))
+      return current()?localWorkbench.characterRecall(scope,query,current):[]
+    },
     getRecentObservations:currentRecentObservations,
     getObservationFrame:currentObservationFrame,
     getAttachmentService:name=>ctx.get(name),
@@ -7614,7 +7628,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const turn=rolePrivate?longTermMemory?.captureBoundPrivateRead?.():null
       const present=result=>rolePrivate?projectBoundPrivateReadForRole(result,turn,options.name):result
       if(!integrationAvailable())return present({ok:false,blocked:true,error:'模式切换待重启或不可用'})
-      const localMemory=['dafeiyu_remember','dafeiyu_memory_recall','dafeiyu_life_recall'].includes(options.name)
+      const localMemory=['dafeiyu_remember','dafeiyu_memory_recall','dafeiyu_life_recall','dafeiyu_study_suggest'].includes(options.name)
       if(!platformReady()&&!localMemory&&!(options.name==='dafeiyu_feel'&&sessionIntegration.getCapabilities()?.persona===true))return present({ok:false,blocked:true,error:platformMessage()})
       return present(await options.execute(...args))
       } finally {leave()}
@@ -8867,7 +8881,45 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       return [candidate]
     }catch{return []}
   }
-  const localWorkbench=createLifeWorkbench({stateDir,readBili:async(name,args,live)=>{
+  const studyVisualCurrent=live=>{
+    refreshCfg()
+    return live()&&platformPracticeActive()&&platformReady()&&lifeOpportunityAccountReady()&&
+      automaticSession.current()&&cfg.visionEnabled===true&&!accountBinding.status().blocked
+  }
+  const localWorkbench=createLifeWorkbench({stateDir,
+    watch:async(bvid,live)=>{
+      const accountTag=trustedLifeAccountTag(),epoch=videoVisionState?.epoch
+      const current=()=>studyVisualCurrent(live)&&accountTag===trustedLifeAccountTag()&&videoVisionCurrent(epoch)
+      if(!current())return ''
+      const result=await withLifeVideoVisualLease(stateDir,{bvid,accountTag},()=>
+        lifeResourceScheduler.run({lane:'continuation',resources:{vision:1},waitMs:12000},releaseVisionCapacity=>{
+          if(!current())return null
+          return readActionContext.run({source:'life-planner'},()=>executeWatchVideo({
+            bvid,record_session:false,include_comments:false,include_danmaku:false,view_depth:'standard',
+            explorationPurpose:'life-episode-voluntary-visual'
+          },{lifeChoiceVerified:true,lifeFocusAccountTag:accountTag,lifeGalleryGroupId:randomUUID().replaceAll('-',''),
+            readCurrent:current,releaseVisionCapacity}))
+        }))
+      return current()?freshVideoReplayId(result,bvid,accountTag):''
+    },
+    vision:async input=>{
+      if(!studyVisualCurrent(input.live)||resolvedVisionMode()!=='independent_dsh')return null
+      const llm=hostModel(),selection=hostSelection(),custom=resolveVisionModelRoute(cfg,selection||{})
+      const route=resolveHostModelRoute(selection,custom),source=hostSourceIdentity(route,llm),epoch=videoVisionState?.epoch
+      const current=()=>studyVisualCurrent(input.live)&&videoVisionCurrent(epoch)&&resolvedVisionMode()==='independent_dsh'&&
+        JSON.stringify(custom)===JSON.stringify(resolveVisionModelRoute(cfg,hostSelection()||{}))&&hostSourceIdentity(route)===source
+      if(!llm||!current())return null
+      const answer=await lifeResourceScheduler.run({lane:'continuation',resources:{vision:1,model:1},waitMs:12000},()=>{
+        if(!current())return null
+        recordModelTask(stateDir,'vision')
+        return instanceWork.run(()=>pauseableHostModels.run(signal=>runHostModelText({llm,selection,custom:route,signal,
+          prompt:studyVisionPrompt(input),maxChars:1600,timeoutMs:60000,
+          images:input.images.map(b=>({mimeType:'image/jpeg',data:b.toString('base64')}))
+        })),'工作台分镜对照')
+      })
+      return current()&&typeof answer==='string'?JSON.parse(answer):null
+    },
+    readBili:async(name,args,live)=>{
     const current=()=>{refreshCfg();return live()&&platformPracticeActive()&&platformReady()&&lifeOpportunityAccountReady()&&automaticSession.current()}
     if(!['bili_search','bili_subtitle'].includes(name)||!current())return null
     const raw=await readActionContext.run({source:'life-planner'},()=>call(name,args,{isCurrent:current,beforeDispatch:current}))
@@ -8880,11 +8932,11 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const scope=platformWorkbenchScope()
       if(!scope||tag!==trustedLifeAccountTag()||!platformPracticeActive())return null
       const revision=platformWorkbenchRevision(scope)
-      const offer=localWorkbench.offer(scope,{...options,platform:true})
+      const offer=localWorkbench.offer(scope,{...options,platform:true,account:tag})
       if(!offer)return null
       const current=()=>platformPracticeActive()&&revision===platformWorkbenchRevision()&&automaticSession.current()
       return {prompt:offer.prompt,current:()=>current()&&offer.current(),
-        ...(offer.study?{study:(draft,live,plan)=>offer.study(draft,()=>live()&&current(),plan)}:{}),
+        ...(offer.study?{study:(draft,live,plan,reserve)=>offer.study(draft,()=>live()&&current(),plan,reserve)}:{}),
         save:(draft,live,mood)=>offer.save(draft,()=>live()&&current(),{},mood)}
     },
     getLocalPractice:(scope,options)=>isLocalLifeScope(scope)?localWorkbench.offer(scope,options):null,
@@ -10728,12 +10780,16 @@ logger:{warn:m=>log('社交意图：'+m)}
           refreshCfg()
           if(!current()||body?.localLifePlansRevision!==localLifePlansRevision)
             return sendJson(res,409,{ok:false,error:'本地身份已变化，请重新打开工作台'},headers)
+          if(body.op==='studyImage'){
+            return sendJson(res,200,{...localWorkbench.image(scope,body,current),localLifePlansRevision},headers)
+          }
           if(body.op==='studyHistory'){
             const rows=localWorkbench.studyHistory(scope,body,current)
             return sendJson(res,200,{ok:true,rows,localLifePlansRevision,revision:body.revision},headers)
           }
-          if(local&&body.op==='studyPermission'&&body.key==='bili')return sendJson(res,409,{ok:false,error:'本地模式未接入 B站'},headers)
+          if(local&&body.op==='studyPermission'&&['archive','bili'].includes(body.key))return sendJson(res,409,{ok:false,error:'本地模式未接入 B站'},headers)
           const result=localWorkbench.manage(scope,body,current)
+          if(result.cleanupPending)return sendJson(res,409,{ok:false,error:'已移出课题，原图清理未完成。请刷新并检查本机目录权限。'},headers)
           if(!result.ok)return sendJson(res,409,{ok:false,error:result.reason==='conflict'?'学习记录或授权已有变更，请刷新核对':result.reason==='capacity'?'工作台容量已满，原记录保留':result.reason==='invalid'?'请检查长度、隐私内容和公开检索词格式':'操作未确认，请刷新核对授权和原稿'},headers)
         }
         const snapshot=localWorkbench.inspect(scope)

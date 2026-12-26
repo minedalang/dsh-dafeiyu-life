@@ -5335,6 +5335,11 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 #workbench-works .studio-detail>.studio-row:first-child{justify-content:space-between}
 #workbench-works .studio-detail h3{font-size:22px;margin-top:5px;scroll-margin:90px}
 #workbench-works .studio-goal{color:var(--muted);font-size:14px;margin:8px 0 14px}
+#workbench-works .studio-photos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));gap:14px;margin-block:14px}
+#workbench-works .studio-photo{display:flex;flex-direction:column;gap:8px;background:var(--desk-mist);border:1px solid var(--stroke);border-radius:15px;padding:16px;overflow-wrap:anywhere;min-width:0}
+#workbench-works .studio-photo img{width:100%;height:auto;display:block;border-radius:9px}
+#workbench-works .studio-photo>button{align-self:flex-start;margin-top:auto}
+#workbench-works .studio-manuscript{white-space:pre-wrap;overflow-wrap:anywhere}
 #workbench-works .studio-tabs{gap:22px;border-bottom:1px solid var(--stroke)}
 #workbench-works .studio-tabs button{background:none;border-radius:0;border:0;border-bottom:3px solid transparent;color:var(--muted);font-size:14px;padding:10px 2px}
 #workbench-works .studio-tabs button[aria-pressed=true]{border-color:var(--action);color:var(--action)}
