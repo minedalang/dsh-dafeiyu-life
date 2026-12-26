@@ -425,6 +425,11 @@ window.__ModuleLoader__.load({
 [data-bd-about] p{margin:0;font-size:12px;line-height:1.65;color:var(--dsw-alias-label-secondary,inherit);}
 [data-bd-about] [data-bd-about-meta]{font-size:11px;color:var(--dsw-alias-label-secondary,inherit);}
 [data-bd-about] [data-bd-about-block]{display:flex;flex-direction:column;gap:9px;min-width:0;}
+[data-bd-sec][data-bd-pace-review]{border-color:rgba(50,154,134,.38);border-inline-start:4px solid #329a86;background:rgba(50,154,134,.09);color:var(--dsw-alias-label-primary,inherit)}
+[data-bd-pace-review] [data-bd-note]{font-size:13px;line-height:1.65;color:inherit;overflow-wrap:anywhere}
+[data-bd-pace-review] [data-bd-btn],[data-bd-about] [data-bd-about-actions] a[data-bd-feedback]{align-self:flex-start;white-space:normal;max-width:100%;box-sizing:border-box;background:#16695b;color:white;border:1px solid transparent;font-weight:600;text-decoration:none}
+[data-bd-pace-review] [data-bd-btn]:hover,[data-bd-about] [data-bd-about-actions] a[data-bd-feedback]:hover{background:#105348;color:white}
+[data-bd-pace-review] button:focus-visible,[data-bd-about-actions] a:focus-visible{outline:2px solid currentColor;outline-offset:2px;box-shadow:0 0 0 4px #329a86}
 [data-bd-about] [data-bd-about-actions]{display:flex;align-items:center;flex-wrap:wrap;gap:7px;}
 [data-bd-about] a[data-bd-btn]{display:inline-flex;align-items:center;white-space:normal;text-decoration:none;line-height:1.45;padding:6px 10px;border:1px solid rgba(33,143,150,.25);background:rgba(33,143,150,.1);color:inherit;}
 [data-bd-about] a[data-bd-btn]:hover{background:rgba(33,143,150,.19);}
@@ -693,16 +698,6 @@ window.__ModuleLoader__.load({
     function Panel() {
       const announcementPageRef=React.useRef(null)
       const [st, setSt, fails, maintenance, setMaintenance, statusAuthFailure] = useStatus(5000)
-      const [feedbackHost,setFeedbackHost]=React.useState(null)
-      const feedback=st?.feedback
-      const formTarget=()=>{
-        const url=new URL(feedback.href)
-        if(feedbackHost!==null){
-          if(feedback.platforms.includes(feedbackHost))url.searchParams.set('prefill_平台',feedbackHost)
-          else url.searchParams.delete('prefill_平台')
-        }
-        return {href:url.href,preview:Array.from(url.searchParams,([k,v])=>k.slice(8)+' · '+v).join(' / ')}
-      }
       const wasOn=React.useRef(false)
       const showPauseCompletion=React.useRef(false)
       React.useEffect(()=>{
@@ -1560,7 +1555,7 @@ window.__ModuleLoader__.load({
           /Android/i.test(String(window.navigator?.userAgent||''))&&st.managementEngineMode!=='dsha-local-engine'?(st.managementEngineMode==='go-local-engine'?h('details',{'data-bd-sec':''},h('summary',{},'DSH Go：如何进入管理中心'),h('div',{'data-bd-note':''},'在 DSH Go 主界面打开左侧菜单，点击「新对话」左边的双向切换图标进入 DSH 网页版，再从网页左侧菜单点击底部头像 → 设置 → 大肥鱼 → 打开管理中心。'),h('img',{src:'/api/bili-duty/go-management-guide.jpg',alt:'三步进入大肥鱼管理中心',loading:'lazy',style:{width:'100%',maxWidth:'480px',height:'auto',display:'block'}})):h('details',{'data-bd-sec':''},h('summary',{},'手机端：如何进入管理中心'),h('div',{'data-bd-note':''},'在当前 DSH 网页工作台打开设置 → 大肥鱼 → 打开管理中心；如果已经在大肥鱼设置页，直接点击上方「打开管理中心」。不同客户端进入网页工作台的入口可能不同。'))):null,
           needsSetup?h('div',{'data-bd-note':'','role':'status'},window.location?.protocol==='dsh-app:'?'首次使用：点击打开管理中心，按所需能力完成逐步配置。仅用本地记忆无需 B站登录；平台功能须完成账号与模型验证。登录遇到问题时，展开浏览器授权与故障恢复。':'首次使用：请在管理中心按所需能力完成配置。平台功能须完成 B站账号与模型验证；本地记忆不要求 B站登录。'):null,
           window.location?.protocol!=='dsh-app:' && manageError ? h('div',{'data-bd-msg':'','data-warn':''},manageError) : null,
-          st?.onboarding&&!needsSetup?h('div',{'data-bd-sec':'','data-bd-pace-review':'',style:{padding:'12px 14px',borderRadius:'12px',border:'1px solid #529b9c'}},
+          st?.onboarding&&!needsSetup?h('div',{'data-bd-sec':'','data-bd-pace-review':''},
             h('strong',null,'升级后，建议复查生活节奏'),
             h('div',{'data-bd-note':''},'鱼鱼会在一轮里多次思考和查资料，普通生活预约可能更快用完。原设置已保留，请按用量调整每日上限和最短间隔。本地模式请点「选择整体生活方案」。提高上限可能增加模型费用。'),
             h('button',{type:'button','data-bd-btn':'',disabled:manageOpening,onClick:()=>onOpenManage('life-agent','life-now-settings')},'查看生活节奏与整体方案 ↗')):null,
@@ -1855,11 +1850,7 @@ window.__ModuleLoader__.load({
             h('p', {'data-bd-about-meta':''}, '项目包名：dsh-dafeiyu-life · 当前版本：v' + (st.version || '?') + '。B站只是她目前最完整的一块“生活场景”，不是整个项目的边界。'),
             h('div', {'data-bd-about-actions':''},
               st.feedback?.href && st.feedback.href.startsWith('https://vcnbh20kvei6.feishu.cn/share/base/form/shrcn1EWomrvBYyBNHubwKJDIBb?') ?
-                h('details',{},h('summary',{},'问题反馈'),h('p',{},'打开飞书时预填 '+formTarget().preview+'。不上传日志，请在网页核对并提交。'),
-                  Array.isArray(feedback.platforms)&&h('label',{},'运行平台 ',
-                    h('select',{'data-bd-input':'',value:feedbackHost??feedback.host,onChange:e=>setFeedbackHost(e.target.value)},
-                      h('option',{value:''},'不预填，在飞书选择'),...feedback.platforms.map(v=>h('option',{key:v,value:v},v)))),
-                  h('a',{'data-bd-btn':'',href:formTarget().href,target:'_blank',rel:'noopener noreferrer',referrerpolicy:'no-referrer'},'打开反馈表单 ↗')) : null,
+                h('a',{'data-bd-btn':'','data-bd-feedback':'',href:st.feedback.href,target:'_blank',rel:'noopener noreferrer',referrerPolicy:'no-referrer'},'问题反馈 ↗') : null,
               h('a', { 'data-bd-btn':'', href:'https://github.com/minedalang/dsh-dafeiyu-life', target:'_blank', rel:'noopener noreferrer' }, '项目仓库 ↗'),
               h('a', { 'data-bd-btn':'', href:'https://github.com/minedalang/dsh-dafeiyu-life/blob/main/THIRD_PARTY_NOTICES.md', target:'_blank', rel:'noopener noreferrer' }, '第三方声明 ↗'))),
           h('div', {'data-bd-about-author':''},

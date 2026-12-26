@@ -5,7 +5,7 @@
 ## 一、系统全景
 
 ```mermaid
-%% 当前私域想法接续仅用原有效匿名引用。独处可迁移所示方法或自愿再看，动机仅得数量。角色核对分歧不确认身份。
+%% 当前私域想法接续仅用原有效匿名引用。独处可迁移所示方法或自愿再看，动机仅得数量和能力类别。角色核对分歧不确认身份。
 %% 主会话与主人私信只用各自已投影片段的末尾发言。反思由模型提议、本机核验，派发前暂停不记失败。
 %% 意愿层在既有候选和回执上区分主动不行动与输出不可用，技术失败不算自愿沉默。
 %% 统一自主关注：选片证据不生成新契机或搜索席位；原私域想法、真实回忆、探索回执和主人建议各自独立。
@@ -1762,8 +1762,8 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceLocal["统一学习与创作授权 · 自选首记、多主体建档、三路视觉与改稿对照"]
-  ownerStudyInput["主会话学习建议 · 文字候选及获准的本机图片"]
+  practiceLocal["自主选题与能力组合 · 取材、认知、创作、复看与表达素材库"]
+  ownerStudyInput["主会话按题补充参考 · 待核文字与获准的多张本机图"]
   ownerStudyInput --> practiceLocal
 %% @code ownerStudyInput | lib/long-term-memory.mjs | function sendStudy(args,exec,automatic=false)
 %% @code ownerStudyInput | lib/life-skill-learning.mjs | function fromSession(scope,args,request,current,source={})
@@ -1793,7 +1793,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 ## 二、八类候选细目
 
 ```mermaid
-%% 当前私域想法接续仅用原有效匿名引用。独处可迁移所示方法或自愿再看，动机仅得数量。角色核对分歧不确认身份。
+%% 当前私域想法接续仅用原有效匿名引用。独处可迁移所示方法或自愿再看，动机仅得数量和能力类别。角色核对分歧不确认身份。
 %% 主会话与主人私信只用各自已投影片段的末尾发言。反思由模型提议、本机核验，派发前暂停不记失败。
 %% 主选择、续章、本地与独处只在已有私域上下文提供念头形成时间和沿用情况，无次数阈值，不据此准入。
 %% 统一自主关注：选片证据不生成新契机或搜索席位；原私域想法、真实回忆、探索回执和主人建议各自独立。
@@ -3096,11 +3096,12 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceOffer["自主技能学习｜方法来源与复盘、自选暂放及再看 · 分主体续查与多视角核对"]
+  practiceOffer["自主技能学习 · 按权限发现工具，跨题按步复用与调整"]
   ownerStudyInput["主会话待核参考 · 可接受、调整、推迟或放下"]
   ownerStudyInput --> practiceOffer
 %% @code ownerStudyInput | lib/long-term-memory.mjs | function sendStudy(args,exec,automatic=false)
 %% @code ownerStudyInput | lib/life-skill-learning.mjs | function fromSession(scope,args,request,current,source={})
+%% @code practiceOffer | lib/study-capabilities.mjs | export function studyCapabilities
 %% @code practiceOffer | lib/life-study.mjs | const comparisonCurrent=
 %% @code practiceOffer | lib/study-recognition.mjs | export function recognitionCatalog
 %% @code practiceOffer | lib/long-term-memory.mjs | dafeiyu_study_suggest
@@ -3115,7 +3116,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code actionFeelingNow | lib/autonomous-planner.mjs | const settleActionImprint=
 %% @code practiceOffer | lib/autonomous-planner.mjs | const planStudyTerms=
 
-  expressionChoice19["自选公开分镜收录 · 可没有课题 · 原视觉许可"]
+  expressionChoice19["公开分镜可独立收藏 · 自选试作配字、复看、改稿与入库"]
   practiceOffer --> expressionChoice19
 %% @code expressionChoice19 | lib/life-study-studio.mjs | export function studioOffer
 
@@ -3127,7 +3128,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 ## 三、可信回执与记忆闭环
 
 ```mermaid
-%% 当前私域想法接续仅用原有效匿名引用。独处可迁移所示方法或自愿再看，动机仅得数量。角色核对分歧不确认身份。
+%% 当前私域想法接续仅用原有效匿名引用。独处可迁移所示方法或自愿再看，动机仅得数量和能力类别。角色核对分歧不确认身份。
 %% 主会话与主人私信只用各自已投影片段的末尾发言。反思由模型提议、本机核验，派发前暂停不记失败。
 %% 主动保留沿用原回执并标记 focus-kept，省略不推定兴趣。运行中计数不入重启快照，原形成时间、引用及长期记忆不变。
 %% 统一自主关注：选片证据不生成新契机或搜索席位；原私域想法、真实回忆、探索回执和主人建议各自独立。
@@ -4603,7 +4604,7 @@ scopedWatch134 --> outbox
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
   practiceLedger["课题首记、角色与多视角证据 · 同参考复盘，远程失败分项记录"]
-  ownerStudyInput["经历和课题分项回执 · 仅当前课题版本可读图"]
+  ownerStudyInput["经历、关联课题和存图分项回执 · 当前修订按序读图"]
   ownerStudyInput --> practiceLedger
 %% @code ownerStudyInput | lib/long-term-memory.mjs | function sendStudy(args,exec,automatic=false)
 %% @code ownerStudyInput | lib/life-skill-learning.mjs | function fromSession(scope,args,request,current,source={})
@@ -4621,8 +4622,9 @@ scopedWatch134 --> outbox
 %% @code actionFeelingNow | lib/autonomous-planner.mjs | const settleActionImprint=
 %% @code practiceLedger | lib/life-study.mjs | function append(id,update,current)
 
-  expressionReceipt19["原图库 · 裁图成功才收录 · 去重 · 不发图"]
+  expressionReceipt19["原图库 · 成图复看与摘要复核、去重、撤下自制项 · 不发图"]
   practiceLedger --> expressionReceipt19
+%% @code expressionReceipt19 | lib/expression-materials.mjs | export function withdrawExpression
 %% @code expressionReceipt19 | lib/expression-materials.mjs | export function saveExpressionMaterial
 
   reviewViews20["同域跨课题相遇 · 全量比对后由主人确认补充视角"]
@@ -4633,7 +4635,7 @@ scopedWatch134 --> outbox
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
-%% 当前私域想法接续仅用原有效匿名引用。独处可迁移所示方法或自愿再看，动机仅得数量。角色核对分歧不确认身份。
+%% 当前私域想法接续仅用原有效匿名引用。独处可迁移所示方法或自愿再看，动机仅得数量和能力类别。角色核对分歧不确认身份。
 %% 主会话与主人私信只用各自已投影片段的末尾发言。反思由模型提议、本机核验，派发前暂停不记失败。
 %% 同一份观察再次出现不构成新经历。想法的接续由本人引用，选择与执行回执独立。
 %% 统一自主关注：选片证据不生成新契机或搜索席位；原私域想法、真实回忆、探索回执和主人建议各自独立。
@@ -5950,7 +5952,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceScope["统一授权后自主立题与续作 · 多主体核对、同源复盘与新视频检验"]
+  practiceScope["独处按本轮能力自选组合 · 新材料重绑定，失效即停"]
   ownerStudyInput["主会话交接 · 待核文字和人工确认分开"]
   ownerStudyInput --> practiceScope
 %% @code ownerStudyInput | lib/long-term-memory.mjs | function sendStudy(args,exec,automatic=false)
@@ -5973,7 +5975,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   practiceScope --> cognitionRecall19
 %% @code cognitionRecall19 | index.js | getLifeCognitionContext:async
 
-  privateCrop20["私域收录表情 · 重复与首次写入分别回执"]
+  privateCrop20["私域选用工具 · 逐步核验后留方法，收藏和重复分别回执"]
   practiceScope --> privateCrop20
 %% @code privateCrop20 | lib/autonomous-planner.mjs | traceStep('context-evidence',{kind:'expression-material',code:expression})
 ```

@@ -18,10 +18,10 @@ function setup(t,extra={}){
  mkdirSync(stateDir);t.after(()=>rmSync(parent,{recursive:true,force:true}))
  let clock=Date.now(),n=0
  const calls=[]
- function gallery(tag=account,video=bv){
+ function gallery(tag=account,video=bv,fixture){
    const id=(++n).toString(16).padStart(32,'0'),dir=join(stateDir,'vision-perception-captures',id)
    mkdirSync(dir,{recursive:true})
-   const file='storyboard-01.jpg',bytes=Buffer.from([255,216,n,255,217])
+   const file='storyboard-01.jpg',bytes=fixture||Buffer.from([255,216,n,255,217])
    writeFileSync(join(dir,file),bytes)
    const result=addLifeVideoGallery(stateDir,{account:tag,bvid:video,verified:true,at:++clock,analysis:'示例画面可见蓝色小帽。',captures:[{id,kind:'storyboard',images:[{file,times:[2,5],gridCols:2,gridRows:1}]}]})
    assert.equal(result.ok,true)
@@ -46,7 +46,7 @@ function setup(t,extra={}){
  return {parent,stateDir,book,read,row,manage,grant,offer,save,image,gallery,calls,start,enable,
    expire:()=>{clock+=13*3600000;pruneLifeVideoGallery(stateDir,account,{now:clock})}}
 }
-function session(t,x,writeSelfExperience){
+function session(t,x,writeSelfExperience,getAttachmentService){
  const handlers={},tools={}
  const agent={session:{id:'main',snapshotEvents:()=>[]},ctx:{
    on:(key,fn)=>{handlers[key]=fn;return ()=>{}},systemPrompt:{section(){},context(){}},
@@ -55,7 +55,7 @@ function session(t,x,writeSelfExperience){
    getConfig:()=>({mainSessionId:'main',mainSessionMemoryEnabled:true}),defineTool:x=>x,
    captureRecallObservation:()=>({accountTag:account,epoch:1}),getOwnerPrivateRecognitionRecall:()=>[],
    getStudyRecognition:(query,current)=>x.book.characterRecall(scope,query,current),
-   writeSelfExperience,sessionImagesEnabled:()=>x.book.sessionImagesEnabled(scope),submitStudy:(args,request,current,source)=>x.book.fromSession(scope,args,request,current,source),logger:{warn(){}}})
+   writeSelfExperience,getAttachmentService,sessionImagesEnabled:()=>x.book.sessionImagesEnabled(scope),submitStudy:(args,request,current,source)=>x.book.fromSession(scope,args,request,current,source),logger:{warn(){}}})
  mem.start();t.after(()=>mem.stop())
  let i=0
  const insert=(text,kind='user',parts=[],claimedParts=parts)=>{
@@ -510,7 +510,7 @@ test('同版多视角由主人选择，补充不覆盖主图，移除主图解�
  assert.ok(x.image().jpeg)
 })
 
-const expressionJpeg=Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAQABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD0CiiivmD1D//Z','base64')
+const expressionJpeg=Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAgAEADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDNooor5c+gCiiigDm6KKK+6PiwooooA6SiiivhT7QKKKKAObooor7o+LCiiigD/9k=','base64')
 test('voluntary expression collection reuses verified public frame, actual crop and exclusive gallery receipts',async t=>{
  const bytes=expressionJpeg
  let mode='good',calls=0,crops=0,x,original
@@ -695,12 +695,18 @@ test('只发 learning 的旧调用：图像联动撤权有效，附件编号不�
  assert.ok(first.ok);assert.equal(first.study.reason,'enable-session-images');assert.equal(x.read().study.projects.length,0)
  assert.ok((await main.submit()).ok,'关闭自动联动不会消费主人主动提议机会')
  x.grant('sessionImages')
- main.insert(ask,'user',[picture]);assert.equal((await main.remember(learning)).study.imageState,'stored')
+ main.insert(ask,'user',[picture]);const original=(await main.remember(learning)).study
+ assert.equal(original.imageState,'stored')
  main.insert(ask,'user',[{type:'image',attachment:{attachmentId:'opaque',mediaType:'image/png'}}])
  const second=await main.remember(learning)
  assert.equal(second.study.imageState,'unavailable')
  const id=second.study.id
- assert.equal(x.row().ownerPicture,undefined);assert.equal(x.row().reference,undefined)
+ assert.equal(second.study.imageIssue,'attachment-only')
+ assert.equal(id,original.id);assert.equal(x.read().study.projects.length,1)
+ assert.equal(x.row().otherPictures,undefined);assert.equal(x.row().reference,undefined)
+ assert.equal(x.book.ownerImage(scope,{id,revision:x.read().revision},live).data,tiny)
+ assert.ok(x.manage({op:'removeOwnerImage',id}).ok)
+ assert.equal(x.row().ownerPicture,undefined)
  assert.equal(x.manage({op:'ownerImage',id,data:'file:///tmp/invalid'}).ok,false)
  assert.ok(x.manage({op:'ownerImage',id,data:tiny}).ok)
  assert.equal(x.manage({op:'ownerImage',id,data:tiny}).ok,false)
@@ -757,4 +763,186 @@ test('旧版只记录学习摘要且本轮有图时，登记待考虑课题，�
  assert.equal(row.term,undefined)
  assert.equal(x.read().cognition.count,0)
  assert.equal(x.book.ownerImage(scope,{id:row.id,revision:x.read().revision},live).data,tiny)
+})
+
+test('主会话追加奶蛙参考，原题待定与练习不重置，多张图逐一回读、去重和移除',async t=>{
+ const x=setup(t),main=session(t,x)
+ x.enable()
+ main.insert(ask)
+ const initial=await main.submit({...proposal,title:'学习绘制奶蛙'})
+ const upload={...proposal,...reference,title:'奶蛙绘画参考',goal:'对照两只不同姿态'}
+ main.insert('你最近不是在学习画奶蛙吗？看看这两只','user',[picture])
+ const r=await main.submit(upload)
+ assert.equal(r.id,initial.id);assert.equal(r.status,'attached');assert.equal(r.imageState,'stored')
+ assert.equal(x.row().sessionPictureRequested,undefined);assert.equal(x.row().title,'学习绘制奶蛙')
+ assert.equal(x.row().goal,proposal.goal);assert.equal(x.row().decision.choice,'pending')
+ assert.equal(x.read().study.projects.length,1)
+ assert.ok((await x.save({decision:{choice:'accept',why:'我想试画'}})).ok)
+ assert.ok((await x.save(attempt)).ok)
+ const extra={type:'image_url',image_url:{url:'data:image/jpeg;base64,'+expressionJpeg.toString('base64')}}
+ for(let i=0;i<2;i++){
+   main.insert(ask,'user',[extra]);const saved=await main.submit(upload)
+   assert.equal(saved.id,r.id);assert.equal(saved.reused, i?true:undefined)
+ }
+ const read=position=>x.book.ownerImage(scope,{revision:x.read().revision,id:r.id,position},live).data
+ assert.equal(read(1),expressionJpeg.toString('base64'));assert.equal(read(2),tiny)
+ assert.throws(()=>read(3));assert.equal(x.row().decision.choice,'accept')
+ assert.equal(x.row().progress.attempts,1);assert.equal(x.row().artifact.version,1)
+ assert.doesNotMatch(x.offer().prompt,/iVBOR|otherPictures|ownerPicture|supplementReceipts/)
+ assert.ok(x.manage({op:'removeOwnerImage',id:r.id,position:2}).ok)
+ assert.throws(()=>read(2));assert.equal(read(1),expressionJpeg.toString('base64'))
+})
+test('同名歧义和暂停不新建，不启用被关闭的留图，准确标题可定位已有建议',t=>{
+ const x=setup(t);x.enable()
+ const a=x.manage({op:'suggest',title:'学习绘制奶蛙',goal:'对照画法'})
+ const b=x.manage({op:'suggest',title:'奶蛙第二版',term:'奶蛙',goal:'比较笑脸'})
+ const args={...proposal,...reference},src={key:'d'.repeat(64),data:tiny}
+ const run=(fields={},source=src)=>x.book.fromSession(scope,{...args,...fields},ask,live,source)
+ assert.equal(run().reason,'ambiguous-project')
+ assert.equal(run({project_title:'不存在'}).reason,'project-not-found')
+ assert.ok(x.manage({op:'pause',id:b.id}).ok)
+ assert.equal(run({project_title:'奶蛙第二版'}).reason,'project-not-open')
+ const pick={project_title:'学习绘制奶蛙'}
+ x.grant('sessionImages',false)
+ const off=run(pick);assert.equal(off.id,a.id);assert.equal(off.imageState,'disabled');assert.match(off.message,/开启后重发/)
+ assert.equal(x.row().ownerPicture,undefined);assert.equal(x.read().study.projects.length,2)
+ x.grant('sessionImages')
+ assert.equal(run(pick,{...src,key:'e'.repeat(64)}).imageState,'stored')
+ assert.equal(run(pick).duplicate,true)
+ assert.equal(x.row().term,undefined);assert.equal(x.row().reference,undefined)
+})
+test('仅从插入与认领一致的当前附件取字节，暂停留图或换轮拒绝读取或提交',async t=>{
+ const x=setup(t);x.enable()
+ let calls=0,change=false
+ const main=session(t,x,recorded,()=>({readImage:async(ref,context)=>{
+   calls++;assert.equal(context.sessionId,'main');assert.equal(ref.attachmentId,'a')
+   if(change)main.end()
+   return Buffer.from(tiny,'base64')
+ }}))
+ const ref={type:'image',attachment:{attachmentId:'a',mediaType:'image/png',bytes:68,width:1,height:1}}
+ const args={...proposal,...reference}
+ x.grant('sessionImages',false);main.insert(ask,'user',[ref])
+ assert.equal((await main.submit(args)).imageState,'disabled');assert.equal(calls,0)
+ x.grant('sessionImages')
+ main.insert(ask,'user',[ref],[{...ref,attachment:{...ref.attachment,attachmentId:'b'}}])
+ assert.equal((await main.submit(args)).imageState,'unavailable');assert.equal(calls,0)
+ change=true;main.insert(ask,'user',[ref]);assert.equal((await main.submit(args)).ok,false)
+ assert.equal(x.row().ownerPicture,undefined)
+ change=false;main.insert(ask,'user',[ref]);assert.equal((await main.submit(args)).imageState,'stored')
+ assert.equal(calls,2);assert.equal(x.read().study.projects.length,1)
+})
+
+test('表情习作从选主体、真实裁剪配字、视觉复看、改版到入库和撤下，不能改动用户素材',async t=>{
+ const {cropStudyImage}=await import('../lib/study-image-crop.mjs')
+ const {listCommentMemes}=await import('../lib/comment-meme-library.mjs')
+ const localized=process.platform!=='linux'||existsSync('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc')
+ const caption=localized?'笑出声啦':'Ha ha!'
+ let pass=false,focus=true,calls=0,changed=false
+ const box=[40,60,910,880]
+ const x=setup(t,{vision:async input=>{
+   calls++
+   if(input.task==='locate')return {subjects:[{cell:2,box,features:'笑脸',doubt:'手势模糊'}]}
+   if(input.task==='expressionDraft'){
+     assert.match(studyVisionPrompt(input),/原创/)
+     if(focus)assert.deepEqual(input.focus,{cell:2,box})
+     return {usable:true,box,cell:2,label:'开心大笑',caption:pass?caption:(localized?'哈哈哈哈':'Aha!')}
+   }
+   assert.equal(input.task,'expressionReview')
+   assert.match(studyVisionPrompt(input),/成图/)
+   assert.ok(input.images[0].length>expressionJpeg.length)
+   return {usable:pass,review:pass?'笑脸与文字相配':'换个更清晰的短句'}
+ },cropExpression:async (image,loc)=>{
+   assert.deepEqual(image,expressionJpeg)
+   return changed?image:cropStudyImage(image,loc,{python:process.env.PYTHON||'python'})
+ }})
+ x.start();x.gallery(account,bv,expressionJpeg)
+ assert.equal((await x.save({collect:1})).research,'received')
+ const act=(action,more={},reserve=live)=>x.save({expression:{action,...(x.row().expression?{base:x.row().expression.version}:{}),...more}},reserve)
+ assert.match(x.offer().prompt,/expression:.*draft/)
+ const pick={frame:1,lettering:true,subject:1}
+ assert.equal((await act('draft',pick)).ok,false)
+ assert.equal((await x.save({locate:{frame:1}})).research,'received')
+ assert.equal((await act('draft',{...pick,caption:'禁止私域注入'})).ok,false)
+ assert.equal((await act('draft',pick,()=>false)).research,'deferred')
+ assert.equal((await act('draft',pick)).research,'received')
+ const draft=x.row().expression
+ assert.equal(draft.stage,'draft')
+ assert.equal((await act('save')).ok,false)
+ assert.equal((await act('review')).research,'received');assert.equal(x.row().expression.stage,'revise')
+ assert.match(x.offer().prompt,/换个更清晰的短句/)
+ const bad=x.row().trials.findIndex(t=>t.tool==='expression.review')+1
+ assert.ok(bad>0)
+ assert.equal((await x.save({note:'试过了',next:'换字',method:'先复看',review:'未通过',keepSteps:[bad]})).ok,false)
+ pass=true;focus=false
+ assert.equal((await act('draft',{frame:1,lettering:true,base:draft.version})).ok,false)
+ assert.equal((await act('draft',{frame:1,lettering:true})).research,'received')
+ changed=true;assert.equal((await act('review')).research,'unavailable');changed=false
+ assert.equal((await act('review')).research,'received')
+ assert.equal(x.row().expression.stage,'ready')
+ const result=await x.save({use:{tool:'expression.save',input:{base:x.row().expression.version}}})
+ assert.equal(result.expression.status,'received')
+ assert.equal(x.row().expression.stage,'saved')
+ assert.match(x.offer().prompt,/"inLibrary":true/)
+ const dir=join(x.stateDir,'comment-memes'),path=join(dir,result.expression.name+'.jpg')
+ assert.equal(listCommentMemes(dir).total,1);assert.equal(calls,5)
+ assert.equal((await act('withdraw',{path})).ok,false)
+ assert.equal((await act('withdraw')).research,'received');assert.equal(existsSync(path),false)
+ assert.equal(x.row().expression.stage,'ready')
+ assert.equal((await act('save')).research,'received')
+ writeFileSync(path,expressionJpeg)
+ assert.match(x.offer().prompt,/"inLibrary":false/)
+ assert.equal((await act('withdraw')).research,'unavailable')
+ assert.deepEqual(readFileSync(path),expressionJpeg)
+ x.grant('archive',false);assert.equal((await act('withdraw')).ok,false)
+ assert.ok(!x.offer().prompt.includes(caption))
+})
+
+test('日常意愿进入独处，无主人布置时自主选题、取材、定位、保留可复用步骤',async t=>{
+ let turn=0
+ const {createAutonomousPlanner}=await import('../lib/autonomous-planner.mjs')
+ const {createLifeOpportunities}=await import('../lib/life-opportunities.mjs')
+ const x=setup(t,{vision:async input=>{
+   assert.equal(input.task,'locate')
+   return {subjects:[{cell:1,box:[10,20,960,935],features:'深色翅膀',doubt:'看不清尾羽'}]}
+ }})
+ x.enable();x.gallery()
+ const cfg={masterEnabled:true,lifeAgentMode:'active',mainSessionId:'home',ownerSpontaneousChatEnabled:true,
+  autonomousPlannerEnabled:true,mainSessionMemoryEnabled:true,mainSessionMemorySemanticEnabled:true,
+  autonomousPlannerMinutes:5,autonomousPlannerDailyLimit:36,autonomousSocialAttentionDailyLimit:0,
+  autonomousPlannerStartHour:0,autonomousPlannerEndHour:24,interactionRepliesEnabled:false,homeRecommendationsEnabled:false,
+  ownerContactPreset:'custom',ownerContactCooldownMinutes:1,ownerContactStartHour:0,ownerContactEndHour:24}
+ let clock=new Date(2026,11,18,12).getTime()
+ const now=()=>clock
+ const store=createLifeOpportunities({stateDir:x.stateDir,getCredential:()=>null,getAccountTag:()=>account,getThoughtScope:()=>account,now})
+ assert.ok(store.updateThoughts({accountTag:account,offered:[],updates:[{op:'retain',text:'想观察绘画里的明暗变化。'}],isCurrent:live}).ok)
+ const forbidden=()=>{throw Error('unwanted external operation')}
+ const planner=createAutonomousPlanner({dataDir:x.stateDir,getConfig:()=>cfg,now,getTodos:()=>[],executeRead:forbidden,updateTodo:forbidden,reflect:forbidden,
+  getLifeAccountTag:()=>account,getLifeAccountGeneration:()=>1,canLifeSearchPublicTopic:live,
+  getRetainedThoughts:s=>store.retainedThoughts(s),hasRetainedThoughts:s=>store.hasRetainedThoughts(s),
+  updateRetainedThoughts:r=>store.updateThoughts(r),getPlatformPractice:s=>s===account?x.offer():null,
+  studyAvailable:live,invokeModel:async prompt=>{
+   if(!prompt.startsWith('【Life 自主选择后的私域独处】')){
+     assert.doesNotMatch(prompt,/奶蛙|表情速写|蓝色小帽/)
+     return JSON.stringify({action:'consider_inner_life',deepen_inner_life:true})
+   }
+   assert.match(prompt,/gallery.collect/);assert.match(prompt,/vision.locate/)
+   const id=x.row()?.id
+   if(turn===2)assert.match(prompt,/深色翅膀/)
+   const practice=[
+     {title:'辨认画面里的鸟',goal:'找出观察角度的问题',collect:1},
+     {id,use:{tool:'vision.locate',input:{frame:1}}},
+     {id,note:'第一格翅膀比较清楚',method:'先留图再找主体',review:'尾羽不清晰，下次换视角',next:'试试另一段',keepSteps:[1,2]}
+   ][turn++]
+   return JSON.stringify({action:'consider_inner_life',practice:{kind:'study',...practice}})
+  }})
+ for(let i=0;i<3;i++){
+   const result=await planner.tick()
+   assert.equal(planner.inspectLocalPractice(account)?.state,'saved',JSON.stringify(result))
+   clock+=600000
+ }
+ assert.equal(turn,3)
+ assert.equal(x.row().origin,'self')
+ assert.deepEqual(x.row().routine.route,['gallery.collect','vision.locate'])
+ assert.equal(x.read().study.projects.length,1)
+ assert.equal(existsSync(join(x.stateDir,'comment-memes')),false)
 })

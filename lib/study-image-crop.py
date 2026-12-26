@@ -2,10 +2,47 @@
 import io
 import json
 import sys
-from PIL import Image
+from PIL import Image, ImageFont, ImageDraw
 
 LIMIT = 600000
 Image.MAX_IMAGE_PIXELS = 8_000_000
+
+
+def letter(image, text):
+    # A fixed local font, never a path from the caller. Keep lettering outside
+    # the picture so a short caption cannot obscure the face being practiced.
+    if not isinstance(text, str) or not text.isprintable() or not 1 <= len(text.strip()) <= len(text) <= 24:
+        raise ValueError("invalid caption")
+    fonts = {
+        "win32": ("msyhbd.ttc", "msyh.ttc", "simhei.ttf"),
+        "darwin": ("/System/Library/Fonts/PingFang.ttc",),
+    }.get(sys.platform, ("/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+                        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+                        "/system/fonts/NotoSansCJK-Regular.ttc"))
+    if text.isascii():
+        fonts += ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",)
+    w = max(320, image.width)
+    font = None
+    for name in fonts:
+        try:
+            font = ImageFont.truetype(name, min(64, w // 10))
+            break
+        except OSError:
+            continue
+    if font is None:
+        raise ValueError("no local caption font")
+    while font.getlength(text) > w - 28 and font.size > 12:
+        font = font.font_variant(size=font.size - 1)
+    left, top, right, bottom = font.getbbox(text)
+    if right - left > w - 16:
+        raise ValueError("caption overflow")
+    h = max(1, round(image.height * min(w / image.width, 1024 / image.height)))
+    line_height = bottom - top + 24
+    canvas = Image.new("RGB", (w, h + line_height), "white")
+    width = max(1, min(w, round(image.width * h / image.height)))
+    canvas.paste(image.resize((width, h)), ((w - width) // 2, 0))
+    ImageDraw.Draw(canvas).text(((w - right - left) // 2, h + 12 - top), text, fill="#182532", font=font)
+    return canvas
 
 
 def crop(raw, loc):
@@ -32,6 +69,8 @@ def crop(raw, loc):
         part = image.crop((floor(w * (i % cols + x1 / 1000)), floor(h * (i // cols + y1 / 1000)),
                            ceil(w * (i % cols + x2 / 1000)), ceil(h * (i // cols + y2 / 1000)))).convert("RGB")
         part.thumbnail((1024, 1024))
+        if "caption" in loc:
+            part = letter(part, loc["caption"])
         out = io.BytesIO()
         part.save(out, format="JPEG", quality=90)
         result = out.getvalue()

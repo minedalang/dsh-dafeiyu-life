@@ -1,4 +1,4 @@
-%% 当前私域想法接续仅用原有效匿名引用。独处可迁移所示方法或自愿再看，动机仅得数量。角色核对分歧不确认身份。
+%% 当前私域想法接续仅用原有效匿名引用。独处可迁移所示方法或自愿再看，动机仅得数量和能力类别。角色核对分歧不确认身份。
 %% 主会话与主人私信只用各自已投影片段的末尾发言。反思由模型提议、本机核验，派发前暂停不记失败。
 %% 主选择、续章、本地与独处只在已有私域上下文提供念头形成时间和沿用情况，无次数阈值，不据此准入。
 %% 统一自主关注：选片证据不生成新契机或搜索席位；原私域想法、真实回忆、探索回执和主人建议各自独立。
@@ -1301,11 +1301,12 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceOffer["自主技能学习｜方法来源与复盘、自选暂放及再看 · 分主体续查与多视角核对"]
+  practiceOffer["自主技能学习 · 按权限发现工具，跨题按步复用与调整"]
   ownerStudyInput["主会话待核参考 · 可接受、调整、推迟或放下"]
   ownerStudyInput --> practiceOffer
 %% @code ownerStudyInput | lib/long-term-memory.mjs | function sendStudy(args,exec,automatic=false)
 %% @code ownerStudyInput | lib/life-skill-learning.mjs | function fromSession(scope,args,request,current,source={})
+%% @code practiceOffer | lib/study-capabilities.mjs | export function studyCapabilities
 %% @code practiceOffer | lib/life-study.mjs | const comparisonCurrent=
 %% @code practiceOffer | lib/study-recognition.mjs | export function recognitionCatalog
 %% @code practiceOffer | lib/long-term-memory.mjs | dafeiyu_study_suggest
@@ -1320,7 +1321,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code actionFeelingNow | lib/autonomous-planner.mjs | const settleActionImprint=
 %% @code practiceOffer | lib/autonomous-planner.mjs | const planStudyTerms=
 
-  expressionChoice19["自选公开分镜收录 · 可没有课题 · 原视觉许可"]
+  expressionChoice19["公开分镜可独立收藏 · 自选试作配字、复看、改稿与入库"]
   practiceOffer --> expressionChoice19
 %% @code expressionChoice19 | lib/life-study-studio.mjs | export function studioOffer
 

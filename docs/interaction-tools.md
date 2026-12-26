@@ -1,5 +1,11 @@
 # 交互场景与工具能力指南
 
+## 主会话补充学习参考（2.8.7-dev.30）
+
+在绑定的 DSH 主会话中发单张公开角色或物件参考图，并写明原课题名。模型可以在原学习建议工具或 learning 联动中给出准确 project_title、reference_label、reference_features 和 save_image。主会话只传意图，原图只能取自这一轮真实附件。status 为 attached 表示已接回原课题，只有 imageState 为 stored 才确认原图。未开启留图可在「鱼鱼的技能 → 学习设置」打开后重发。无法读取时直接在课题「资料」补图。详见[使用指南](release/2.8.7-user-upgrade-guide.md)。
+
+自主组合工具只在私下学习中可用。主人可以建议课题，不能借此绕过角色决定、联网权限或发送核验。
+
 **dev.23 学习与图片回执**　[设置与补图](release/2.8.7-user-upgrade-guide.md#把主会话中的参考带到课题)。同一参考可走 dafeiyu_remember 的 learning 或 dafeiyu_study_suggest，二选一。可成对给出 reference_label 和 reference_features，用 save_image 请求保存本轮附件。分别看经历结果、课题结果和 imageState。仅 stored 确认留图。确认角色请在「鱼鱼的技能」操作，学习机会由鱼鱼选择。
 
 **dev.20 角色核对与取材**　[操作与撤回路径](release/2.8.7-user-upgrade-guide.md#从角色档案到补充视角)。角色与自主技能学习系统课题可以双向定位。文字认识仅用于提示，核对其他课题的主体需要实际参考图。自主学习可单独从近期公开分镜立题，也可只收录表达素材。后者不会创建待办，重复收录不算新增。公开检索与发送继续使用原授权。

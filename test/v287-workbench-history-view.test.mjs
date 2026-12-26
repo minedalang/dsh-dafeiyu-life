@@ -75,6 +75,15 @@ test('desktop selection and mobile selector share numeric project identity and c
  assert.equal(list.children[1]['aria-pressed'],'true')
  assert.equal(draw('a').list.children[1]['aria-pressed'],'true')
  assert.equal(draw('b').list.children[0]['aria-pressed'],'true')
+ Object.assign(data,{enabled:true,sessionImages:true})
+ Object.assign(data.projects[0],{frames:[{}],ownerPicture:{size:80},otherPictures:[{size:90}]})
+ draw('b')
+ const sources=find(mount,el=>el.dataset.section==='sources')
+ assert.equal(sources.text,'资料 · 3')
+ sources.listeners.click()
+ assert.ok(find(mount,el=>el.text.startsWith('本机参考图 2')))
+ assert.ok(find(mount,el=>el.text==='查看 1 张分镜'))
+ assert.equal(find(mount,el=>el.text==='还没有收录资料'),undefined)
 })
 
 test('主会话回执在零课题时可见，临时自述需明确提交，带图建议仅传服务端令牌',async()=>{

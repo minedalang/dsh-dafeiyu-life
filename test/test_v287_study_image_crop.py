@@ -44,6 +44,17 @@ class RegionTest(unittest.TestCase):
         self.assertNotEqual(failure.returncode, 0)
         self.assertEqual(failure.stdout, b"")
 
+    def test_caption_is_below_the_selected_cell(self):
+        data = crop(board(), dict(grid=[2, 1], cell=2, box=[0, 0, 1000, 1000], caption="Oh!"))
+        with Image.open(io.BytesIO(data)) as result:
+            self.assertGreater(result.height, result.width)
+            self.assertGreater(result.getpixel((80, 80))[2], 180)
+            below = result.crop((0, result.width, result.width, result.height)).convert("L")
+            self.assertLess(below.getextrema()[0], 80)
+        for text in ["bad\ntext", "a"*25, None]:
+            with self.assertRaises(ValueError):
+                crop(board(), dict(box=[0, 0, 1000, 1000], caption=text))
+
     def test_invalid_box_and_grid(self):
         for loc in (dict(box=[0, 0, 1001, 1000]), dict(box=[1, 0, 1, 1000]), dict(box=[0, 0, True, 1000]),
                     dict(grid=[2, 1], cell=3, box=[0, 0, 1000, 1000]), dict(grid=[5, 1], cell=1, box=[0, 0, 1000, 1000])):

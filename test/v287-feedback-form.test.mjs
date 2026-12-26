@@ -41,24 +41,25 @@ test('五种运行平台与桌面歧义，路径、包证明与日志不入链�
  }
 })
 
-test('原生设置覆盖和取消预填不改变版本系统来源，管理页同样处理',async()=>{
+test('原生与管理页直接打开同一反馈表单，保留自动识别，不再展示平台选择或预填摘要',async()=>{
  const {runInNewContext}=await import('node:vm')
- const feedback=feedbackLink('2.8.7-dev.23',{platform:'win32',entry:'C:/DSH-NEXT/server.js'})
  const native=readFileSync(new URL('../client.js',import.meta.url),'utf8')
- const code=native.slice(native.indexOf('      const formTarget='),native.indexOf('      const wasOn='))
  const src=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
+ const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
+ assert.doesNotMatch(native+html+src,/feedbackHost|feedback-platform|feedback-preview|打开飞书时预填|不预填，在飞书选择/)
+ const link=native.slice(native.indexOf('st.feedback?.href &&'),native.indexOf(" : null,",native.indexOf('st.feedback?.href &&')))
  const ui=src.slice(src.indexOf("      const form=$('feedback-open')"),src.indexOf('      // Do not mount stale guide steps'))
- const nodes={'feedback-open':{href:feedbackForm},'feedback-platform':{replaceChildren(){}},'feedback-preview':{},'feedback-platform-label':{}}
- runInNewContext(ui,{$:id=>nodes[id],URL,state:{feedback},node:()=>({})})
- for(const host of [null,...feedback.platforms,'']){
-   if(host!==null){nodes['feedback-platform'].value=host;nodes['feedback-platform'].onchange()}
-   const target=runInNewContext(code+';formTarget()',{feedback,feedbackHost:host,URL})
-   const u=new URL(target.href)
-   assert.equal(u.searchParams.get('prefill_平台'),(host??'DSH-NEXT')||null)
-   assert.equal(u.searchParams.get('prefill_操作系统'),'Windows')
-   assert.equal(u.searchParams.get('prefill_插件版本'),'2.8.7-dev.23')
-   assert.equal(u.searchParams.get('prefill_反馈来源'),'插件内表单')
-   assert.equal(target.href,nodes['feedback-open'].href)
-   assert.ok(nodes['feedback-preview'].textContent.endsWith(target.preview))
+ for(const feedback of [feedbackLink('2.8.7-dev.30',{platform:'win32',entry:'C:/DSH-NEXT/server.js'}),{href:'https://invalid.example/?x=1'}]){
+   const form={href:feedbackForm}
+   runInNewContext(ui,{$:()=>form,state:{feedback}})
+   const btn=runInNewContext(link+' : null',{st:{feedback},h:(tag,props,text)=>({tag,props,text})})
+   if(!feedback.host){assert.equal(btn,null);assert.equal(form.href,feedbackForm);continue}
+   assert.equal(btn.tag,'a');assert.equal(btn.props.href,form.href)
+   assert.equal(btn.text,'问题反馈 ↗');assert.equal(btn.props.rel,'noopener noreferrer')
+   const url=new URL(form.href)
+   assert.equal(url.searchParams.get('prefill_平台'),'DSH-NEXT')
+   assert.equal(url.searchParams.get('prefill_操作系统'),'Windows')
+   assert.equal(url.searchParams.get('prefill_插件版本'),'2.8.7-dev.30')
+   assert.equal(url.searchParams.get('prefill_反馈来源'),'插件内表单')
  }
 })

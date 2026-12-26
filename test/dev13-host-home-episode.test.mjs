@@ -4821,6 +4821,7 @@ for(const variant of ['saved','conflict','invalid','unchanged'])test('private mo
    recordLifePrivateFeeling:({feeling,eventKey,isCurrent})=>{assert.ok(isCurrent());return emotions.update({...feeling,source:'life-reflection',eventKey})},
    invokeMotivation:async prompt=>{
      calls++;assert.match(prompt,/study_start/);assert.match(prompt,/无变化填 null/)
+     assert.match(prompt,/组合这些能力：作品与复盘、公开资料/);assert.doesNotMatch(prompt,/workbench.copy|expression.draft|表达素材库/)
      if(variant==='conflict')assert.ok(grant(false,1).ok)
      return JSON.stringify({next:'rest',study_start:variant==='invalid'?{...note,id:99}:note,
        mood_update:variant==='unchanged'?null:{mood:'curious',intensity:2,additional_feelings:[{mood:'calm',intensity:1}]}})

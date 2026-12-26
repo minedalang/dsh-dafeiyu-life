@@ -9007,8 +9007,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const current=()=>local?isLocalLifeScope(tag)&&automaticSession.capture().revision===revision:
         Boolean(scope)&&tag===trustedLifeAccountTag()&&platformPracticeActive()&&scope===platformSkillLearningScope()&&revision===platformSkillLearningRevision(scope)
       if(!current())return null
-      const offer=localSkillLearning.offerStudyStart(scope)
-      return offer&&{empty:offer.empty,full:offer.full,overview:offer.overview,save:(draft,live)=>offer.save(draft,()=>current()&&live())}
+      const offer=localSkillLearning.offerStudyStart(scope,{platform:!local})
+      return offer&&{empty:offer.empty,full:offer.full,overview:offer.overview,domains:offer.domains,save:(draft,live)=>offer.save(draft,()=>current()&&live())}
     },
     studyAvailable:scope=>localSkillLearning.studyEnabled(isLocalLifeScope(scope)?scope:
       scope&&scope===trustedLifeAccountTag()&&platformPracticeActive()?platformSkillLearningScope():''),
