@@ -61,6 +61,18 @@ class TestHostOwnedVision(unittest.TestCase):
             {'mimeType': 'image/jpeg', 'data': base64.b64encode(b'\xff\xd8fixture').decode('ascii')}]}])
         self.assertFalse(hasattr(v, '_run_host_owned_vision_cli'))
 
+    def test_host_failure_only_transports_known_categories(self):
+        self.httpd.status = 503
+        self.httpd.result = {'ok': False, 'protocol': 'attachment-ref', 'code': 'vision-dsh-attachment', 'message': 'private'}
+        with self.assertRaises(v.HostVisionFailure) as failure:
+            self.infer()
+        self.assertEqual(failure.exception.code, 'vision-dsh-attachment')
+        self.assertEqual(failure.exception.protocol, 'attachment-ref')
+        self.assertNotIn('private', str(failure.exception))
+        self.httpd.result['code'] = 'private'
+        with self.assertRaises(HTTPError):
+            self.infer()
+
     def test_missing_bearer_rejected_without_connection(self):
         for token in ('', 'not-a-capability'):
             with self.assertRaisesRegex(ValueError, 'host vision unavailable'):

@@ -8,6 +8,21 @@ import os
 import re
 
 
+HOST_VISION_FAILURES = (
+    'vision-dsh-route-unavailable', 'vision-dsh-host-unavailable', 'vision-dsh-admission',
+    'vision-dsh-attachment', 'vision-dsh-image-input', 'vision-dsh-effort',
+    'vision-dsh-empty', 'vision-dsh-truncated', 'vision-dsh-rate-limited',
+    'vision-dsh-authentication', 'vision-dsh-invalid-request', 'vision-dsh-upstream-gateway',
+    'vision-dsh-timeout', 'vision-dsh-network', 'vision-dsh-unclassified'
+)
+
+
+class HostVisionFailure(Exception):
+    def __init__(self, code, protocol):
+        self.code = code
+        self.protocol = protocol
+
+
 def _verified_adaptive_fallback(proof):
     """Only accept the real frame tool's bounded failure reason, never invent one."""
     item=proof.get('adaptive_fallback') if isinstance(proof,dict) else None
@@ -298,12 +313,15 @@ def describe_with_host(bvid, home, *, sample, infer, perception_source, view_dep
             frame_budget_limit=frame_budget_limit, debug_capture=debug_capture, manual_debug=manual_debug,
             retain_diagnostic_raw=retain_diagnostic_raw, origin='dsh-host-independent-unverified')
     except VideoVisionPaused:return video_vision_paused_result()
+    except HostVisionFailure as failure:
+        return {'ok':False,'bvid':bvid,'status':'subagent_error','errorCode':failure.code,
+                'error':failure.code+' / '+failure.protocol}
     except Exception:return {'ok':False,'bvid':bvid,'status':'subagent_error','error':'宿主视觉模型未取得有效观察回执'}
 
 
 def infer_via_host(prompt, images):
     """Private worker transport, not an MCP argument or arbitrary model route."""
-    import urllib.request
+    import urllib.request, urllib.error
     port=os.environ.get('BILI_HOST_VISION_PORT','')
     token=os.environ.get('BILI_HOST_VISION_TOKEN','')
     if not port.isdecimal() or not 0<int(port)<65536 or not re.fullmatch(r'[a-f0-9]{64}',token):
@@ -313,8 +331,18 @@ def infer_via_host(prompt, images):
     packet={'prompt':prompt,'images':[{'mimeType':'image/jpeg','data':base64.b64encode(f['bytes']).decode('ascii')} for f in images]}
     req=urllib.request.Request('http://127.0.0.1:'+port+'/vision', data=json.dumps(packet,ensure_ascii=False).encode('utf8'),
         headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'},method='POST')
-    with urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect()).open(req,timeout=230) as response:
-        raw=response.read(128001)
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect()).open(req,timeout=230) as response:
+            raw=response.read(128001)
+    except urllib.error.HTTPError as exc:
+        with exc:
+            if exc.code == 503:
+                failure = json.loads(exc.read(512))
+                if (isinstance(failure, dict) and failure.get('ok') is False
+                        and failure.get('code') in HOST_VISION_FAILURES
+                        and failure.get('protocol') in ('inline','attachment-ref')):
+                    raise HostVisionFailure(failure['code'], failure['protocol']) from None
+        raise
     if len(raw)>128000:raise ValueError('host response too large')
     reply=json.loads(raw)
     if reply.get('ok') is not True or not isinstance(reply.get('answer'),str):raise ValueError('host model unavailable')

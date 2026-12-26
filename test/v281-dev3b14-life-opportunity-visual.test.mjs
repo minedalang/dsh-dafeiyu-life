@@ -259,6 +259,12 @@ for(const mode of ['decision-replaced','decision-stop-replaced','generation','vi
     }
     return JSON.stringify({action:'stop',stopReasonCode:'later'})},executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
  const result=await planner.tick();assert.equal(result.action,'resume_episode')
+ if(['focus-ip-failure','focus-grid-failure'].includes(mode)){
+   const end=trace.findLast(x=>x.type==='action-result'&&x.action==='focus_video')
+   assert.ok(end.actionRef&&end.parentActionRef)
+   assert.equal(end.actionRef,trace.findLast(x=>x.type==='action-start'&&x.action==='focus_video').actionRef)
+   assert.equal(end.parentActionRef,trace.findLast(x=>x.type==='model-choice'&&x.action==='focus_video').actionRef)
+ }
  assert.equal(focusReceipts.length,mode==='choice-limit'?2:['valid-focus','focus-grid-failure','different-cid','focus-solitude'].includes(mode)?1:0,mode)
  for(const [i,proof] of focusReceipts.entries()){assert.equal(proof.observationId,(i+2).toString(16).padStart(32,'0'));assert.equal(proof.operationId,proof.observationId);assert.equal(proof.source,'decoded-public-video-focus')}
  if(['decision-replaced','decision-stop-replaced'].includes(mode)){assert.equal(visualReads,0);assert.equal(settled,0);assert.equal(pauses,0);assert.equal(result.continuation.reason,'life-read-scope-changed')}

@@ -60,8 +60,9 @@ test('MCP 返回失败、返回无效内容、抛出异常，均要关闭宿主�
 
 test('管理页区分保存、图片人工认可与真实视频全链路；保存相同路由不撤销已认可结果',()=>{
   const ui=read('lib/management-console.js'),host=read('index.js')
-  assert.match(ui,/DSH 模型已保存，但还不能视为配置完成/)
-  assert.match(ui,/图片验收不等于视频链路通过/)
+  assert.match(ui,/请测试当前模型并核对回答/)
+  assert.doesNotMatch(ui,/人工识图已认可；还需|再运行视频全链路 Debug/)
+  assert.match(ui,/图片识别已认可，视频感知未开启/)
   assert.match(host,/const scopedDshVision=toolName==='bili_preview_vision'/)
   assert.match(host,/callPluginScopedDshVision\(args,opts\)/)
   assert.match(host,/callScopedHostVision\(\{llm:native,selection:selected,custom:route,command:runtime.path/)
@@ -237,5 +238,54 @@ test('真实宿主视觉调用失败保留原采样回执及宿主运行阶段�
  const llm={async *stream(){calls++;throw Error('fixture-secret-provider')}}
  const r=await callScopedHostVision({llm,custom:{provider:'p',model:'m'},command:'python',script:'mcp_server.py',home:'.',isCurrent:()=>true,
   makeClient:config=>({call:async()=>{const res=await fetch('http://127.0.0.1:'+config.env.BILI_HOST_VISION_PORT+'/vision',{method:'POST',headers:{authorization:'Bearer '+config.env.BILI_HOST_VISION_TOKEN},body:JSON.stringify({prompt:'fixture',images:[{mimeType:'image/jpeg',data:Buffer.from([255,216,255,217]).toString('base64')}]})});assert.equal(res.status,503);assert.doesNotMatch(await res.text(),/fixture-secret/);return {ok:false,status:'vision_incomplete',visionBoardReceipts:[{status:'failed'}]}},stopAndWait:async()=>closed++})})
- assert.equal(calls,1);assert.equal(closed,1);assert.equal(r.status,'vision_incomplete');assert.deepEqual(r.readDiagnostic,{code:'vision-dsh-host-unavailable',stage:'runtime'});assert.equal(r.visionBoardReceipts.length,1);assert.doesNotMatch(JSON.stringify(r),/fixture-secret/)
+ assert.equal(calls,1);assert.equal(closed,1);assert.equal(r.status,'vision_incomplete');assert.deepEqual(r.readDiagnostic,{code:'vision-dsh-unclassified',stage:'runtime'});assert.equal(r.visionBoardReceipts.length,1);assert.doesNotMatch(JSON.stringify(r),/fixture-secret/)
+})
+
+test('宿主视频按原顺序使用附件，准备失败、撤权和上游异常均不二次提交',async()=>{
+ const {callScopedHostVision}=await import('../lib/scoped-host-vision-read.mjs')
+ const {videoObservationOutcome,explainVideoVisionFailure}=await import('../lib/video-visual-failure.mjs')
+ const {LifeResourceAdmissionError}=await import('../lib/life-resource-scheduler.mjs')
+ const images=[1,2].map(n=>({mimeType:'image/jpeg',data:Buffer.from([255,216,n,255,217]).toString('base64')}))
+ for(const mode of ['ok','attachment','authentication','rate-limited','timeout','empty','truncated','revoked','image-input','admission']){
+   let current=true,calls=0,wire
+   const saved=[]
+   const attachmentStore={async saveImage({data,mediaType}){
+     saved.push(data[2])
+     if(mode==='revoked')current=false
+     if(mode==='attachment'&&saved.length===2)throw Error('private-provider')
+     return {ref:{attachmentId:'fixture-'+data[2],mediaType}}
+   }}
+   const llm={async *stream(req){
+     calls++
+     assert.deepEqual(req.tools,[])
+     assert.deepEqual(req.messages[0].content.slice(1),[1,2].map(id=>({type:'image',attachment:{attachmentId:'fixture-'+id,mediaType:'image/jpeg'}})))
+     if(mode==='timeout')throw Object.assign(Error('private-provider'),{code:'TIMEOUT'})
+     if(['authentication','rate-limited'].includes(mode)){
+       yield {type:'finish',reason:{kind:'error',failure:{status:mode==='authentication'?401:429,message:'private-provider'}}}
+       return
+     }
+     if(mode!=='empty')yield {type:'text-delta',text:'observed'}
+     yield {type:'finish',reason:{kind:mode==='truncated'?'max-tokens':'stop'}}
+   }}
+   if(mode==='image-input')llm.listModels=async()=>[{id:'m',inputModalities:['text']}]
+   const run=()=>callScopedHostVision({llm,custom:{provider:'p',model:'m'},attachmentStore,isCurrent:()=>current,
+     ...(mode==='admission'?{invoke:()=>{throw new LifeResourceAdmissionError('life-resource-wait-timeout')}}:{}),
+     makeClient:({env})=>({async call(){
+       const r=await fetch('http://127.0.0.1:'+env.BILI_HOST_VISION_PORT+'/vision',{method:'POST',headers:{authorization:'Bearer '+env.BILI_HOST_VISION_TOKEN},body:JSON.stringify({prompt:'probe',images})})
+       wire=await r.json()
+       return {ok:r.ok,status:r.ok?'analyzed':'subagent_error'}
+     }})})
+   if(mode==='revoked'){await assert.rejects(run(),e=>e.code==='vision-scope-changed');assert.deepEqual(saved,[1]);assert.equal(calls,0);continue}
+   const result=await run()
+   assert.equal(calls,['image-input','admission','attachment'].includes(mode)?0:1,mode)
+   assert.deepEqual(saved,['image-input','admission'].includes(mode)?[]:[1,2],mode)
+   if(mode==='ok'){assert.deepEqual(wire,{ok:true,answer:'observed'});assert.equal(result.readDiagnostic,undefined);continue}
+   const code='vision-dsh-'+mode
+   assert.deepEqual(wire,{ok:false,code,protocol:'attachment-ref'})
+   assert.equal(videoObservationOutcome(result).code,code)
+   assert.equal(explainVideoVisionFailure(result).code,code)
+   assert.doesNotMatch(JSON.stringify(result),/private-provider|fixture-|observed/)
+ }
+ const index=read('index.js')
+ assert.match(index,/callScopedHostVision\(\{llm:native,[^]*?attachmentStore:hostAttachmentStore\(ctx\),\s*env:visionEnv/)
 })

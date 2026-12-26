@@ -655,7 +655,7 @@ flowchart TB
     episodeContinuation["Life 续行保留七种感受｜可休息、转向其他活动、反思或按原权限使用公开来源形成草稿｜observe_video 全局概览后才可 focus_video，原资源预算不变"]
     episodeVisualFirst["Life 已选择首次全局：Python 资源受限扫描 videoshot · 主人档位最多12/24/48帧分镜"]
     episodeVisualModel["视觉模型首次概览：最多8条真实采样时间的语义待核实建议；不声称完整观看"]
-    hostScopedVision["宿主单次远程视觉：原 Python 采样→受限本机通道→宿主无工具推理→原分镜校验"]
+    hostScopedVision["宿主单次远程视觉：采样→受限通道→附件引用或内联→无工具推理→分镜校验"]
     episodeVisualModel -.-> hostScopedVision
     home -.->|宿主模型可用，已选 BV 本轮临时桥| hostScopedVision
     %% @code hostScopedVision | lib/scoped-host-vision-read.mjs | export async function callScopedHostVision
@@ -1759,7 +1759,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceLocal["自由思考可留首记 · 私域多主体建档、三路视觉与改稿对照"]
+  practiceLocal["统一学习与创作授权 · 自选首记、多主体建档、三路视觉与改稿对照"]
   ownerStudyInput["主会话学习建议 · 文字候选及获准的本机图片"]
   ownerStudyInput --> practiceLocal
 %% @code ownerStudyInput | lib/long-term-memory.mjs | function sendStudy(args,exec,automatic=false)
@@ -3090,7 +3090,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceOffer["自选首记或独处复练 · 分主体续查和多视角核对"]
+  practiceOffer["新工作台预选取材，授权后自选首记或复练 · 分主体续查与多视角核对"]
   ownerStudyInput["主会话待核参考 · 可接受、调整、推迟或放下"]
   ownerStudyInput --> practiceOffer
 %% @code ownerStudyInput | lib/long-term-memory.mjs | function sendStudy(args,exec,automatic=false)
@@ -4593,7 +4593,7 @@ scopedWatch134 --> outbox
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceLedger["课题首记、独立角色与各主体视角证据 · 同参考两版复盘"]
+  practiceLedger["课题首记、角色与多视角证据 · 同参考复盘，远程失败分项记录"]
   ownerStudyInput["经历和课题分项回执 · 仅当前课题版本可读图"]
   ownerStudyInput --> practiceLedger
 %% @code ownerStudyInput | lib/long-term-memory.mjs | function sendStudy(args,exec,automatic=false)
@@ -5938,7 +5938,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceScope["私域立题与独处续作 · 多主体视角核对、同源复盘和新视频检验"]
+  practiceScope["统一授权后自主立题与续作 · 多主体核对、同源复盘与新视频检验"]
   ownerStudyInput["主会话交接 · 待核文字和人工确认分开"]
   ownerStudyInput --> practiceScope
 %% @code ownerStudyInput | lib/long-term-memory.mjs | function sendStudy(args,exec,automatic=false)

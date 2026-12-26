@@ -117,7 +117,7 @@ test('management route requires explicit loopback intent, same identity after bo
  assert.equal((await api(change)).status,409)
  assert.equal(w.offer(other),null)
  const post=body=>api(()=>({localLifePlansRevision:scope+'-rev',...body}))
- for(const key of ['bili','creativeTools','platformSources'])assert.equal((await post({op:'studyPermission',key,enabled:true,revision:1})).status,409)
+ for(const key of ['bili','creativeTools','platformSources','commonPlatform','restorePlatformCreativity'])assert.equal((await post({op:'studyPermission',key,enabled:true,revision:1})).status,409)
  const result=await post({op:'suggest',revision:1,title:'潮汐',goal:'画一张潮汐表'})
  assert.equal(result.status,200)
  const id=result.body.study.projects[0].id

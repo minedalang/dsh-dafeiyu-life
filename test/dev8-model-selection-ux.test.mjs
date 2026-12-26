@@ -114,7 +114,7 @@ test('更改默认模型只影响继承项，保留独立任务和思考设置',
  assert.equal(controls.effectiveModelForm('behaviorDecision').model,'sonnet');assert.equal(controls.effectiveModelForm('reflection').model,'v4-pro');
  assert.equal(controls.effectiveModelForm('memory').model,'v4-pro');assert.equal($('main-memory-model-provider').value,'');
  assert.equal($('models-vision-mode').value,'independent_native');
- assert.equal($('model-default-preview-rows').children.length,8);
+ assert.equal($('model-default-preview-rows').children.length,7);
 });
 test('后台状态按实际模型区分，历史目录不冒充验证',()=>{
  const {controls,catalog}=ui();catalog[0].synced=true;catalog[0].modelDetails=[{id:'sonnet',routeSynced:false}];
@@ -156,11 +156,11 @@ test('文字模型引导继续验证第二个 Provider 后保留待保存默认�
  assert.match(js,/\$\('models-save'\)\.click\(\)/);
  assert.match(js,/data-model-dialog-status/);
  const {$,controls}=ui();controls.renderModelDropdowns({});controls.refreshModelRouteStatus();
- assert.deepEqual($('model-default-preview-rows').children.map(row=>row.children[2].dataset.modelDialogOpen).sort(),groups.sort());
+ assert.deepEqual($('model-default-preview-rows').children.map(row=>row.children[2].dataset.modelDialogOpen).sort(),groups.filter(g=>g!=='video').sort());
  });
 
- test('视频专用模型只可新选已验证后台路线，旧失效配置仍可见且不可重选',()=>{
- const {$,controls,catalog}=ui();controls.renderModelDropdowns({videoModelProvider:'claude',videoModelId:'sonnet'});
+ test('旧宿主画面摘要只可新选已验证后台路线，旧失效配置仍可见且不可重选',()=>{
+ const {$,controls,catalog}=ui('',false);controls.renderModelDropdowns({videoModelProvider:'claude',videoModelId:'sonnet'});
  assert.deepEqual($('model-videoModelId').children.map(o=>[o.value,o.disabled]),[['',false],['haiku',false],['sonnet',true]]);
  assert.equal($('model-videoModelId').value,'sonnet');
  $('model-videoModelProvider').value='deepseek-official';$('model-videoModelProvider').trigger('change');
@@ -174,8 +174,8 @@ test('文字模型引导继续验证第二个 Provider 后保留待保存默认�
  assert.equal($('model-ready-video-badge').dataset.tone,'good');assert.match($('model-ready-video-badge').textContent,/配置已识别/);assert.equal($('model-ready-host-badge').dataset.tone,'good');assert.match($('model-ready-video-routes').children[0].children[2].textContent,/尚未测试/);
  assert.equal($('model-ready-vision-badge').dataset.tone,'off');
  $('models-default-model').value='sonnet';$('models-default-model').trigger('change');
- assert.equal($('model-ready-video-badge').dataset.tone,'good');assert.match($('model-ready-note').textContent,/未保存/);assert.match($('model-ready-note').textContent,/真实调用 AI 模型，可能产生费用/);
- const part=html.slice(html.indexOf('id="model-readiness-overview"'),html.indexOf('id="wizard-default-model-panel"'));assert.equal((part.match(/<button/g)||[]).length,1);assert.match(part,/id="model-ready-test-all"/);assert.doesNotMatch(part,/data-model-dialog-open|data-open-tab/);
+ assert.equal($('model-ready-video-badge').dataset.tone,'good');assert.match($('model-ready-note').textContent,/未保存/);assert.match($('model-ready-note').textContent,/手动测试可能计费/);
+ const part=html.slice(html.indexOf('id="model-readiness-overview"'),html.indexOf('id="wizard-default-model-panel"'));assert.equal((part.match(/<button/g)||[]).length,2);assert.match(part,/id="model-ready-test-all"/);assert.match(part,/data-model-dialog-open="video" id="video-summary-edit"/);assert.doesNotMatch(part,/视频 Agent|data-open-tab/);
  });
 
  test('保存默认档位时核验实际宿主默认与视频路线，未验证则拒绝，不影响无关保存',()=>{

@@ -15,12 +15,12 @@ test('真实视频 Agent 单轮入口移至诊断页，旧开发者折叠仍已�
   assert.doesNotMatch(html,/life-agent-expert-settings|life-developer-diagnostics|life-transition-checklist/)
   assert.equal((html.match(/id="life-real-acceptance"/g)||[]).length,1)
   assert.equal((html.match(/id="life-video-agent-test-run"/g)||[]).length,1)
-  assert.match(html,/视频 Agent 运行证据/)
+  assert.match(html,/视频探索运行证据/)
   assert.match(html,/不会强迫选片、发表评论或点赞/)
 })
 
 test('按钮仍要求站内二次确认并调用原单轮真实视频 Agent 接口',()=>{
-  assert.match(ui,/手动启动一轮真实视频 Agent？/)
+  assert.match(ui,/手动启动一轮真实视频探索？/)
   assert.match(ui,/START_ONE_REAL_VIDEO_AGENT_ROUND/)
   assert.match(ui,/request\('\/life-agent\/video-agent-test-run'/)
   assert.match(source,/path==='\/api\/bili-duty\/life-agent\/video-agent-test-run'/)

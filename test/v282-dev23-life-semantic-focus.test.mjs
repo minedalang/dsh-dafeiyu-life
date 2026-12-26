@@ -94,7 +94,7 @@ test('vision costs warnings are directly near switch and in user-facing README',
   const readme=readFileSync(new URL('../README.md',import.meta.url),'utf8')
   const pos=ui.indexOf('id="models-vision-enabled"')
   assert.ok(pos>0)
-  assert.match(ui.slice(pos-950,pos),/vision-cost-warning[\s\S]*gpt-luna-6[\s\S]*Ollama[\s\S]*DeepSeek/)
+  assert.match(ui.slice(pos-950,pos),/远程识图可能在 DSH 附件库保留分镜[\s\S]*vision-cost-warning[\s\S]*多次传图，远程调用可能计费[\s\S]*支持图片/)
   assert.match(readme,/按需开启视频视觉[\s\S]*内置视觉（推荐）[\s\S]*Ollama 本地视觉[\s\S]*远程视觉[\s\S]*不想配置视频视觉也可以使用/);
   assert.match(readme,/采样不等于看完整段视频，模型识图也可能出错；云端模型可能产生费用/);
 })

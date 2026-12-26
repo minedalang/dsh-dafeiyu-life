@@ -648,7 +648,7 @@ flowchart TB
     episodeContinuation["Life 续行保留七种感受｜可休息、转向其他活动、反思或按原权限使用公开来源形成草稿｜observe_video 全局概览后才可 focus_video，原资源预算不变"]
     episodeVisualFirst["Life 已选择首次全局：Python 资源受限扫描 videoshot · 主人档位最多12/24/48帧分镜"]
     episodeVisualModel["视觉模型首次概览：最多8条真实采样时间的语义待核实建议；不声称完整观看"]
-    hostScopedVision["宿主单次远程视觉：原 Python 采样→受限本机通道→宿主无工具推理→原分镜校验"]
+    hostScopedVision["宿主单次远程视觉：采样→受限通道→附件引用或内联→无工具推理→分镜校验"]
     episodeVisualModel -.-> hostScopedVision
     home -.->|宿主模型可用，已选 BV 本轮临时桥| hostScopedVision
     %% @code hostScopedVision | lib/scoped-host-vision-read.mjs | export async function callScopedHostVision
@@ -1752,7 +1752,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceLocal["自由思考可留首记 · 私域多主体建档、三路视觉与改稿对照"]
+  practiceLocal["统一学习与创作授权 · 自选首记、多主体建档、三路视觉与改稿对照"]
   ownerStudyInput["主会话学习建议 · 文字候选及获准的本机图片"]
   ownerStudyInput --> practiceLocal
 %% @code ownerStudyInput | lib/long-term-memory.mjs | function sendStudy(args,exec,automatic=false)

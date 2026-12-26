@@ -4,11 +4,11 @@ import {readFileSync} from 'node:fs';
 
 const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8');
 const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8');
-const panel=(name)=>html.split(`<section id="panel-${name}" hidden>`)[1]?.split(/<section id="panel-[a-z-]+" hidden>/)[0]||'';
+const panel=(name)=>html.split(`<section id="panel-${name}"`)[1]?.split(/<section id="panel-[a-z-]+"/)[0]||'';
 
 test('dev.15 家 / 人生记忆就地设置，B站各功能归同一领域，全部配置 ID 唯一',()=>{
   for(const name of ['home','life','bili','dynamic','social','models','comments','dm'])assert.match(html,new RegExp(`data-tab="${name}"`));
-  const home=panel('home'),life=panel('life'),todos=panel('life-agent');
+  const home=panel('home'),life=panel('life'),todos=panel('plans'),activity=panel('life-agent');
   assert.ok(!html.includes('id="panel-settings"'),'no separate plugin settings page');
   for(const id of ['main-session-id','main-session-save'])assert.ok(home.includes(`id="${id}"`),id);
   for(const id of ['home-overview-memory','home-overview-mood','home-overview-social'])assert.ok(!home.includes(`id="${id}"`),id);
@@ -26,7 +26,7 @@ test('dev.15 家 / 人生记忆就地设置，B站各功能归同一领域，全
   assert.match(home,/id="home-sync-settings" class="contextual-settings"/);
   assert.match(todos,/id="settings-todo"/);
   for(const id of ['main-session-history','main-memory-list'])assert.ok(life.includes(`id="${id}"`),id);
-  for(const id of ['emotion-current','life-timeline-list','owner-todo-list'])assert.ok(todos.includes(`id="${id}"`),id);
+  for(const id of ['emotion-current','life-timeline-list'])assert.ok(activity.includes(`id="${id}"`),id);
   assert.ok(todos.includes('id="owner-todo-list"'));
   assert.ok(!life.includes('id="owner-todo-list"'));
   assert.ok(!life.includes('id="emotion-current"'));
@@ -73,11 +73,16 @@ test('评论/私信提供记录、审批、规则分区；模型输入框只搬�
   assert.match(html,/data-tab="diagnostics" aria-selected="false">开发者工具/);
 });
 
-test('系统状态与日志使用原 reports 路由、状态和日志控件',()=>{
-  assert.match(html,/data-tab="reports"[^>]*>系统状态与日志<\/button>/);
-  assert.match(panel('reports'),/<h2>系统状态与日志<\/h2>/);
-  assert.match(panel('reports'),/<h2>运行日志<\/h2>/);
-  for(const id of ['plugin-refresh','report-load','report-level','report-export-full'])assert.ok(panel('reports').includes(`id="${id}"`),id);
-  assert.doesNotMatch(html,/data-tab="reports"[^>]*>系统状态<\/button>/);
-  assert.match(js,/请检查「系统状态与日志」/);
+test('系统状态与日志导出各自按需读取，控件不重复',()=>{
+  for(const [tab,title] of [['reports','系统状态'],['logs','日志导出页']]){
+    assert.match(html,new RegExp('data-tab="'+tab+'"[^>]*>'+title+'</button>'))
+    assert.ok(panel(tab).includes('<h2>'+title+'</h2>'))
+  }
+  assert.ok(panel('reports').includes('id="plugin-refresh"'))
+  for(const id of ['report-load','report-level','report-export-full']){
+    assert.ok(panel('logs').includes(`id="${id}"`),id)
+    assert.ok(!panel('reports').includes(`id="${id}"`),id)
+  }
+  assert.match(js,/reports:\(\)=>refreshPluginStatus\(\),logs:loadReport/)
+  assert.match(js,/请检查「系统状态」/)
 });

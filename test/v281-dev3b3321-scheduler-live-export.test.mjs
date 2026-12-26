@@ -843,3 +843,29 @@ test('attention exporter correlates bounded real trace input and receipts withou
  assert.equal(data.lifeTriggerObservations.automatic.validChoices,undefined,'legacy trigger counters remain prefix-only')
  assert.doesNotMatch(JSON.stringify(data),new RegExp('PRIVATE_|'+[...aliases,actionRef,wrong,retainedRef].join('|')))
 })
+
+test('Life 分镜按父选择与各窗口回执统计，无旧轮次也可定位；缺少或错配编号不补造成功',async t=>{
+ for(const broken of [false,true]){
+  const {read}=await helper(t,'',{excludePrivate:true,prepare:({duty})=>{
+   const dir=join(duty,'life-decision-traces','a'.repeat(16));mkdirSync(dir,{recursive:true})
+   const parent='b'.repeat(16),action='focus_video'
+   const steps=[{type:'model-choice',action,code:'valid',actionRef:parent}]
+   for(const k of ['c','d']){
+     const actionRef=k.repeat(16)
+     steps.push({type:'action-start',action,actionRef},{type:'action-result',action,actionRef,parentActionRef:broken?'f'.repeat(16):parent,result:k==='c'?'focused-visual-read-verified':'focus-evidence-unverified'})
+   }
+   writeFileSync(join(dir,'one.json'),JSON.stringify({steps}))
+   writeFileSync(join(duty,'vision-production-last.json'),JSON.stringify({version:1,at:Date.now(),ok:false,mode:'independent_dsh',status:'subagent_error',errorCode:'vision-dsh-attachment',error:'SECRET'}))
+  }})
+  const d=read('diagnostic-coverage.json'),v=d.perQuestion.lifeVideoObservation
+  assert.equal(v.legacyRoundsAvailable,false)
+  assert.equal(v.hasLinkedExecution,!broken)
+  assert.equal(v.byTraceEvent.receipts??0,broken?0:2)
+  assert.equal(v.byTraceEvent.verifiedReads??0,broken?0:1)
+  assert.equal(v.byTraceEvent.unverifiedReads??0,broken?0:1)
+  assert.equal(d.missingOrUnobservable.includes('life-video-receipt-unconfirmed'),broken)
+  assert.equal(d.missingOrUnobservable.includes('video-round-history-missing'),false)
+  assert.equal(read('visual-model-last-run.json').errorCode,'vision-dsh-attachment')
+  assert.doesNotMatch(JSON.stringify([v,read('visual-model-last-run.json')]),/SECRET|bbbbbbbbbbbbbbbb/)
+ }
+})

@@ -304,7 +304,7 @@ test('production watch adapter binds the receipt to the selected BV and sends on
     reads++;assert.equal(args.bvid,bv);assert.equal(args.include_comments,false);assert.equal(args.record_session,false)
     assert.equal(options.readCurrent(),true)
     return {observationReceipt:{accountTag:account,bvid:bv,kind:'fresh',visualGalleryId:x.gallery().id}}
-   },resolvedVisionMode:()=> 'independent_dsh',hostModel:()=>({}),hostSelection:()=>route,
+   },resolvedVisionMode:()=> 'independent_dsh',ctx:{},hostAttachmentStore:()=>null,hostModel:()=>({}),hostSelection:()=>route,
    resolveVisionModelRoute:()=>route,resolveHostModelRoute:()=>route,hostSourceIdentity:()=> 'one',
    recordModelTask(){},instanceWork:{run:fn=>fn()},pauseableHostModels:{run:fn=>fn()},runHostModelText:async packet=>{
      vision++;assert.equal(packet.images[0].data,x.image().jpeg);assert.equal(packet.images[0].mimeType,'image/jpeg')
@@ -689,8 +689,8 @@ test('主会话 learning 和真实课题各有回执，图不入模型，确认�
  assert.ok(x.manage({op:'removeOwnerImage',id}).ok)
  assert.equal(existsSync(file),false);assert.equal(x.read().cognition.count,1)
 })
-test('只发 learning 的旧调用：图像联动须显式开启，附件编号不当作图，支持随后人工补图',async t=>{
- const x=setup(t),main=session(t,x,recorded);x.enable()
+test('只发 learning 的旧调用：图像联动撤权有效，附件编号不当作图，支持随后人工补图',async t=>{
+ const x=setup(t),main=session(t,x,recorded);x.enable();x.grant('sessionImages',false)
  main.insert(ask,'user',[picture]);const first=await main.remember(learning)
  assert.ok(first.ok);assert.equal(first.study.reason,'enable-session-images');assert.equal(x.read().study.projects.length,0)
  assert.ok((await main.submit()).ok,'关闭自动联动不会消费主人主动提议机会')
@@ -724,6 +724,7 @@ test('未确认经历、过期轮次、内部来源均不能带出新课题，�
 })
 test('同一消息回放不重复建题，补图权限、内容损坏和过期修订各自独立',t=>{
  const x=setup(t);x.enable()
+ x.grant('sessionImages',false)
  const args={...proposal,...reference},source={key:'a'.repeat(64),data:tiny}
  const r=x.book.fromSession(scope,args,ask,live,source)
  assert.equal(r.imageState,'disabled')

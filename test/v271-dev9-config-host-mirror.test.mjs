@@ -46,7 +46,7 @@ test('宿主完全不可写：本地文件和运行配置回读一致，原生�
   assert.match(response.data.host.error,/没有可写/)
   const after=(await app.call('GET','config')).data.config
   assert.equal(after.mainSessionMemoryEnabled,true)
-  assert.equal(after.mainSessionMemoryHalfLifeDays,45)
+  assert.equal(after.mainSessionMemoryHalfLifeDays,30)
   assert.equal(after.mainSessionReflectionAuto,true)
 })
 
@@ -59,7 +59,7 @@ test('宿主更新接口成功但用户层没有变化：不伪称已同步，�
   assert.match(response.data.host.error,/读回来还是旧值/)
   const after=(await app.call('GET','config')).data.config
   assert.equal(after.mainSessionMemoryEnabled,true)
-  assert.equal(after.mainSessionMemoryHalfLifeDays,45)
+  assert.equal(after.mainSessionMemoryHalfLifeDays,30)
 })
 
 test('宿主镜像更新且回读成功：本地确认和宿主确认均真实',async t=>{

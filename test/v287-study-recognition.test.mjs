@@ -249,6 +249,7 @@ test('真实工作台页面代码展示定位、局部裁剪、候选及清除�
     request:async(path,body)=>({...x.book.image(scope,body,live),localLifePlansRevision:'identity'})}
   const render=vm.runInNewContext(block+'\nrenderStudy',ctx)
   const find=(p,predicate)=>predicate(p)?p:p.children.map(el=>find(el,predicate)).find(Boolean)
+  x.grant('library',false)
   const data=x.inspect()
   render(data.study,false,x.manage,live,'identity',data.revision)
   find(root,e=>e.text==='学习设置').listeners.click()
@@ -298,7 +299,7 @@ test('生产视觉适配器三条路线共用真实局部输入准备，不把�
       if(revoke)cfg.visionEnabled=false
       return fail?null:local
     },lifeResourceScheduler:{run:async(opts,fn)=>fn(()=>{})},
-    hostModel:()=>({}),hostSelection:()=>route,resolveVisionModelRoute:()=>route,resolveHostModelRoute:()=>route,hostSourceIdentity:()=> 'one',
+    ctx:{},hostAttachmentStore:()=>null,hostModel:()=>({}),hostSelection:()=>route,resolveVisionModelRoute:()=>route,resolveHostModelRoute:()=>route,hostSourceIdentity:()=> 'one',
     recordModelTask(){count++},instanceWork:{run:fn=>fn()},pauseableHostModels:{run:fn=>fn(signal)},
     runHostModelText:async packet=>{assert.equal(packet.images[0].data,local.toString('base64'));assert.match(packet.prompt,/已.*裁剪/);return JSON.stringify(answer)},
     embeddingRuntime:{withVisionRuntime:(model,fn)=>fn({model,signal,request:async body=>{
@@ -373,7 +374,7 @@ test('多主体各自续查、切换后复核补充视角，冲突不能作相�
 
 test('主人核对同一分镜内两个主体后分别建档，原题不变，移图不串档，越权及伪造区域拒绝',async t=>{
  const x=fixture(t)
- x.grant('enabled');x.grant('platformSources')
+ x.grant('enabled');x.grant('inbox',false);x.grant('subjects',false);x.grant('internet',false);x.grant('platformSources')
  const state=x.inspect().study
  assert.ok(state.web&&state.library&&state.archive&&state.bili)
  assert.ok(!state.inbox&&!state.internet&&!state.subjects)

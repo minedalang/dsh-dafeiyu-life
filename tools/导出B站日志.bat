@@ -562,6 +562,13 @@ if isinstance(vision, dict) and vision.get('version') == 1:
                      'vision_board_deadline','vision_board_time_mismatch','vision_board_grid_mismatch',
                      'vision_board_truncated','vision_board_empty_answer','vision_board_unsegmented',
                      'vision_board_unclassified')
+    if vision.get('mode')=='independent_dsh' and vision.get('status')=='subagent_error' and vision.get('ok') is False:
+        allowed_error += (
+            'vision-dsh-route-unavailable', 'vision-dsh-host-unavailable', 'vision-dsh-admission',
+            'vision-dsh-attachment', 'vision-dsh-image-input', 'vision-dsh-effort',
+            'vision-dsh-empty', 'vision-dsh-truncated', 'vision-dsh-rate-limited',
+            'vision-dsh-authentication', 'vision-dsh-invalid-request', 'vision-dsh-upstream-gateway',
+            'vision-dsh-timeout', 'vision-dsh-network', 'vision-dsh-unclassified')
     at = number(vision.get('at'))
     if (at is not None and isinstance(vision.get('ok'), bool)
             and vision.get('status') in allowed_status
@@ -713,6 +720,53 @@ owner_notification_processed=0
 owner_gate_codes=('eligible','not-checked','unknown','integration-paused','not-authorized','quiet-hours','cooldown','idle-considered-recently','daily-limit','source-used','disabled-or-offline','no-confirmed-chat-turn','owner-not-silent-long-enough','owner-contact-notification-pending')
 recall_trace=collections.Counter()
 recall_totals=collections.Counter()
+video_evidence=collections.Counter()
+def observe_video_chain(segment):
+    # Link a valid choice to its own start and result inside a continuous trace.
+    # A technical failure is still evidence of execution, never of watching.
+    choices=set()
+    starts=set()
+    settled=set()
+    for s in segment:
+        if not isinstance(s,dict):continue
+        kind=s.get('type')
+        action=s.get('action')
+        ref=s.get('actionRef')
+        if action not in ('observe_video','focus_video'):continue
+        if kind=='action-result' and not valid_attention_ref(ref):
+            # Old failures lacked actionRef. Count them but do not guess a match.
+            video_evidence['unlinkedResults']+=1
+            if s.get('result') in ('visual-read-unverified','focus-evidence-unverified'):
+                video_evidence['unlinkedFailures']+=1
+        if valid_attention_ref(ref):
+            key=(action,ref)
+            if kind=='model-choice' and valid_choice(s):
+                choices.add(key)
+            elif kind=='action-start':
+                starts.add(key)
+            elif kind=='action-result' and key in starts:
+                starts.remove(key)
+                # A focus choice may produce multiple distinct window receipts.
+                parent=s.get('parentActionRef',ref) if action=='focus_video' else ref
+                if not valid_attention_ref(parent) or (action,parent) not in choices:
+                    video_evidence['unlinkedResults']+=1
+                    continue
+                settled.add((action,parent))
+                video_evidence['receipts']+=1
+                if s.get('result')==('focused-visual-read-verified' if action=='focus_video' else 'visual-read-verified'):
+                    video_evidence['verifiedReads']+=1
+                elif s.get('result') in ('visual-read-unverified','focus-evidence-unverified'):
+                    video_evidence['unverifiedReads']+=1
+                else:video_evidence['otherResults']+=1
+        if kind=='video-visual-attempt':
+            if s.get('attemptKind')=='reused-memory':video_evidence['memoryReuse']+=1
+            elif s.get('verification')=='unverified':video_evidence['unverifiedAttempts']+=1
+            elif s.get('verification')=='verified':video_evidence['verifiedAttempts']+=1
+
+    video_evidence['chosen']+=len(choices)
+    video_evidence['settledChoices']+=len(settled)
+    video_evidence['unmatchedStarts']+=len(starts)
+
 video_home_offered=0
 video_home_selected=0
 comment_menu_count=0
@@ -752,6 +806,8 @@ if trace_root.is_dir():
         tail_gap=d.get('continuityTailTruncated') is True or isinstance(raw_tail,list) and len(raw_tail)>96
         finished=d.get('state')=='finished'
         complete_tail=d.get('choiceEvidenceVersion')==1 and d.get('flowVersion')==1 and isinstance(raw_tail,list) and len(steps)==96 and not tail_gap
+        observe_video_chain(steps+tail if complete_tail else steps)
+        if tail and not complete_tail:observe_video_chain(tail)
         if not capped:
             attention_coverage['uncapped-traces']+=1
             observe_attention(steps,not finished)
@@ -1690,6 +1746,7 @@ source_counts={
     'dutyLog':sum((root/name).is_file() for name in ('duty.log','duty.log.1')),
     'lifeTraces':len(trace_rows),
     'lifeVideoRounds':len(rounds),
+    'lifeVisualReceipts':video_evidence['receipts'],
     'modelInvocationFiles':len(model_files),
     'modelUsageFiles':len(usage_files),
     'outboundReceiptFiles':len(list((root/'outbound-action-executions').rglob('*.json')))
@@ -1713,7 +1770,10 @@ db_health={name:{'found':len(rows),'snapshotsOk':sum(row['status']=='ok' for row
              'status':'not-found' if not rows else
                       'complete' if all(row['status']=='ok' for row in rows) else 'failed'}
            for name,rows in critical_dbs.items()}
+video_evidence['missingReceipts']=video_evidence['chosen']-video_evidence['settledChoices']
 readiness={
+ 'lifeVideoObservation':{'byTraceEvent':dict(video_evidence),'legacyRoundsAvailable':bool(rounds),
+                         'homeChoices':video_home_selected,'hasLinkedExecution':bool(video_evidence['receipts'])},
  'videoAgentNotInvoked':{'decisionEvidence':bool(trace_rows),'roundEvidence':bool(rounds),
                         'schedulerLiveStatus':live_info['captured'],
                         'canDistinguishNotChosenVsLaunchFailure':bool(trace_rows and rounds),
@@ -1730,7 +1790,8 @@ readiness={
                         'messageTextQualityNeedsAuthorizedPrivateReview':True}})}
 partial=['invalid-summary-shape-'+label for label in sorted(malformed_summary_shapes)]
 if not trace_rows:partial.append('life-decision-traces-missing')
-if not rounds:partial.append('video-round-history-missing')
+if not rounds and not video_evidence['receipts']:partial.append('video-execution-evidence-missing')
+if video_evidence['missingReceipts'] or video_evidence['unmatchedStarts'] or video_evidence['unlinkedResults']:partial.append('life-video-receipt-unconfirmed')
 if source_counts['outboundReceiptFiles']==0:partial.append('outbound-receipts-missing')
 if not exclude_private and not (owner_turns or normal_turns):partial.append('dm-conversation-state-missing')
 if not live_info['captured']:partial.append('live-scheduler-status-not-captured')
@@ -1769,12 +1830,13 @@ if full_memory:
     if not full_report['complete']:partial.append('full-memory-export-incomplete')
 if portable_summary:partial.append('portable-summary-no-raw-business-or-sqlite')
 dump('diagnostic-coverage.json',{
-    'scope':'video observation, public comment, business actions and model runtime diagnostics' if exclude_private else 'video agent launch, original main comment, natural DM/chat and progressive continuation',
+    'scope':'video observation, public comment, business actions and model runtime diagnostics' if exclude_private else 'Life video observation, original main comment, natural DM/chat and progressive continuation',
     'evidenceCounts':source_counts,'criticalDatabases':db_health,
     'perQuestion':readiness,'missingOrUnobservable':partial,
     'fullCausalCoverage':not partial,
     'notes':['This is NOT a guarantee that the software defect can be determined from one snapshot.',
       'When Life declined an action, no platform receipt should exist.',
+      'Counts cover retained trace segments. A linked result does not imply verified visual understanding.',
       'Old program versions cannot retroactively supply absent model decision-stage events.',
       'Live scheduler state requires a reachable local DSH management URL at export time; no process/timer inference from disk.',
       *(['Private-message and personal-memory files are excluded by the management export profile.'] if exclude_private else ['Raw ZIP may contain private messages and identifying fields: do not share publicly.'])]})

@@ -4604,6 +4604,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       if(!current())throw new VideoReadFailure('vision-scope-changed','宿主视觉范围已失效')
       return instanceWork.run(()=>callScopedHostVision({llm:native,selection:selected,custom:route,command:runtime.path,
         script:join(stateDir,'mcp_server.py'),home:stateDir,args,isCurrent:current,signal:opts?.signal,
+        attachmentStore:hostAttachmentStore(ctx),
         env:visionEnv({BILI_DUTY_HOME:stateDir,BILI_SHARED_READ_MINUTE_LIMIT:String(cfg.biliReadMinuteLimit),
           BILI_SHARED_READ_HOUR_LIMIT:String(cfg.biliReadHourLimit),BILI_VISION_PROMPT_B64:Buffer.from(visionObservationFocus(cfg.visionPrompt),'utf8').toString('base64'),
           BILI_VISION_FRAMES:String(cfg.visionFrames),BILI_VISION_BOARD_TILES:String(cfg.visionBoardTiles),
@@ -8980,6 +8981,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         if(!current())return null
         recordModelTask(stateDir,'vision')
         return instanceWork.run(()=>pauseableHostModels.run(signal=>runHostModelText({llm,selection,custom:route,signal,
+          attachmentStore:hostAttachmentStore(ctx),checkCurrent:()=>{if(!current())throw new VideoReadFailure('vision-scope-changed','工作台授权已变化')},
           prompt:studyVisionPrompt(input),maxChars:4096,timeoutMs:60000,
           images:input.images.map((b,i)=>({mimeType:input.review&&(i===1||i===2&&input.task==='critique'&&input.compare)?'image/png':'image/jpeg',data:b.toString('base64')}))
         })),'工作台分镜对照')
@@ -10886,7 +10888,7 @@ logger:{warn:m=>log('社交意图：'+m)}
             const rows=localWorkbench.studyHistory(scope,body,current)
             return sendJson(res,200,{ok:true,rows,localLifePlansRevision,revision:body.revision},headers)
           }
-          if(local&&(body.op==='adoptView'||body.fromSubject!==undefined||body.op==='studyPermission'&&['archive','bili','visualPractice','visualRecognition','creativeTools','platformSources'].includes(body.key)))return sendJson(res,409,{ok:false,error:'本地模式未接入 B站'},headers)
+          if(local&&(body.op==='adoptView'||body.fromSubject!==undefined||body.op==='studyPermission'&&['archive','bili','visualPractice','visualRecognition','creativeTools','platformSources','commonPlatform','restorePlatformCreativity'].includes(body.key)))return sendJson(res,409,{ok:false,error:'本地模式未接入 B站'},headers)
           const source=!local&&body?.op==='suggest'&&body.replayToken?
             studyActivity.resolve(identity,body.replayToken,trustedLifeAccountTag()):null
           const result=localWorkbench.manage(scope,body,current,source)
@@ -11853,8 +11855,8 @@ logger:{warn:m=>log('社交意图：'+m)}
       if (!/^BV[0-9A-Za-z]{10}$/.test(bv)) return sendJson(res, 400, {ok:false,error:'请输入正确的 BV 号'})
       if (!assertSecureMcp()) return sendJson(res,200,{ok:false,status:'preview_api_failed',error:'Python MCP 与当前插件版本不一致，请在运行诊断中核对并修复后重启'})
       const script = join(stateDir, 'mcp_server.py')
-      const env=visionEnv({BILI_SHARED_READ_MINUTE_LIMIT:String(cfg.biliReadMinuteLimit),BILI_SHARED_READ_HOUR_LIMIT:String(cfg.biliReadHourLimit),
-        BILI_JS_MCP_ADAPTER:'0',BILI_JS_READ_GATE_TOKEN:'',BILI_VISION_ENABLED:'0',BILI_VISION_MODE:resolvedVisionMode(),BILI_VISION_DEBUG:cfg.visionDebug?'1':'0',BILI_VISION_DIAG_ENABLED:cfg.diagVisionEnabled?'1':'0',
+      const env=visionEnv({BILI_VISION_ENABLED:'0',BILI_SHARED_READ_MINUTE_LIMIT:String(cfg.biliReadMinuteLimit),BILI_SHARED_READ_HOUR_LIMIT:String(cfg.biliReadHourLimit),
+        BILI_JS_MCP_ADAPTER:'0',BILI_JS_READ_GATE_TOKEN:'',BILI_VISION_MODE:resolvedVisionMode(),BILI_VISION_DEBUG:cfg.visionDebug?'1':'0',BILI_VISION_DIAG_ENABLED:cfg.diagVisionEnabled?'1':'0',
         BILI_VISION_PROVIDER:resolvedVisionMode()==='independent_local'?'ollama':cfg.visionModelProvider,BILI_VISION_MODEL:resolvedVisionMode()==='independent_local'?(getLocalVisionModel(cfg.visionLocalModel)?.ollama||''):cfg.visionModelId,
         BILI_VISION_FRAMES:String(cfg.visionFrames),BILI_VISION_BOARD_TILES:String(cfg.visionBoardTiles),BILI_VISION_LOCAL_THINKING:String(cfg.visionLocalThinking),BILI_FFMPEG_PATH:cfg.ffmpegPath||'',BILI_ASR_MODEL_PATH:cfg.asrModelPath||'',BILI_DUTY_HOME:stateDir})
       const result = await new Promise(resolve=>{

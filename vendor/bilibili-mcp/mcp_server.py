@@ -1800,6 +1800,9 @@ def _record_production_vision_attempt(result, mode, model, debug=False):
                          'vision_board_empty_answer', 'vision_board_unsegmented',
                          'vision_board_unclassified', 'vision_cache_permission_denied',
                          'vision_cache_disk_full', 'vision_cache_write_failed')
+        if mode == 'independent_dsh' and status == 'subagent_error':
+            from vision_dsh import HOST_VISION_FAILURES
+            allowed_codes += HOST_VISION_FAILURES
         reason = result.get('cacheErrorCode') or result.get('errorCode')
         if reason not in allowed_codes:
             for board in result.get('visionBoardReceipts', []) if isinstance(result.get('visionBoardReceipts'), list) else []:

@@ -16,7 +16,7 @@ test('生活页不再让用户选择旧档位，历史选项只按已保存值�
  assert.match(js,/paceSelect\.value=savedPace/)
  assert.match(html,/id="life-legacy-pace-note"/)
 })
-test('记忆方案使用同一后端八项预设，选择只填写草稿，不写生活配置',async()=>{
+test('记忆方案使用同一后端九项预设，选择只填写草稿，不写生活配置',async()=>{
  const {QUICK_MEMORY_PROFILES}=await import('../lib/quick-setup-options.mjs');const {runInNewContext}=await import('node:vm')
  const fields=new Map(),el=id=>{if(!fields.has(id))fields.set(id,{id,value:'',addEventListener(n,f){this[n]=f}});return fields.get(id)}
  const reflection=Object.fromEntries(Object.keys(QUICK_MEMORY_PROFILES.balanced).filter(k=>k.includes('Reflection')).map(k=>[k,k])),recall=Object.fromEntries(Object.keys(QUICK_MEMORY_PROFILES.balanced).filter(k=>!k.includes('Reflection')).map(k=>[k,k]))
@@ -25,7 +25,7 @@ test('记忆方案使用同一后端八项预设，选择只填写草稿，不�
  const start=js.indexOf('  let organicProfiles='),end=js.indexOf("  $('life-v2-preview-btn')",start)
  const init=runInNewContext(js.slice(start,end)+'\nprofiles=>{organicProfiles=profiles;describeOrganicParameters()}',context);init(QUICK_MEMORY_PROFILES)
  for(const name of ['gentle','balanced','curious']){radios.find(r=>r.value===name).change();assert.equal(chosen,name);for(const [k,v] of Object.entries(QUICK_MEMORY_PROFILES[name]))assert.equal(Number(el(k).value),v)}
- const key='mainSessionMemoryHalfLifeDays';el(key).value='47';el(key).input();assert.equal(chosen,'custom');assert.equal(changed,24)
+ const key='mainSessionMemoryHalfLifeDays';el(key).value='47';el(key).input();assert.equal(chosen,'custom');assert.equal(changed,27)
  assert.doesNotMatch(js.slice(start,end),/request\(|proposedLifeSettings|lifePace/);assert.doesNotMatch(html,/id="life-organic-apply"/)
 })
 test('管理中心全部为站内样式确认和输入，不使用系统原生对话框',()=>{
