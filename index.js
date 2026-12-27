@@ -4247,7 +4247,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   let lastUpdateSource = 'github'
   let ghUpdateCache = null
   const pluginUpgrade=createPluginUpgrade({home:dirname(bootRoot),pluginDir,stateDir,current:loadedPluginVersion,
-    launch:()=>resolveDsh(),logDiagnostic:receipt=>log('插件升级诊断：'+JSON.stringify(receipt))})
+    launch:()=>resolveDsh(),dshm,logDiagnostic:receipt=>log('插件升级诊断：'+JSON.stringify(receipt))})
   instanceShutdown.register('plugin-upgrade',()=>pluginUpgrade.closeAndWait())
 
   /**
@@ -14662,7 +14662,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       const target=source==='npm'?updateCache?.latest:ghUpdateCache?.latest
       if(requested?.expectedLatest&&requested.expectedLatest!==target)
         return sendJson(res,409,{ok:false,error:'版本信息已变化，请重新检查更新'})
-      return sendJson(res,200,pluginUpgrade.start({source,target}))
+      return sendJson(res,200,pluginUpgrade.start({source,target,confirmedTarget:requested?.confirmedTarget}))
     }
 
     // 「检查更新」：⚠️ 只在用户点按钮时才联网（不偷偷发请求 ✓），结果缓存一天 ✓

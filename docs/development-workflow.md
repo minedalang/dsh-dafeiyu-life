@@ -23,7 +23,7 @@ PR 的原生全量 Node/Python、治理、架构、打包、自检和失败摘�
 
 ## 本地开发版安装与版本通道
 
-关闭 DSH 和托盘，先备份运行资料。仓库根目录首选在已能运行 dsh 的 PowerShell 中执行 `.\UPDATE_LOCAL_DSH.ps1 -Profile desktop`，或使用 `.\UPDATE_LOCAL_DSH.cmd -Profile desktop`。后者默认不加载配置；仅存于当前会话的函数/别名不会传给 CMD 子进程。支持指定 `-DshCliPath`（本机可信的 CLI 文件）、首参 `-UseShellProfile`（加载 Windows PowerShell 配置）与 `-PackOnly`。核验失败保留 TGZ，禁止自动卸载或修改供应链策略。设置页只允许当前通道递增更新；跨通道应按停机指南手动确认兼容性，不承诺降级。
+关闭 DSH 和托盘，先备份运行资料。仓库根目录首选在已能运行 dsh 的 PowerShell 中执行 `.\UPDATE_LOCAL_DSH.ps1 -Profile desktop`，或使用 `.\UPDATE_LOCAL_DSH.cmd -Profile desktop`。后者默认不加载配置；仅存于当前会话的函数/别名不会传给 CMD 子进程。支持指定 `-DshCliPath`（本机可信的 CLI 文件）、首参 `-UseShellProfile`（加载 Windows PowerShell 配置）与 `-PackOnly`。核验失败保留 TGZ，禁止自动卸载或修改供应链策略。设置页允许当前通道递增更新，以及同一三段版本的 dev → 正式版（必须备份提示、二次确认准确目标版本）。其他跨通道仍按停机指南手动确认兼容性，不承诺降级。鸿蒙正式版更新复用 DSHM 宿主安装队列与 npm 精确版本；不启动桌面 CLI，不覆盖资料目录。
 
 ## 新开发周期（只做一次）
 

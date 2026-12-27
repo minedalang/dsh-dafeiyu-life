@@ -6,7 +6,7 @@
 
 **最近正式版：2.8.7**　·　**目标正式版：2.8.8（开发中，尚未发行签认）**
 
-2.8.7 正式版为主会话情绪导致业务备份失败的[热修复](https://github.com/minedalang/dsh-dafeiyu-life/releases/tag/v2.8.7)。以下新功能属于 2.8.8 开发目标，开发版与正式版不可直接一键互换。
+2.8.7 正式版为主会话情绪导致业务备份失败的[热修复](https://github.com/minedalang/dsh-dafeiyu-life/releases/tag/v2.8.7)。以下新功能属于 2.8.8 开发目标，自 2.8.8-dev.7 起，仅允许同系列开发版经备份提示及二次确认向正式版升级；禁止直接降级或任意跨通道互换。
 
 [![npm 版本](https://img.shields.io/npm/v/dsh-dafeiyu-life?label=npm)](https://www.npmjs.com/package/dsh-dafeiyu-life) [![npm 月下载](https://img.shields.io/npm/dm/dsh-dafeiyu-life)](https://www.npmjs.com/package/dsh-dafeiyu-life) [![npm 年下载](https://img.shields.io/npm/dy/dsh-dafeiyu-life)](https://www.npmjs.com/package/dsh-dafeiyu-life)
 

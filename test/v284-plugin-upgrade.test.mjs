@@ -133,10 +133,10 @@ test('real authenticated update route retires the old receipt only after a succe
  if(suffix){
   remote=current.split('-')[0];
   const blocked=(await call('update?source=npm&refresh=1')).data;
-  assert.equal(blocked.ok,true);assert.equal(blocked.latest,remote);assert.equal(blocked.hasNew,false);assert.equal(blocked.blockedReason,'channel-mismatch');
+  assert.equal(blocked.ok,true);assert.equal(blocked.latest,remote);assert.equal(blocked.hasNew,suffix==='dev');assert.equal(blocked.blockedReason,suffix==='dev'?'':'channel-mismatch');if(suffix==='dev')assert.equal(blocked.requiresConfirmation,true);
   assert.equal((await call('upgrade')).data.phase,'failed','cross-channel observation cannot hide same-channel failure');
   const denied=(await call('upgrade','http://127.0.0.1:8011',{source:'npm',expectedLatest:remote})).data;
-  assert.equal(denied.ok,false);assert.equal(denied.reason,'channel-mismatch');
+  assert.equal(denied.ok,false);assert.equal(denied.reason,suffix==='dev'?'confirmation-required':'channel-mismatch');
   assert.equal(JSON.parse(readFileSync(receiptFile,'utf8')).target,candidate);
  }
  remote=candidate;assert.equal((await call('update?source=npm&refresh=1')).data.hasNew,true);assert.equal((await call('upgrade')).data.phase,'failed')
@@ -222,7 +222,7 @@ test('spawn error cannot become success on close, and an incomplete diagnostic w
 
 test('same channel version ordering and eligible source choice are independent of SemVer cross-channel precedence',()=>{
  for(const [current,target,hasNew,reason] of [
-  ['2.8.7-dev.35','2.8.7',false,'channel-mismatch'],
+  ['2.8.7-dev.35','2.8.6',false,'channel-mismatch'],
   ['2.8.8-dev.1','9.0.0',false,'channel-mismatch'],
   ['2.8.7','2.8.8-dev.1',false,'channel-mismatch'],
   ['2.8.8-rc.1','2.8.8',false,'channel-mismatch'],
@@ -234,6 +234,7 @@ test('same channel version ordering and eligible source choice are independent o
   ['2.8.8-dev.1','2.8.8-dev.1',false,''],
   ['2.8.8-dev.1','2.8.8-custom.1',false,'invalid-version'],
  ])assert.deepEqual(evaluatePluginUpdate(current,target),{hasNew,blockedReason:reason});
+ assert.deepEqual(evaluatePluginUpdate('2.8.7-dev.35','2.8.7'),{hasNew:true,blockedReason:'',requiresConfirmation:true});
  assert.deepEqual(selectPluginUpdate('2.8.7-dev.35','2.8.7','2.8.8-dev.1'),{latest:'2.8.8-dev.1',source:'github',hasNew:true,blockedReason:''});
  assert.deepEqual(selectPluginUpdate('2.8.7','2.8.8','2.8.8'),{latest:'2.8.8',source:'npm',hasNew:true,blockedReason:''});
 });
@@ -243,7 +244,7 @@ test('cross-channel and older requests cannot reach installer from either source
  f.put('desktop',current);
  const run=f.make(()=>assert.fail('must not launch'),{current});
  for(const source of ['npm','github']){
-  assert.equal(run.start({source,target:'2.8.7'}).reason,'channel-mismatch');
+  assert.equal(run.start({source,target:'2.8.6'}).reason,'channel-mismatch');
   assert.equal(run.start({source,target:'2.8.7-dev.34'}).reason,'not-newer');
   assert.equal(run.start({source,target:'2.8.8-rc.1'}).reason,'channel-mismatch');
  }
@@ -254,7 +255,7 @@ test('cross-channel and older requests cannot reach installer from either source
 });
 
 test('manual return to a development version retains and retires only the exact stale cross-channel receipt',t=>{
- const f=fixture(t),current='2.8.7-dev.35',target='2.8.7',receiptFile=join(f.stateDir,'plugin-upgrade-desktop.json');
+ const f=fixture(t),current='2.8.7-dev.35',target='2.8.6',receiptFile=join(f.stateDir,'plugin-upgrade-desktop.json');
  f.put('desktop',current);writeFileSync(receiptFile,JSON.stringify({phase:'restart-required',target,instance:'old-host',from:current,source:'npm',completed:3}));
  const run=f.make(()=>assert.fail(),{current});
  assert.equal(run.status().phase,'failed');
@@ -283,11 +284,32 @@ test('native settings query clears a stale update button on cross-channel observ
  const reader=build(async()=>({ok:true,source:'npm',latest:'2.8.7',current:'2.8.7-dev.35',hasNew:false,blockedReason:'channel-mismatch'}),x=>projection=x,x=>source=x,x=>newVer=x)
  await reader({fresh:true})
  assert.equal(projection.status,'blocked');assert.equal(newVer,'');assert.equal(source,'npm')
- const action=new Function('upgradeLocked','upgradePending','upgradeEpoch','newVer','newVerSource','npmUpdateState','setBusy','setUpgradeConnection','setUpgradeState','st','jpost',code.slice(actionStart,actionEnd)+'\nreturn onUpgrade')
- const invoke=(ver,status)=>action(false,{current:false},{current:0},ver,'npm',{status},()=>{},()=>{},()=>{},{version:'2.8.7-dev.35'},async(path,body)=>{posts++;assert.equal(path,'/upgrade');assert.equal(body.expectedLatest,ver);return {ok:true}})()
+ const action=new Function('upgradeLocked','upgradePending','upgradeEpoch','newVer','newVerSource','npmUpdateState','setBusy','setUpgradeConnection','setUpgradeState','st','jpost','setUpgradeConfirm',code.slice(actionStart,actionEnd)+'\nreturn onUpgrade')
+ const invoke=(ver,status)=>action(false,{current:false},{current:0},ver,'npm',{status},()=>{},()=>{},()=>{},{version:'2.8.7-dev.35'},async(path,body)=>{posts++;assert.equal(path,'/upgrade');assert.equal(body.expectedLatest,ver);return {ok:true}},()=>{})()
  await invoke('2.8.7','blocked')
  await invoke('2.8.8-dev.1','checking')
  assert.equal(posts,0)
  await invoke('2.8.8-dev.1','available')
  assert.equal(posts,1)
+})
+
+
+test('matching dev-to-stable needs exact second confirmation; valid approval reaches pinned installer',async t=>{
+ const f=fixture(t),current='2.8.8-dev.7',target='2.8.8';f.put('desktop',current);let starts=0;
+ const run=f.make(async(cmd,args)=>{starts++;assert.equal(args.at(-1),name+'@'+target);f.put('desktop',target);return 0},{current});
+ for(const confirmedTarget of [undefined,true,'2.8.7','2.8.9']){
+  assert.equal(run.start({source:'npm',target,confirmedTarget}).reason,'confirmation-required');assert.equal(run.status().phase,'idle')
+ }
+ assert.equal(starts,0);assert.equal(run.start({source:'npm',target,confirmedTarget:target}).phase,'installing');await run.closeAndWait()
+ assert.equal(starts,1);assert.equal(run.status().phase,'restart-required');assert.equal(f.make(()=>assert.fail(),{current:target}).status().phase,'idle')
+ for(const [from,to] of [['2.8.8','2.8.8-dev.7'],['2.8.8-dev.7','2.8.7'],['2.8.8-dev.7','2.8.9'],['2.8.8-rc.1','2.8.8']])assert.equal(evaluatePluginUpdate(from,to).hasNew,false)
+})
+test('native second confirmation does not post until exact observed target is confirmed',async()=>{
+ const code=readFileSync(new URL('../client.js',import.meta.url),'utf8'),a=code.indexOf('      const onUpgrade = async'),b=code.indexOf('      const upgradePanel=',a)
+ const make=new Function('upgradeLocked','upgradePending','upgradeEpoch','newVer','newVerSource','npmUpdateState','setBusy','setUpgradeConnection','setUpgradeState','st','jpost','setUpgradeConfirm',code.slice(a,b)+'\nreturn onUpgrade')
+ let posts=0,confirm
+ const fn=make(false,{current:false},{current:0},'2.8.8','npm',{status:'available',current:'2.8.8-dev.7',requiresConfirmation:true},()=>{},()=>{},()=>{},{version:'2.8.8-dev.7'},async(path,body)=>{posts++;assert.deepEqual(body,{source:'npm',expectedLatest:'2.8.8',confirmedTarget:'2.8.8'});return {ok:true}},v=>confirm=v)
+ await fn();assert.equal(posts,0);assert.deepEqual(confirm,{target:'2.8.8',current:'2.8.8-dev.7'})
+ await fn('2.8.7');assert.equal(posts,0);await fn(confirm.target);assert.equal(posts,1);assert.equal(confirm,null)
+ assert.match(code,/取消'\),\s*h\('button'[^\n]*前往数据备份/)
 })

@@ -734,6 +734,7 @@ window.__ModuleLoader__.load({
       const [newVer, setNewVer] = React.useState('')       // 发现的新版本号（空 = 没发现）
       const [npmUpdateState, setNpmUpdateState] = React.useState({status:'checking',latest:'',current:'',error:''})
       const [upgradeState,setUpgradeState]=React.useState(null)
+      const [upgradeConfirm,setUpgradeConfirm]=React.useState(null)
       const [upgradeConnection,setUpgradeConnection]=React.useState('')
       const upgradePending=React.useRef(false)
       const upgradeEpoch=React.useRef(0)
@@ -758,7 +759,7 @@ window.__ModuleLoader__.load({
         }
       },[upgradeState?.phase,upgradeState?.current,newVer])
       const upgradeActive=['preparing','installing','verifying'].includes(upgradeState?.phase)
-      const upgradeLocked=upgradeActive||upgradeState?.phase==='restart-required'||busy==='upgrade'||!!upgradeConnection||!upgradeState
+      const upgradeLocked=upgradeState?.reason==='dshm-result-unknown'||upgradeActive||upgradeState?.phase==='restart-required'||busy==='upgrade'||!!upgradeConnection||!upgradeState
 
       // ⚠️ 输入框必须绑"本地草稿"：页面每 5 秒轮询 /status，服务端那份会把 config 盖掉
       //    ⇒ 直接绑 cfg 的话，用户打字打到一半就被冲没了 ✗（2026-10-14 陌生人验收时抓到）
@@ -1269,13 +1270,16 @@ window.__ModuleLoader__.load({
         } catch (e) { say(String(e?.message ?? e), 'warn') }
       }
 
-      const onUpgrade = async () => {
+      const onUpgrade = async (approvedTarget) => {
         if(upgradeLocked||upgradePending.current||!newVer||npmUpdateState.status!=='available')return
+        const promotes=npmUpdateState.requiresConfirmation===true
+        if(promotes&&approvedTarget!==newVer){setUpgradeConfirm({target:newVer,current:npmUpdateState.current||st?.version||'?'});return}
+        setUpgradeConfirm(null)
         upgradePending.current=true;upgradeEpoch.current++
         setBusy('upgrade');setUpgradeConnection('')
         setUpgradeState({phase:'preparing',target:newVer,current:st?.version,completed:0})
         try {
-          const r = await jpost('/upgrade', {source:newVerSource==='npm'?'npm':'github',expectedLatest:newVer},AbortSignal.timeout(15000))
+          const r = await jpost('/upgrade', {source:newVerSource==='npm'?'npm':'github',expectedLatest:newVer,...(promotes?{confirmedTarget:newVer}:{})},AbortSignal.timeout(15000))
           if(r?.ok!==true){setUpgradeState({phase:'failed',target:newVer,error:r?.error||'后端未确认',completed:0});return}
           setUpgradeState(r)
         } catch (e) {setUpgradeState(old=>({...old,phase:'failed',error:'升级请求未获确认：'+String(e?.message||e)}));setUpgradeConnection('正在核对后端状态，请勿重复安装。')}
@@ -1287,7 +1291,7 @@ window.__ModuleLoader__.load({
         // genuine in-progress/failure receipts visible, but never invent one.
         if(!phase||phase==='idle'||phase==='applied')return null
         const heading=({preparing:'准备更新',installing:'正在安装新版本',verifying:'正在核验安装版本','restart-required':'安装已核验 · 等待重启',failed:'更新未完成',idle:'版本更新'})[phase]||'版本更新'
-        const reason=({ 'version-mismatch':'安装命令结束，但目标 Profile 的版本未达到目标；不会提示更新成功。','cli-exit':'DSH 安装命令失败，请检查 duty.log 或宿主插件管理。','release-age-policy':'DSH 的供应链发布时间策略尚不允许安装此版本。请等待允许安装的时间，或由维护者核验后通过宿主的受支持流程处理；不要关闭全局安全策略。','cli-launch-failed':'DSH 安装进程无法启动，请检查 duty.log 或使用当前宿主插件管理。','cli-unavailable':'无法安全启动 DSH CLI，请在宿主插件管理中更新。','restart-not-applied':'目标版本已安装，但本次仍加载旧版本；请完全退出 DSH（包括托盘）再启动。','interrupted':'上次升级未结算，请核对宿主插件管理后重试。','upgrade-error':'升级过程发生错误。','receipt-write-failed':'升级状态无法保存，请核对实际安装版本。'})[u.reason]
+        const reason=({ 'version-mismatch':'安装命令结束，但目标 Profile 的版本未达到目标；不会提示更新成功。','cli-exit':'DSH 安装命令失败，请检查 duty.log 或宿主插件管理。','release-age-policy':'DSH 的供应链发布时间策略尚不允许安装此版本。请等待允许安装的时间，或由维护者核验后通过宿主的受支持流程处理；不要关闭全局安全策略。','cli-launch-failed':'DSH 安装进程无法启动，请检查 duty.log 或使用当前宿主插件管理。','cli-unavailable':'无法安全启动 DSH CLI，请在宿主插件管理中更新。','restart-not-applied':'目标版本已安装，但本次仍加载旧版本；请完全退出 DSH（包括托盘）再启动。','interrupted':'上次升级未结算，请核对宿主插件管理后重试。','upgrade-error':'升级过程发生错误。','receipt-write-failed':'升级状态无法保存，请核对实际安装版本。','dshm-installer-unavailable':'鸿蒙宿主安装通道未就绪，请在 DSHM 插件页安装指定版本。','dshm-install-failed':'鸿蒙宿主报告安装失败，请核对 DSHM 插件页及宿主日志。','dshm-result-unknown':'鸿蒙宿主暂未返回安装结果，请保持应用运行并核对宿主状态，不要重复安装。'})[u.reason]
         return h('div',{'data-bd-upgrade':'',role:'status','aria-live':'polite',style:{marginTop:'10px',padding:'12px',border:'1px solid var(--dsw-alias-bg-layer-3,rgba(127,127,127,.35))',borderRadius:'10px',display:'grid',gap:'8px'}},
           h('strong',null,heading),
           h('div',{'data-bd-note':''},'当前运行：v'+(u.current||st?.version||'?')+' · 目标：v'+(u.target||newVer||'?')+(u.profile?' · Profile: '+u.profile:'')),
@@ -1296,7 +1300,7 @@ window.__ModuleLoader__.load({
           h('div',{'data-bd-note':''},phase==='restart-required'?'已安装 v'+u.installed+'。请完全退出 DSH（包括托盘）后重新启动；重启后再次核验。':upgradeActive?'请保持 DSH 运行，安装耗时取决于网络。':u.error||reason||''),
           phase==='failed'?h('div',{'data-bd-note':''},'磁盘安装版本：'+(u.installed?'v'+u.installed:'未核验')+(u.exitCode!==null&&u.exitCode!==undefined?' · 退出码：'+u.exitCode:'')):null,
           upgradeConnection?h('div',{'data-bd-msg':'','data-warn':''},upgradeConnection):null,
-          phase==='failed'&&!upgradeConnection?h('div',{'data-bd-row':''},h('button',{type:'button','data-bd-btn':'',disabled:busy==='update'||upgradeLocked,onClick:onCheckUpdate},'重新检查版本')):null)
+          phase==='failed'&&!upgradeConnection&&u.reason!=='dshm-result-unknown'?h('div',{'data-bd-row':''},h('button',{type:'button','data-bd-btn':'',disabled:busy==='update'||upgradeLocked,onClick:onCheckUpdate},'重新检查版本')):null)
       }
 
       // A permanent, diagnosable npm version status. Opening settings performs
@@ -1304,7 +1308,7 @@ window.__ModuleLoader__.load({
       const readNpmVersion = async ({fresh=false}={}) => {
         const r = await jget('/update?source=npm'+(fresh?'&refresh=1':''))
         const status=r?.ok===true&&r.source==='npm'?(r.blockedReason?'blocked':r.hasNew===true?'available':'current'):'error'
-        setNpmUpdateState({status,latest:String(r?.latest||''),current:String(r?.current||''),registry:String(r?.registry||''),blockedReason:String(r?.blockedReason||''),
+        setNpmUpdateState({status,latest:String(r?.latest||''),current:String(r?.current||''),registry:String(r?.registry||''),blockedReason:String(r?.blockedReason||''),requiresConfirmation:r?.requiresConfirmation===true,
           error:status==='error'?String(r?.error||'npm 版本查询失败'):''})
         setNewVerSource('npm');setNewVer(status==='available'?String(r.latest):'')
         return r
@@ -1314,7 +1318,7 @@ window.__ModuleLoader__.load({
         jget('/update?source=npm').then(r=>{
           if(!alive)return
           const status=r?.ok===true&&r.source==='npm'?(r.blockedReason?'blocked':r.hasNew===true?'available':'current'):'error'
-          setNpmUpdateState({status,latest:String(r?.latest||''),current:String(r?.current||''),registry:String(r?.registry||''),blockedReason:String(r?.blockedReason||''),
+          setNpmUpdateState({status,latest:String(r?.latest||''),current:String(r?.current||''),registry:String(r?.registry||''),blockedReason:String(r?.blockedReason||''),requiresConfirmation:r?.requiresConfirmation===true,
             error:status==='error'?String(r?.error||'npm 版本查询失败'):''})
           setNewVerSource('npm');setNewVer(status==='available'?String(r.latest):'')
         }).catch(e=>alive&&setNpmUpdateState({status:'error',latest:'',current:'',error:String(e?.message||e)}))
@@ -1325,12 +1329,13 @@ window.__ModuleLoader__.load({
         ?'当前运行 v'+(r.current||'?')+'，仓库 v'+(r.latest||'?')+' 属于不同发行通道。为保护记忆资料，不提供跨通道一键安装；开发版请使用本地开发包，切换通道前须停机备份并确认兼容性。'
         :'当前运行或仓库版本格式无法核验，不提供一键安装。'
       const onCheckUpdate = async () => {
+        setUpgradeConfirm(null)
         setBusy('update')
         setNpmUpdateState(old=>({...old,status:'checking'}))
         try {
           const r=await readNpmVersion({fresh:true})
           if(r?.ok===true){
-            say(r.blockedReason?updateBlockedText(r):r.hasNew===true?'npm 发现新版本 v'+r.latest+'（当前 v'+r.current+'），可点红点更新':
+            say(r.blockedReason?updateBlockedText(r):r.hasNew===true?(r.requiresConfirmation?'正式版 v'+r.latest+' 已可用，先备份，再确认升级':'npm 发现新版本 v'+r.latest+'（当前 v'+r.current+'），可点红点更新'):
               (r.registry==='registry.npmmirror.com'?'国内 npm 镜像暂未发现更高版本（可能滞后）':'npm 当前没有比 v'+r.current+' 更高的正式版本'),r.hasNew===true||r.blockedReason?'warn':'good')
           }else say('npm 查询失败：'+String(r?.error||'网络或 npm 服务不可用'),'warn')
         }catch(e){setNpmUpdateState(old=>({...old,status:'error',error:String(e?.message||e)}));say(String(e?.message||e),'warn')}
@@ -1540,12 +1545,19 @@ window.__ModuleLoader__.load({
               h('button',{type:'button','data-bd-btn':'',onClick:newVer?onUpgrade:onCheckUpdate,
                 disabled:busy==='update'||upgradeLocked,
                 title:upgradeConnection?'暂时无法确认升级状态，正在重新连接。':npmUpdateState.status==='error'?npmUpdateState.error:'优先查询 npm 官方仓库，失败时使用国内镜像；手动更新前再次确认',
-                style:{position:'relative',...(newVer?{color:'#c62828',borderColor:'#d32f2f',fontWeight:'bold'}:{})}},
-                upgradeActive||busy==='upgrade'?'正在更新…':upgradeState?.phase==='restart-required'?'等待重启 DSH':newVer?'更新至 v'+newVer:npmUpdateState.status==='checking'?'正在检查版本…':
+                style:{position:'relative',...(newVer?{color:'inherit',borderColor:'#d32f2f',fontWeight:'bold'}:{})}},
+                upgradeActive||busy==='upgrade'?'正在更新…':upgradeState?.phase==='restart-required'?'等待重启 DSH':newVer?(npmUpdateState.requiresConfirmation?'升级到正式版 v':'更新至 v')+newVer:npmUpdateState.status==='checking'?'正在检查版本…':
                   npmUpdateState.status==='error'?'更新检查失败 · 重试':'检查更新',
                 newVer&&!upgradeLocked?h('span',{title:'npm 检测到更高版本',style:{display:'inline-block',position:'absolute',right:'-5px',top:'-5px',
                   width:'11px',height:'11px',borderRadius:'50%',background:'#e53935',boxShadow:'0 0 0 2px white'}}):null),
               h('button',{type:'button','data-bd-btn':'','data-primary':'',disabled:manageOpening,onClick:()=>onOpenManage(setupTab,setupAnchor)},manageOpening?'正在打开…':'打开管理中心 ↗'))),
+          upgradeConfirm?.target===newVer&&npmUpdateState.requiresConfirmation&&!upgradeActive?h('div',{'data-bd-upgrade':'','role':'group','aria-label':'确认升级正式版',style:{padding:'12px',border:'1px solid var(--dsw-alias-bg-layer-3,rgba(127,127,127,.35))',borderRadius:'10px',display:'grid',gap:'8px'}},
+            h('strong',null,'确认升级到正式版 v'+upgradeConfirm.target),
+            h('div',{'data-bd-note':''},'当前开发版 v'+upgradeConfirm.current+'。请先暂停自主生活，在管理中心「数据备份」保存完整业务资料和独立人生记忆，并保留原资料。更新后需要重启；不支持直接降回旧开发版。'),
+            h('div',{'data-bd-row':''},
+              h('button',{type:'button','data-bd-btn':'',onClick:()=>setUpgradeConfirm(null)},'取消'),
+              h('button',{type:'button','data-bd-btn':'',onClick:()=>onOpenManage('backup')},'前往数据备份 ↗'),
+              h('button',{type:'button','data-bd-btn':'','data-primary':'',disabled:upgradeLocked,onClick:()=>onUpgrade(upgradeConfirm.target)},'已备份，确认升级'))):null,
           upgradePanel(),
           statusAuthFailure?h('div',{'data-bd-note':'',role:'status'},'设置接口认证未通过：'+statusAuthFailure+'。下方为上次读取的状态，尚未确认当前配置。'):null,
           upgradeConnection&&(!upgradeState?.phase||['idle','applied'].includes(upgradeState.phase))&&newVer?h('div',{'data-bd-note':'',role:'status'},'暂时无法确认升级状态，正在重新连接；确认后可更新。'):null,
@@ -1585,8 +1597,8 @@ window.__ModuleLoader__.load({
               h('span',null,'🎞️ 有证据的视频理解与互动'),
               h('span',null,'📖 行动日记与经历回忆'),
               h('span',null,'🛡️ 主人授权与安全边界'))),
-          h('div',{'data-bd-note':'',style:{marginTop:'6px',...(newVer?{color:'#c62828'}:{})}},
-            upgradeActive||upgradeState?.phase==='restart-required'?null:npmUpdateState.status==='available'?h('span',null,'npm 发现新版本 v'+newVer+'；点击上方按钮更新并重启 DSH。 ',h('a',{href:'https://github.com/minedalang/dsh-dafeiyu-life/releases/tag/v'+encodeURIComponent(newVer),target:'_blank',rel:'noopener noreferrer',referrerPolicy:'no-referrer'},'查看 v'+newVer+' 版本更新说明 ↗')):
+          h('div',{'data-bd-note':'',style:{marginTop:'6px',...(newVer?{color:'inherit',fontWeight:600}:{})}},
+            upgradeActive||upgradeState?.phase==='restart-required'?null:npmUpdateState.status==='available'?h('span',null,(npmUpdateState.requiresConfirmation?'同系列正式版 v'+newVer+' 已可用；先备份，再确认升级并重启 DSH。 ':'npm 发现新版本 v'+newVer+'；点击上方按钮更新并重启 DSH。 '),h('a',{href:'https://github.com/minedalang/dsh-dafeiyu-life/releases/tag/v'+encodeURIComponent(newVer),target:'_blank',rel:'noopener noreferrer',referrerPolicy:'no-referrer'},'查看 v'+newVer+' 版本更新说明 ↗')):
               npmUpdateState.status==='blocked'?updateBlockedText(npmUpdateState):
               npmUpdateState.status==='checking'?'正在查询 npm 仓库版本（不会自动更新）…':
               npmUpdateState.status==='error'?'npm 查询失败：'+npmUpdateState.error+'。请检查网络后手动重试。':
@@ -1812,7 +1824,7 @@ window.__ModuleLoader__.load({
             h('button', { 'data-bd-btn': '', onClick:()=>onOpenManage('firststart') }, '安装／修复主依赖 ↗'),
             h('button', { 'data-bd-btn': '', disabled: busy === 'check', onClick: onCheck }, '测一下'),
             h('button', { 'data-bd-btn': '', disabled: busy === 'update', onClick: onCheckUpdate }, '检查更新'),
-            newVer ? h('button', { 'data-bd-btn': '', 'data-primary': '', disabled: upgradeLocked, onClick: onUpgrade }, '一键升级到 v' + newVer) : null,
+            newVer ? h('button', { 'data-bd-btn': '', 'data-primary': '', disabled: upgradeLocked, onClick: onUpgrade }, (npmUpdateState.requiresConfirmation?'升级到正式版 v':'一键升级到 v') + newVer) : null,
             h('div', { 'data-bd-note': '' },
               !st.venvReady ? (st.installFailed ? '上次安装失败 → 到首次设置修复' : '主依赖未就绪 → 前往首次设置安装')
                 : (st.loggedIn ? '已有 B站凭据，可在管理中心重新验证' : '环境好了 → 去管理中心登录 B站'))),
