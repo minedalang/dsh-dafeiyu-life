@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os'
 import {fileURLToPath} from 'node:url'
 import {spawnSync} from 'node:child_process'
 
+const lifeFiles=['lib/management-appearance.mjs','lib/management-console.html','lib/management-console.js','lib/autonomous-planner.mjs','lib/life-study.mjs','lib/life-skill-learning.mjs','lib/life-decision-trace.mjs','lib/study-encounters.mjs']
 const psPath=fileURLToPath(new URL('../UPDATE_LOCAL_DSH.ps1',import.meta.url))
 const ps=readFileSync(psPath,'utf8'),cmd=readFileSync(new URL('../UPDATE_LOCAL_DSH.cmd',import.meta.url),'utf8')
 test('local pack launcher preserves exact profile, supported CLI forms and default no-profile semantics',()=>{
@@ -14,6 +15,8 @@ test('local pack launcher preserves exact profile, supported CLI forms and defau
  assert.match(ps,/& \$dsh plugin --profile \$Profile add \('\.\\' \+ \$fileName\)/)
  assert.match(ps,/\$global:LASTEXITCODE = \$null/)
  assert.match(ps,/Assert-InstalledPackage/)
+ for(const file of lifeFiles)assert.ok(ps.includes("'"+file+"'"))
+ assert.equal(ps.split('+ $lifeFiles)').length-1,3)
  assert.match(ps,/Get-FileHash -LiteralPath \$actualFile/)
  assert.match(ps,/if \(\$PackOnly\)/)
  assert.match(ps,/Write-ManualInstall/)
@@ -30,7 +33,7 @@ test('Windows PowerShell local TGZ fixture: current-session function, explicit s
  mkdirSync(join(source,'lib'),{recursive:true});mkdirSync(local)
  const name='dsh-dafeiyu-life',version='2.8.8-dev.1'
  writeFileSync(join(source,'package.json'),JSON.stringify({name,version,files:['index.js','client.js','cordis.patch.yml','lib']}))
- for(const file of ['index.js','client.js','cordis.patch.yml','lib/plugin-upgrade.mjs','lib/dsh-upgrade-process.mjs'])writeFileSync(join(source,file),'fixture '+file)
+ for(const file of ['index.js','client.js','cordis.patch.yml','lib/plugin-upgrade.mjs','lib/dsh-upgrade-process.mjs',...lifeFiles])writeFileSync(join(source,file),'fixture '+file)
  const fake=join(root,'fixture-dsh.ps1'),marker=join(root,'argv.txt')
  writeFileSync(fake,`$ErrorActionPreference='Stop'
 if ($args.Count -ne 5 -or ($args[0..3] -join '|') -ne 'plugin|--profile|desktop|add' -or -not (Test-Path -LiteralPath $args[4])) { throw 'wrong CLI args or package' }

@@ -112,6 +112,7 @@ import {registerMigrationMaintenance} from './lib/storage-migration-maintenance.
 import {createNotificationReceiveProtection} from './lib/notification-receive-protection.mjs'
 import {classifyPollFailure} from './lib/network-poll-backoff.mjs'
 import {feedbackLink} from './lib/feedback-form.mjs'
+import {renderAppearance,saveAppearance} from './lib/management-appearance.mjs'
 import {managementOwnerStatus,managementAuthError,explicitManagementIntent,isGoLocalEngineRuntime,isMobileLocalEngineRuntime,mobileLocalManagementMode,renderMobileManagementPage,managementPath,managementBrowserUrl,managementBrowserAuthMode,managementHostLoginAvailable,managementPublicGuideAccess,launchManagementHostLogin,managementBrowserLanding,createManagementBrowserProbes,managementIndexHandoff} from './lib/management-host-auth.mjs'
 import {storageTargetSuggestions} from './lib/storage-platform.mjs'
 import {storageArchiveInventory} from './lib/storage-archive-inventory.mjs'
@@ -9067,7 +9068,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const offer=localSkillLearning.offer(scope,{...options,platform:true,account:tag})
       if(!offer)return null
       const current=()=>platformPracticeActive()&&revision===platformSkillLearningRevision()&&automaticSession.current()
-      return {prompt:offer.prompt,current:()=>current()&&offer.current(),
+      return {prompt:offer.prompt,invitations:offer.invitations,current:()=>current()&&offer.current(),
         ...(offer.study?{study:(draft,live,plan,reserve)=>offer.study(draft,()=>live()&&current(),plan,reserve)}:{}),
         save:(draft,live,mood)=>offer.save(draft,()=>live()&&current(),{},mood)}
     },
@@ -10893,6 +10894,14 @@ logger:{warn:m=>log('社交意图：'+m)}
       (req.method==='POST'&&['/api/bili-duty/local-vision/install','/api/bili-duty/local-vision/cancel','/api/bili-duty/local-vision/verify','/api/bili-duty/local-vision/review','/api/bili-duty/local-vision/select','/api/bili-duty/local-vision/delete','/api/bili-duty/embedding/install','/api/bili-duty/embedding/cancel','/api/bili-duty/embedding/rebuild'].includes(path)))
     const localMemoryAccess=localMemoryReady()&&((req.method==='GET'&&['/api/bili-duty/main-session/memory','/api/bili-duty/main-session/memory/garden','/api/bili-duty/main-session/memory/neural'].includes(path))||(req.method==='POST'&&['/api/bili-duty/main-session/memory/recall','/api/bili-duty/main-session/memory/add','/api/bili-duty/main-session/memory/delete','/api/bili-duty/main-session/memory/consolidate','/api/bili-duty/embedding/install','/api/bili-duty/embedding/disable','/api/bili-duty/embedding/rebuild','/api/bili-duty/embedding/cancel','/api/bili-duty/embedding/delete','/api/bili-duty/embedding/import-model'].includes(path)))
     const localModelTestAccess=localMemoryReady()&&Boolean(hostModel())&&req.method==='POST'&&path==='/api/bili-duty/model-test'
+    if(req.method==='POST'&&path==='/api/bili-duty/management-appearance'){
+      const headers={'cache-control':'no-store'}
+      if(!explicitManagementIntent(req)||req.headers['x-dafeiyu-management-intent']!=='1'||
+        !['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||'')))
+        return sendJson(res,403,{ok:false,error:'仅允许本机管理中心保存外观。'},headers)
+      const saved=saveAppearance(stateDir,await readBody(req))
+      return sendJson(res,saved.ok?200:409,saved,headers)
+    }
     if(path==='/api/bili-duty/local-skill-learning'){
       const headers={'cache-control':'no-store'}
       if(!['GET','POST'].includes(req.method)||!explicitManagementIntent(req)||req.headers['x-dafeiyu-management-intent']!=='1'||
@@ -10928,7 +10937,7 @@ logger:{warn:m=>log('社交意图：'+m)}
             const rows=localSkillLearning.studyHistory(scope,body,current)
             return sendJson(res,200,{ok:true,rows,localLifePlansRevision,revision:body.revision},headers)
           }
-          if(local&&(body.op==='shareMethod'||body.op==='forgetSighting'||body.op==='adoptView'||body.fromSubject!==undefined||body.op==='studyPermission'&&['archive','bili','visualPractice','visualRecognition','creativeTools','platformSources','commonPlatform','restorePlatformCreativity'].includes(body.key)))return sendJson(res,409,{ok:false,error:'本地模式未接入 B站'},headers)
+          if(local&&(body.op==='shareMethod'||body.op==='forgetSighting'||body.op==='unlinkSighting'||body.op==='adoptView'||body.fromSubject!==undefined||body.op==='studyPermission'&&['archive','bili','visualPractice','visualRecognition','creativeTools','platformSources','commonPlatform','restorePlatformCreativity'].includes(body.key)))return sendJson(res,409,{ok:false,error:'本地模式未接入 B站'},headers)
           const source=!local&&body?.op==='suggest'&&body.replayToken?
             studyActivity.resolve(identity,body.replayToken,trustedLifeAccountTag()):null
           const result=localSkillLearning.manage(scope,body,current,source)
@@ -11013,7 +11022,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       const preview=url.searchParams.get('guidePreview')==='1'
       const page=inside&&!preview?template.replace('<div class="manage-return-bar" hidden>','<div class="manage-return-bar">'):template
       const rendered=renderMobileManagementPage(page,req)
-      const body=preview?rendered.replace('<html lang="zh-CN"','<html lang="zh-CN" data-guide-preview="1"'):rendered
+      const body=preview?rendered.replace('<html lang="zh-CN"','<html lang="zh-CN" data-guide-preview="1"'):renderAppearance(rendered,stateDir)
       res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store',
         'x-dafeiyu-management':'1','referrer-policy':'no-referrer','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'self'; connect-src "+(preview?"'none'":"'self'")+"; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})
       return res.end(body)

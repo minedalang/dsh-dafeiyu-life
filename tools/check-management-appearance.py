@@ -79,6 +79,10 @@ async def main(args):
             await button.press('Enter')
             assert await button.get_attribute('aria-pressed')=='true'
 
+        assert await find('html[data-theme=journal][data-placement=top]').count()
+        await choose('grove')
+        await choose('amber')
+        assert await page.evaluate('getComputedStyle(document.documentElement).colorScheme')=='dark'
         await choose('night')
         await choose('top')
         await page.reload()
@@ -113,7 +117,7 @@ async def main(args):
 
         tabs = await find('nav.tabs [data-tab]:not([hidden])').evaluate_all('els=>els.map(b=>b.dataset.tab)')
         assert len(tabs)>0
-        for width,theme,placement in [(1440,'journal','left'),(1280,'club','top'),(1040,'night','left'),(390,'night','left'),(390,'journal','top')]:
+        for width,theme,placement in [(1440,'journal','left'),(1280,'club','top'),(1040,'night','left'),(390,'night','left'),(390,'journal','top'),(1340,'grove','top'),(1200,'amber','left'),(390,'amber','top')]:
             await page.set_viewport_size({'width':width,'height':900})
             await choose(theme)
             await choose(placement)

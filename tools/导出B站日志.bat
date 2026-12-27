@@ -979,6 +979,12 @@ if trace_root.is_dir():
         # Include only the bounded, non-overlapping continuation receipts.
         for s in steps+tail:
             if not isinstance(s,dict):continue
+            if s.get('type')=='context-evidence' and s.get('kind')=='study-entry' and s.get('code') in ('learn','suggest','research','prepare','recall','resume','shelve'):
+                inner_evidence['study-entry/'+s['code']]+=1
+            if s.get('type')=='context-evidence' and s.get('kind') in ('study-window','study-decision','study-cognition'):
+                label=s.get('code')
+                if label in ('invitation-expanded','recognition-only','offered','not-delivered','unavailable','accept','adjust','decline','defer','interrupted','not-saved'):
+                    inner_evidence[s['kind']+'/'+label]+=1
             if s.get('type')=='context-evidence' and s.get('kind') in ('private-inner-experiences','inner-life-persistence','retained-thoughts','recognition-update','owner-expression-recall','owner-self-thoughts','owner-private-feeling','inner-private-feeling','ordinary-private-feeling','free-private-feeling','continuation-private-feeling','local-practice','thought-draft'):
                 # Only original finite diagnostic codes, never model text.
                 label=s.get('code')
@@ -1532,7 +1538,7 @@ def study_coverage():
                   sessionSuggestions=0, pendingReview=0, textReferences=0,
                   storedOwnerImages=0, missingOwnerImages=0, accepted=0, deferred=0, declined=0,
                   pendingImageRequests=0, imageIssues={}, pendingProjectCleanup=0, practiced=0, transferred=0,
-                  awaitingDecision=0, adjusted=0, latestLookup={})
+                  awaitingDecision=0, adjusted=0, latestLookup={}, withFrames=0, withRecognition=0, withSightings=0, withReview=0, withMethod=0, withWork=0)
     image_issues = {'disabled','multiple-images','unsupported-format','oversize','unsupported-or-oversize',
                     'attachment-only','attachment-changed','attachment-service-missing','attachment-unavailable',
                     'attachment-mismatch','missing-data','missing-or-invalid'}
@@ -1592,6 +1598,8 @@ def study_coverage():
                 totals[k] += int(choice == v)
             totals['awaitingDecision'] += int(choice == 'pending')
             totals['adjusted'] += int(choice == 'adjust')
+            for field,metric in [('frames','withFrames'),('recognition','withRecognition'),('sightings','withSightings'),('artifact','withWork')]:
+                totals[metric] += int(bool(row.get(field)))
             lookup = row.get('lookup')
             if isinstance(lookup, dict):
                 outcome = lookup.get('status')
@@ -1608,6 +1616,8 @@ def study_coverage():
             step = row.get('step')
             if isinstance(step, dict):
                 totals['practiced'] += 1
+                totals['withMethod'] += int(bool(step.get('method') or row.get('routine')))
+                totals['withReview'] += int(bool(step.get('review')))
                 totals['transferred'] += int(isinstance(step.get('transfer'), dict))
             pictures = [row['ownerPicture']] if row.get('ownerPicture') else []
             if pictures and isinstance(row.get('otherPictures'), list):

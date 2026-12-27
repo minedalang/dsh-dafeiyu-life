@@ -4965,3 +4965,48 @@ test('a retained concern can lead to an untried shelf, voluntary return and prac
  assert.ok((await act({note:'多留了半个字宽',next:'换一行试试'})).ok)
  assert.equal(book.offerStudyStart(scope).overview.attempts,1)
 }))
+
+for(const mode of ['accept','defer','adjust','decline','ignore','revoked','ordinary'])test('voluntary study focus, isolated invitation and live receipt: '+mode,()=>temp(async dir=>{
+ const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
+ const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),live=()=>true
+ const grant=enabled=>book.manage(scope,{op:'studyPermission',key:'enabled',enabled,revision:book.inspect(scope).revision},live)
+ assert.ok(grant(true).ok)
+ const title='听雨辨材质',goal='分辨四种落点的音色'
+ const proposed=book.fromSession(scope,{title,goal},'有空想不想学听雨辨材质？',live)
+ assert.ok(proposed.ok,JSON.stringify(proposed))
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ const prompts=[],motives=[]
+ const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
+   beginDecisionTrace:o=>trace.begin(o),getStudyStart:s=>book.offerStudyStart(s),
+   getLifeQuietOwnerExperiences:()=>({rows:[{summary:'原有私域认识'}],recognitionOffers:[{id:'prior-ref',text:'原有私域认识'}],isCurrent:live,updateRecognition:()=>assert.fail()}),
+   getLifeCognitionContext:async()=>({rows:[{summary:'待复核的听觉线索'}],isCurrent:live}),
+   getPlatformPractice:(s,o)=>book.offer(s,{...o,platform:true}),
+   invokeMotivation:async p=>{motives.push(p);return JSON.stringify({current_thought:'想听一听不同的声音',next:'deepen',study_focus:mode!=='ordinary'})}
+ },hostReply:p=>{
+   prompts.push(p)
+   if(mode==='revoked')grant(false)
+   const choice=mode==='revoked'?'accept':mode
+   const practice=prompts.length===1?{kind:'study',id:proposed.id,decision:{choice,why:'想从听觉入手',...(mode==='adjust'?{plan:'只先听两种'}:{})}}:
+    {kind:'study',id:proposed.id,note:'落在叶子上的声音更散',next:'对比瓦面',method:'相同雨量下比较音色',review:'风也会影响判断'}
+   return JSON.stringify({action:'consider_inner_life',...(['ignore','ordinary'].includes(mode)?{}:{practice}),
+    ...(mode==='accept'&&prompts.length===1?{next:'think'}:{next:'rest',restReasonCode:'not-now'})})
+ }})
+ await r.planner.tick()
+ assert.match(motives[0],/study_focus/);assert.doesNotMatch(motives[0],/听雨辨材质/)
+ assert.equal(prompts.length,mode==='accept'?2:1)
+ if(mode==='ordinary'){assert.doesNotMatch(prompts[0],/听雨辨材质/);assert.match(prompts[0],/原有私域认识/)}
+ else{
+   assert.match(prompts[0],/待考虑的课题编号/);assert.match(prompts[0],/听雨辨材质/)
+   assert.match(prompts[0],/待复核的听觉线索/);assert.doesNotMatch(prompts[0],/原有私域认识|recognition_update/)
+ }
+ const row=createLifeSkillLearning({stateDir:dir}).inspect(scope).study.projects[0]
+ const pending=['ignore','revoked','ordinary'].includes(mode)
+ assert.equal(row.decision.choice,pending?'pending':mode)
+ assert.equal(row.progress?.attempts||0,mode==='accept'?1:0)
+ assert.deepEqual(r.calls,[])
+ const steps=trace.list().runs[0].steps
+ assert.ok(steps.some(x=>x.kind==='study-window'&&x.code===(mode==='ordinary'?'recognition-only':'invitation-expanded')))
+ assert.equal(steps.some(x=>x.kind==='study-decision'&&x.code===mode),!pending)
+ assert.equal(steps.some(x=>x.kind==='study-entry'&&x.code==='learn'),mode==='accept')
+ assert.doesNotMatch(JSON.stringify(steps),/听雨辨材质|听觉入手|叶子上|听觉线索/)
+}))

@@ -723,6 +723,14 @@ test('developer opens the actual management UI preview; actual route isolates re
  try{apply({get:k=>k==='dshHomePath'?(...p)=>join(home,...p):undefined,logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:f=>f(),settings:{describe(){return []}}},{});
  const call=async(url)=>{const req=Readable.from([]);req.method='GET';req.url=url;req.headers={host:'localhost'};let status,headers,body;await handler(req,{writeHead(n,h){status=n;headers=h},end(x){body=String(x)}});return {status,headers,body}};
  const normal=await call('/api/bili-duty/manage'),preview=await call('/api/bili-duty/manage?guidePreview=1');assert.equal(normal.status,200);assert.equal(preview.status,200);assert.match(preview.headers['content-security-policy'],/connect-src 'none'/);assert.match(normal.headers['content-security-policy'],/connect-src 'self'/);assert.ok(!normal.body.includes('data-guide-preview="1"'));assert.equal(preview.body.replace(' data-guide-preview="1"',''),normal.body);
+ const req=Readable.from([Buffer.from(JSON.stringify({theme:'amber',placement:'left'}))])
+ req.method='POST';req.url='/api/bili-duty/management-appearance'
+ req.socket={remoteAddress:'127.0.0.1'};req.headers={host:'localhost','content-type':'application/json','x-dafeiyu-management-intent':'1'}
+ let result
+ await handler(req,{writeHead(n){result=n},end(){}})
+ assert.equal(result,200)
+ assert.match((await call('/api/bili-duty/manage')).body,/data-theme="amber" data-placement="left"/)
+ assert.equal((await call('/api/bili-duty/manage?guidePreview=1')).body,preview.body)
  }finally{rmSync(home,{recursive:true,force:true})}
 })
 

@@ -9,6 +9,7 @@ $ErrorActionPreference = 'Stop'
 $archive = $null
 $exitCode = 0
 $manualRecovery = $false
+$lifeFiles = @('lib/management-appearance.mjs','lib/management-console.html','lib/management-console.js','lib/autonomous-planner.mjs','lib/life-study.mjs','lib/life-skill-learning.mjs','lib/life-decision-trace.mjs','lib/study-encounters.mjs')
 function Assert-HostStopped {
     $running = @(Get-Process -Name 'DeepSeek Harness','dsh' -ErrorAction SilentlyContinue)
     if ($running.Count -gt 0) {
@@ -51,8 +52,8 @@ function Assert-InstalledPackage {
     $actual = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($actual.name -ne $pkg.name -or $actual.version -ne $pkg.version) { throw ('安装版本未核验：当前磁盘 ' + $actual.version + '，目标 ' + $pkg.version + '。') }
     # Same-version development fix needs code verification as well. Compare
-    # the shipped bytes of the current entrypoints and upgrade implementation.
-    foreach ($file in @('index.js','client.js','lib\plugin-upgrade.mjs','lib\dsh-upgrade-process.mjs')) {
+    # the shipped bytes of the current entrypoints and upgrade implementation, management UI and study pipeline.
+    foreach ($file in @('index.js','client.js','lib\plugin-upgrade.mjs','lib\dsh-upgrade-process.mjs') + $lifeFiles) {
         $actualFile = Join-Path $installed $file
         $sourceFile = Join-Path $root $file
         if (-not (Test-Path -LiteralPath $actualFile -PathType Leaf) -or (Get-FileHash -LiteralPath $actualFile -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $sourceFile -Algorithm SHA256).Hash) {
@@ -71,7 +72,7 @@ try {
     if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) { throw '找不到 package.json。请把脚本放在源码根目录，或指定 -SourceRoot。' }
     $pkg = Get-Content -LiteralPath $manifest -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($pkg.name -ne 'dsh-dafeiyu-life') { throw '当前目录不是 dsh-dafeiyu-life 源码仓库。' }
-    foreach ($file in @('index.js','client.js','cordis.patch.yml','lib/plugin-upgrade.mjs','lib/dsh-upgrade-process.mjs')) {
+    foreach ($file in @('index.js','client.js','cordis.patch.yml','lib/plugin-upgrade.mjs','lib/dsh-upgrade-process.mjs') + $lifeFiles) {
         if (-not (Test-Path -LiteralPath (Join-Path $root $file) -PathType Leaf)) { throw ('源码缺少：' + $file) }
     }
     $npm = Get-Command -Name 'npm.cmd','npm.exe','npm' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -96,7 +97,7 @@ try {
         $archive = Join-Path $out $fileName
         if (-not (Test-Path -LiteralPath $archive -PathType Leaf)) { throw 'npm 未生成预期 TGZ。' }
         $paths = @($packed.files | ForEach-Object { $_.path })
-        foreach ($file in @('package.json','index.js','client.js','cordis.patch.yml','lib/plugin-upgrade.mjs','lib/dsh-upgrade-process.mjs')) {
+        foreach ($file in @('package.json','index.js','client.js','cordis.patch.yml','lib/plugin-upgrade.mjs','lib/dsh-upgrade-process.mjs') + $lifeFiles) {
             if ($paths -notcontains $file) { throw ('TGZ 缺少必要文件：' + $file) }
         }
     } finally { Pop-Location }
