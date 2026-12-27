@@ -1705,14 +1705,7 @@ window.__ModuleLoader__.load({
 
         h('div',{'data-bd-sec':'','data-bd-group':'taste','data-bd-away':tab==='taste'?undefined:''},
           h('div',{'data-bd-h':''},'🧠 梗知识库 · 长期记忆'),
-          h(ToggleRow,{
-            label:'记住视频里的梗和角色',
-            note:'关闭只暂停新记录和检索，不删除历史。梗的查询、释义修改、审核通过／拒绝和删除都在管理中心。',
-            on:cfg.memeMemoryEnabled!==false,
-            onChange:v=>patch({memeMemoryEnabled:v},'梗知识库'),
-          }),
-          h('div',{'data-bd-note':''},'知识库最多保存条数在管理中心 → 次数与额度中设置。'),
-          h('div',{'data-bd-note':''},'新学到的梗先待审核；管理中心可搜索、修改名称／别名／释义、批准或拒绝，并查看来源证据。'),
+          h('div',{'data-bd-note':''},'认知是基础能力。平台已接入时，可在管理中心按角色、作品与知识、网络文化查看来源、纠错和审核。'),
           h('div',{'data-bd-row':''},h('button',{'data-bd-btn':'','data-primary':'',onClick:()=>onOpenManage()},'管理梗知识库 ↗'))),
 
         /* ── 关注什么 / 在哪儿刷 ── */

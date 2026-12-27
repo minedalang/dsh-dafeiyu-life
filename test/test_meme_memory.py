@@ -134,7 +134,8 @@ class MemeMemoryTests(unittest.TestCase):
         self.assertEqual([e['name'] for e in admin(view='roles',offset=50)['entries']],['老角色'])
         self.assertEqual(admin(view='roles',q='STRASSE')['entries'][0]['name'],'老角色')
         self.assertEqual([e['name'] for e in admin(view='works')['entries']],['新系列'])
-        self.assertEqual(admin(view='culture')['matched'],55)
+        self.assertEqual(admin(view='all')['matched'],55)
+        self.assertEqual([e['name'] for e in admin(view='culture')['entries']],['流行梗'])
         self.assertEqual(admin(view='roles',q='%')['matched'],0)
 
 if __name__=='__main__': unittest.main()

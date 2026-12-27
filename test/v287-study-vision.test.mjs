@@ -114,3 +114,19 @@ test('同一参考改稿对照使用两份 PNG，新场景检验第三张仍为 
  }
  assert.deepEqual(types,[['data:image/jpeg','data:image/png','data:image/png'],['data:image/jpeg','data:image/png','data:image/jpeg']])
 })
+
+test('主会话参考图片只交给已绑定的内置视觉租约，拒绝其他路由',async()=>{
+ const answer={features:'弧形轮廓',doubt:'角度不确定'}
+ let count=0
+ const opts={modelId,signal,current:()=>true,onDispatch:()=>count++,input:{task:'privateReference',type:'png',images:[Buffer.from('lines')]},
+   runtime:{withVisionRuntime(id,fn){return fn({model:id,signal,request:async body=>{
+     const blocks=body.messages[0].content
+     assert.equal(blocks.length,2);assert.equal(blocks[1].image_url.url,'data:image/png;base64,bGluZXM=')
+     assert.match(blocks[0].text,/非真人绘画主体/)
+     return {choices:[{finish_reason:'stop',message:{content:JSON.stringify(answer)}}]}
+   }})}},ollama:{reviewStudyImages:assert.fail}}
+ for(const mode of ['independent_dsh','independent_local'])assert.equal(await localStudyVision({...opts,mode}),null)
+ assert.equal(count,0)
+ assert.deepEqual(await localStudyVision({...opts,mode:'independent_native'}),answer)
+ assert.equal(count,1)
+})

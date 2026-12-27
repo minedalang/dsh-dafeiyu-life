@@ -675,11 +675,11 @@ test('embedding wizard projects actual background readiness next to model progre
  const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8'),html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8');
  const begin=js.indexOf('  const embeddingStepReady='),end=js.indexOf('  const wizardAdvance=',begin);
  const elements=new Map(),$=id=>{if(!elements.has(id))elements.set(id,{hidden:true,disabled:true,dataset:{}});return elements.get(id)};
- const ctx={$,wizardMounted:'embedding',wizardIsActive:()=>true,mobileViewOnly:false,onboarding:{},platformEnabled:()=>true,localEmbeddingEnabled:false,embeddingPreparing:false};
+ const ctx={$,wizardMounted:'embedding',wizardIsActive:()=>true,mobileViewOnly:false,onboarding:{},platformEnabled:()=>true,localEmbeddingEnabled:false,lexicalCompatibility:false,embeddingPreparing:false};
  const render=runInNewContext(js.slice(begin,end)+'\nrenderEmbeddingWizardNext',ctx);
  render();assert.equal($('quick-embedding-next').hidden,true);ctx.embeddingPreparing=true;render();assert.equal($('quick-embedding-next').hidden,false);assert.equal($('quick-embedding-next-button').disabled,false);assert.match($('quick-embedding-next-text').textContent,/无需停留/);
  ctx.embeddingPreparing=false;render();assert.equal($('quick-embedding-next').hidden,true);ctx.localEmbeddingEnabled=true;render();assert.equal($('quick-embedding-next-button').textContent,'继续下一步');ctx.mobileViewOnly=true;render();assert.equal($('quick-embedding-next').hidden,true);
- assert.ok(html.indexOf('id="quick-embedding-next"')>html.indexOf('id="quick-embedding-progress"'));assert.ok(html.indexOf('id="quick-embedding-next"')<html.indexOf('id="quick-embedding-import-file"'));assert.match(js,/quick-embedding-next-button'\)\.addEventListener\('click',[^\n]*fs-wizard-continue'\)\.click/);assert.match(js,/if\(!localEmbeddingEnabled\)\{rememberWizard\('embedding'\)/);
+ assert.ok(html.indexOf('id="quick-embedding-next"')>html.indexOf('id="quick-embedding-progress"'));assert.ok(html.indexOf('id="quick-embedding-next"')<html.indexOf('id="quick-embedding-import-file"'));assert.match(js,/quick-embedding-next-button'\)\.addEventListener\('click',[^\n]*fs-wizard-continue'\)\.click/);assert.match(js,/if\(!localEmbeddingEnabled&&!lexicalCompatibility\)\{rememberWizard\('embedding'\)/);
 })
 
 test('verified standalone host memory marks migration without platform onboarding and does not revive legacy CLI on restart',()=>{
@@ -723,13 +723,13 @@ test('developer opens the actual management UI preview; actual route isolates re
  try{apply({get:k=>k==='dshHomePath'?(...p)=>join(home,...p):undefined,logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:f=>f(),settings:{describe(){return []}}},{});
  const call=async(url)=>{const req=Readable.from([]);req.method='GET';req.url=url;req.headers={host:'localhost'};let status,headers,body;await handler(req,{writeHead(n,h){status=n;headers=h},end(x){body=String(x)}});return {status,headers,body}};
  const normal=await call('/api/bili-duty/manage'),preview=await call('/api/bili-duty/manage?guidePreview=1');assert.equal(normal.status,200);assert.equal(preview.status,200);assert.match(preview.headers['content-security-policy'],/connect-src 'none'/);assert.match(normal.headers['content-security-policy'],/connect-src 'self'/);assert.ok(!normal.body.includes('data-guide-preview="1"'));assert.equal(preview.body.replace(' data-guide-preview="1"',''),normal.body);
- const req=Readable.from([Buffer.from(JSON.stringify({theme:'amber',placement:'left'}))])
+ const req=Readable.from([Buffer.from(JSON.stringify({theme:'sakura',placement:'left'}))])
  req.method='POST';req.url='/api/bili-duty/management-appearance'
  req.socket={remoteAddress:'127.0.0.1'};req.headers={host:'localhost','content-type':'application/json','x-dafeiyu-management-intent':'1'}
  let result
  await handler(req,{writeHead(n){result=n},end(){}})
  assert.equal(result,200)
- assert.match((await call('/api/bili-duty/manage')).body,/data-theme="amber" data-placement="left"/)
+ assert.match((await call('/api/bili-duty/manage')).body,/data-theme="sakura" data-placement="left"/)
  assert.equal((await call('/api/bili-duty/manage?guidePreview=1')).body,preview.body)
  }finally{rmSync(home,{recursive:true,force:true})}
 })

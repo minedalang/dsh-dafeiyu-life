@@ -21,6 +21,18 @@ class MemeAdminTests(unittest.TestCase):
     def call(self,action,value):
         x=json.loads(subprocess.check_output([sys.executable,str(SCRIPT),str(self.home),action,json.dumps(value,ensure_ascii=False) if isinstance(value,dict) else str(value)]))
         return x
+    def test_one_home_and_full_editor(self):
+        self.assertTrue(self.call('add',dict(name='圈内玩笑',kind='梗',meaning='文字依据',confidence='待核实'))['ok'])
+        self.assertTrue(self.call('add',dict(name='系列漫画',kind='系列',meaning='漫画作品',confidence='待核实'))['ok'])
+        def view(key):
+            return {e['name'] for e in self.call('catalog',{'view':key})['entries']}
+        self.assertEqual(view('roles'),{'奶蛙'})
+        self.assertEqual(view('culture'),{'圈内玩笑'})
+        self.assertEqual(view('works'),{'系列漫画'})
+        self.assertEqual(view('all'),{'系列漫画','奶蛙','圈内玩笑'})
+        self.call('review',{'id':1,'status':'rejected'})
+        self.assertNotIn('奶蛙',view('roles'))
+        self.assertIn('奶蛙',view('all'))
     def test_legacy_upgrades_to_approved_without_loss(self):
         a=self.call('list','')
         self.assertTrue(a['ok']);self.assertEqual(a['counts']['approved'],1)

@@ -193,7 +193,7 @@ async function runColdInstall({uv='uv',explicit='',base='',old=false,failProbe='
   const home=platform==='win32'?'C:/fixture':'/fixture',root=home+'/.venv',py=root+(platform==='win32'?'/Scripts/python.exe':'/bin/python');let files=new Set(old?[root,py]:[]),logs=[],calls=[],stages=[],published=[],renames=[]
   let depReady=old,created=false
   const rename=(from,to)=>{assert.ok(files.has(from),from);assert.ok(!files.has(to),to);files=new Set([...files].map(f=>f===from||f.startsWith(from+'/')?to+f.slice(from.length):f));renames.push([from,to])}
-  const sandbox={mainDependencyReceipt:{record(){calls.push(['record-main-deps']);assert.equal(sandbox.installOutcome,'ready');assert.equal(sandbox.venvReadyNow(),true);return true}},receiverBrowserInstall:{phase:'idle'},goReceiverSystemInstallAllowed:()=>go,prepareReceiverBrowser:async opts=>{calls.push(['prepare-browser',opts.repairSystemDependencies]);if(browserFailure)throw Error('fixture browser launch failed');return true},instanceWork:createInstanceWork(),process:{platform,env:explicit?{BILI_DUTY_VENV_PYTHON:explicit}:{},cwd:()=>home},join:(...xs)=>xs.join('/'),pluginDir:'C:/plugin',stateDir:home,cfg:{pythonPath:'python'},
+  const sandbox={dshm:platform==='ohos',mainDependencyReceipt:{record(){calls.push(['record-main-deps']);assert.equal(sandbox.installOutcome,'ready');assert.equal(sandbox.venvReadyNow(),true);return true}},receiverBrowserInstall:{phase:'idle'},goReceiverSystemInstallAllowed:()=>go,prepareReceiverBrowser:async opts=>{calls.push(['prepare-browser',opts.repairSystemDependencies]);if(browserFailure)throw Error('fixture browser launch failed');return true},instanceWork:createInstanceWork(),process:{platform,env:explicit?{BILI_DUTY_VENV_PYTHON:explicit}:{},cwd:()=>home},join:(...xs)=>xs.join('/'),pluginDir:'C:/plugin',stateDir:home,cfg:{pythonPath:'python'},
     storageDataPath:(_home,...xs)=>home+'/'+xs.join('/'),venvPython:()=>py,existsSync:f=>files.has(f),
     readFileSync:()=>{if(highVersion)return 'version = 3.14.1';throw Error('absent')},renameSync:rename,
     resolveUv:async()=>uv,probeCmd:async p=>!!base&&p===base,storagePyEnv:()=>({}),
@@ -206,6 +206,11 @@ async function runColdInstall({uv='uv',explicit='',base='',old=false,failProbe='
       if(failPackages)return 1;depReady=true;return 0},persistCfg:async v=>{published.push(v);return {host:{ok:true}}},missingVenvDeps:()=>depReady?[]:['mcp'],venvReadyNow:()=>files.has(py)&&depReady&&!failReady,
     installLogFile:'fixture.log',appendInstall:s=>logs.push(s),log:()=>{},installing:false,installOutcome:'',installFailureHint:'',installProgress:{phase:'idle',completed:0},visionPythonCache:null,mainPythonRuntimeProbe:{clear(){calls.push(['clear-main-probe'])}},asrPythonRuntimeProbe:{clear(){calls.push(['clear-asr-probe'])}},
     installStage:(phase,completed)=>{sandbox.installProgress={phase,completed};stages.push([phase,completed])}}
+  if(sandbox.dshm)Object.assign(sandbox,{
+    mkdirSync(){},resolveUv:()=>assert.fail('desktop uv should not be used'),
+    dshmPython:()=>base?{ok:true,path:base}:{ok:false,reason:'python-executable-missing'},
+    storagePyEnv:opts=>opts,verifyDshmModules:()=>false,spawnTo:sandbox.spawnLogged,ASR_INSTALL_TIMEOUT_EXIT_CODE:124
+  })
   const accepted=runInNewContext(body+'\nrunInstall({localOwner:'+localOwner+'})',sandbox);assert.equal(accepted.started,true)
   for(let n=0;sandbox.installing&&n<100;n++)await new Promise(resolve=>setImmediate(resolve))
   assert.equal(sandbox.installing,false)
@@ -353,4 +358,19 @@ test('local account logout route requires owner and explicit same-origin intent;
   const r=await call();assert.equal(r.code,200,JSON.stringify(r.body));assert.equal(r.body.credentialUid,'');assert.equal(r.body.blocked,true);assert.equal(existsSync(cred),false)
   assert.equal((await call({method:'GET',path:'onboarding/status'})).body.biliVerified,false)
  }finally{rmSync(home,{recursive:true,force:true})}
+})
+
+test('DSHM uses host Python without uv, keeps checks and never publishes after package failure',async()=>{
+ const base='/runtime/bin/python3'
+ const missing=await runColdInstall({platform:'ohos'})
+ assert.equal(missing.sandbox.installOutcome,'failed')
+ assert.match(missing.sandbox.installFailureHint,/不接入 B站/);assert.equal(missing.published.length,0)
+ const good=await runColdInstall({platform:'ohos',base})
+ assert.ok(good.calls.some(a=>a[0]===base&&a.includes('--copies')))
+ assert.ok(good.calls.some(a=>a.includes('--only-binary=:all:')))
+ assert.equal(good.sandbox.installOutcome,'ready',good.logs);assert.equal(good.published[0].pythonPath,good.py)
+ for(const flags of [{failPackages:true},{failReady:true}]){
+   const failed=await runColdInstall({platform:'ohos',base,...flags})
+   assert.equal(failed.sandbox.installOutcome,'failed');assert.equal(failed.published.length,0)
+ }
 })

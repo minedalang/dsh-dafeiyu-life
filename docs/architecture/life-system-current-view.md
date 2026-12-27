@@ -1790,13 +1790,17 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code actionFeelingNow | lib/autonomous-planner.mjs | const settleActionImprint=
 %% @code practiceLocal | lib/life-study.mjs | export function studyBook
 
-  cognitionPage19["独立认知页 · 同域角色档案和批准文化文字资料"]
+  cognitionPage19["认知三页按主类分列 · 全部文字资料保留审核入口"]
   practiceLocal --> cognitionPage19
 %% @code cognitionPage19 | lib/management-console.js | async function loadCognition
 
   catalogPages20["角色与作品分页 · 旧资料保留原审核入口"]
   practiceLocal --> catalogPages20
 %% @code catalogPages20 | lib/management-console.js | const searchCognitionText=async
+
+  ownerStudyProgress["来自主会话的课题 · 自主联系时可聊进度或按许可选现稿"]
+  practiceLocal --> ownerStudyProgress
+%% @code ownerStudyProgress | lib/life-skill-learning.mjs | function ownerProgress(scope,current)
 ```
 
 ## 二、八类候选细目
@@ -3141,6 +3145,10 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   firstFrame20["自选近期公开分镜立题 · 无有效画面不建空题"]
   practiceOffer --> firstFrame20
 %% @code firstFrame20 | lib/life-study.mjs | if(!result.capture)return {notCaptured:true,lookup:result.lookup}
+
+  firstStudyAttempt["可接续原题 · 接受或调整时可一并提交首次尝试"]
+  practiceOffer --> firstStudyAttempt
+%% @code firstStudyAttempt | lib/life-study.mjs | if(Object.hasOwn(p,'firstAttempt'))
 ```
 
 ## 三、可信回执与记忆闭环
@@ -4657,6 +4665,10 @@ scopedWatch134 --> outbox
   reviewViews20["同域跨课题相遇 · 全量比对后由主人确认补充视角"]
   practiceLedger --> reviewViews20
 %% @code reviewViews20 | lib/study-recognition.mjs | export function recognitionLinks
+
+  ownerDrawingReceipt["画稿经宿主准备后入队 · 无主人已读证明"]
+  practiceLedger --> ownerDrawingReceipt
+%% @code ownerDrawingReceipt | lib/main-session-bridge.mjs | const show=choice&&Object.hasOwn(choice,'showDrawing')
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6017,4 +6029,8 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   privateCrop20["私域选用工具 · 逐步核验后留方法，收藏和重复分别回执"]
   practiceScope --> privateCrop20
 %% @code privateCrop20 | lib/autonomous-planner.mjs | traceStep('context-evidence',{kind:'expression-material',code:expression})
+
+  privateReferenceScope["单独授权观察原图 · 仅内置视觉可读 · 关闭后停止提供观察"]
+  practiceScope --> privateReferenceScope
+%% @code privateReferenceScope | lib/life-study-vision.mjs | if(input.task==='privateReference'&&mode!=='independent_native')return null
 ```

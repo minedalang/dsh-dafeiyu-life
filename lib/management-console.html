@@ -2556,7 +2556,7 @@ dialog[open]::backdrop{opacity:1}
 #panel-meme .book-track span{display:block;height:100%;background:var(--book)}
 #panel-meme .cognition-card a,.fish-feedback a{color:var(--book,var(--action));overflow-wrap:anywhere}
 #panel-meme .cognition-card .toolbar{margin:0}
-#panel-meme .book-learning,.fish-feedback{margin:0 0 14px;padding:16px;border-radius:16px}
+.fish-feedback{margin:0 0 14px;padding:16px;border-radius:16px}
 #feedback-open{border-radius:10px;padding:9px 14px;text-decoration:none}
 @media(max-width:550px){
  #panel-meme .cognition-tabs{display:grid;grid-template-columns:1fr 1fr}
@@ -2572,12 +2572,11 @@ dialog[open]::backdrop{opacity:1}
 <button type="button" id="desk-appearance-toggle" aria-controls="desk-appearance" aria-expanded="false">外观与导航</button>
 <div id="desk-appearance">
   <div role="group" aria-label="主题">
+    <button type="button" data-look="theme" value="system">经典</button>
     <button type="button" data-look="theme" value="journal">海风手账</button>
     <button type="button" data-look="theme" value="club">汽水同好会</button>
-    <button type="button" data-look="theme" value="night">深夜放映室</button>
     <button type="button" data-look="theme" value="grove">青竹书房</button>
-    <button type="button" data-look="theme" value="amber">琥珀灯影</button>
-    <button type="button" data-look="theme" value="system">跟随系统</button>
+    <button type="button" data-look="theme" value="sakura">樱空漫展</button>
   </div>
   <div role="group" aria-label="一级导航位置">
     <span>一级导航</span>
@@ -2606,6 +2605,7 @@ dialog[open]::backdrop{opacity:1}
 <div id="management-nav-marker" aria-hidden="true"></div>
 <nav class="tabs" aria-label="管理分类">
 <div class="desk-brand" aria-hidden="true"><img src="/api/bili-duty/life-character.png" alt=""><div>大肥鱼<small>DAFEIYU · LIFE</small></div></div>
+<button type="button" data-look="navigation" id="desk-nav-mode" value="all" aria-pressed="false" title="在分组导航和常驻全部入口之间切换">▦ 常驻全部</button>
 <div class="desk-sections" role="group" aria-label="一级分类"></div>
 <div class="management-nav-heading"><div class="management-nav-current"><small>管理导航</small><strong id="management-nav-current"></strong></div><button id="management-nav-toggle" type="button" aria-expanded="true" hidden>收起 ▴</button></div>
 <div class="tab-cluster tab-primary"><span class="tab-cluster-label">常用</span>
@@ -4274,21 +4274,20 @@ POST   /api/bili-duty/pet-bridge/v1/world/observations   # 面向未来 3D 世�
 <button type="button" data-view-only id="cognition-more" hidden>更多文字认识</button>
 </div>
 <div id="cognition-culture" hidden>
-<div class="cognition-finder"><input id="meme-search" type="search" maxlength="64" aria-label="搜索网络文化" data-view-only placeholder="搜索知识与候选词"><button id="meme-find" data-view-only>搜索</button></div>
-<div class="book-learning card">
-<span class="live-badge" id="meme-learning-status">● 等待读取梗学习设置</span>
+<div class="cognition-finder"><input id="meme-search" type="search" maxlength="64" aria-label="搜索网络文化" data-view-only placeholder="搜索梗和候选词"><select id="culture-range" data-view-only aria-label="资料范围"><option value="culture">网络梗</option><option value="all">全部文字资料与审核</option></select><button id="meme-find" data-view-only>搜索</button></div>
+<details class="card" id="meme-transition-note"><summary>候选词与整理进度</summary>
 <div id="culture-progress" class="book-stats" role="status"></div>
-<p class="muted">选中视频 → 提取标题里的词 → 跨视频核对 → AI 整理释义。只有标题需 3 个视频，有正文依据需 2 个。</p>
+<p class="muted">旧知识、来源和待核实标题仍保留在本机。认知随基础系统启用，视频线索只在平台已接入且允许时收集。</p>
 <details id="meme-title-hints" hidden><summary>核对候选词 <span id="meme-title-hints-count" class="muted"></span></summary>
 <div id="meme-title-hints-list"></div><button id="hint-more" data-cognition-read data-view-only hidden>查看更多候选词</button></details>
 <details class="card" style="margin:13px 0"><summary>学习依据与手动整理</summary>
 <p class="muted">大肥鱼先在不同视频里积累真实线索，再由 AI 综合判断它是角色、二创系列、圈内称呼还是具体梗。仅有标题线索时至少需要三个不同 BV；存在字幕、评论等正文证据时至少需要两个不同 BV。满足数量不代表一定入库，仍须经 AI 判断与原证据核验；新知识以「待核实」等级保存，不需要人工批准。当前原生自动收集以已确认的视频标题为主，完整字幕、评论及画面梗观察尚未接通。</p>
 <div class="toolbar"><button id="meme-learning-run" class="primary">现在整理跨视频线索</button><button id="meme-learning-refresh">刷新线索进度</button></div>
 <p id="meme-reflection-status" class="muted">等待读取</p></details>
-</div>
-<h3>文化知识</h3><p class="muted" id="meme-stats"></p><div class="cognition-grid" id="meme-list"></div>
+</details>
+<p class="muted" id="meme-stats"></p><div class="cognition-grid" id="meme-list"></div>
 <div class="toolbar" id="culture-pager" hidden><button type="button" id="culture-prev" data-view-only>上一页</button><span id="culture-page" role="status"></span><button type="button" id="culture-next" data-view-only>下一页</button></div>
-<details class="card" style="margin-top:14px"><summary><strong>高级 · 认知线索与学习设置</strong></summary><h3>网络文化学习</h3><aside id="meme-transition-note" class="settings-section" style="margin:10px 0 14px"><h4>网络文化认知</h4><p class="muted">旧知识、来源和待核实标题仍保留在本机。通用期号不参与学习或候选计数。</p></aside><label class="checkline"><input role="switch" class="ui-toggle" id="meme-auto-enabled" type="checkbox">启用梗知识检索、刷视频收集线索和跨视频反思</label><div class="toolbar"><button id="meme-auto-save" class="primary">保存学习开关</button></div></details><details class="card" style="margin-bottom:14px"><summary><strong>补充或纠正认知</strong></summary><h3>手动补充网络文化知识</h3><p class="muted">你手动保存后直接获批、可以被 AI 搜到；但“是否已批准”和“释义是否有证据”是两件事。没有可靠证据的梗会保留为待核实线索。</p>
+<details class="card" style="margin-bottom:14px"><summary><strong>补充或纠正认知</strong></summary><h3>补充文字资料</h3><p class="muted">你手动保存后直接获批、可以被 AI 搜到；但“是否已批准”和“释义是否有证据”是两件事。没有可靠证据的梗会保留为待核实线索。</p>
 <div class="fields"><div><label for="meme-new-name">名称</label><input id="meme-new-name" maxlength="48" placeholder="例如 某个新梗"></div><div><label for="meme-new-aliases">别名（可选）</label><input id="meme-new-aliases" maxlength="140"></div>
 <div><label for="meme-new-kind">知识类别</label><select id="meme-new-kind"><option>梗</option><option>角色</option><option>人物</option><option>系列</option><option>其他</option></select></div><div><label for="meme-new-confidence">释义证据</label><select id="meme-new-confidence"><option value="待核实">待核实 · 只有线索</option><option value="有文字依据">有文字依据 · 已核对</option></select><small class="field-help">“待核实”仍可作为理解线索，但大肥鱼不能当成确定事实；“有文字依据”表示你核对过可靠的字幕、评论或来源。此选项不代替“批准使用”。</small></div></div>
 <label for="meme-new-meaning">释义（须由主人自行核对）</label><textarea id="meme-new-meaning" maxlength="220" placeholder="描述它是什么意思、适合什么语境"></textarea><div class="toolbar"><button id="meme-new-save" class="primary">新增并启用</button></div></details>
@@ -5679,20 +5678,15 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
  --action:#6a4189;--tint:#f2eafc;--rail:#f2edfa;--cover:#f3eaff;--mark:#c4507d;--corner:17px;
  --rule:#cebade;--fill:#70488d;--on-fill:white;--gutter:clamp(18px,2.8vw,40px)
 }
-:root[data-theme=night]{
- color-scheme:dark;--page:#101722;--panel:#1a2533;--ink:#e3ecf6;--muted:#aabdd1;--stroke:#344658;
- --action:#95d5f5;--tint:#23394d;--rail:#141f2c;--cover:#203348;--mark:#ffba91;--corner:5px;
- --rule:#476581;--fill:#97cfee;--on-fill:#0c293e;--gutter:clamp(18px,2.5vw,36px)
-}
 :root[data-theme=grove]{
  color-scheme:light;--page:#edf3eb;--panel:#fcfdf8;--ink:#193b31;--muted:#4a675c;--stroke:#c3d6c8;
  --action:#146047;--tint:#dfefe3;--rail:#e2ede2;--cover:#daeddf;--mark:#a24c2c;--corner:6px;
  --rule:#93bfa7;--fill:#1b624b;--on-fill:white;--gutter:clamp(18px,3vw,46px)
 }
-:root[data-theme=amber]{
- color-scheme:dark;--page:#191519;--panel:#292125;--ink:#fff0d9;--muted:#d0bdb2;--stroke:#564346;
- --action:#ffcb84;--tint:#433237;--rail:#241d21;--cover:#3c2a27;--mark:#ffb6a6;--corner:14px;
- --rule:#8b6550;--fill:#f8c178;--on-fill:#352013;--gutter:clamp(18px,2.7vw,42px)
+:root[data-theme=sakura]{
+ color-scheme:light;--page:#fff6fb;--panel:#fff;--ink:#372651;--muted:#675779;--stroke:#e7cde4;
+ --action:#7a3075;--tint:#f9eafa;--rail:#fffafd;--cover:#ffe2ed;--mark:#c83971;--corner:12px;
+ --rule:#c88fbd;--fill:#943668;--on-fill:#fff;--gutter:clamp(18px,2.8vw,40px)
 }
 :root[data-theme=system]{
  --rail:var(--panel);--cover:var(--tint);--mark:var(--action);--rule:var(--stroke);
@@ -5718,8 +5712,6 @@ html[data-theme] #workspace-description{font-size:13px;margin-block:4px 0;color:
 #desk-appearance [value=journal]{--swatch-a:#93bee3;--swatch-b:#315f8d}
 #desk-appearance [value=club]{--swatch-a:#ffc1d3;--swatch-b:#9262b9}
 #desk-appearance [value=grove]{--swatch-a:#add6b3;--swatch-b:#1b624b}
-#desk-appearance [value=amber]{--swatch-a:#f8c178;--swatch-b:#493139}
-#desk-appearance [value=night]{--swatch-a:#ffc497;--swatch-b:#223455}
 #desk-appearance small:empty,.desk-adapt,.desk-brand,.desk-sections{display:none}
 #desk-appearance small:not(:empty){flex-basis:100%;font-size:12px}
 html[data-theme] #management-shell nav.tabs{border:1px solid var(--stroke);border-radius:var(--corner);background:var(--rail);box-shadow:none}
@@ -5778,9 +5770,6 @@ html[data-theme=journal] #skill-learning-content .studio-notebook>.studio-row{bo
 html[data-theme=grove] #management-shell :is(#workspace-title,.studio-hero h2){font-family:"Songti SC","Noto Serif CJK SC",serif;letter-spacing:.06em}
 html[data-theme=grove] #management-shell .shared-life-banner{border-left:5px double var(--action);background:repeating-linear-gradient(112deg,transparent 0 48px,#28604108 48px 50px),var(--cover)}
 html[data-theme=grove] #management-shell #skill-learning-content .studio-hero{border-top:3px solid var(--action)}
-html[data-theme=amber] #management-shell .shared-life-banner{background:radial-gradient(ellipse at 92% 20%,#643e29,transparent 65%),var(--cover);border-color:var(--rule)}
-html[data-theme=amber] #management-shell :is(#workspace-title,.page-eyebrow){color:var(--action)}
-html[data-theme=amber] #management-shell #skill-learning-content .studio-hero{box-shadow:inset 0 2px var(--fill)}
 html[data-theme=club] #management-shell .shared-life-banner{background:radial-gradient(circle at 90% 15%,#fff9 0 3px,transparent 4px) 0 0/30px 30px,var(--cover);box-shadow:4px 4px 0 #e8def4}
 html[data-theme=club] #management-shell #workspace-title{color:#674085;letter-spacing:.045em}
 html[data-theme=club] #management-shell #skill-learning-content .studio-hero{border-top:4px solid #c2a5df}
@@ -5789,17 +5778,12 @@ html[data-theme] #management-shell #skill-learning-content .studio-hero{padding:
 html[data-theme] #management-shell #skill-learning-content .studio-hero h3{font-size:24px}
 html[data-theme] #management-shell #skill-learning-content .studio-hero>p{margin-bottom:10px}
 html[data-theme] #management-shell #skill-learning-content .studio-art{max-height:120px;right:6%}
-html[data-theme=night] #management-shell .shared-life-banner{border-left:3px solid var(--mark);background:linear-gradient(105deg,#19293a,#233b55)}
-html[data-theme=night] #management-shell #life-now-time,html[data-theme=night] #management-shell .page-eyebrow{color:var(--mark);font-variant-numeric:tabular-nums}
-html[data-theme=night] #management-shell :is(.record,pre,code,time){font-variant-numeric:tabular-nums}
 @media(min-width:1040px){
  html[data-theme] #management-shell{padding:16px var(--gutter) 100px}
  html[data-theme] #management-shell .shared-life-banner{padding:18px 26px;min-height:172px;margin-bottom:20px}
  html[data-theme] #management-shell .shared-life-banner img{width:152px;height:158px;align-self:flex-end;margin:-10px 5px -18px 0}
  html[data-theme] #management-shell .shared-life-banner h2{font-size:clamp(22px,2vw,30px);line-height:1.4}
  html[data-theme=journal] #management-shell:not(:has(:is(#panel-meme,#panel-stickers,#panel-skills,#panel-plans):not([hidden]))) .shared-life-banner::after{content:"";position:absolute;inset:9px 10px 9px auto;width:184px;border:1px dashed var(--rule);z-index:-1;pointer-events:none}
- html[data-theme=night] #management-shell .shared-life-banner{padding-block:12px;min-height:132px}
- html[data-theme=night] #management-shell .shared-life-banner img{height:120px;margin-block:-5px -12px}
  html[data-placement=left]{--desk-side:clamp(210px,16vw,244px)}
  html[data-placement=left] #management-shell:not([data-setup-wizard=true]){margin-left:max(var(--desk-side),calc(50% - 768px + var(--desk-side)/2));width:calc(100% - var(--desk-side))}
  html[data-placement=left] #management-shell:not([data-setup-wizard=true]) nav.tabs{
@@ -5824,7 +5808,7 @@ html[data-theme=night] #management-shell :is(.record,pre,code,time){font-variant
  }
  html[data-placement=top] #management-shell:not([data-setup-wizard=true]) nav.tabs:not([data-favorite-edit=true]) .desk-sections{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--stroke);padding-bottom:6px}
  html[data-placement=top] #management-shell nav.tabs .desk-sections button{font-size:14px;font-weight:650;padding:7px 15px}
- html[data-placement=top] #management-shell:not([data-setup-wizard=true]) nav.tabs:not([data-favorite-edit=true])>.tab-cluster[data-section-open=false]{display:none}
+ html[data-placement=top]:not([data-navigation=all]) #management-shell:not([data-setup-wizard=true]) nav.tabs:not([data-favorite-edit=true])>.tab-cluster[data-section-open=false]{display:none}
  html[data-placement=top] #management-shell:not([data-setup-wizard=true]) nav.tabs:not([data-favorite-edit=true])>.tab-cluster[data-section-open=true]:not([hidden]){display:flex;position:static;flex-flow:row wrap;align-items:center;gap:6px;padding:0;border:0;background:none}
  html[data-placement=top] #management-shell nav.tabs:not([data-favorite-edit=true]) .tab-cluster-label{display:none}
  html[data-placement=top] #management-shell nav.tabs .tab-cluster button:not(.favorite-remove){width:auto;min-height:32px;padding:5px 11px;font-size:13px}
@@ -5845,4 +5829,40 @@ html[data-theme=night] #management-shell :is(.record,pre,code,time){font-variant
  #desk-appearance button[data-look=theme]{flex:1 1 44%}
  #desk-appearance [role=group]:last-of-type{justify-content:center}
 }
+
+/* The same tab elements serve the directory and the persistent strip. */
+#desk-nav-mode{display:none}
+@media(min-width:1040px){
+ html[data-placement=top] #management-shell:not([data-setup-wizard=true]) nav.tabs:not([data-favorite-edit=true])>#desk-nav-mode{
+   display:inline-flex;align-self:flex-end;align-items:center;min-height:32px;font-size:13px;padding:5px 12px;border:1px solid var(--rule);color:var(--action)}
+ html[data-placement=top]:not([data-navigation=all]) #management-shell:not([data-setup-wizard=true]) nav.tabs:not([data-favorite-edit=true]){
+  display:grid;grid-template-columns:minmax(0,1fr) auto}
+ html[data-placement=top]:not([data-navigation=all]) #management-shell nav.tabs:not([data-favorite-edit=true])>#desk-nav-mode{grid-area:1/2;align-self:start}
+ html[data-placement=top]:not([data-navigation=all]) #management-shell nav.tabs:not([data-favorite-edit=true]) .desk-sections{grid-area:1/1}
+ html[data-placement=top]:not([data-navigation=all]) #management-shell nav.tabs:not([data-favorite-edit=true])>.tab-cluster{grid-column:1/-1}
+ html[data-placement=top][data-navigation=all] #management-shell:not([data-setup-wizard=true]) nav.tabs:not([data-favorite-edit=true]){flex-flow:row wrap;align-items:center}
+ html[data-placement=top][data-navigation=all] #management-shell nav.tabs .desk-sections{display:none!important}
+ html[data-placement=top][data-navigation=all] #management-shell:not([data-setup-wizard=true]) nav.tabs:not([data-favorite-edit=true])>.tab-cluster:not([hidden]){
+  display:contents}
+ html[data-placement=top][data-navigation=all] #management-shell nav.tabs button[data-tab][aria-selected=true]{background:var(--fill);color:var(--on-fill)}
+}
+#desk-appearance [value=sakura]{--swatch-a:#ff90b9;--swatch-b:#9996f9}
+html[data-theme=system] #management-shell nav.tabs button[aria-selected=true]{box-shadow:inset 0 -3px var(--action)}
+html[data-theme=system] #management-shell .shared-life-banner{background:linear-gradient(115deg,var(--panel),var(--tint));border-inline-start:4px solid var(--action)}
+html[data-theme=journal] #management-shell section[id^=panel-] :is(.studio-detail,.cognition-card,.model-card){border-inline-start:5px double var(--rule);background:repeating-linear-gradient(transparent 0 31px,#5180ac0c 31px 32px),var(--panel)}
+html[data-theme=journal] #management-shell nav.tabs button[aria-selected=true]{border-bottom:2px dashed var(--action);border-radius:2px}
+html[data-theme=grove] #management-shell section[id^=panel-] :is(.cognition-card,.studio-detail,.model-card){outline:1px solid #28614225;outline-offset:-5px;border-radius:2px 18px}
+html[data-theme=grove] #management-shell :is(.book-head,.studio-detail,.cognition-card) h3{font-family:"Songti SC",serif;letter-spacing:.06em;border-inline-start:5px solid var(--mark);padding-inline-start:10px}
+html[data-theme=grove] #management-shell nav.tabs button[aria-selected=true]{border-radius:2px 14px}
+html[data-theme=club] #management-shell nav.tabs button:not(.favorite-remove),html[data-theme=club] #management-shell section[id^=panel-] button.primary:not(.danger):not(.backup-danger-action){border-radius:999px}
+html[data-theme=club] #management-shell section[id^=panel-] :is(.cognition-card,.studio-detail,.model-card){border-radius:24px;box-shadow:0 4px 0 #e2d4f3}
+html[data-theme=club] #management-shell :is(.book-head,.studio-hero){background:radial-gradient(circle at 88% 25%,#ffffffc9 0 9px,transparent 10px) 0 0/65px 47px,linear-gradient(130deg,#fff3f9,#e9e5ff)}
+html[data-theme=sakura] body{background:radial-gradient(#a9529221 1px,transparent 1.4px) 0 0/14px 14px,var(--page)}
+html[data-theme=sakura] #management-shell :is(.shared-life-banner,#panel-meme .book-head,#skill-learning-content .studio-hero){
+ background:repeating-linear-gradient(122deg,#ffffff36 0 2px,transparent 2px 14px),linear-gradient(110deg,#fff6fb 12%,#ffdaea 66%,#d9e7ff);
+ border:2px solid #774a87;box-shadow:4px 4px #ffc3dc;border-radius:18px 4px}
+html[data-theme=sakura] #management-shell :is(#workspace-title,.studio-hero h3,.book-head h2)::before{content:"✦";margin-right:.42em;color:var(--mark);text-shadow:3px 2px #ffbfd7}
+html[data-theme=sakura] #management-shell nav.tabs button:is([aria-pressed=true],[aria-selected=true]){border-radius:12px 3px;box-shadow:2px 2px #e58db7;border:1px solid var(--action)}
+html[data-theme=sakura] #management-shell section[id^=panel-] :is(.studio-detail,.model-card,.cognition-card){box-shadow:3px 3px #edd9f5;border-top:4px solid #eda3c6;border-radius:4px 16px}
+html[data-theme=sakura] #management-shell section[id^=panel-] button.primary:not(.danger):not(.backup-danger-action){box-shadow:0 3px #57224b;border-radius:14px 4px}
 </style>

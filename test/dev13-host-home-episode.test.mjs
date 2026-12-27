@@ -4966,7 +4966,7 @@ test('a retained concern can lead to an untried shelf, voluntary return and prac
  assert.equal(book.offerStudyStart(scope).overview.attempts,1)
 }))
 
-for(const mode of ['accept','defer','adjust','decline','ignore','revoked','ordinary'])test('voluntary study focus, isolated invitation and live receipt: '+mode,()=>temp(async dir=>{
+for(const mode of ['accept','combined','defer','adjust','decline','ignore','revoked','ordinary'])test('voluntary study focus, isolated invitation and live receipt: '+mode,()=>temp(async dir=>{
  const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
  const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),live=()=>true
  const grant=enabled=>book.manage(scope,{op:'studyPermission',key:'enabled',enabled,revision:book.inspect(scope).revision},live)
@@ -4985,8 +4985,8 @@ for(const mode of ['accept','defer','adjust','decline','ignore','revoked','ordin
  },hostReply:p=>{
    prompts.push(p)
    if(mode==='revoked')grant(false)
-   const choice=mode==='revoked'?'accept':mode
-   const practice=prompts.length===1?{kind:'study',id:proposed.id,decision:{choice,why:'想从听觉入手',...(mode==='adjust'?{plan:'只先听两种'}:{})}}:
+   const choice=['revoked','combined'].includes(mode)?'accept':mode
+   const practice=prompts.length===1?{kind:'study',id:proposed.id,...(mode==='combined'?{firstAttempt:{note:'落在叶子上的声音更散',next:'对比瓦面'}}:{}),decision:{choice,why:'想从听觉入手',...(mode==='adjust'?{plan:'只先听两种'}:{})}}:
     {kind:'study',id:proposed.id,note:'落在叶子上的声音更散',next:'对比瓦面',method:'相同雨量下比较音色',review:'风也会影响判断'}
    return JSON.stringify({action:'consider_inner_life',...(['ignore','ordinary'].includes(mode)?{}:{practice}),
     ...(mode==='accept'&&prompts.length===1?{next:'think'}:{next:'rest',restReasonCode:'not-now'})})
@@ -5001,12 +5001,12 @@ for(const mode of ['accept','defer','adjust','decline','ignore','revoked','ordin
  }
  const row=createLifeSkillLearning({stateDir:dir}).inspect(scope).study.projects[0]
  const pending=['ignore','revoked','ordinary'].includes(mode)
- assert.equal(row.decision.choice,pending?'pending':mode)
- assert.equal(row.progress?.attempts||0,mode==='accept'?1:0)
+ assert.equal(row.decision.choice,pending?'pending':mode==='combined'?'accept':mode)
+ assert.equal(row.progress?.attempts||0,['accept','combined'].includes(mode)?1:0)
  assert.deepEqual(r.calls,[])
  const steps=trace.list().runs[0].steps
  assert.ok(steps.some(x=>x.kind==='study-window'&&x.code===(mode==='ordinary'?'recognition-only':'invitation-expanded')))
- assert.equal(steps.some(x=>x.kind==='study-decision'&&x.code===mode),!pending)
- assert.equal(steps.some(x=>x.kind==='study-entry'&&x.code==='learn'),mode==='accept')
+ assert.equal(steps.some(x=>x.kind==='study-decision'&&x.code===(mode==='combined'?'accept':mode)),!pending)
+ assert.equal(steps.some(x=>x.kind==='study-entry'&&x.code==='learn'),['accept','combined'].includes(mode))
  assert.doesNotMatch(JSON.stringify(steps),/听雨辨材质|听觉入手|叶子上|听觉线索/)
 }))

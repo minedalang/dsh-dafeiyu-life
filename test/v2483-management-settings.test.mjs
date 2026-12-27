@@ -50,7 +50,7 @@ test('梗知识审批与释义证据分别标注，待核实仍不能当成确�
  assert.match(read('lib/meme-memory-admin.py'),/review_status='approved'/)
 })
 test('学习状态反映配置，关闭状态不能展示正在收集',()=>{
- for(const id of ['meme-learning-status','life-learning-status','interest-learning-status','reflection-learning-status'])assert.ok(h.includes('id="'+id+'"'),id)
+ for(const id of ['meme-reflection-status','life-learning-status','interest-learning-status','reflection-learning-status'])assert.ok(h.includes('id="'+id+'"'),id)
  assert.match(j,/const setLearningState=/)
  assert.match(j,/classList\.toggle\('paused',!enabled\)/)
  assert.match(j,/request\('\/meme-learning',undefined, \{pageScope\}\)/)

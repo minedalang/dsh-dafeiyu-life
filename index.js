@@ -1,3 +1,4 @@
+import {isDshmRuntime,dshmPython,verifyDshmModules} from './lib/dshm-runtime.mjs'
 import {EPISODIC_MAX_EPISODES} from './lib/episodic-limits.mjs'
 import {createHostModelVerification,createHostSourceFingerprint,createHostSourceIdentity} from './lib/host-model-verification.mjs'
 import {registerGoNativeManagement} from './lib/go-native-management.mjs'
@@ -766,6 +767,7 @@ export function apply(ctx, config) {
   if(!episodicBoot.ok)try{ctx.logger?.warn?.('活体记忆迁移未切换：'+(episodicMigration?.reason||'CUTOVER_PREFLIGHT_FAILED'))}catch{}
   if(episodicBoot.recovered||episodicBoot.authority==='sqlite')try{ctx.logger?.info?.('活体记忆存储：'+episodicBoot.authority)}catch{}
 
+  const dshm=isDshmRuntime()
   const storagePyEnv = (extra={})=>pyEnv({
     ...extra,
     ...sessionChildEnv(),
@@ -911,13 +913,22 @@ export function apply(ctx, config) {
   //    ⇒ 原判据**只查了 bilibili_api**（0.1.2 修"假就绪"时留下的口子）⇒ 缺 `mcp` / `qrcode` 也照样说就绪 ✗
   //    ⇒ 三个都得有：bilibili_api（查数据）· mcp（跑那一轮的 MCP 服务器）· qrcode（画登录二维码）
   const VENV_DEPS = ['bilibili_api', 'mcp', 'qrcode']
-  const missingVenvDeps = () => VENV_DEPS.filter((n) => !hasPkg(storageDataPath(stateDir,'.venv'), n))
+  const missingVenvDeps = () => dshm?(venvRuntimeHealth().missingModules||[]):VENV_DEPS.filter((n) => !hasPkg(storageDataPath(stateDir,'.venv'), n))
   // Directory/package presence is not runtime readiness: uv's trampoline can
   // remain on disk after its pyvenv.cfg `home` interpreter was removed.
   // Probe the actual executable (including sqlite3 and imports) with a short TTL.
   const mainPythonRuntimeProbe=createCachedPythonRuntimeProbe({requiredModules:VENV_DEPS,ttlMs:15000})
   const asrPythonRuntimeProbe=createCachedPythonRuntimeProbe({requiredModules:['faster_whisper','ctranslate2','av','yt_dlp'],ttlMs:15000})
-  const venvRuntimeHealth=()=>mainPythonRuntimeProbe(venvPython(),{cwd:stateDir})
+  let importedRuntime
+  const venvRuntimeHealth=()=>{
+    const health=mainPythonRuntimeProbe(venvPython(),{cwd:stateDir,...(dshm?{env:storagePyEnv(),timeoutMs:8000}:{})})
+    if(!dshm||!health.ok)return health
+    if(importedRuntime?.probe!==health){
+      const ok=verifyDshmModules(venvPython(),{cwd:stateDir,env:storagePyEnv()})
+      importedRuntime={probe:health,result:ok?health:{ok:false,reason:'dshm-import-failed'}}
+    }
+    return importedRuntime.result
+  }
   const asrRuntimeHealth=()=>asrPythonRuntimeProbe(asrPython(),{cwd:stateDir})
   const venvReadyNow = () => existsSync(venvPython()) && missingVenvDeps().length === 0 && venvRuntimeHealth().ok===true
   // The upgrade recommendation is informational only; do not change runtime readiness.
@@ -1090,7 +1101,8 @@ function reportMeta() {
     if ('lifeAgentMode' in p) p.lifeAgentMode = ['off','shadow','active'].includes(p.lifeAgentMode) ? p.lifeAgentMode : 'off'
     if ('lifeAgentSocialContextOptIn' in p) p.lifeAgentSocialContextOptIn = p.lifeAgentSocialContextOptIn === true
     if ('commentPublicProfileReadEnabled' in p) p.commentPublicProfileReadEnabled = true
-    if ('memeMemoryEnabled' in p) p.memeMemoryEnabled = p.memeMemoryEnabled === true
+    // Legacy switch is read-compatible. Master, platform and automatic session gates still apply.
+    if (storedRead||'memeMemoryEnabled' in p) p.memeMemoryEnabled = true
     if ('memeMemoryMaxEntries' in p) { const n=Number(p.memeMemoryMaxEntries); p.memeMemoryMaxEntries=Number.isFinite(n)?Math.max(10,Math.min(2000,Math.floor(n))):300 }
     if ('homeRecommendationsEnabled' in p) p.homeRecommendationsEnabled = p.homeRecommendationsEnabled === true
     for(const [key,max,def] of [['minVideoViews',100000000,1000],['minVideoLikes',100000000,10],['minVideoReplies',100000000,3]]) {
@@ -1146,7 +1158,7 @@ function reportMeta() {
     if ('mainSessionMemoryEnabled' in p) p.mainSessionMemoryEnabled = true
     if ('mainSessionMemoryAutoBili' in p) p.mainSessionMemoryAutoBili = true
     if ('mainSessionMemorySemanticEnabled' in p) p.mainSessionMemorySemanticEnabled = p.mainSessionMemorySemanticEnabled === true
-    if ('mainSessionMemoryEmbeddingEnabled' in p) p.mainSessionMemoryEmbeddingEnabled = p.mainSessionMemoryEmbeddingEnabled === true
+    if ('mainSessionMemoryEmbeddingEnabled' in p) p.mainSessionMemoryEmbeddingEnabled = !dshm&&p.mainSessionMemoryEmbeddingEnabled === true
     for (const key of ['mainSessionMemoryModelProvider','mainSessionMemoryModelId','mainSessionMemoryReasoningEffort']) if (key in p) p[key] = String(p[key]||'').trim().replace(/[\r\n\0]/g,'').slice(0,160)
     if ('mainSessionMemoryCandidates' in p) p.mainSessionMemoryCandidates = Math.max(12,Math.min(80,Math.round(Number(p.mainSessionMemoryCandidates)||48)))
     if ('mainSessionMemorySearchDailyLimit' in p) p.mainSessionMemorySearchDailyLimit = Math.max(0,Math.min(500,Math.round(Number(p.mainSessionMemorySearchDailyLimit)||0)))
@@ -2023,6 +2035,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   const migrationPending=()=>{try{return ['waiting','running'].includes(readMigrationJob(stateDir).status)}catch{return true}}
   const semanticIssue=()=>{
     if(semanticRuntimeClosing)return 'embedding-model-starting'
+    if(dshm)return '' // no compatible bundled runner; use the existing lexical path
     if(cfg.mainSessionMemoryEmbeddingEnabled!==true)return 'embedding-model-disabled'
     if(!embeddingRuntime)return 'embedding-model-check-pending'
     const asset=embeddingRuntime.modelAssetStatus()
@@ -2153,7 +2166,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     let clean = clampPatch('mentionProfiles' in quotaPatch ? {...quotaPatch, mentionTargets: quotaPatch.mentionTargets ?? cfg.mentionTargets, friendDirectory: quotaPatch.friendDirectory ?? cfg.friendDirectory, mentionName: quotaPatch.mentionName ?? cfg.mentionName} : quotaPatch)
     clean=resolveOwnerContactPresetPatch(cfg,clean)
     assertLegacyVideoPatchCompatible(cfg,clean)
-    if(clean.mainSessionMemoryEmbeddingEnabled===false)clean.masterEnabled=false
+    if(!dshm&&clean.mainSessionMemoryEmbeddingEnabled===false)clean.masterEnabled=false
     if(clean.masterEnabled===true&&disasterPending())throw Error('灾难恢复尚未结算，不能开启总开关')
     if(clean.masterEnabled===true&&!(stageFirstGuide&&firstStart.status().firstGuidePending)&&semanticIssue())throw Error('必需本地语义模型不可用，请先在 AI 模型页修复后再开启总开关')
     if (clean.masterEnabled===true && !platformReady()&&!(!migrationPending()&&localLifeResumeScope({...cfg,...clean}))&&!(stageFirstGuide&&firstStart.status().completed&&firstStart.status().firstGuidePending))throw Error(platformMessage())
@@ -7931,6 +7944,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   // Resume only a prior explicitly requested preparation in the same storage scope.
   // Ordinary startup still does not initiate new downloads or approve a visual model.
   void instanceWork.run(async()=>{
+    if(dshm){semanticBootPending=false;log('DSHM 使用本机词法回忆，不启动桌面语义模型或写入向量索引。');return}
     try{await embeddingIndex.initialize()}catch(error){log('本地语义索引初始化失败：'+String(error?.message||error).slice(0,160))}
     if(semanticRuntimeClosing)return
     refreshCfg()
@@ -8955,6 +8969,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       automaticSession.current()&&cfg.visionEnabled===true&&!accountBinding.status().blocked
   }
   const localSkillLearning=createLifeSkillLearning({stateDir,
+    canInspectOwner:()=>studyVisualCurrent(()=>true)&&resolvedVisionMode()==='independent_native',
     cropExpression:async(bytes,location,live)=>{
       const mode=resolvedVisionMode(),modelId=cfg.visionLocalModel,epoch=videoVisionState?.epoch,tag=trustedLifeAccountTag()
       const current=()=>studyVisualCurrent(live)&&videoVisionCurrent(epoch)&&resolvedVisionMode()===mode&&cfg.visionLocalModel===modelId&&tag===trustedLifeAccountTag()
@@ -8983,6 +8998,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     vision:async input=>{
       if(!studyVisualCurrent(input.live))return null
       const mode=resolvedVisionMode(),modelId=cfg.visionLocalModel
+      if(input.task==='privateReference'&&mode!=='independent_native')return null
       if(input.subject?.box||input.region||input.reference?.region&&input.images.length>1){
         const epoch=videoVisionState?.epoch,accountTag=trustedLifeAccountTag()
         const current=()=>studyVisualCurrent(input.live)&&videoVisionCurrent(epoch)&&
@@ -9068,7 +9084,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const offer=localSkillLearning.offer(scope,{...options,platform:true,account:tag})
       if(!offer)return null
       const current=()=>platformPracticeActive()&&revision===platformSkillLearningRevision()&&automaticSession.current()
-      return {prompt:offer.prompt,invitations:offer.invitations,current:()=>current()&&offer.current(),
+      return {prompt:offer.prompt,reminder:offer.reminder,invitations:offer.invitations,current:()=>current()&&offer.current(),
         ...(offer.study?{study:(draft,live,plan,reserve)=>offer.study(draft,()=>live()&&current(),plan,reserve)}:{}),
         save:(draft,live,mood)=>offer.save(draft,()=>live()&&current(),{},mood)}
     },
@@ -9876,6 +9892,13 @@ logger:{warn:m=>log('社交意图：'+m)}
   })
   mainSessionRecoveryObserver=mainSessionSource
   mainSessionBridge = createMainSessionBridge({
+    getAttachmentService:name=>ctx.get(name),
+    getOwnerProgress:(tag,live)=>{
+      const scopeFor=()=>isLocalOwnerContactScope(tag)?localOwnerThoughtReadScope():
+        tag===trustedLifeAccountTag()&&platformPracticeActive()&&!accountBinding.status().blocked?platformSkillLearningScope():''
+      const scope=scopeFor(),revision=automaticSession.capture().revision
+      return scope?localSkillLearning.ownerProgress(scope,()=>live()&&scope===scopeFor()&&revision===automaticSession.capture().revision):null
+    },
     sourceObserver:mainSessionSource,
     onMaintenanceTick:()=>{if(!instanceWork.isClosed())void instanceWork.run(()=>mainSessionCompactor.check(),'会话压缩检查')},
     getSessionIntegration:bridgePolicy,
@@ -10369,8 +10392,20 @@ logger:{warn:m=>log('社交意图：'+m)}
         }
         rollbackRepair=restoreIfFailed
 
-        const uvCmd = await resolveUv()   // ⭐ 系统里的 → 家里下好的 → 自己下一份
-        if (process.platform!=='win32' && !existsSync(venvPy) && !uvCmd && !(await probeCmd(explicitPath||py))) {
+        const mobileEnv=dshm?storagePyEnv({TMPDIR:storageDataPath(stateDir,'tmp','dshm'),PIP_DISABLE_PIP_VERSION_CHECK:'1'}):null
+        if(dshm)mkdirSync(mobileEnv.TMPDIR,{recursive:true})
+        const base=dshm?dshmPython({explicit:explicitPath,version:requestedVersion,configured:py,venv:venvPy,cwd:stateDir,env:mobileEnv}):null
+        const uvCmd = dshm?null:await resolveUv()
+        if(dshm){
+          appendInstall('DSHM：检查宿主 Python、SQLite 和模块，跳过桌面 uv 下载。\n')
+          if(!base.ok&&(explicitPath||requestedVersion||!probePythonRuntime(venvPy,{cwd:stateDir,env:mobileEnv,timeoutMs:8000}).ok)){
+            installOutcome='failed'
+            installFailureHint='DSHM 未找到可运行的 Python 3.10–3.13 与 SQLite（'+base.reason+'）。请使用带 Python 环境的宿主，或返回选择“不接入 B站”继续本地使用。'
+            appendInstall(installFailureHint+'\n');return
+          }
+        }
+        const installCommand=dshm?(cmd,args)=>spawnTo(cmd,args,{env:mobileEnv,idleTimeoutMs:120000,totalTimeoutMs:600000}):spawnLogged
+        if (!dshm&&process.platform!=='win32' && !existsSync(venvPy) && !uvCmd && !(await probeCmd(explicitPath||py))) {
           const msg = '这台机器上没有 uv，也没有可用的 python（试过 "' + (explicitPath||py) + '"），而且我自动下 uv 也没成功'
             + '（大概是网络到不了 GitHub / PyPI 镜像）。⇒ 请手动装 uv（单个 exe：https://docs.astral.sh/uv/）'
             + '或 Python 3.10+（安装时勾 Add to PATH），然后回来再点一次「装依赖」。'
@@ -10393,7 +10428,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         // security policy even when uv/pip report a successful install.
         // Explicit installer action: preserve the old environment before repair.
         const currentHealth=process.platform!=='win32'
-          ?probePythonRuntime(venvPy,{cwd:stateDir})
+          ?probePythonRuntime(venvPy,{cwd:stateDir,...(dshm?{env:mobileEnv,timeoutMs:8000}:{})})
           :existsSync(venvPy)
             ?probeVisionPython(venvPy,{home:stateDir,env:storagePyEnv(),mainRuntime:true,requiresMcp:false})
             :{ok:false,reason:'missing_runtime'}
@@ -10402,13 +10437,13 @@ logger:{warn:m=>log('社交意图：'+m)}
           ?selectVisionPython({preferred:explicitPath||cfg.pythonPath,configured:cfg.visionPythonPath,
               home:stateDir,workdir:process.cwd(),env:storagePyEnv(),mainRuntime:true,requiresMcp:false})
           :null
-        const explicitHealth=explicitPath&&!currentHealth.ok
+        const explicitHealth=!dshm&&explicitPath&&!currentHealth.ok
           ?(process.platform==='win32'?probeVisionPython(explicitPath,{home:stateDir,env:storagePyEnv(),mainRuntime:true,requiresMcp:false}):probePythonRuntime(explicitPath,{cwd:stateDir})):null
         if(explicitHealth&&!explicitHealth.ok){
           appendInstall('指定 Python 未通过普通权限检查：'+explicitHealth.reason+(explicitHealth.stage?' / '+explicitHealth.stage:'')+'；未采用其他解释器。\n')
           restoreIfFailed();installOutcome='failed';installFailureHint='指定 Python 未通过检查，请查看日志';return
         }
-        const verifiedBase=explicitHealth?.ok?explicitPath:baseChoice?.ok?baseChoice.path:''
+        const verifiedBase=dshm?base.path:explicitHealth?.ok?explicitPath:baseChoice?.ok?baseChoice.path:''
         const managedProvision=process.platform==='win32'&&!currentHealth.ok&&!verifiedBase&&!!uvCmd&&!explicitPath
         if(process.platform==='win32'&&!currentHealth.ok&&!verifiedBase&&!managedProvision){
           appendInstall('没有可用 Python 或 uv；本机解释器检查结果：'+(baseChoice?.reason||'missing_runtime')+(baseChoice?.stage?' / '+baseChoice.stage:'')+'。请安装 Python 3.12 或 uv，或核对明确的写入失败位置。\n')
@@ -10430,23 +10465,24 @@ logger:{warn:m=>log('社交意图：'+m)}
           // Do not fall back to an arbitrary newer interpreter on failure.
           if(managedProvision)appendInstall('未发现可用本机解释器；正在通过 uv 准备受管理的 Python '+spec+'，创建后再检查普通权限。\n')
           const venvArgs=['venv','--seed','--python',spec,...(managedProvision?['--managed-python']:[]),venvRoot]
-          const createCode=uvCmd?await spawnLogged(uvCmd,venvArgs)
+          const inherit=dshm&&verifiedBase&&verifyDshmModules(verifiedBase,{cwd:stateDir,env:mobileEnv})
+          const createCode=dshm?verifiedBase?await installCommand(verifiedBase,['-m','venv','--copies',...(inherit?['--system-site-packages','--without-pip']:[]),venvRoot]):1:uvCmd?await spawnLogged(uvCmd,venvArgs)
             :verifiedBase?await spawnLogged(verifiedBase,['-m','venv',venvRoot])
             :process.platform!=='win32'?await spawnLogged(py,['-m','venv',venvRoot]):1
           if(createCode!==0||!existsSync(venvPy)){
             appendInstall('建 venv 失败，未通过环境校验；请查看上方下载或命令错误。\n');restoreIfFailed()
-            installOutcome='failed';installFailureHint='Python 环境创建失败';return
+            installOutcome='failed';installFailureHint=dshm?'DSHM 无法创建隔离环境，请检查宿主的 venv、ensurepip 与应用目录执行权限。':'Python 环境创建失败';return
           }
         }
         const afterCreation=process.platform==='win32'
           ?probeVisionPython(venvPy,{home:stateDir,env:storagePyEnv(),mainRuntime:true,requiresMcp:false})
-          :probePythonRuntime(venvPy,{cwd:stateDir})
+          :probePythonRuntime(venvPy,{cwd:stateDir,...(dshm?{env:mobileEnv,timeoutMs:8000}:{})})
         if(!afterCreation.ok){
           appendInstall('Python 环境普通权限检查未通过：'+afterCreation.reason+(afterCreation.stage?' / '+afterCreation.stage:'')+'；拒绝把它标记为就绪。\n')
           restoreIfFailed();installOutcome='failed';installFailureHint='新 Python 运行时未通过检查：'+afterCreation.reason+(afterCreation.stage?' / '+afterCreation.stage:'');return
         }
         installStage('packages',2)
-        let code = 1
+        let code = dshm&&verifyDshmModules(venvPy,{cwd:stateDir,env:mobileEnv})?0:1
         // ⭐ 2026-10-17（issue #8②）：镜像也会整站拒绝（清华对部分 IP 回 403，而 pip 的报错写成"这个包不存在"，很误导）
         //    ⇒ 一个镜像失败就换下一个，别让用户在一个死镜像上反复撞
         const mirrors = [mirror, 'https://mirrors.ustc.edu.cn/pypi/simple', 'https://mirrors.aliyun.com/pypi/simple']
@@ -10454,7 +10490,10 @@ logger:{warn:m=>log('社交意图：'+m)}
           const m = mirrors[i]
           if (i > 0) appendInstall(`\n--- 换个镜像再试：${m} ---\n`)
           if (uvCmd) code = await spawnLogged(uvCmd, ['pip', 'install', '--python', venvPy, '-i', m, '-r', reqFile])
-          if (code !== 0) code = await spawnLogged(venvPy, ['-m', 'pip', 'install', '-i', m, '-r', reqFile])
+          if(dshm){
+            code=await installCommand(venvPy,['-m','pip','install','--only-binary=:all:','--timeout','30','--retries','1','-i',m,'-r',reqFile])
+            if(code===ASR_INSTALL_TIMEOUT_EXIT_CODE)break
+          }else if (code !== 0) code = await spawnLogged(venvPy, ['-m', 'pip', 'install', '-i', m, '-r', reqFile])
         }
         if(code===0)installStage('verifying',3)
         const finalHealth=code===0&&process.platform==='win32'
@@ -10481,6 +10520,7 @@ logger:{warn:m=>log('社交意图：'+m)}
           log(`装依赖结束：exit=${code} venvReady=${venvReadyNow()}${miss.length ? ' 缺：' + miss.join(',') : ''}`)
           installOutcome = installedHealthy && venvReadyNow() ? 'ready' : 'failed'
           installFailureHint = installOutcome === 'failed' ? (finalHealth&&!finalHealth.ok?'Python 最终检查未通过：'+finalHealth.reason+(finalHealth.stage?' / '+finalHealth.stage:''):'依赖安装或 Python 写入健康检查失败；请查看本机安装日志') : ''
+          if(dshm&&installOutcome==='failed')installFailureHint='DSHM 依赖未通过实际导入检查，请核对宿主预装模块或兼容的二进制包。可返回选择“不接入 B站”。'
           if(installOutcome==='failed')restoreIfFailed()
           else {
             repairBackup.done=true
@@ -10574,7 +10614,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       loggedIn: hasCredential(),
       onboarding:firstStart.status(),
       activityFeed:activityFeed.list({limit:8}),
-      venvReady: venvReadyNow(),
+      dshm,venvReady: venvReadyNow(),
       mainDependencyUpdate:mainDependencyUpdateStatus(),
       venvRuntimeHealth:(()=>{const r=venvRuntimeHealth();return {ok:r.ok===true,reason:r.reason||'unknown',missingModules:r.missingModules||[]}})(),
       visionPythonRuntime:(()=>{const r=visionPythonCache?.result;return {status:r?.ok?'healthy':r?'unhealthy':'unchecked',
@@ -10937,7 +10977,7 @@ logger:{warn:m=>log('社交意图：'+m)}
             const rows=localSkillLearning.studyHistory(scope,body,current)
             return sendJson(res,200,{ok:true,rows,localLifePlansRevision,revision:body.revision},headers)
           }
-          if(local&&(body.op==='shareMethod'||body.op==='forgetSighting'||body.op==='unlinkSighting'||body.op==='adoptView'||body.fromSubject!==undefined||body.op==='studyPermission'&&['archive','bili','visualPractice','visualRecognition','creativeTools','platformSources','commonPlatform','restorePlatformCreativity'].includes(body.key)))return sendJson(res,409,{ok:false,error:'本地模式未接入 B站'},headers)
+          if(local&&(body.op==='shareMethod'||body.op==='forgetSighting'||body.op==='unlinkSighting'||body.op==='adoptView'||body.fromSubject!==undefined||body.op==='studyPermission'&&['ownerVision','archive','bili','visualPractice','visualRecognition','creativeTools','platformSources','commonPlatform','restorePlatformCreativity'].includes(body.key)))return sendJson(res,409,{ok:false,error:'本地模式未接入 B站'},headers)
           const source=!local&&body?.op==='suggest'&&body.replayToken?
             studyActivity.resolve(identity,body.replayToken,trustedLifeAccountTag()):null
           const result=localSkillLearning.manage(scope,body,current,source)
@@ -11442,7 +11482,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         : operation === 'review' ? JSON.stringify({id,status:body.status})
         : String(id)
       const view=mutation?null:url.searchParams.get('view'),offset=mutation?0:Number(url.searchParams.get('offset')??0)
-      if(!mutation&&view!==null&&(!['roles','works','culture'].includes(view)||!Number.isSafeInteger(offset)||offset<0))
+      if(!mutation&&view!==null&&(!['roles','works','culture','all'].includes(view)||!Number.isSafeInteger(offset)||offset<0))
         return sendJson(res,400,{ok:false,error:'请检查认知分类或页码'})
       const commandArgs = !mutation&&view!==null?
         [py,stateDir,'catalog',JSON.stringify({view,offset,q:String(url.searchParams.get('q')||'').slice(0,64)})]:
@@ -13173,6 +13213,8 @@ logger:{warn:m=>log('社交意图：'+m)}
       return sendJson(res,202,{ok:true,started:true,model:id})
     }
     if (req.method === 'GET' && path === '/api/bili-duty/embedding/status') {
+      if(dshm)return sendJson(res,200,{ok:true,compatibility:'dshm-lexical',supported:false,enabled:false,
+        model:{installed:false},runtime:{installed:false},server:{ready:false},index:{ready:false},progress:{phase:'unsupported'}})
       try{return sendJson(res,200,{...await embeddingRuntime.inspect(),requestedRuntimeMode:cfg.localModelCpuOnly===true?'cpu':'auto',enabled:cfg.mainSessionMemoryEmbeddingEnabled===true,index:embeddingIndex.status()})}
       catch(error){return sendJson(res,409,{ok:false,error:String(error?.message||error).slice(0,180)})}
     }
@@ -13180,6 +13222,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       const origin=String(req.headers.origin||''),host=String(req.headers.host||'')
       if(!explicitManagementIntent(req)||String(req.headers['sec-fetch-site']||'').toLowerCase()==='cross-site')
         return sendJson(res,403,{ok:false,error:'本地语义模型管理只允许电脑端管理中心同源操作'})
+      if(dshm)return sendJson(res,409,{ok:false,error:'DSHM 当前使用词法回忆，不支持桌面语义模型管理。'})
       let releaseMaintenance=null
       try{
         if(['/delete','/import-model','/disable'].some(action=>path.endsWith(action)))releaseMaintenance=embeddingRuntime.beginEmbeddingMaintenance()
@@ -13615,9 +13658,9 @@ logger:{warn:m=>log('社交意图：'+m)}
           const body=await readBody(req,2048),caps=sessionIntegration.capabilityStatus()
           if(!caps.available||caps.restartRequired)throw Error('能力配置待重启或暂不可用')
           refreshCfg()
-          const embedding=await embeddingRuntime.inspect()
-          const semanticReady=cfg.mainSessionMemoryEmbeddingEnabled===true&&embedding.model?.installed===true&&embedding.runtime?.installed===true&&embedding.server?.ready===true&&embeddingIndex.status().ready===true
-          const finished=firstStart.finishGuide(body,{platform:caps.active.platform===true,semanticReady});syncPauseState(true)
+          const embedding=dshm?null:await embeddingRuntime.inspect()
+          const semanticReady=!dshm&&cfg.mainSessionMemoryEmbeddingEnabled===true&&embedding.model?.installed===true&&embedding.runtime?.installed===true&&embedding.server?.ready===true&&embeddingIndex.status().ready===true
+          const finished=firstStart.finishGuide(body,{platform:caps.active.platform===true,semanticReady,lexicalCompatibility:dshm});syncPauseState(true)
           return sendJson(res,200,finished)
         }
         if(path.endsWith('/quick/seen'))return sendJson(res,200,firstStart.acknowledgeQuickSetup())

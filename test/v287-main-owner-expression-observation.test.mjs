@@ -15,7 +15,7 @@ import {createEmotionalState} from '../lib/emotional-state.mjs'
 import {projectLifeDecisionState} from '../lib/life-system-integration.mjs'
 
 const stamp=new Date(2026,11,18,12).getTime(),scope='0123456789abcdef',local='fedcba9876543210'
-const make=({mode='autonomous-life',followup,legacy=false,shortPause=false,history=false,historyChange=null}={})=>{
+const make=({getOwnerProgress,getAttachmentService,mode='autonomous-life',followup,legacy=false,shortPause=false,history=false,historyChange=null}={})=>{
  const dir=mkdtempSync(join(tmpdir(),'owner-expression-')),session={id:'home',seq:20,header:{id:'home',createdAt:stamp,origin:'human',isSeeded:false},inheritedEventCount:0}
  if(legacy)delete session.header
  let account=mode==='autonomous-life'?scope:'',epoch=1,currentMode=mode,clock=stamp,sourceAllowed=true
@@ -27,7 +27,7 @@ const make=({mode='autonomous-life',followup,legacy=false,shortPause=false,histo
  const emit=(type,data,surfaceOp)=>{const e={type,data,seq:session.seq++,time:clock+session.seq,...(surfaceOp===undefined?{}:{surfaceOp})};if(surfaceOp==='append'&&type==='user/message')surface.push(data);if(surfaceOp==='append'&&type==='assistant/message')surface.push(data.message);events.push(e);if(!muted)for(const l of listeners)l(session,e);return e}
  let bridge
  const source=createMainSessionSource({getPolicy:()=>({id:'home',allowed:sourceAllowed,revision:0,epoch,accountTag:account,characterId:'fixture-character'}),recovery:createMainSessionRecovery({dataDir:dir}),getAgent:()=>agent,onOwnerExpression:proof=>bridge.observeOwnerExpression(proof),...(history?{readHistoryPage:async request=>{historyReads++;historyChange?.({session,events,config,change:()=>{epoch++}});const rows=events.filter(e=>e.seq<request.beforeSeq&&e.seq<=request.throughSeq).slice(-3);return {cursor:request.throughSeq,hasMore:events.some(e=>e.seq<rows[0]?.seq),records:rows.map(event=>({type:'event',event}))}}}:{})})
- bridge=createMainSessionBridge({sourceObserver:source,dataDir:dir,agents:{list:()=>[agent]},getConfig:()=>config,getWatched:()=>[],getComments:()=>[],
+ bridge=createMainSessionBridge({getOwnerProgress,getAttachmentService,sourceObserver:source,dataDir:dir,agents:{list:()=>[agent]},getConfig:()=>config,getWatched:()=>[],getComments:()=>[],
   getAccountTag:()=>account,getLocalOwnerContactScope:()=>local,getRecoveryGeneration:()=>epoch,getCharacterId:()=> 'fixture-character',getSessionIntegration:()=>({mode:currentMode,revision:0}),now:()=>clock,shouldShortPause:async()=>({ok:true,action:'act',settle:()=>{}}),logger:{}})
  const request=(extra={})=>bridge.initiateOwnerChat({sourceKey:bridge.idleContactCandidate(mode==='autonomous-life'?scope:local).sourceKey,eventKind:'self-initiated',...extra})
  const ledger=()=>JSON.parse(readFileSync(join(dir,'main-session-memory.json'),'utf8'))
@@ -802,5 +802,29 @@ for(const variant of ['different-native','same-native','same-native-new-epoch','
    assert.equal(c.reason,variant==='cooldown'?'cooldown':'daily-limit')
    assert.deepEqual(x.ledger(),before);assert.equal(x.messages.length,1)
   }
+ }finally{x.close()}
+})
+
+for(const mode of ['ok','changed','wrong','unsupported'])test('自主联系画稿只在当前主会话准备，保留真实回执 '+mode,async()=>{
+ let valid=true,saves=0
+ const x=make({getOwnerProgress:()=>({rows:[{title:'比例练习',drawing:1}],current:()=>valid,
+   drawing:()=>({ok:true,bytes:Buffer.from('sample'),receipt:{kind:'study-drawing',version:1}})}),
+   getAttachmentService:key=>key==='llm'?{resolveModelInfo:async()=>({inputModalities:mode==='unsupported'?[]:['image']})}:
+     {saveImages:async ([image])=>{saves++;assert.equal(image.mediaType,'image/png')
+       if(mode==='changed')valid=false
+       return [{attachmentId:'art',bytes:6,width:257,height:257,mediaType:'image/png'}]}}})
+ try{
+   x.session.requestHeader=()=>({config:{provider:'fixture',model:'fixture'}})
+   const r=await x.request({prepareOwnerContact:async prompt=>{
+     assert.match(prompt,/比例练习/)
+     return {action:'reply',text:'我想试试这个角度',showDrawing:mode==='wrong'?2:1}
+   }})
+   assert.equal(saves,['ok','changed'].includes(mode)?1:0)
+   assert.equal(x.messages.length,mode==='ok'?1:0)
+   if(mode==='ok'){
+     assert.equal(r.queued,true);assert.equal(r.delivered,false);assert.equal(r.attachmentPrepared,true)
+     assert.equal(x.messages[0].content[1].attachment.attachmentId,'art')
+     assert.doesNotMatch(JSON.stringify(x.ledger()),/比例练习|attachmentId/)
+   }else assert.equal(r.ok,false)
  }finally{x.close()}
 })

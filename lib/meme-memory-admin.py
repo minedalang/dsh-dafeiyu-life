@@ -89,9 +89,9 @@ def main():
                 # Filter before paging so a busy moderation queue never hides
                 # approved roles. Only the original moderation view sees drafts.
                 options=json.loads(sys.argv[3]) if action=='catalog' else {}
-                view=options.get('view','culture')
+                view=options.get('view','all')
                 offset=options.get('offset',0)
-                if view not in ('roles','works','culture') or type(offset) is not int or offset<0:
+                if view not in ('roles','works','culture','all') or type(offset) is not int or offset<0:
                     raise ValueError('无效分类或页码')
                 query=clean(options.get('q','' if action=='catalog' else sys.argv[3][:40]),64,required=False).casefold()
                 conn.create_function('fold',1,lambda value:(value or '').casefold())
@@ -100,6 +100,8 @@ def main():
                     where+=" AND review_status='approved' AND kind='角色'"
                 elif view=='works':
                     where+=" AND review_status='approved' AND kind NOT IN ('角色','梗')"
+                elif view=='culture':
+                    where+=" AND kind='梗'"
                 params=(query,query,query)
                 if not conn.in_transaction:
                     conn.execute('BEGIN')

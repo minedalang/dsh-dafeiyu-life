@@ -1337,3 +1337,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   firstFrame20["自选近期公开分镜立题 · 无有效画面不建空题"]
   practiceOffer --> firstFrame20
 %% @code firstFrame20 | lib/life-study.mjs | if(!result.capture)return {notCaptured:true,lookup:result.lookup}
+
+  firstStudyAttempt["可接续原题 · 接受或调整时可一并提交首次尝试"]
+  practiceOffer --> firstStudyAttempt
+%% @code firstStudyAttempt | lib/life-study.mjs | if(Object.hasOwn(p,'firstAttempt'))

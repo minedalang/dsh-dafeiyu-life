@@ -122,27 +122,25 @@ test('meme switch revoked during local snapshot read does not inject old knowled
 })
 
 
-test('network culture is inside cognition, preserves old sources and controls; actual save and refresh update both status projections',async()=>{
+test('network culture keeps sources and refresh receipts without a separate switch',async()=>{
  const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
  const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8').replace(/\r\n/g,'\n')
  const panel=html.slice(html.indexOf('<section id="panel-meme"'),html.indexOf('<section id="panel-stickers"'))
  assert.match(panel,/鱼鱼的认知[\s\S]*?角色档案[\s\S]*?id="cognition-culture"[\s\S]*?id="meme-transition-note"/)
  assert.match(panel,/旧知识、来源和待核实标题仍保留/)
  assert.match(panel,/仅有标题线索时至少需要三个不同 BV；存在字幕、评论等正文证据时至少需要两个不同 BV/)
- assert.match(panel,/等待读取梗学习设置/)
- for(const id of ['meme-auto-enabled','meme-auto-save','meme-new-save','meme-find','meme-learning-run','meme-learning-refresh'])assert.ok(panel.includes('id="'+id+'"'),id)
- const from=js.indexOf("  $('meme-auto-save').addEventListener"),to=js.indexOf('  const loadHome=',from)
+ assert.doesNotMatch(panel,/meme-auto-enabled|meme-auto-save|meme-learning-status|<h3>文化知识<\/h3>/)
+ for(const id of ['culture-range','meme-new-save','meme-find','meme-learning-run','meme-learning-refresh'])assert.ok(panel.includes('id="'+id+'"'),id)
+ const from=js.indexOf('  const loadMemeLearning='),to=js.indexOf('  const loadHome=',from)
  assert.ok(from>=0&&to>from)
- const badge=js.slice(js.indexOf('  const setLearningState='),js.indexOf('\n',js.indexOf('  const setLearningState=')))
- const elements=new Map(),writes=[],messages=[];let enabled=true,fail=false
- const $=id=>{if(!elements.has(id))elements.set(id,{checked:false,textContent:'',paused:false,addEventListener(_,cb){this.click=cb},classList:{toggle(_,value){elements.get(id).paused=value}}});return elements.get(id)}
- const request=async(path,body)=>{if(path==='/config'){writes.push(body.memeMemoryEnabled);enabled=body.memeMemoryEnabled;return {ok:true}}assert.equal(path,'/meme-learning');if(fail)throw Error('offline');return {enabled,pending:3,lastRunAt:0}}
- const {loadMemeLearning}=runInNewContext(badge+'\n'+js.slice(from,to)+'\n({loadMemeLearning})',{$,request,run:fn=>fn(),message:x=>messages.push(x),memeList:async()=>loadMemeLearning()})
- await loadMemeLearning();assert.equal($('meme-auto-enabled').checked,true);assert.match($('meme-learning-status').textContent,/梗学习已开启/);assert.match($('meme-reflection-status').textContent,/3 条/)
- $('meme-auto-enabled').checked=false;await $('meme-auto-save').click();assert.deepEqual(writes,[false]);assert.equal($('meme-learning-status').paused,true);assert.match($('meme-learning-status').textContent,/梗学习已关闭/);assert.match($('meme-reflection-status').textContent,/收集暂停/)
- fail=true;await assert.rejects($('meme-learning-refresh').click(),/offline/);assert.match($('meme-learning-status').textContent,/状态暂不可读取/);assert.doesNotMatch($('meme-reflection-status').textContent,/3 条/);assert.deepEqual(writes,[false])
- fail=false;enabled=true;await $('meme-learning-refresh').click();assert.equal($('meme-auto-enabled').checked,true);assert.equal($('meme-learning-status').paused,false);assert.match($('meme-reflection-status').textContent,/学习已开启/)
- assert.equal(messages.length,1)
+ const elements=new Map()
+ let fail=false
+ const $=id=>{if(!elements.has(id))elements.set(id,{textContent:'',addEventListener(_,cb){this.click=cb}});return elements.get(id)}
+ const request=async path=>{assert.equal(path,'/meme-learning');if(fail)throw Error('offline');return {enabled:true,pending:3,lastRunAt:0}}
+ const {loadMemeLearning}=runInNewContext(js.slice(from,to)+'\n({loadMemeLearning})',{$,request,run:fn=>fn(),memeList:async()=>loadMemeLearning()})
+ await loadMemeLearning();assert.match($('meme-reflection-status').textContent,/3 条/)
+ fail=true;await assert.rejects($('meme-learning-refresh').click(),/offline/);assert.match($('meme-reflection-status').textContent,/暂不可读取/);assert.doesNotMatch($('meme-reflection-status').textContent,/3 条/)
+ fail=false;await $('meme-learning-refresh').click();assert.match($('meme-reflection-status').textContent,/3 条/)
 })
 
 test('整理先保证跨视频证据，热门词不挤掉后续候选；进度与实际提示一致',async()=>{
