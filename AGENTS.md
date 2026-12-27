@@ -48,6 +48,15 @@
 - Commit 文案使用 `<type>(<scope>): <version> 中文概要`，当前完整版本取自 package.json，标题后空行及 3–6 条中文变更要点；聊天和交付文案一致。
 - 交付说明记录实际生产成果、受影响功能、测试/失败、待验收、准确基线和应用方法；不假称全量验证、正式发行。详细流程、完成定义及命名见开发与发布流程。
 
+### 4.1 Windows 换行符与 Git Patch 强制交付门禁
+
+- **务必区分工作区字节与 Git 索引字节。** Windows 源码 ZIP 内的 CRLF 不等于原仓库索引的换行符。2.8.8-dev.5 曾因直接以 `core.autocrlf=false` 将 Windows ZIP 的 CRLF 入索引，生成包含混合 CRLF/LF 上下文的补丁；即使源码完全相同，维护者的 LF 索引仍有 15 处 `git apply --index --check` 失败。不得以“在原始 ZIP 上应用成功”作为 Windows 兼容证据。
+- **先核查再生成。** 对实际已确认基线与目标树使用 `git ls-files --eol`、`git check-attr text eol -- <路径>` 核对索引/工作区及 .gitattributes。已有真实 Git 对象优先复用；经维护者确认的 ZIP 源码在独立临时仓库核验完整内容后，在首次入索引前设置 `core.autocrlf=true`（并遵守 .gitattributes）生成规范化 LF 文本索引，目标也用相同规则入索引。保留真实文件模式、二进制和显式行尾约定；遇到不符合预期的索引、混合行尾、特殊编码或真实 CRLF 对象，先核对真实基线与属性，禁止盲目全仓换行或修改用户 Git 配置。
+- **只从已核验 Git 索引差异生成补丁。** 使用 `git diff --binary --full-index --no-ext-diff --no-textconv --no-color <基线> <目标>`（或对应的已暂存差异）。文本补丁须为 UTF-8 无 BOM、LF 行尾，交付前实际读取字节检查，发现 CR/混合行尾即停止并追查生成索引；不能用事后替换补丁 CRLF、忽略空白、强制应用或让维护者 reset 来掩盖基线错误。
+- **必须使用两种独立的干净工作树实际回放。** 从同一个已核验规范化基线 Git Tree 检出，分别设置 `core.autocrlf=true` 与 `core.autocrlf=false`；用 `git ls-files --eol` 证明前者普通文本为 `i/lf w/crlf`、后者为 `i/lf w/lf`，显式 .gitattributes 例外按属性核验。禁止在两个不同换行符的原始 ZIP 入库结果上分别测试并冒称同一基线。
+- **每份最终补丁、每个工作树都走完整流程。** 对最终 ZIP 重新解压后的补丁执行 `git apply --index --check` → `git apply --index` → `git write-tree` 核对目标完整 Tree → `git diff --cached --check` 与未暂存差异检查 → `git apply -R --index --check`、`git apply -R --index` 并核对原基线 Tree 和干净状态 → 再次 check/apply 并核对目标 Tree。直接交付单个 patch 同样执行。正式双基线分别验收，不得以一份替代另一份，确为同一实际基线才允许内容相同。
+- **硬性完成定义。** 在当轮审计及交付回复登记真实基线来源（ZIP SHA-256 或真实 Git 对象）、基线及目标 Tree、补丁 SHA-256、行尾实测与两种环境正向/逆向/再应用结果，复核归档内容与文件字节。任何一项失败、未执行或来源不明均不得标为可正式交付；先修复或重基再生成，不要求维护者反复试错。不运行全量业务测试来替代此项专项交付验证。
+
 ## 5. 视觉验收与鸿蒙开发环境（云端可复用）
 
 - **环境预检。** 接续时确认源码 ZIP 可解压（如以压缩包交接）、manifest 版本、Node/Python 版本及现有 Chromium 是否实际能启动。先复用可用工具，缺少时在仓库外的独立临时目录安装；不把浏览器、虚拟环境、缓存、夹具数据、账号或 SDK 打进插件。记录工具版本和本轮实际能力。已验证的 Linux 云端组合为 Node 24.24.0、Python 3.12.16、Playwright 1.62.1、Chromium 158（此组合用于复现，可按宿主兼容性更新，不是固定发行版本要求）。
