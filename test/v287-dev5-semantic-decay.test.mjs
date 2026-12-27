@@ -452,3 +452,22 @@ for(const engine of ['json','sqlite'])for(const mode of ['faded','restricted'])t
  if(mode==='restricted')assert.equal(f.reflection.recognitionContext({getMemories:f.memory.activeRecognitions,includeRestricted:true})[0]?.insight,revised)
  assert.equal(f.calls,1,'no additional reflection model call')
 })
+
+test('公开反思允许有依据的自然第一人称认识，实际落盘、重开、去重与空批分记',async t=>{
+ const f=setup(t,'sqlite',{realMemory:true})
+ const insight='我对起稿时那几根轻线有了新的看法'
+ f.reply(async prompt=>{
+   assert.match(prompt,/"kind":"recognition"/)
+   return {memories:[{candidate_ids:[candidatesFrom(prompt)[0].id],kind:'recognition',insight,
+     evidence_quote:'讨论如何练习绘画',retention_reason:'能提醒自己留心起稿和成稿的差别'}]}
+ })
+ assert.equal((await f.run()).created,1)
+ f.reopen()
+ assert.equal(f.memory.activeRecognitions()[0].text,insight)
+ assert.equal((await f.run({force:true})).diagnosis,'duplicate-no-new-memory')
+ f.reply(async()=>({memories:[]}))
+ assert.equal((await f.run({force:true})).created,0)
+ const summary=f.reflection.status().publicMemorySummary
+ assert.equal(summary.created,1);assert.equal(summary.noProposal,1);assert.equal(summary.duplicates,1)
+ assert.doesNotMatch(JSON.stringify(summary),/轻线|练习绘画/)
+})

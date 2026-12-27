@@ -515,3 +515,26 @@ test('自然描述只提示同域候选，暂停后原回忆和学习目录均�
  assert.equal(offer.current(),false);assert.equal(recalled.validateRecall(),false)
  assert.doesNotMatch(book.offer(scope,{query}).prompt,/阿冬|红色布包/)
 })
+
+test('自检只算真实文字，复练不换标准，介入取材不改变来源，过期不可写',async t=>{
+ const events=[],{book,grant,save,offer,read,manage}=setup(t,{onStudyActivity:e=>events.push(e)})
+ grant()
+ const a={...seed,method:'先列意象',note:'风🍃风',check:{maxChars:2,required:['风','雨'],avoid:['🍃']}}
+ const {kind,...first}=a
+ const result=book.offerStudyStart(scope).save(first,live)
+ assert.ok(result.ok);assert.equal(events.length,1)
+ const id=result.id,check=read().study.projects[0].step.textCheck
+ assert.deepEqual(check,{rules:a.check,chars:3,over:1,missing:['雨'],unexpected:['🍃'],passed:false})
+ const retry={id,revise:true,method:'换成两个并列名词',note:'风雨',review:'改掉了重复和遗漏',next:'换一组词'}
+ for(const bad of [{check:{}},{check:a.check},{method:a.method},{note:a.note},{textCheck:{passed:true}}])assert.equal((await save({...retry,...bad})).ok,false)
+ const stale=offer()
+ assert.ok(manage({op:'guide',id,guidance:'自己选词',term:''}).ok)
+ assert.equal((await stale.study({kind:'study',...retry},live)).reason,'revoked')
+ assert.ok((await save(retry)).ok)
+ const row=read().study.projects[0]
+ assert.equal(row.step.revisionOf,1);assert.equal(row.step.textCheck.passed,true)
+ assert.equal(row.progress.attempts,2);assert.equal(events.length,2)
+ for(const bad of [{},{maxChars:0},{required:['风'],avoid:['风']},{required:['风'],passed:true},{required:[]}])
+   assert.equal((await save({...seed,title:'新课题',method:'读一遍',check:bad})).ok,false)
+ assert.equal(read().study.projects.length,1)
+})

@@ -578,6 +578,8 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
    {type:'context-evidence',kind:'study-window',code:'invitation-expanded'},
    {type:'context-evidence',kind:'study-decision',code:'defer'},
    {type:'context-evidence',kind:'study-entry',code:'learn'},
+   {type:'context-evidence',kind:'study-memory',code:'created'},
+   {type:'context-evidence',kind:'study-memory',code:'PRIVATE_IDENTIFIER'},
    {type:'context-evidence',kind:'study-decision',code:'PRIVATE_IDENTIFIER'},
    {type:'context-evidence',kind:'study-cognition',code:'offered'},
    {type:'context-evidence',kind:'instant-thought',code:'not-proposed'},
@@ -650,6 +652,8 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
    assert.equal(summary.privateEvidenceOccurrences['study-window/invitation-expanded'],1)
    assert.equal(summary.privateEvidenceOccurrences['study-decision/defer'],1)
    assert.equal(summary.privateEvidenceOccurrences['study-entry/learn'],1)
+   assert.equal(summary.privateEvidenceOccurrences['study-memory/created'],1)
+   assert.equal(summary.privateEvidenceOccurrences['study-memory/PRIVATE_IDENTIFIER'],undefined)
    assert.equal(summary.privateEvidenceOccurrences['study-cognition/offered'],1)
    assert.equal(summary.privateEvidenceOccurrences['study-decision/PRIVATE_IDENTIFIER'],undefined)
    assert.equal(summary.privateEvidenceOccurrences['instant-thought/not-proposed'],1)

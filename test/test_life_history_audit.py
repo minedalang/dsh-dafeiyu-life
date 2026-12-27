@@ -54,10 +54,14 @@ class LifeHistoryTest(unittest.TestCase):
             path = Path(root)/'receipts.zip'
             with ZipFile(path,'w') as z:
                 z.writestr('_diagnostics/life-continuity-diagnostics.json',json.dumps({
-                    'privateEvidenceOccurrences':{'study-decision/accept':1,'study-entry/prepare':1,
+                    'skillLearningHeadCoverage':{'selfProjects':1,'attempts':2,'revisions':1,
+                        'checkedText':1,'failedTextCheck':0,'missingProgress':0,'private':1},
+                    'privateEvidenceOccurrences':{'study-memory/created':1,'study-memory/private':1,'study-decision/accept':1,'study-entry/prepare':1,
                         'study-entry/learn':True,'study-decision/private':2,'study-window/recognition-only':3}}))
             sample = audit([path])['snapshots'][0]
-            self.assertEqual(sample['studyEvidence'],{'study-decision/accept':1,
+            self.assertEqual(sample['projectCoverage'],{'selfProjects':1,'attempts':2,'revisions':1,
+                'checkedText':1,'failedTextCheck':0,'missingProgress':0})
+            self.assertEqual(sample['studyEvidence'],{'study-memory/created':1,'study-decision/accept':1,
                 'study-entry/prepare':1,'study-window/recognition-only':3})
 
     def test_invalid_zip_is_not_an_empty_history(self):

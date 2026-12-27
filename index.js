@@ -9003,19 +9003,23 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   }
   const localSkillLearning=createLifeSkillLearning({stateDir,
     onStudyActivity:({scope,proposal,entry,result})=>{
-      if(result?.ok!==true||typeof longTermMemory?.recordAutonomousActivity!=='function')return
+      if(result?.ok!==true||typeof longTermMemory?.recordAutonomousActivity!=='function')return 'unavailable'
       // A journal can successfully persist an empty, deferred or failed attempt.
       // Do not turn such receipts into completed activities in Life memory.
-      if(entry?.lookup&&entry.lookup.status!=='received')return
+      if((entry?.lookup&&entry.lookup.status!=='received')||entry?.event==='suggest')return 'not-attempted'
       const provider=entry?.lookup?.provider||(
         proposal?.collectExpression!==undefined?'collectExpression':
         proposal?.expression!==undefined?'expression':entry?.pictureNote?'privateReference':entry?.event||'study')
-      const labels={privateReference:'观察了一张本机参考图，外形待核',decision:'记录学习决定',recall:entry?.recall?'记录回想结果':'放下这次回想',prepare:'准备检索词',copyDraft:'复制原稿',collectExpression:'收集表达素材',expression:'制作表情包',observe:'观察素材',watch:'观看并留图',draw:'试画',critique:'视觉复盘',locate:'定位主体',recognize:'检索角色档案',verifyRecognition:'核对角色参考',validateDrawing:'复练检验',research:'查阅资料',learn:'完成练习',suggest:'建立课题'}
+      const labels={privateReference:'观察了一张本机参考图，外形待核',decision:'记录学习决定',recall:entry?.recall?'记录回想结果':'放下这次回想',prepare:'准备检索词',copyDraft:'复制原稿',collectExpression:'收集表达素材',expression:'处理图像素材',observe:'观察素材',watch:'观看并留图',draw:'试画',critique:'视觉复盘',locate:'定位主体',recognize:'检索角色档案',verifyRecognition:'核对角色参考',validateDrawing:'复练检验',research:'查阅资料',learn:'完成练习',suggest:'建立课题'}
       const label=labels[provider]||labels[entry?.event]||'推进技能学习'
       const expression=result.expression?.label?`，成品为「${String(result.expression.label).slice(0,64)}」`:''
-      const title=typeof proposal?.title==='string'?`，课题「${proposal.title.slice(0,64)}」`:''
+      // The identity store is shared. Never copy a private topic, check
+      // fragments, work or model-authored notes across account boundaries.
+      const check=entry?.step?.textCheck
+      const detail=check?`，${entry.step.revisionOf?'改换方法后复测':'核对自定文字条件'}，${check.passed?'符合所列条件':`发现遗漏 ${check.missing.length} 项、需避开内容 ${check.unexpected.length} 项、超出 ${check.over} 字符`}`:''
       const key=`life-study:${scope}:${result.revision||0}:${result.number||'standalone'}:${provider}`
-      longTermMemory.recordAutonomousActivity({text:`自主技能学习：${label}${title}${expression}。`,sourceKey:key,tags:['自主生活','技能学习',provider],importance:['expression','collectExpression'].includes(provider)?.66:.58})
+      const memory=longTermMemory.recordAutonomousActivity({text:`自主技能学习：${label}${detail}${expression}。`,sourceKey:key,tags:['自主生活','技能学习',provider],importance:['expression','collectExpression'].includes(provider)?.66:.58})
+      return memory?.ok?(memory.duplicate?'duplicate':'created'):memory?.reason==='memory-disabled'?'unavailable':'not-saved'
     },
     canInspectOwner:()=>studyVisualCurrent(()=>true)&&resolvedVisionMode()==='independent_native',
     cropExpression:async(bytes,location,live)=>{
@@ -11065,7 +11069,7 @@ logger:{warn:m=>log('社交意图：'+m)}
             const rows=localSkillLearning.studyHistory(scope,body,current)
             return sendJson(res,200,{ok:true,rows,localLifePlansRevision,revision:body.revision},headers)
           }
-          if(local&&(body.op==='shareMethod'||body.op==='forgetSighting'||body.op==='unlinkSighting'||body.op==='adoptView'||body.fromSubject!==undefined||body.op==='studyPermission'&&['ownerVision','archive','bili','visualPractice','visualRecognition','creativeTools','platformSources','commonPlatform','restorePlatformCreativity'].includes(body.key)))return sendJson(res,409,{ok:false,error:'本地模式未接入 B站'},headers)
+          if(local&&(body.op==='shareMethod'||body.op==='forgetSighting'||body.op==='unlinkSighting'||body.op==='excludeMatch'||body.op==='adoptView'||body.fromSubject!==undefined||body.op==='studyPermission'&&['ownerVision','archive','bili','visualPractice','visualRecognition','creativeTools','platformSources','commonPlatform','restorePlatformCreativity'].includes(body.key)))return sendJson(res,409,{ok:false,error:'本地模式未接入 B站'},headers)
           const source=!local&&body?.op==='suggest'&&body.replayToken?
             studyActivity.resolve(identity,body.replayToken,trustedLifeAccountTag()):null
           const result=localSkillLearning.manage(scope,body,current,source)

@@ -5010,3 +5010,79 @@ for(const mode of ['accept','combined','defer','adjust','decline','ignore','revo
  assert.equal(steps.some(x=>x.kind==='study-entry'&&x.code==='learn'),['accept','combined'].includes(mode))
  assert.doesNotMatch(JSON.stringify(steps),/听雨辨材质|听觉入手|叶子上|听觉线索/)
 }))
+
+test('自选课题从疑问到实测、检出遗漏、换法复练，独处结束不再派发',()=>temp(async dir=>{
+ const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
+ const events=[],book=createLifeSkillLearning({stateDir:dir,now:()=>T,onStudyActivity:e=>{events.push(e);throw Error('私人存储故障')}})
+ const live=()=>true
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',revision:0,enabled:true},live).ok)
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ const q={title:'短句留白',goal:'怎样保留两个意象又写得短？'}
+ const prompts=[]
+ const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
+   beginDecisionTrace:o=>trace.begin(o),getStudyStart:s=>book.offerStudyStart(s),
+   getPlatformPractice:(s,o)=>book.offer(s,{...o,platform:true}),
+   getLifeQuietOwnerExperiences:()=>({rows:[{summary:'不得带入的私域经历'}],isCurrent:live}),
+   invokeMotivation:async p=>{
+     assert.match(p,/next:"study"/)
+     return JSON.stringify({current_thought:'我想试试压缩一句话',study_interest:{...q,from:'new'},next:'study'})
+   }
+ },hostReply:p=>{
+   prompts.push(p)
+   const id=book.inspect(scope).study.projects[0].id
+   const drafts=[
+    {method:'先铺开写出画面',note:'一阵风吹过高高的树梢',next:'看看缺了什么',check:{required:['风','月'],maxChars:6}},
+    {method:'删修饰词，保留两个主体',note:'风过月明',review:'第一句太长，还漏了月亮',revise:true,next:'试试换成声音'}
+   ]
+   return JSON.stringify({action:'consider_inner_life',practice:{kind:'study',id,...drafts[prompts.length-1]},next:prompts.length===1?'think':'rest'})
+ }})
+ await r.planner.tick()
+ assert.equal(prompts.length,2)
+ assert.match(prompts[0],/短句留白/);assert.match(prompts[1],/"missing":\["月"\]/)
+ assert.doesNotMatch(prompts.join(''),/不得带入的私域经历/)
+ const [row]=createLifeSkillLearning({stateDir:dir}).inspect(scope).study.projects
+ assert.equal(row.origin,'self');assert.equal(row.progress.attempts,2);assert.equal(row.progress.revisions,1)
+ assert.equal(row.step.textCheck.passed,true);assert.equal(row.step.revisionOf,2)
+ assert.deepEqual(events.map(e=>e.entry.step.textCheck.passed),[false,true])
+ assert.deepEqual(r.calls,[])
+ const steps=trace.list().runs[0].steps
+ assert.deepEqual(steps.filter(e=>e.kind==='study-memory').map(e=>e.code),['not-saved','not-saved'])
+ assert.doesNotMatch(JSON.stringify(steps),/私人存储故障/)
+ assert.deepEqual(steps.filter(e=>e.kind==='study-entry').map(e=>e.code),['suggest','learn','learn'])
+ assert.doesNotMatch(JSON.stringify(steps),/短句留白|风过月明|树梢/)
+}))
+
+test('自选课题使用独立选词，首次查空后选择另一来源，只有实际尝试计次',()=>temp(async dir=>{
+ const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
+ const calls=[],learning=[],plans=[]
+ const book=createLifeSkillLearning({stateDir:dir,now:()=>T,request:async url=>{
+   calls.push([url.hostname,url.searchParams.get('gsrsearch')])
+   return Response.json(calls.length===1?{batchcomplete:true}:{query:{pages:[{ns:0,pageid:42,title:'投影练习',extract:'分别描出两个时刻的影子。'}]}})
+ }})
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',revision:0,enabled:true},()=>true).ok)
+ const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
+   getStudyStart:s=>book.offerStudyStart(s),
+   getPlatformPractice:(s,o)=>book.offer(s,{...o,platform:true}),
+   invokeMotivation:async()=>JSON.stringify({next:'study',study_focus:true,study_interest:{title:'影子笔记',goal:'想弄清树影移动的规律'}})
+ },hostReply:p=>{
+   if(p.includes('独立公开选词')){plans.push(p);return JSON.stringify({terms:['日晷原理']})}
+   const id=book.inspect(scope).study.projects[0].id
+   const drafts=[
+    {use:{tool:'sources.plan',input:'光线方向与物体投影'}},
+    {use:{tool:'sources.search',input:{provider:'web',index:1}}},
+    {use:{tool:'sources.search',input:{provider:'handbook',index:1}}},
+    {note:'在纸上固定树的位置，分两次描出阴影边缘',next:'再换个角度',method:'换资料源后比较轮廓',review:'第一次没查到，第二次找到对照方法',cite:1,keepSteps:[1,3]}
+   ]
+   const draft=drafts[learning.length]
+   learning.push(p)
+   return JSON.stringify({action:'consider_inner_life',practice:{kind:'study',id,...draft},next:learning.length<4?'think':'rest'})
+ }})
+ await r.planner.tick()
+ assert.equal(plans.length,1);assert.doesNotMatch(plans[0],/影子笔记|树影移动/)
+ assert.deepEqual(calls,[['zh.wikipedia.org','日晷原理'],['zh.wikibooks.org','日晷原理']])
+ assert.match(learning[2],/"status":"empty"/);assert.match(learning[3],/分别描出两个时刻/)
+ const [row]=book.inspect(scope).study.projects
+ assert.deepEqual(row.trials.map(t=>t.received),[true,false,true])
+ assert.equal(row.progress.attempts,1);assert.equal(row.step.citation.page,42)
+ assert.deepEqual(row.routine.route,['sources.plan','sources.search'])
+}))

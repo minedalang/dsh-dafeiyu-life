@@ -981,6 +981,8 @@ if trace_root.is_dir():
             if not isinstance(s,dict):continue
             if s.get('type')=='context-evidence' and s.get('kind')=='study-entry' and s.get('code') in ('learn','suggest','research','prepare','recall','resume','shelve'):
                 inner_evidence['study-entry/'+s['code']]+=1
+            if s.get('type')=='context-evidence' and s.get('kind')=='study-memory' and s.get('code') in ('created','duplicate','unavailable','not-saved','not-attempted'):
+                inner_evidence['study-memory/'+s['code']]+=1
             if s.get('type')=='context-evidence' and s.get('kind') in ('study-window','study-decision','study-cognition'):
                 label=s.get('code')
                 if label in ('invitation-expanded','recognition-only','offered','not-delivered','unavailable','accept','adjust','decline','defer','interrupted','not-saved'):
@@ -1542,6 +1544,7 @@ def study_coverage():
                   sessionSuggestions=0, pendingReview=0, textReferences=0,
                   storedOwnerImages=0, missingOwnerImages=0, accepted=0, deferred=0, declined=0,
                   pendingImageRequests=0, imageIssues={}, pendingProjectCleanup=0, practiced=0, transferred=0,
+                  selfProjects=0, attempts=0, revisions=0, missingProgress=0, checkedText=0, failedTextCheck=0,
                   awaitingDecision=0, adjusted=0, latestLookup={}, withFrames=0, withRecognition=0, withSightings=0, withReview=0, withMethod=0, withWork=0, withPictureObservation=0, withDrawing=0)
     image_issues = {'disabled','multiple-images','unsupported-format','oversize','unsupported-or-oversize',
                     'attachment-only','attachment-changed','attachment-service-missing','attachment-unavailable',
@@ -1617,9 +1620,20 @@ def study_coverage():
                     issue = 'unknown'
                 issues = totals['imageIssues']
                 issues[issue] = issues.get(issue, 0) + 1
+            totals['selfProjects'] += int(row.get('origin') == 'self')
             step = row.get('step')
             if isinstance(step, dict):
                 totals['practiced'] += 1
+                progress = row.get('progress')
+                if isinstance(progress, dict) and all(type(progress.get(k)) is int and progress[k] >= 0 for k in ('attempts', 'revisions')):
+                    for metric in ('attempts', 'revisions'):
+                        totals[metric] += progress[metric]
+                else:
+                    totals['missingProgress'] += 1
+                measured = step.get('textCheck')
+                if isinstance(measured, dict) and type(measured.get('passed')) is bool:
+                    totals['checkedText'] += 1
+                    totals['failedTextCheck'] += int(not measured['passed'])
                 totals['withMethod'] += int(bool(step.get('method') or row.get('routine')))
                 totals['withReview'] += int(bool(step.get('review')))
                 totals['transferred'] += int(isinstance(step.get('transfer'), dict))

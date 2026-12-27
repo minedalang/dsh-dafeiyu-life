@@ -37,3 +37,31 @@ test('真实活动投影区分检索失败、私人看图和练习，不投影�
  assert.match(entries[0].text,/本机参考图/);assert.doesNotMatch(entries[0].text,/不应泄露/)
  assert.match(entries[1].text,/查阅资料/);assert.match(entries[2].text,/完成练习/)
 })
+
+test('自主首次练习与复测回执实际写入身份记忆，重放去重、删除后不复活',async t=>{
+ const {mkdtempSync,rmSync,readFileSync}=await import('node:fs')
+ const {tmpdir}=await import('node:os'),{join}=await import('node:path')
+ const {runInNewContext}=await import('node:vm')
+ const {createLongTermMemory}=await import('../lib/long-term-memory.mjs')
+ const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
+ const dataDir=mkdtempSync(join(tmpdir(),'practice-memory-')),scope='a'.repeat(16),live=()=>true
+ t.after(()=>rmSync(dataDir,{recursive:true,force:true}))
+ const open=()=>createLongTermMemory({dataDir,dshHome:dataDir,getConfig:()=>({mainSessionId:'main'}),defineTool:x=>x})
+ const src=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const record=runInNewContext('({'+src.slice(src.indexOf('    onStudyActivity:'),src.indexOf('    canInspectOwner:'))+'})',{longTermMemory:open()}).onStudyActivity
+ const events=[]
+ const book=createLifeSkillLearning({stateDir:dataDir,onStudyActivity:e=>{events.push(e);return record(e)}})
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',revision:0,enabled:true},live).ok)
+ const q={title:'我的私下题目',goal:'怎么写一段有景深的文字'}
+ const result=book.offerStudyStart(scope).save({...q,note:'梅花',next:'换个季节',method:'先用近景',check:{required:['行舟']}},live)
+ assert.equal(result.ok,true);assert.equal(result.memory,'created');assert.equal(open().list('',10).length,1)
+ assert.equal(record(events[0]),'duplicate');assert.equal(open().list('',10).length,1)
+ assert.ok((await book.offer(scope).study({kind:'study',id:result.id,revise:true,note:'梅花后有行舟',method:'加入远景',review:'有前后层次',next:'换个场景'},live)).ok)
+ const rows=open().list('',10)
+ assert.equal(rows.length,2)
+ const text=rows.map(r=>r.text).join('')
+ assert.doesNotMatch(text,/私下题目|行舟|梅花|加入远景/)
+ assert.match(text,/发现遗漏/);assert.match(text,/复测/)
+ const id=rows.find(r=>r.text.includes('遗漏')).id
+ assert.ok(open().remove(id));record(events[0]);assert.equal(open().list('',10).length,1)
+})

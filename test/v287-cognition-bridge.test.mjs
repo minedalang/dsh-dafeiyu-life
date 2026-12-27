@@ -49,3 +49,15 @@ test('私域目录可按描述找回第十六位以外的形象，保留异版�
  const prompt=cognitionPromptContext(b,{query,directory:true})
  assert.match(prompt,/蓝色围巾/);assert.doesNotMatch(prompt,/隐藏题|不可见|旧角色|private|a{64}/)
 })
+
+test('多图的副视角描述仅在视觉授权时参与，异版描述不直接认定身份',()=>{
+ const additions=rows.slice(0,2).map((r,i)=>({...r,anchor:frameHash,frames:[{hash:frameHash},
+   {hash:String(i+1).repeat(64),portrait:{features:'侧面有铜色月牙形发夹'}}]}))
+ const q='从侧边看能看到月牙形发夹'
+ const current=buildCognitionBridge({rows:additions,visual:true})
+ assert.equal(buildCognitionBridge({rows:additions}).find(q).length,0)
+ assert.deepEqual(current.find(q).map(r=>r.id),[1,2])
+ assert.ok(current.context(q).every(r=>r.hint.includes('同名多版')))
+ assert.ok(current.capability(q).every(r=>r.needsDisambiguation))
+ assert.deepEqual(current.find('蓝色版奶蛙').map(r=>r.id),[1])
+})

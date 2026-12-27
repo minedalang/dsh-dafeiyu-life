@@ -1762,7 +1762,8 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceLocal["自主选题与能力组合 · 取材、认知、创作、复看与表达素材库"]
+  practiceLocal["由自身疑问选择专心独处 · 取材、实际练习、认知与复看"]
+%% @code practiceLocal | lib/autonomous-planner.mjs | const expandPrivateInnerLife=
   anonymousVisual34["无名形象按观察与主体定位 · 单独撤回并重算关联"]
   practiceLocal --> anonymousVisual34
 %% @code anonymousVisual34 | lib/study-encounters.mjs | export function encounterDirectory
@@ -3115,7 +3116,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceOffer["自主技能学习 · 按权限发现工具，跨题按步复用与调整"]
+  practiceOffer["课题按授权提供方法和工具 · 自定文字条件与换法复练"]
+%% @code practiceOffer | lib/life-study.mjs | export function checkStudyText
   skillDirectory34["私下按问题找方法 · 对外仅匹配本渠道有效授权"]
   practiceOffer --> skillDirectory34
 %% @code skillDirectory34 | lib/skill-directory.mjs | export function relatedSkills
@@ -4635,7 +4637,8 @@ scopedWatch134 --> outbox
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceLedger["课题决定与练习分别回执 · 跨帧可撤回单次对照，保留主体及原图"]
+  practiceLedger["先提交练习、复测或误认更正 · 另记身份记忆写入结果"]
+%% @code practiceLedger | lib/life-skill-learning.mjs | function notifyActivity
   skillImages34["无名证据保留原序号 · 方法回执绑定渠道与版本"]
   practiceLedger --> skillImages34
 %% @code skillImages34 | lib/study-encounters.mjs | export function recordEncounter
@@ -6028,7 +6031,8 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code actionFeelingNow | lib/autonomous-planner.mjs | const settleActionImprint=
 %% @code practiceScope | lib/life-study-sources.mjs | export async function readStudySource
 
-  cognitionRecall19["自选深入私域思考 · 同域认知输入"]
+  cognitionRecall19["同域描述召回与异版区分 · 冲突、排除和遗漏复查"]
+%% @code cognitionRecall19 | lib/study-recognition.mjs | export function missedReferences
   practiceScope --> cognitionRecall19
 %% @code cognitionRecall19 | index.js | getLifeCognitionContext:async
 
