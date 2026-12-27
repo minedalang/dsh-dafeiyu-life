@@ -49,6 +49,17 @@ class LifeHistoryTest(unittest.TestCase):
             self.assertEqual(out['snapshots'][0]['skillLearningIndexes'],0)
             self.assertNotRegex(json.dumps(out),'private|hidden')
 
+    def test_study_decisions_and_entries_stay_separate(self):
+        with TemporaryDirectory() as root:
+            path = Path(root)/'receipts.zip'
+            with ZipFile(path,'w') as z:
+                z.writestr('_diagnostics/life-continuity-diagnostics.json',json.dumps({
+                    'privateEvidenceOccurrences':{'study-decision/accept':1,'study-entry/prepare':1,
+                        'study-entry/learn':True,'study-decision/private':2,'study-window/recognition-only':3}}))
+            sample = audit([path])['snapshots'][0]
+            self.assertEqual(sample['studyEvidence'],{'study-decision/accept':1,
+                'study-entry/prepare':1,'study-window/recognition-only':3})
+
     def test_invalid_zip_is_not_an_empty_history(self):
         with TemporaryDirectory() as root:
             path = Path(root)/'a.zip'

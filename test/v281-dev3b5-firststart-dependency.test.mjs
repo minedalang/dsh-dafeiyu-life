@@ -207,9 +207,9 @@ async function runColdInstall({uv='uv',explicit='',base='',old=false,failProbe='
     installLogFile:'fixture.log',appendInstall:s=>logs.push(s),log:()=>{},installing:false,installOutcome:'',installFailureHint:'',installProgress:{phase:'idle',completed:0},visionPythonCache:null,mainPythonRuntimeProbe:{clear(){calls.push(['clear-main-probe'])}},asrPythonRuntimeProbe:{clear(){calls.push(['clear-asr-probe'])}},
     installStage:(phase,completed)=>{sandbox.installProgress={phase,completed};stages.push([phase,completed])}}
   if(sandbox.dshm){
-    const {prepareDshmMainPython}=await import('../lib/dshm-runtime.mjs')
+    const {prepareDshmMainPython,confirmDshmPython}=await import('../lib/dshm-runtime.mjs')
     Object.assign(sandbox,{
-      mcp:null,dshmTransportProbe:null,dshmTransport:"unchecked",lastDshmTransport:"unchecked",dshmTransportPath:"",assertSecureMcp:()=>true,verifyDshmTransport:async()=>{calls.push(['mcp-stdio']);return 'verified'},
+      dshmTransportStamp:'',dshmRuntimeStamp:()=> 'current',confirmDshmPython:opts=>confirmDshmPython({...opts,verify:sandbox.verifyDshmTransport}),mcp:null,dshmTransportProbe:null,dshmTransport:"unchecked",lastDshmTransport:"unchecked",dshmTransportPath:"",assertSecureMcp:()=>true,verifyDshmTransport:async()=>{calls.push(['mcp-stdio']);return 'verified'},
       mkdirSync(){},managedVenvPython:()=>py,resolveUv:()=>assert.fail('desktop uv should not be used'),
       uvEnv:opts=>({...opts,PATH:base?base.slice(0,base.lastIndexOf('/')):''}),
       prepareDshmMainPython:opts=>prepareDshmMainPython({...opts,exists:f=>files.has(f),rename,

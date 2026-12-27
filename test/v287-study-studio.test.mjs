@@ -1322,3 +1322,43 @@ test('补图后旧观察随当前图片序号移动，视觉能力异步撤回�
  assert.ok(x.manage({op:'removeOwnerImage',id:x.row().id,position:2}).ok)
  assert.doesNotMatch(x.offer().prompt,/"localObservation":/)
 })
+
+test('邀请可自选同时看一张图，逐张观察跟随原件，删除与重加不恢复旧结论',async t=>{
+ let calls=0
+ const x=setup(t,{vision:async input=>{
+   calls++
+   return {features:input.images[0].toString('base64')===tiny?'圆形帽檐':'方形纽扣',doubt:'背面待核'}
+ }}),main=session(t,x,recorded)
+ x.enable();main.insert('练习参考','user',[picture]);await main.remember({...learning,...reference})
+ const decision={choice:'adjust',why:'先看细节',plan:'比较轮廓'}
+ const p={decision,inspectReference:1}
+ for(const bad of [{...p,inspectReference:2},{...p,decision:{choice:'decline',why:'不想学'}},{...p,firstAttempt:{note:'额外动作'}}])
+   assert.equal((await x.save(bad)).ok,false)
+ assert.equal((await x.save(p,()=>false)).ok,false);assert.equal(calls,0)
+ assert.equal(x.row().decision.choice,'pending')
+ const r=await x.save(p)
+ assert.equal(r.studyEvent,'prepare');assert.equal(x.row().decision.choice,'adjust')
+ assert.equal(x.row().progress,undefined);assert.equal(calls,1)
+ assert.equal(x.row().learningStage.code,'accepted')
+ const id=x.row().id,extra={op:'ownerImage',id,data:expressionJpeg.toString('base64')}
+ assert.ok(x.manage(extra).ok);assert.ok((await x.save({inspectReference:1})).ok)
+ const reopen=()=>createLifeSkillLearning({stateDir:x.stateDir,vision:async()=>null}).offer(scope,{platform:true,account})
+ assert.match(reopen().prompt,/"localObservation":\{"position":1,"features":"方形纽扣"/)
+ assert.match(reopen().prompt,/"otherObservations":\[\{"position":2,"features":"圆形帽檐"/)
+ const offered=reopen()
+ assert.ok(x.grant('ownerVision',false).ok);assert.doesNotMatch(reopen().prompt,/圆形帽檐|方形纽扣/)
+ assert.equal(offered.current(),false)
+ x.grant('ownerVision')
+ assert.ok(x.manage({op:'removeOwnerImage',id,position:1}).ok)
+ assert.match(reopen().prompt,/"position":1,"features":"圆形帽檐"/)
+ assert.ok(x.manage(extra).ok);assert.doesNotMatch(reopen().prompt,/方形纽扣/)
+})
+
+test('接受同时看图时撤权，决定和首次观察都不发布',async t=>{
+ const x=setup(t,{vision:async()=>{x.grant('ownerVision',false);return {features:'迟到的观察',doubt:'缺少细节'}}})
+ const main=session(t,x,recorded)
+ x.enable();main.insert('练习参考','user',[picture]);await main.remember({...learning,...reference})
+ const result=await x.save({decision:{choice:'accept',why:'好奇'},inspectReference:1})
+ assert.equal(result.ok,false);assert.equal(x.row().decision.choice,'pending')
+ assert.equal(x.row().pictureNote,undefined)
+})

@@ -1781,7 +1781,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code practiceLocal | lib/study-image-crop.mjs | export async function cropStudyInput
   localPlannerLane286 --> practiceLocal
 %% @code practiceLocal | index.js | const localSkillLearning=createLifeSkillLearning
-  platformPracticeNow["同账号自选独处 · 学习与认识修订分开 · 原图序号随当前哈希，视觉回读复核"]
+  platformPracticeNow["同账号自选独处 · 学习与认识修订分开 · 自主立题可拟词，方法按可用步骤复用，认知只提候选"]
   platformPracticeNow --> practiceLocal
 %% @code platformPracticeNow | index.js | const platformSkillLearningScope=
 %% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=getPlatformPractice(
@@ -3135,7 +3135,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code practiceOffer | lib/long-term-memory.mjs | dafeiyu_study_suggest
   localOwnerDecision286 --> practiceOffer
 %% @code practiceOffer | lib/autonomous-planner.mjs | practice=getLocalPractice(
-  platformPracticeNow["同账号自选独处 · 学习与认识修订分开 · 原图序号随当前哈希，视觉回读复核"]
+  platformPracticeNow["同账号自选独处 · 学习与认识修订分开 · 当前疑问召回参考，保留同名分歧与原有焦点"]
   platformPracticeNow --> practiceOffer
 %% @code platformPracticeNow | index.js | const platformSkillLearningScope=
 %% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=getPlatformPractice(
@@ -4654,7 +4654,7 @@ scopedWatch134 --> outbox
 %% @code practiceLedger | lib/study-recognition.mjs | export function validRecognition
   localOwnerDecisionReceipt286 --> practiceLedger
 %% @code practiceLedger | lib/life-skill-learning.mjs | function commit(current,kind,entry)
-  platformPracticeNow["同账号自选独处 · 学习与认识修订分开 · 原图序号随当前哈希，视觉回读复核"]
+  platformPracticeNow["同账号自选独处 · 学习与认识修订分开 · 观察按原图保留，未取得结果不记完成，回想只核文字"]
   platformPracticeNow --> practiceLedger
 %% @code platformPracticeNow | index.js | const platformSkillLearningScope=
 %% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=getPlatformPractice(
@@ -6019,7 +6019,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code practiceScope | lib/study-image-crop.py | def crop(raw, loc):
   localOwnerChoiceEpisode286 --> practiceScope
 %% @code practiceScope | lib/life-skill-learning.mjs | export function createLifeSkillLearning
-  platformPracticeNow["同账号自选独处 · 学习与认识修订分开 · 原图序号随当前哈希，视觉回读复核"]
+  platformPracticeNow["同账号自选独处 · 学习与认识修订分开 · 自愿接受可同时看图，原有预算与撤权逐次复核"]
   platformPracticeNow --> practiceScope
 %% @code platformPracticeNow | index.js | const platformSkillLearningScope=
 %% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=getPlatformPractice(

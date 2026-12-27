@@ -157,7 +157,11 @@ def audit(paths):
                                  'pendingReview','textReferences','storedOwnerImages',
                                  'missingOwnerImages','accepted','deferred','declined','awaitingDecision','adjusted',
                                  'practiced','withWork','withDrawing','withPictureObservation','pendingImageRequests','transferred','withMethod','withReview') if type(work.get(k)) is int}
-                        recorded={'studyEvidence':('privateEvidenceOccurrences',('study-window/invitation-expanded','study-window/offered','study-window/unavailable','local-practice/no-draft','local-practice/saved','local-practice/not-saved','local-practice/interrupted')),
+                        recorded={'studyEvidence':('privateEvidenceOccurrences',('study-window/invitation-expanded','study-window/offered','study-window/unavailable','study-window/recognition-only',
+                                      'study-decision/accept','study-decision/adjust','study-decision/defer','study-decision/decline',
+                                      'study-decision/interrupted','study-decision/not-saved','study-entry/prepare','study-entry/research',
+                                      'study-entry/learn','study-entry/suggest','study-entry/recall','study-entry/shelve','study-entry/resume',
+                                      'local-practice/no-draft','local-practice/saved','local-practice/not-saved','local-practice/interrupted')),
                                   'drawingClaimCoverage':('drawingClaimCoverage',('prepared/reserved','prepared/queued','prepared/confirmed','prepared/unknown','prepared/blocked','prepared/partial','prepared/skipped','prepared/unknown-status','no-drawing','unclassified'))}
                         for key,(field,allowed) in recorded.items():
                             source=d.get(field)

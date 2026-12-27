@@ -1,4 +1,4 @@
-import {isDshmRuntime,verifyDshmTransport,prepareDshmMainPython,probeDshmModules,dshmLlamaServer} from './lib/dshm-runtime.mjs'
+import {isDshmRuntime,verifyDshmTransport,confirmDshmPython,prepareDshmMainPython,probeDshmModules,dshmLlamaServer} from './lib/dshm-runtime.mjs'
 import {EPISODIC_MAX_EPISODES} from './lib/episodic-limits.mjs'
 import {createHostModelVerification,createHostSourceFingerprint,createHostSourceIdentity} from './lib/host-model-verification.mjs'
 import {registerGoNativeManagement} from './lib/go-native-management.mjs'
@@ -921,11 +921,17 @@ export function apply(ctx, config) {
   // Probe the actual executable (including sqlite3 and imports) with a short TTL.
   const mainPythonRuntimeProbe=createCachedPythonRuntimeProbe({requiredModules:VENV_DEPS,ttlMs:15000})
   const asrPythonRuntimeProbe=createCachedPythonRuntimeProbe({requiredModules:['faster_whisper','ctranslate2','av','yt_dlp'],ttlMs:15000})
-  let dshmTransport='unchecked',lastDshmTransport='unchecked',dshmTransportPath='',importedRuntime,dshmTransportProbe=null
+  let dshmTransport='unchecked',lastDshmTransport='unchecked',dshmTransportPath='',dshmTransportStamp='',importedRuntime,dshmTransportProbe=null
+  // Replacement in place must invalidate both positive and negative receipts.
+  // Metadata detects changes only. The reviewed-script check still owns integrity.
+  const dshmRuntimeStamp=python=>[python,join(stateDir,'mcp_server.py')].map(path=>{
+    try{const s=statSync(path);return [s.dev,s.ino,s.size,s.mtimeMs,s.ctimeMs].join(':')}catch{return ''}
+  }).join('|')
   const venvRuntimeHealth=()=>{
-    const health=mainPythonRuntimeProbe(venvPython(),{cwd:stateDir,...(dshm?{env:storagePyEnv(),requiredModules:[],timeoutMs:8000}:{})})
+    const stamp=dshm?dshmRuntimeStamp(venvPython()):''
+    const health=mainPythonRuntimeProbe(venvPython(),{cwd:stateDir,...(dshm?{cacheKey:stamp,env:storagePyEnv(),requiredModules:[],timeoutMs:8000}:{})})
     if(!dshm)return health
-    if(dshmTransportPath!==venvPython())dshmTransport='unchecked'
+    if(dshmTransportPath!==venvPython()||dshmTransportStamp!==stamp)dshmTransport='unchecked'
     if(!health.ok){importedRuntime={probe:health,result:health};dshmTransport='unchecked';return health}
     if(importedRuntime?.probe!==health){
       const result=probeDshmModules(venvPython(),{cwd:stateDir,env:storagePyEnv()})
@@ -943,18 +949,20 @@ export function apply(ctx, config) {
     if(!dshm||installing||instanceWork.isClosed()||sessionIntegration.getCapabilities()?.platform!==true||!venvRuntimeHealth().ok||dshmTransport!=='unchecked')return
     const python=venvPython()
     if(dshmTransportProbe?.python===python){await dshmTransportProbe.promise;return}
-    const work={python}
+    const work={python,stamp:dshmRuntimeStamp(python)}
     dshmTransportProbe=work
     work.promise=instanceWork.run(async()=>{
       const receipt=assertSecureMcp()?await verifyDshmTransport({python,cwd:stateDir,env:uvEnv(),script:join(stateDir,'mcp_server.py')}):'integrity-failed'
       // A concurrent repair or configuration change owns its own receipt.
-      if(dshmTransportProbe!==work||installing||instanceWork.isClosed()||venvPython()!==python)return
-      dshmTransport=receipt;lastDshmTransport=receipt;dshmTransportPath=python
+      if(dshmTransportProbe!==work||installing||instanceWork.isClosed()||venvPython()!==python||
+        sessionIntegration.getCapabilities()?.platform!==true||work.stamp!==dshmRuntimeStamp(python)||!venvRuntimeHealth().ok)return
+      dshmTransport=receipt;lastDshmTransport=receipt;dshmTransportPath=python;dshmTransportStamp=work.stamp
     },'鸿蒙 MCP 本地通信核验').finally(()=>{if(dshmTransportProbe===work)dshmTransportProbe=null})
     await work.promise
   }
   const asrRuntimeHealth=()=>asrPythonRuntimeProbe(asrPython(),{cwd:stateDir})
-  const venvReadyNow = () => existsSync(venvPython()) && missingVenvDeps().length === 0 && venvRuntimeHealth().ok===true
+  const venvReadyNow = () => existsSync(venvPython()) && missingVenvDeps().length === 0 && venvRuntimeHealth().ok===true &&
+    (!dshm||dshmTransport==='verified'&&dshmTransportPath===venvPython())
   // The upgrade recommendation is informational only; do not change runtime readiness.
   const mainDependencyReceipt=createMainDependencyUpdateReceipt({
     requirements:join(pluginDir,'vendor','bilibili-mcp','requirements.txt'),
@@ -8996,15 +9004,18 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   const localSkillLearning=createLifeSkillLearning({stateDir,
     onStudyActivity:({scope,proposal,entry,result})=>{
       if(result?.ok!==true||typeof longTermMemory?.recordAutonomousActivity!=='function')return
+      // A journal can successfully persist an empty, deferred or failed attempt.
+      // Do not turn such receipts into completed activities in Life memory.
+      if(entry?.lookup&&entry.lookup.status!=='received')return
       const provider=entry?.lookup?.provider||(
         proposal?.collectExpression!==undefined?'collectExpression':
-        proposal?.expression!==undefined?'expression':entry?.event||'study')
-      const labels={collectExpression:'收集表达素材',expression:'制作表情包',observe:'观察素材',watch:'观看并留图',draw:'试画',critique:'视觉复盘',locate:'定位主体',recognize:'检索角色档案',verifyRecognition:'核对角色参考',validateDrawing:'复练检验',research:'查阅资料',learn:'完成练习',suggest:'建立课题'}
+        proposal?.expression!==undefined?'expression':entry?.pictureNote?'privateReference':entry?.event||'study')
+      const labels={privateReference:'观察了一张本机参考图，外形待核',decision:'记录学习决定',recall:entry?.recall?'记录回想结果':'放下这次回想',prepare:'准备检索词',copyDraft:'复制原稿',collectExpression:'收集表达素材',expression:'制作表情包',observe:'观察素材',watch:'观看并留图',draw:'试画',critique:'视觉复盘',locate:'定位主体',recognize:'检索角色档案',verifyRecognition:'核对角色参考',validateDrawing:'复练检验',research:'查阅资料',learn:'完成练习',suggest:'建立课题'}
       const label=labels[provider]||labels[entry?.event]||'推进技能学习'
       const expression=result.expression?.label?`，成品为「${String(result.expression.label).slice(0,64)}」`:''
       const title=typeof proposal?.title==='string'?`，课题「${proposal.title.slice(0,64)}」`:''
       const key=`life-study:${scope}:${result.revision||0}:${result.number||'standalone'}:${provider}`
-      longTermMemory.recordAutonomousActivity({text:`自主技能学习完成：${label}${title}${expression}。`,sourceKey:key,tags:['自主生活','技能学习',provider],importance:['expression','collectExpression'].includes(provider)?.66:.58})
+      longTermMemory.recordAutonomousActivity({text:`自主技能学习：${label}${title}${expression}。`,sourceKey:key,tags:['自主生活','技能学习',provider],importance:['expression','collectExpression'].includes(provider)?.66:.58})
     },
     canInspectOwner:()=>studyVisualCurrent(()=>true)&&resolvedVisionMode()==='independent_native',
     cropExpression:async(bytes,location,live)=>{
@@ -10445,12 +10456,13 @@ logger:{warn:m=>log('社交意图：'+m)}
           const previous=cfg.pythonPath
           rollbackRepair=()=>prepared.finish(false)
           // Confirm a real two-way session before publishing the new path.
-          const transport=assertSecureMcp()?await verifyDshmTransport({python:prepared.path,cwd:stateDir,
-            env:mobileEnv,script:join(stateDir,'mcp_server.py')}):'integrity-failed'
+          const {path:verifiedPath,transport,stamp}=await confirmDshmPython({prepared,explicit:explicitPath,
+            version:requestedVersion,cwd:stateDir,env:mobileEnv,script:join(stateDir,'mcp_server.py'),integrity:assertSecureMcp,stamp:dshmRuntimeStamp})
+          if(verifiedPath!==prepared.path)appendInstall('原解释器无法完成通信，已核验宿主 Python 包装器。\n')
           lastDshmTransport=transport
           if(transport!=='verified'){
             prepared.finish(false)
-            if(prepared.path===cfg.pythonPath&&prepared.source==='host'){dshmTransport=transport;dshmTransportPath=prepared.path}
+            if(prepared.path===cfg.pythonPath&&prepared.source==='host'){dshmTransport=transport;dshmTransportPath=prepared.path;dshmTransportStamp=stamp}
             installOutcome='failed'
             installFailureHint=transport==='integrity-failed'?'MCP 脚本与安装包不一致，请先核对运行诊断。':
               transport==='tools-missing'?'MCP 工具目录缺少身份、搜索或视频读取能力。':
@@ -10458,14 +10470,14 @@ logger:{warn:m=>log('社交意图：'+m)}
             appendInstall(installFailureHint+'\n')
             return
           }
-          const previousTransport=dshmTransport,previousTransportPath=dshmTransportPath
-          dshmTransport='verified';dshmTransportPath=prepared.path
+          const previousTransport=dshmTransport,previousTransportPath=dshmTransportPath,previousStamp=dshmTransportStamp
           try{
-            const saved=await persistCfg({pythonPath:prepared.path})
+            const saved=await persistCfg({pythonPath:verifiedPath})
+            dshmTransport='verified';dshmTransportPath=verifiedPath;dshmTransportStamp=stamp
             mainPythonRuntimeProbe.clear()
-            if(!saved.localVerified||cfg.pythonPath!==prepared.path||!venvReadyNow())throw Error('DSHM 解释器回读或运行验证失败')
+            if(!saved.localVerified||cfg.pythonPath!==verifiedPath||!venvReadyNow())throw Error('DSHM 解释器回读或运行验证失败')
           }catch(error){
-            dshmTransport=previousTransport;dshmTransportPath=previousTransportPath
+            dshmTransport=previousTransport;dshmTransportPath=previousTransportPath;dshmTransportStamp=previousStamp
             prepared.finish(false)
             if(cfg.pythonPath!==previous)try{await persistCfg({pythonPath:previous})}catch{appendInstall('旧解释器路径未能恢复，请停机核对。\n')}
             throw error
@@ -10613,6 +10625,7 @@ logger:{warn:m=>log('社交意图：'+m)}
 
   /** 「测一下」：真跑一次查询再下结论（判据落在载荷上，不看自报） */
   const checkUp = async () => {
+    if(dshm)await refreshDshmTransport()
     const out = { ok: false, steps: [] }
     if (!venvReadyNow()) { out.error = '环境还没装好（可能上次装失败了）—— 点「重装主依赖」再试一次'; return out }
     if (!hasCredential()) { out.error = '还没登录：点「扫码登录」，手机 B站 扫一下'; return out }
@@ -14759,7 +14772,9 @@ logger:{warn:m=>log('社交意图：'+m)}
       const available=Boolean(hostModel())
       put('DSH 宿主模型服务',available,available?'宿主模型执行':'宿主模型服务暂不可用','检查 DSH 模型服务并重新加载插件')
       // ③ Python
-      put('Python 主依赖装好了', venvReadyNow(), missingVenvDeps().length ? '缺：' + missingVenvDeps().join(' / ') : '就绪', '点「重装主依赖」，等它跑完再看这里')
+      if(dshm)await refreshDshmTransport()
+      const pythonReady=venvReadyNow()
+      put('Python 主依赖装好了', pythonReady, missingVenvDeps().length ? '缺：' + missingVenvDeps().join(' / ') : pythonReady?'就绪':dshm?'鸿蒙通信：'+dshmTransport:'运行检查未通过', '点「重装主依赖」，等它跑完再看这里')
       // ③ 凭证 —— ⭐ 2.0.4（第三方体检第 6 条）：以前只看"文件在不在"，登录过期了照样显示"已登录" ✗
       //    现在真带 cookie 问一次 nav，isLogin=false 就明确报不 OK
       if (!hasCredential()) {

@@ -419,6 +419,11 @@ test('独处自选组合检索与独立原稿，按真实回执留方法，跨�
  assert.doesNotMatch(offer().prompt,/workbench.copy/)
  assert.doesNotMatch(offer().prompt.split('已授权的上次原稿和复盘：').at(-1),/把亮度变化标在手绘图上/)
  assert.equal((await save(reuse)).ok,false)
+ assert.match(offer().prompt,/"route":\["sources.plan","sources.search",null\]/)
+ const partial={...reuse,use:{...reuse.use,step:1,input:'天文观测基础'}}
+ const prepared=await offer().study({kind:'study',...partial},live,async()=>({terms:['天文台']}))
+ assert.equal(prepared.research,'received')
+ assert.equal(read().study.projects[0].trials.at(-1).tool,'sources.plan')
  assert.ok(manage({op:'permission',kind:'text',enabled:true}).ok)
  assert.ok((await save(reuse)).ok)
  assert.equal(read().study.projects[0].artifact.draftOrigin.number,1)
@@ -459,4 +464,54 @@ test('独处可从当前疑问重拾目录深处的技能，首位与持久顺�
  assert.equal(recalled.current(),false)
  assert.doesNotMatch(prompt('辨认鸟鸣').prompt,/听起来有长有短/)
  assert.equal((await recalled.study({kind:'study',id:first.id,note:'继续',next:'再听'},live)).reason,'revoked')
+})
+
+test('自选兴趣可先拟词，重启后再选择检索，撤权与重复请求不派发',async t=>{
+ let calls=0,plans=0
+ const {grant,offer,save,read}=setup(t,{request:async()=>{calls++;return wiki()}})
+ grant()
+ const proposal={kind:'study',interestOnly:true,title:'练习看星星',goal:'学习在晚上定位',hint:'天体方位观测'}
+ const plan=async hint=>{plans++;assert.equal(hint,proposal.hint);return {terms:['星图']}}
+ const result=await offer().study(proposal,live,plan)
+ assert.equal(result.research,'received');assert.equal(calls,0)
+ const row=read().study.projects[0]
+ assert.equal(row.step,undefined);assert.deepEqual(row.terms,['星图'])
+ assert.deepEqual(row.trials,[{tool:'sources.plan',entry:1,received:true}])
+ assert.equal((await offer().study(proposal,live,plan)).reason,'unchanged')
+ assert.equal(plans,1)
+ assert.equal((await save({id:row.id,search:{provider:'web',index:1}})).research,'received')
+ assert.equal(calls,1)
+ const stale=await offer().study({...proposal,title:'天气'},live,async()=>{grant('enabled',false);return {terms:['星图']}})
+ assert.equal(stale.reason,'revoked');assert.equal(read().study.projects.length,1)
+})
+
+test('回想后按本次实际对照展示，放弃不冒充作答，目录隐藏下一步正文',async t=>{
+ const {grant,save,read,offer}=setup(t);grant()
+ const {id}=await save({...seed,next:'先检查长音所在位置',quiz:{question:'先听哪一段',answer:'长音'}})
+ assert.equal(read().study.projects[0].learningStage.code,'recall')
+ await save({id,recall:'短音'})
+ const row=read().study.projects[0]
+ assert.equal(row.learningStage.label,'回想有出入');assert.equal(row.progress.checks,1)
+ await save({...seed,title:'临摹'});await save({...seed,title:'速写'})
+ assert.doesNotMatch(offer().prompt,/先检查长音所在位置/)
+ await save({id,focus:true})
+ await save({id,note:'再次分段',next:'听后半段',quiz:{question:'哪个位置',answer:'后半'}})
+ await save({id,recall:null})
+ assert.equal(read().study.projects[0].progress.checks,1)
+ assert.notEqual(read().study.projects[0].learningStage.code,'recalled')
+})
+
+test('自然描述只提示同域候选，暂停后原回忆和学习目录均失效',async t=>{
+ const {grant,manage,book,save}=setup(t);grant()
+ const {id}=manage({...suggestion,reference:{label:'阿冬',features:'斜挎红色布包，靴子沾有泥点'}})
+ await save(seed);await save({...seed,title:'笛声'})
+ const query='靴子沾有泥点的那个形象'
+ const recalled=book.characterRecall(scope,query,live)
+ assert.match(recalled[0].summary,/描述相近的参考，身份未定/)
+ assert.equal(book.characterRecall('a'.repeat(16),query,live).length,0)
+ const offer=book.offer(scope,{query,studyOnly:true})
+ assert.match(offer.prompt,/描述相近，身份未定/);assert.match(offer.prompt,/试着找到北极星/)
+ manage({op:'pause',id})
+ assert.equal(offer.current(),false);assert.equal(recalled.validateRecall(),false)
+ assert.doesNotMatch(book.offer(scope,{query}).prompt,/阿冬|红色布包/)
 })

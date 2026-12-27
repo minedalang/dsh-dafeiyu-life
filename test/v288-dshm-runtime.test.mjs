@@ -178,8 +178,8 @@ test('DSHM per-start transport verification is deduplicated and stale results do
  const {createInstanceWork}=await import('../lib/instance-shutdown.mjs')
  const src=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  const code=src.slice(src.indexOf('  const refreshDshmTransport=async()=>{'),src.indexOf('  const asrRuntimeHealth='))
- let resolve,calls=0,python='/host/python3'
- const sandbox={dshm:true,installing:false,instanceWork:createInstanceWork(),sessionIntegration:{getCapabilities:()=>({platform:true})},venvRuntimeHealth:()=>({ok:true}),dshmTransport:'unchecked',lastDshmTransport:'unchecked',dshmTransportPath:'',dshmTransportProbe:null,
+ let resolve,calls=0,python='/host/python3',stamp='one'
+ const sandbox={dshmRuntimeStamp:()=>stamp,dshmTransportStamp:'',dshm:true,installing:false,instanceWork:createInstanceWork(),sessionIntegration:{getCapabilities:()=>({platform:true})},venvRuntimeHealth:()=>({ok:true}),dshmTransport:'unchecked',lastDshmTransport:'unchecked',dshmTransportPath:'',dshmTransportProbe:null,
   venvPython:()=>python,assertSecureMcp:()=>true,verifyDshmTransport:()=>{calls++;return new Promise(r=>{resolve=r})},stateDir:'/fixture',uvEnv:()=>({}),join}
  const refresh=runInNewContext(code+'\nrefreshDshmTransport',sandbox)
  const a=refresh(),b=refresh();assert.equal(calls,1);resolve('verified');await Promise.all([a,b])
@@ -194,4 +194,46 @@ test('DSHM per-start transport verification is deduplicated and stale results do
  const e=refresh();resolve('stdio-failed');await e
  assert.equal(sandbox.dshmTransport,'stdio-failed');assert.equal(sandbox.dshmTransportPath,python)
  await refresh();assert.equal(calls,4)
+ sandbox.dshmTransport='unchecked'
+ const changed=refresh();stamp='two';resolve('verified');await changed
+ assert.equal(sandbox.dshmTransport,'unchecked')
+ const disabled=refresh();sandbox.sessionIntegration.getCapabilities=()=>({platform:false});resolve('verified');await disabled
+ assert.equal(sandbox.dshmTransport,'unchecked')
+})
+
+test('仅安装时探测替代包装器，不越过显式路径、版本、完整性或变化中的运行环境',async()=>{
+ const {confirmDshmPython}=await import('../lib/dshm-runtime.mjs')
+ const original='/old/python',wrapper='/host/bin/python3',calls=[]
+ const options={prepared:{path:original,source:'host'},env:{DSHM_SANDBOX_HOME:'/host'},cwd:'/base',
+   stamp:path=>path,integrity:()=>true,probe:()=>({ok:true,version:[3,12]}),inspect:()=>({ok:true}),
+   verify:async({python})=>{calls.push(python);return python===original?'stdio-failed':'verified'}}
+ assert.equal((await confirmDshmPython(options)).path,wrapper)
+ assert.deepEqual(calls,[original,wrapper])
+ for(const change of [{explicit:original},{version:'3.11'},{inspect:()=>({ok:false})},{prepared:{path:original,source:'venv'}}]){
+   calls.length=0
+   const result=await confirmDshmPython({...options,...change})
+   assert.equal(result.transport,'stdio-failed');assert.equal(result.path,original);assert.deepEqual(calls,[original])
+ }
+ calls.length=0
+ assert.equal((await confirmDshmPython({...options,integrity:()=>false})).transport,'integrity-failed')
+ assert.deepEqual(calls,[])
+ let revision=1
+ await assert.rejects(confirmDshmPython({...options,stamp:()=>revision++,verify:async()=> 'verified'}),/核验期间变化/)
+})
+
+test('鸿蒙就绪绑定已核验解释器，原地替换后正负回执均须重新核验',async()=>{
+ const {runInNewContext}=await import('node:vm')
+ const src=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const code=src.slice(src.indexOf('  let dshmTransport='),src.indexOf('  // The upgrade recommendation is informational'))
+ let epoch=1
+ const s={dshm:true,venvPython:()=>'/host/python',existsSync:()=>true,missingVenvDeps:()=>[],storagePyEnv:()=>({}),
+  mainPythonRuntimeProbe:()=>({ok:true}),probeDshmModules:()=>({ok:true}),stateDir:'/fixture',join,
+  statSync:()=>({dev:1,ino:epoch,size:10,mtimeMs:1,ctimeMs:1})}
+ const api=runInNewContext(code+"\n;({ready:venvReadyNow,check:venvRuntimeHealth,bind:value=>{dshmTransport=value;dshmTransportPath=venvPython();dshmTransportStamp=dshmRuntimeStamp(venvPython())}})",s)
+ assert.equal(api.ready(),false)
+ api.bind('verified');assert.equal(api.ready(),true)
+ epoch++;assert.equal(api.ready(),false)
+ api.bind('stdio-failed');assert.equal(api.check().ok,false)
+ epoch++;assert.equal(api.check().ok,true);assert.equal(api.ready(),false)
+ api.bind('verified');assert.equal(api.ready(),true)
 })

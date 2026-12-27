@@ -33,3 +33,19 @@ test('同名不同作品要保留歧义，指定版本可消歧，缺图不表�
  assert.equal(bridge.capability('云雀')[0].referenceSufficient,false)
  assert.equal(bridge.find('云雀')[0].source.verified,false)
 })
+
+test('私域目录可按描述找回第十六位以外的形象，保留异版和其他选项，不提示隐藏题',()=>{
+ const filler=Array.from({length:18},(_,i)=>({id:20+i,status:'active',reference:{label:'叶片'+i,features:'细长形'}}))
+ const b=buildCognitionBridge({scope:'private',rows:[...filler,...rows,{...rows[0],id:5,quiz:{answer:'不可见'},reference:{label:'隐藏题',features:'围巾'}}]})
+ const query='有个系着蓝色围巾的形象，想不起来名字'
+ const before=b.profiles.map(r=>r.id)
+ const directory=b.directory(query)
+ assert.equal(directory.length,16);assert.equal(directory[0].id,1)
+ assert.match(directory[0].hint,/身份未定/)
+ assert.deepEqual(b.directory('奶蛙').slice(0,2).map(r=>r.hint),['同名多版，需区分','同名多版，需区分'])
+ assert.equal(b.directory('小蛙')[0].id,1)
+ assert.equal(b.directory('无关问题')[0].id,20)
+ assert.deepEqual(b.profiles.map(r=>r.id),before)
+ const prompt=cognitionPromptContext(b,{query,directory:true})
+ assert.match(prompt,/蓝色围巾/);assert.doesNotMatch(prompt,/隐藏题|不可见|旧角色|private|a{64}/)
+})
