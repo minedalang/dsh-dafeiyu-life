@@ -10,6 +10,28 @@
         "eq": "2.8.6"
       },
       "publishedAt": "2026-12-15T14:31:58.233+08:00"
-    }
+    },
+    {
+  "id": "backup-main-session-286",
+  "severity": "urgent",
+  "title": "2.8.6 业务备份故障，请及时更新",
+  "body": "2.8.6 在主会话产生情绪记录后，手动或每日业务备份可能提示“情绪历史不合法”。2.8.7 已修复此问题。请保留旧备份，完全退出 DSH，另存核心及分盘资料，确认原安装渠道已提供新版后升级。重启后请手动创建业务备份并核对校验结果，无需删除情绪历史。",
+  "affectedVersions": {
+    "eq": "2.8.6"
+  },
+  "expiresAt": "2027-03-27T00:00:00Z",
+  "detailUrl": "https://github.com/minedalang/dsh-dafeiyu-life/blob/v2.8.7/docs/release/2.8.7-user-upgrade-guide.md"
+},
+{
+  "id": "backup-main-session-287-fixed",
+  "severity": "info",
+  "title": "2.8.7 热修说明：业务备份恢复正常",
+  "body": "本版修复主会话情绪记录可能导致手动或每日业务备份校验失败的问题。建议更新后手动创建一份新业务备份并确认校验成功。感谢 @zynowhere 提供问题反馈及 PR #35。",
+  "affectedVersions": {
+    "eq": "2.8.7"
+  },
+  "expiresAt": "2027-01-26T00:00:00Z",
+  "detailUrl": "https://github.com/minedalang/dsh-dafeiyu-life/releases/tag/v2.8.7"
+}
   ]
 }
