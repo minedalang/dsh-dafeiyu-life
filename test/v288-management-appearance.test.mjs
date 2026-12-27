@@ -98,3 +98,14 @@ test('top navigation toggle switches both ways and isolates preview',async()=>{
  ui(persist,{},true).mode.click();await settle()
  assert.deepEqual(calls,['all','groups'])
 })
+
+test('all-navigation preserves category containers while compact role banner treatment is shared',()=>{
+ assert.match(page,/data-navigation=all[^\r\n]+\.tab-cluster:not\(\[hidden\]\)\{\s*display:flex/)
+ assert.match(page,/data-navigation=all[^\r\n]+\.tab-cluster-label\{display:block/)
+ assert.match(page,/#management-shell #shared-life-banner\{min-height:0/)
+ assert.match(page,/人格成长（重构中）/)
+ assert.match(page,/行为与表达改进（重构中）/)
+ assert.doesNotMatch(page,/历史即时 \/ 修订|查看全部自主想法/)
+ assert.match(page,/id="life-panorama-instant-status"/)
+ assert.match(page,/aria-label="生活流关系图例"/)
+})

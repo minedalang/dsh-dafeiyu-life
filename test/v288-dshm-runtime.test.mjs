@@ -172,3 +172,26 @@ test('a one-shot host process closing stdin cannot crash the plugin or leave an 
  finally{await client.stopAndWait()}
  assert.equal(client.running,false)
 })
+
+test('DSHM per-start transport verification is deduplicated and stale results do not publish',async()=>{
+ const {runInNewContext}=await import('node:vm')
+ const {createInstanceWork}=await import('../lib/instance-shutdown.mjs')
+ const src=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const code=src.slice(src.indexOf('  const refreshDshmTransport=async()=>{'),src.indexOf('  const asrRuntimeHealth='))
+ let resolve,calls=0,python='/host/python3'
+ const sandbox={dshm:true,installing:false,instanceWork:createInstanceWork(),sessionIntegration:{getCapabilities:()=>({platform:true})},venvRuntimeHealth:()=>({ok:true}),dshmTransport:'unchecked',lastDshmTransport:'unchecked',dshmTransportPath:'',dshmTransportProbe:null,
+  venvPython:()=>python,assertSecureMcp:()=>true,verifyDshmTransport:()=>{calls++;return new Promise(r=>{resolve=r})},stateDir:'/fixture',uvEnv:()=>({}),join}
+ const refresh=runInNewContext(code+'\nrefreshDshmTransport',sandbox)
+ const a=refresh(),b=refresh();assert.equal(calls,1);resolve('verified');await Promise.all([a,b])
+ assert.equal(sandbox.dshmTransport,'verified');assert.equal(sandbox.dshmTransportPath,python)
+ await refresh();assert.equal(calls,1)
+ sandbox.dshmTransport='unchecked'
+ const c=refresh();assert.equal(calls,2);sandbox.installing=true;resolve('stdio-failed');await c
+ assert.equal(sandbox.dshmTransport,'unchecked')
+ sandbox.installing=false
+ const d=refresh();python='/new/python3';resolve('verified');await d
+ assert.equal(sandbox.dshmTransport,'unchecked')
+ const e=refresh();resolve('stdio-failed');await e
+ assert.equal(sandbox.dshmTransport,'stdio-failed');assert.equal(sandbox.dshmTransportPath,python)
+ await refresh();assert.equal(calls,4)
+})

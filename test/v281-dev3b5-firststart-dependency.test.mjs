@@ -209,7 +209,7 @@ async function runColdInstall({uv='uv',explicit='',base='',old=false,failProbe='
   if(sandbox.dshm){
     const {prepareDshmMainPython}=await import('../lib/dshm-runtime.mjs')
     Object.assign(sandbox,{
-      mcp:null,dshmTransport:"unchecked",lastDshmTransport:"unchecked",dshmTransportPath:"",assertSecureMcp:()=>true,verifyDshmTransport:async()=>{calls.push(['mcp-stdio']);return 'verified'},
+      mcp:null,dshmTransportProbe:null,dshmTransport:"unchecked",lastDshmTransport:"unchecked",dshmTransportPath:"",assertSecureMcp:()=>true,verifyDshmTransport:async()=>{calls.push(['mcp-stdio']);return 'verified'},
       mkdirSync(){},managedVenvPython:()=>py,resolveUv:()=>assert.fail('desktop uv should not be used'),
       uvEnv:opts=>({...opts,PATH:base?base.slice(0,base.lastIndexOf('/')):''}),
       prepareDshmMainPython:opts=>prepareDshmMainPython({...opts,exists:f=>files.has(f),rename,

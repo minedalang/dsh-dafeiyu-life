@@ -1,11 +1,10 @@
 import {createHash} from 'node:crypto'
 import {mkdtemp,readFile,writeFile,rm,mkdir,chmod,lstat,realpath,readdir,rename} from 'node:fs/promises'
-import {tmpdir} from 'node:os'
 import {join,dirname,relative,sep,basename} from 'node:path'
 import {execFile as nodeExecFile} from 'node:child_process'
 import {promisify} from 'node:util'
 import {fileURLToPath} from 'node:url'
-import {getEmbeddingRuntimeAsset,__test} from '../lib/embedding-runtime-manager.mjs'
+import {getEmbeddingRuntimeAsset,runtimeDownloadUrls,__test} from '../lib/embedding-runtime-manager.mjs'
 
 const execFile=promisify(nodeExecFile)
 const repoRoot=join(dirname(fileURLToPath(import.meta.url)),'..')
@@ -18,18 +17,21 @@ const [,platform,arch]=match
 const asset=getEmbeddingRuntimeAsset(platform,arch)
 const bundleRoot=join(repoRoot,'vendor','embedding-runtime')
 const targetDir=join(bundleRoot,target)
-const tempRoot=await mkdtemp(join(tmpdir(),'dsh-runtime-package-'))
+await mkdir(bundleRoot,{recursive:true})
+// Stage on the destination filesystem, not the OS temp drive (EXDEV).
+const tempRoot=await mkdtemp(join(bundleRoot,'.prepare-'))
 const archive=join(tempRoot,asset.file),staging=join(tempRoot,'extract')
 const sha256=buffer=>createHash('sha256').update(buffer).digest('hex')
 const safeNames=output=>__test.validateArchiveNames(output)
 
 async function fetchAsset(){
-  const mirror=String(process.env.DSH_EMBEDDING_RUNTIME_MIRROR_BASE||'').trim().replace(/\/$/,'')
-  const urls=[...(mirror?[`${mirror}/${asset.file}`]:[]),asset.url]
+  // Same pinned archive and candidate order as the actual plugin installer.
+  const urls=runtimeDownloadUrls(asset)
   let lastError
   for(const url of urls){
+    let origin='invalid-source'
     try{
-      const parsed=new URL(url)
+      const parsed=new URL(url);origin=parsed.origin
       if(parsed.protocol!=='https:')throw Error('Runtime 下载地址必须使用 HTTPS')
       const response=await fetch(url,{redirect:'follow',signal:AbortSignal.timeout(180_000)})
       if(!response.ok)throw Error(`HTTP ${response.status}`)
@@ -38,9 +40,9 @@ async function fetchAsset(){
       const digest=sha256(buffer)
       if(digest!==asset.sha256)throw Error(`SHA-256 不匹配：${digest}`)
       await writeFile(archive,buffer,{mode:0o600})
-      process.stdout.write(`已验证 ${asset.file} · ${(buffer.length/1048576).toFixed(1)} MB\n`)
+      process.stdout.write(`已验证 ${asset.file} · ${(buffer.length/1048576).toFixed(1)} MB · 来源：${origin}\n`)
       return
-    }catch(error){lastError=error;process.stderr.write(`Runtime 源失败：${url} · ${String(error?.message||error).slice(0,160)}\n`)}
+    }catch(error){lastError=error;process.stderr.write(`Runtime 源失败：${origin} · ${String(error?.message||error).slice(0,160)}\n`)}
   }
   throw lastError||Error('Runtime 下载失败')
 }
@@ -73,9 +75,8 @@ async function findBinary(folder){
   return matches[0]
 }
 
+let preserveTemp=false
 try{
-  await mkdir(bundleRoot,{recursive:true})
-  for(const name of await readdir(bundleRoot))if(name!=='.gitignore')await rm(join(bundleRoot,name),{recursive:true,force:true})
   await fetchAsset();await extract()
   const binary=await findBinary(staging),relativeBinary=relative(staging,binary)
   if(relativeBinary.startsWith('..')||relativeBinary.split(/[\\/]/).includes('..'))throw Error('Runtime 二进制路径越界')
@@ -84,8 +85,24 @@ try{
   if(platform!=='win32')await chmod(finalBinary,0o755)
   const manifest={schema:1,version:__test.RUNTIME.version,platform:target,asset:asset.file,sha256:asset.sha256,binary:`runtime/${relativeBinary.split(/[\\/]/).join('/')}`,preparedAt:new Date().toISOString(),license:'MIT'}
   await writeFile(join(packageStage,'dsh-runtime-manifest.json'),JSON.stringify(manifest,null,2)+'\n',{mode:0o644})
-  await mkdir(dirname(targetDir),{recursive:true});await rm(targetDir,{recursive:true,force:true});await rename(packageStage,targetDir)
+  // Preserve the last usable bundle until the new one is verified and staged.
+  const previous=join(tempRoot,'previous')
+  const existing=await lstat(targetDir).catch(error=>{if(error.code!=='ENOENT')throw error;return null})
+  if(existing)await rename(targetDir,previous)
+  try{await rename(packageStage,targetDir)}
+  catch(error){
+    if(existing)try{await rename(previous,targetDir)}catch(restoreError){
+      // Do not delete the only remaining copy if restoring the original fails.
+      preserveTemp=true
+      throw new AggregateError([error,restoreError],'Runtime 发布失败，旧目录保留在 '+previous)
+    }
+    throw error
+  }
+  // CI packages only this platform; remove other known platform bundles
+  // only after a successful replacement.
+  for(const name of Object.keys(__test.RUNTIME.assets))if(name!==target)
+    await rm(join(bundleRoot,name),{recursive:true,force:true})
   process.stdout.write(`已准备 ${target} Runtime：${manifest.binary}\n`)
 }finally{
-  await rm(tempRoot,{recursive:true,force:true})
+  if(!preserveTemp)await rm(tempRoot,{recursive:true,force:true})
 }

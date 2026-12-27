@@ -1158,7 +1158,7 @@ window.__ModuleLoader__.load({
       }
       const browserRecovery=({statusPending=false}={})=>window.location?.protocol==='dsh-app:'&&window.location?.host==='app'?h('div',{'data-bd-browser-auth':'','aria-label':'管理中心浏览器授权'},
         statusPending?h('div',{'data-bd-row':''},h('button',{'data-bd-btn':'','data-primary':'',disabled:manageOpening,onClick:()=>onOpenManage()},manageOpening?'正在打开…':'在独立浏览器中打开管理中心 ↗')):null,
-        browserAuthMode==='desktop-settings'?h('div',{'data-bd-note':'','data-bd-next-browser-guide':''},h('strong',{},'首次打开管理中心前'),h('div',{},'在设置 → 桌面设置 → 浏览器访问中开启本机浏览器访问，再点击「打开管理中心」。无需八位配对码。')):null,
+        browserAuthMode==='desktop-settings'?h('details',{'data-bd-note':'','data-bd-next-browser-guide':''},h('summary',{},'首次打开管理中心前'),h('div',{},'在设置 → 桌面设置 → 浏览器访问中开启本机浏览器访问，再点击「打开管理中心」。无需八位配对码。')):null,
         manageNotice?h('div',{'data-bd-note':'',role:'status'},manageNotice):null,
         pairResult?h('div',{'data-bd-msg':'','data-good':'',role:'status'},pairResult):null,
         manageError?h('div',{'data-bd-msg':'','data-warn':'',role:'alert'},manageError):null,
@@ -1586,7 +1586,7 @@ window.__ModuleLoader__.load({
               h('span',null,'📖 行动日记与经历回忆'),
               h('span',null,'🛡️ 主人授权与安全边界'))),
           h('div',{'data-bd-note':'',style:{marginTop:'6px',...(newVer?{color:'#c62828'}:{})}},
-            upgradeActive||upgradeState?.phase==='restart-required'?null:npmUpdateState.status==='available'?'npm 发现新版本 v'+newVer+'；点击上方按钮更新并重启 DSH。':
+            upgradeActive||upgradeState?.phase==='restart-required'?null:npmUpdateState.status==='available'?h('span',null,'npm 发现新版本 v'+newVer+'；点击上方按钮更新并重启 DSH。 ',h('a',{href:'https://github.com/minedalang/dsh-dafeiyu-life/releases/tag/v'+encodeURIComponent(newVer),target:'_blank',rel:'noopener noreferrer',referrerPolicy:'no-referrer'},'查看 v'+newVer+' 版本更新说明 ↗')):
               npmUpdateState.status==='blocked'?updateBlockedText(npmUpdateState):
               npmUpdateState.status==='checking'?'正在查询 npm 仓库版本（不会自动更新）…':
               npmUpdateState.status==='error'?'npm 查询失败：'+npmUpdateState.error+'。请检查网络后手动重试。':

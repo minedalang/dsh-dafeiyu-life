@@ -2623,7 +2623,7 @@ dialog[open]::backdrop{opacity:1}
 <button data-tab="meme" aria-selected="false">📚 鱼鱼的认知 <span id="meme-count" class="queue-badge" hidden></span></button>
 
 <button data-tab="relationships" aria-selected="false">👥 逐渐熟悉的人</button>
-<button data-tab="personality" aria-selected="false">🌱 人格成长（开发中）</button></div>
+<button data-tab="personality" aria-selected="false">🌱 人格成长（重构中）</button></div>
 <div class="tab-cluster"><span class="tab-cluster-label">📺 B站生活</span>
 <button data-tab="bili" aria-selected="false">视频探索</button>
 <button data-tab="social" aria-selected="false">社交互动</button>
@@ -2633,7 +2633,7 @@ dialog[open]::backdrop{opacity:1}
 <div class="tab-cluster"><span class="tab-cluster-label">🎭 角色与系统</span>
 <button data-tab="models" aria-selected="false">AI 模型</button>
 <button data-tab="persona" aria-selected="true">角色人设</button>
-<button data-tab="growth" aria-selected="false">行为与表达改进 <span id="growth-count" class="queue-badge" hidden></span></button>
+<button data-tab="growth" aria-selected="false">行为与表达改进（重构中） <span id="growth-count" class="queue-badge" hidden></span></button>
 <button data-tab="quotas" aria-selected="false">次数与额度</button>
 <button data-tab="polling" aria-selected="false">消息感知</button>
 <button data-tab="open-platform" aria-selected="false">🧩 桌宠开放平台（开发中）</button></div>
@@ -3469,7 +3469,7 @@ dialog[open]::backdrop{opacity:1}
   <div class="life-panorama-viewport" tabindex="0" role="group" aria-label="生活流时间轴，左右拖动或按方向键移动"><svg id="life-panorama-chart" viewBox="0 0 1040 340" role="group" aria-label="生活记录时间轴，悬浮或键盘聚焦查看气泡，点击节点查看详情并定位"></svg></div>
   <div class="life-panorama-scrub"><output id="life-panorama-cursor-label" for="life-panorama-cursor">此刻</output><input id="life-panorama-cursor" type="range" min="0" max="120" step="1" value="120" data-view-only aria-label="选择当前时段内的生活时间"></div>
   <p id="life-panorama-feeling-status" class="muted" hidden></p>
-  <div class="life-panorama-caption"><span id="life-panorama-instant-status" role="status" aria-live="polite">即时想法暂不可读</span><div class="life-panorama-relations" aria-label="生活流关系图例"><span><i class="instant" aria-hidden="true"></i>即时接续 →</span><span><i class="retained" aria-hidden="true"></i>自主想法的来源、修订与引用 →</span><span><i class="action" aria-hidden="true"></i>行为关联</span><span><i class="context" aria-hidden="true"></i>仅提供过上下文（非因果）</span></div><span>✦ 当前　◇ 历史即时 / 修订　● 保留　× 放下　◎ 关联旧想法 · 自主想法仅显示事件；默认只画当前时段内的关系；悬停或聚焦高亮，点击想法查看完整脉络。开启跨时段关联可定位空心历史端点；辅助关系不代表因果。仅有日期的记录见 24 小时或 7 天手账；情绪连线不代表中间状态。</span><button type="button" data-open-tab="life" data-open-anchor="life-interest-section">查看全部自主想法 ↗</button></div>
+  <div class="life-panorama-caption"><span id="life-panorama-instant-status" role="status" aria-live="polite">即时想法暂不可读</span><div class="life-panorama-relations" aria-label="生活流关系图例"><span><i class="instant" aria-hidden="true"></i>即时接续 →</span><span><i class="retained" aria-hidden="true"></i>自主想法的来源、修订与引用 →</span><span><i class="action" aria-hidden="true"></i>行为关联</span><span><i class="context" aria-hidden="true"></i>仅提供过上下文（非因果）</span></div></div>
 <div class="life-now-timeline life-behavior-timeline" aria-label="生活流中的生活手账">
 <div id="life-timeline-section" class="settings-section life-section"><div class="toolbar life-timeline-controls"><select id="life-timeline-days" data-view-only hidden style="display:none" aria-label="内部读取范围"><option value="7" selected>7</option></select><div class="journal-filter-row"><label for="life-journal-filter">事件类型</label><select id="life-journal-filter" data-view-only><option value="all">全部</option><option value="explore">探索与观察</option><option value="social">社交与关系</option><option value="emotion">心情变化</option><option value="reflection">自主反思</option><option value="choice">生活安排</option></select><span id="life-journal-filter-empty" class="muted" hidden>当前筛选没有记录</span></div></div>
 <p id="life-timeline-summary" class="muted" role="status" hidden></p>
@@ -4484,13 +4484,14 @@ POST   /api/bili-duty/pet-bridge/v1/world/observations   # 面向未来 3D 世�
 <style>
 #management-shell[data-setup-tour="true"]{pointer-events:none} .setup-tour-demo-target{position:relative}.setup-tour-demo-target>:not([data-setup-tour-demo]){display:none!important}.setup-tour-demo{grid-column:1/-1;width:100%;box-sizing:border-box;padding:16px;border:1px solid var(--stroke);border-radius:12px;background:var(--panel);color:var(--ink)}.setup-tour-demo svg{width:100%;height:auto;max-height:340px;display:block}.setup-tour-neural-demo{height:100%;min-height:300px;display:flex;flex-direction:column;justify-content:center;background:radial-gradient(ellipse at center,color-mix(in srgb,#9acbe7 18%,var(--panel)),var(--panel) 80%)}.setup-tour-neural-demo svg{flex:1;min-height:0}.setup-demo-meter{height:10px;border-radius:8px;background:var(--stroke);overflow:hidden}.setup-demo-meter span{display:block;width:0.8%;height:100%;background:#4b9e99}.setup-demo-flow{animation:setup-demo-flow 1s linear infinite}.setup-demo-pulse{transform-box:fill-box;transform-origin:center;animation:setup-demo-pulse 1.8s ease-in-out infinite}@keyframes setup-demo-flow{to{stroke-dashoffset:-34}}@keyframes setup-demo-pulse{50%{transform:scale(1.15);opacity:.75}}@media(prefers-reduced-motion:reduce){.setup-demo-flow,.setup-demo-pulse{animation:none!important}}.setup-tour-card{z-index:1000}
 </style><style>
-#management-shell:has(:is(#panel-meme,#panel-stickers,#panel-skills,#panel-plans):not([hidden])) #shared-life-banner{min-height:0;padding:12px 18px;gap:12px}
-#management-shell:has(:is(#panel-meme,#panel-stickers,#panel-skills,#panel-plans):not([hidden])) #shared-life-banner .page-eyebrow{display:none}
-#management-shell:has(:is(#panel-meme,#panel-stickers,#panel-skills,#panel-plans):not([hidden])) #shared-life-banner img{height:76px;width:76px;margin:0;align-self:center}
-#management-shell:has(:is(#panel-meme,#panel-stickers,#panel-skills,#panel-plans):not([hidden])) #shared-life-banner h2{font-size:16px;margin:0 0 3px}
+#management-shell #shared-life-banner{min-height:0;padding:12px 18px;gap:12px}
+#management-shell #shared-life-banner .page-eyebrow{display:none}
+#management-shell #shared-life-banner img{height:76px;width:76px;margin:0;align-self:center}
+#management-shell #shared-life-banner h2{font-size:16px;margin:0 0 3px}
+@media(max-width:759px){#management-shell #shared-life-banner{min-height:167px}}
 @media(min-width:760px){
-  #management-shell:has(:is(#panel-meme,#panel-stickers,#panel-skills,#panel-plans):not([hidden])) #shared-life-banner .shared-life-copy{display:flex;flex-flow:row wrap;align-items:center;gap:12px}
-  #management-shell:has(:is(#panel-meme,#panel-stickers,#panel-skills,#panel-plans):not([hidden])) #shared-life-status{flex:1 1 300px}
+  #management-shell #shared-life-banner .shared-life-copy{display:flex;flex-flow:row wrap;align-items:center;gap:12px}
+  #management-shell #shared-life-status{flex:1 1 300px}
 }
 #management-shell #panel-plans #life-plan-hub .life-plan-overview{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 0}
 #management-shell #panel-plans #life-plan-hub .life-plan-overview-card{width:auto;min-height:40px;height:auto;flex:0 1 auto;border-radius:12px;padding:8px 12px}
@@ -5783,7 +5784,7 @@ html[data-theme] #management-shell #skill-learning-content .studio-art{max-heigh
  html[data-theme] #management-shell .shared-life-banner{padding:18px 26px;min-height:172px;margin-bottom:20px}
  html[data-theme] #management-shell .shared-life-banner img{width:152px;height:158px;align-self:flex-end;margin:-10px 5px -18px 0}
  html[data-theme] #management-shell .shared-life-banner h2{font-size:clamp(22px,2vw,30px);line-height:1.4}
- html[data-theme=journal] #management-shell:not(:has(:is(#panel-meme,#panel-stickers,#panel-skills,#panel-plans):not([hidden]))) .shared-life-banner::after{content:"";position:absolute;inset:9px 10px 9px auto;width:184px;border:1px dashed var(--rule);z-index:-1;pointer-events:none}
+
  html[data-placement=left]{--desk-side:clamp(210px,16vw,244px)}
  html[data-placement=left] #management-shell:not([data-setup-wizard=true]){margin-left:max(var(--desk-side),calc(50% - 768px + var(--desk-side)/2));width:calc(100% - var(--desk-side))}
  html[data-placement=left] #management-shell:not([data-setup-wizard=true]) nav.tabs{
@@ -5840,10 +5841,11 @@ html[data-theme] #management-shell #skill-learning-content .studio-art{max-heigh
  html[data-placement=top]:not([data-navigation=all]) #management-shell nav.tabs:not([data-favorite-edit=true])>#desk-nav-mode{grid-area:1/2;align-self:start}
  html[data-placement=top]:not([data-navigation=all]) #management-shell nav.tabs:not([data-favorite-edit=true]) .desk-sections{grid-area:1/1}
  html[data-placement=top]:not([data-navigation=all]) #management-shell nav.tabs:not([data-favorite-edit=true])>.tab-cluster{grid-column:1/-1}
- html[data-placement=top][data-navigation=all] #management-shell:not([data-setup-wizard=true]) nav.tabs:not([data-favorite-edit=true]){flex-flow:row wrap;align-items:center}
+ html[data-placement=top][data-navigation=all] #management-shell:not([data-setup-wizard=true]) nav.tabs:not([data-favorite-edit=true]){flex-flow:column nowrap;align-items:stretch}
  html[data-placement=top][data-navigation=all] #management-shell nav.tabs .desk-sections{display:none!important}
  html[data-placement=top][data-navigation=all] #management-shell:not([data-setup-wizard=true]) nav.tabs:not([data-favorite-edit=true])>.tab-cluster:not([hidden]){
-  display:contents}
+  display:flex;flex-flow:row wrap;align-items:center;flex:0 0 auto;width:100%;gap:5px;padding:4px 0;border-bottom:1px solid var(--stroke)}
+ html[data-placement=top][data-navigation=all] #management-shell nav.tabs:not([data-favorite-edit=true]) .tab-cluster-label{display:block;flex:0 0 105px}
  html[data-placement=top][data-navigation=all] #management-shell nav.tabs button[data-tab][aria-selected=true]{background:var(--fill);color:var(--on-fill)}
 }
 #desk-appearance [value=sakura]{--swatch-a:#ff90b9;--swatch-b:#9996f9}

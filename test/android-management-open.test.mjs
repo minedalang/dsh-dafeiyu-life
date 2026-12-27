@@ -489,7 +489,7 @@ test('fresh and established Desktop users render the same full native settings, 
     const authTree=nodes[auth];const guide=authTree?.children.find(n=>n?.props&&Object.hasOwn(n.props,'data-bd-next-browser-guide'));
     assert.doesNotMatch(text,/DSH NEXT 用户/)
     if(mode==='desktop-settings'){
-      assert.ok(guide);assert.notEqual(guide.props.hidden,true);assert.match(JSON.stringify(guide),/设置 → 桌面设置 → 浏览器访问/);assert.match(JSON.stringify(guide),/开启本机浏览器访问/);assert.match(JSON.stringify(guide),/无需八位配对码/)
+      assert.ok(guide);assert.notEqual(guide.props.hidden,true);assert.equal(guide.tag,'details');assert.notEqual(guide.props.open,true);assert.match(JSON.stringify(guide),/设置 → 桌面设置 → 浏览器访问/);assert.match(JSON.stringify(guide),/开启本机浏览器访问/);assert.match(JSON.stringify(guide),/无需八位配对码/)
     }else assert.equal(guide,undefined)
     if(mode==='desktop-settings'||mode==='host-launch'){
       assert.doesNotMatch(text,/八位浏览器配对码/);assert.match(text,/已通过宿主登录，打开管理中心/)
@@ -1133,4 +1133,22 @@ test('异步宿主入口等待唯一结果，能力缺项互不掩盖，换端�
  const mobile=remoteAddress=>mobileLocalManagementMode({socket:{remoteAddress}},{platform:'android'})
  for(const peer of ['0:0:0:0:0:0:0:1','::ffff:7f00:1'])assert.equal(mobile(peer),'android-local-engine')
  for(const peer of ['::ffff:7f00:2','::2','::1%lo'])assert.equal(mobile(peer),'unknown')
+})
+
+test('settings links only the detected eligible npm release, not the installed version notes',()=>{
+  const h=(tag,props,...children)=>({tag,props,children})
+  const react={createElement:h,useState:v=>[v,()=>{}],useRef:v=>({current:v}),useEffect(){}}
+  const all=node=>node&&typeof node==='object'?[node,...(node.children||[]).flatMap(c=>Array.isArray(c)?c.flatMap(all):all(c))]:[]
+  for(const status of ['available','current','error']){
+    const version='99.1.2'
+    const src=source.replace('const [st, setSt, fails, maintenance, setMaintenance, statusAuthFailure] = useStatus(5000)','const [st, setSt, fails, maintenance, setMaintenance, statusAuthFailure] = [testStatus,()=>{},0,null,()=>{},""]')
+      .replace("const [newVer, setNewVer] = React.useState('')","const [newVer, setNewVer] = React.useState("+JSON.stringify(status==='available'?version:'')+")")
+      .replace("const [npmUpdateState, setNpmUpdateState] = React.useState({status:'checking',latest:'',current:'',error:''})","const [npmUpdateState, setNpmUpdateState] = React.useState("+JSON.stringify({status,latest:version,current:'2.8.8',error:'fixture'})+")")
+      .replace("    return {\n      inject: ['slots'],","    return {Panel,\n      inject: ['slots'],")
+    let panel
+    runInNewContext(src,{window:{location:{protocol:'dsh-app:',host:'app'},__ModuleLoader__:{load:spec=>{panel=spec.factory(()=>react).Panel}}},testStatus:{config:{},version:'2.8.8',venvReady:true,onboarding:{welcomeCompleted:true}},URL,AbortController,setTimeout,clearTimeout})
+    const links=all(panel()).filter(n=>n.tag==='a'&&n.props?.href?.includes('/releases/tag/'))
+    assert.equal(links.length,status==='available'?1:0)
+    if(links.length){assert.equal(links[0].props.href,'https://github.com/minedalang/dsh-dafeiyu-life/releases/tag/v99.1.2');assert.match(links[0].props.rel,/noopener/)}
+  }
 })

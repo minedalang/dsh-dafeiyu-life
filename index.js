@@ -921,7 +921,7 @@ export function apply(ctx, config) {
   // Probe the actual executable (including sqlite3 and imports) with a short TTL.
   const mainPythonRuntimeProbe=createCachedPythonRuntimeProbe({requiredModules:VENV_DEPS,ttlMs:15000})
   const asrPythonRuntimeProbe=createCachedPythonRuntimeProbe({requiredModules:['faster_whisper','ctranslate2','av','yt_dlp'],ttlMs:15000})
-  let dshmTransport='unchecked',lastDshmTransport='unchecked',dshmTransportPath='',importedRuntime
+  let dshmTransport='unchecked',lastDshmTransport='unchecked',dshmTransportPath='',importedRuntime,dshmTransportProbe=null
   const venvRuntimeHealth=()=>{
     const health=mainPythonRuntimeProbe(venvPython(),{cwd:stateDir,...(dshm?{env:storagePyEnv(),requiredModules:[],timeoutMs:8000}:{})})
     if(!dshm)return health
@@ -935,6 +935,23 @@ export function apply(ctx, config) {
     if(importedRuntime.result.ok&&['stdio-failed','tools-missing','integrity-failed'].includes(dshmTransport))
       return {ok:false,reason:'dshm-'+dshmTransport,missingModules:[]}
     return importedRuntime.result
+  }
+  // A restarted host must not infer interactive MCP from successful imports.
+  // Reuse the install-time, local directory-only probe; never call a business
+  // tool, reinstall packages, or retry a failed receipt on every status poll.
+  const refreshDshmTransport=async()=>{
+    if(!dshm||installing||instanceWork.isClosed()||sessionIntegration.getCapabilities()?.platform!==true||!venvRuntimeHealth().ok||dshmTransport!=='unchecked')return
+    const python=venvPython()
+    if(dshmTransportProbe?.python===python){await dshmTransportProbe.promise;return}
+    const work={python}
+    dshmTransportProbe=work
+    work.promise=instanceWork.run(async()=>{
+      const receipt=assertSecureMcp()?await verifyDshmTransport({python,cwd:stateDir,env:uvEnv(),script:join(stateDir,'mcp_server.py')}):'integrity-failed'
+      // A concurrent repair or configuration change owns its own receipt.
+      if(dshmTransportProbe!==work||installing||instanceWork.isClosed()||venvPython()!==python)return
+      dshmTransport=receipt;lastDshmTransport=receipt;dshmTransportPath=python
+    },'鸿蒙 MCP 本地通信核验').finally(()=>{if(dshmTransportProbe===work)dshmTransportProbe=null})
+    await work.promise
   }
   const asrRuntimeHealth=()=>asrPythonRuntimeProbe(asrPython(),{cwd:stateDir})
   const venvReadyNow = () => existsSync(venvPython()) && missingVenvDeps().length === 0 && venvRuntimeHealth().ok===true
@@ -2282,7 +2299,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     if (!existsSync(script)) throw new Error(`家里没有 mcp_server.py（应有 ${script}）—— 装上插件后重启一次 dsh 会自动铺好`)
     mcpKey = mcpKeyNow()
     mcp = new McpClient({
-      command: cfg.pythonPath || 'python',
+      command: dshm?venvPython():(cfg.pythonPath || 'python'),
       args: [script],
       cwd: stateDir,                     // 凭证落在家里 ✓
       // ⭐ 这个内置的 Python MCP 会往 stdout 打中文（ensure_ascii=False）；
@@ -10404,6 +10421,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         rollbackRepair=restoreIfFailed
 
         if(dshm){
+          if(dshmTransportProbe)await dshmTransportProbe.promise
           const mobileEnv=uvEnv({TMPDIR:storageDataPath(stateDir,'tmp','dshm'),PIP_DISABLE_PIP_VERSION_CHECK:'1'})
           mkdirSync(mobileEnv.TMPDIR,{recursive:true})
           appendInstall('DSHM：使用宿主签名 Python，不复制解释器、不下载桌面 uv。\n')
@@ -10616,6 +10634,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     ]})
   const status = async ({includePickedToday=true}={}) => {
     refreshCfg()
+    await refreshDshmTransport()
     const original=accountBinding.status(),epoch=accountBinding.generation()
     const uid=original?.blocked?'':String(original?.activeUid||'')
     const owned=includePickedToday?await readOwnedVideoLedgerAsync({home:stateDir,uid,python:cfg.pythonPath||'python'}):null
@@ -14840,6 +14859,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     }
 
     if (req.method === 'POST' && path === '/api/bili-duty/login/start') {
+      await refreshDshmTransport()
       if (!venvReadyNow()) return sendJson(res,409,{ok:false,error:'B站主依赖尚未就绪，请先在「快速设置」安装，等待实际检测通过后再扫码。'})
       const { key, url } = await loginStart()
       // The QR dependency is in the plugin venv, regardless of a saved
