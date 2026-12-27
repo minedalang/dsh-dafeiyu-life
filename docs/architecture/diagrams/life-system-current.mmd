@@ -1782,7 +1782,12 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code practiceLocal | lib/study-image-crop.mjs | export async function cropStudyInput
   localPlannerLane286 --> practiceLocal
 %% @code practiceLocal | index.js | const localSkillLearning=createLifeSkillLearning
-  platformPracticeNow["同账号自选独处 · 学习与认识修订分开 · 自主立题可拟词，方法按可用步骤复用，认知只提候选"]
+  platformPracticeNow["同账号新分镜入原题 · 主会话与独处自愿练习 · 表情共用现有图库"]
+%% @code platformPracticeNow | index.js | function beginVideoStudy(
+%% @code platformPracticeNow | lib/life-skill-learning.mjs | function offerVideoStudy(
+%% @code platformPracticeNow | lib/life-skill-learning.mjs | async function practiceFromSession(
+%% @code platformPracticeNow | lib/expression-materials.mjs | export function inventoryChoices(
+%% @code platformPracticeNow | lib/main-session-bridge.mjs | const sticker=choice&&Object.hasOwn(choice,'showSticker')
   platformPracticeNow --> practiceLocal
 %% @code platformPracticeNow | index.js | const platformSkillLearningScope=
 %% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=getPlatformPractice(
@@ -1801,7 +1806,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 
   ownerStudyProgress["原主会话联动与草图 · 自选现稿；仅记画稿准备，未知不重投"]
   practiceLocal --> ownerStudyProgress
-%% @code ownerStudyProgress | lib/life-skill-learning.mjs | function ownerProgress(scope,current)
+%% @code ownerStudyProgress | lib/life-skill-learning.mjs | function ownerProgress(scope,current,
 
   hostBiliRuntime4["DSHM Python / 链接环境 · 模块与 SQLite/TLS/QR + MCP 双向工具目录校验"]
   hostBiliRuntime4 --> childMode24

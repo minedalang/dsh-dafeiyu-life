@@ -741,3 +741,14 @@ test('context can surface a collected reaction outside the balanced page without
  config.commentMemesEnabled=false
  assert.deepEqual(await choices(),[])
 }))
+
+test('评论按公开语境召回分页外导入图并按实际内容合并',async()=>home(async dir=>{
+ const {collectExtendedVideoWrites}=await import('../lib/life-extended-write.mjs')
+ const {writeFileSync}=await import('node:fs')
+ for(let i=0;i<60;i++)writeFileSync(join(dir,'000'+i+'.jpg'),'same')
+ for(const name of ['挥手再见','挥手告别'])writeFileSync(join(dir,name+'.jpg'),'different')
+ const opts={scope,bvid:BV,uid:'1234',config:{...cfg,commentMemesEnabled:true,commentMemesPerDay:2,commentMemesPerRound:1},
+   folder:dir,title:'挥手告别夏天',isCurrent:()=>true,read:async()=>({ok:false})}
+ const items=(await collectExtendedVideoWrites(opts)).extendedWrites.filter(r=>r.action==='comment_meme')
+ assert.equal(items.length,2);assert.equal(items[0].detail.name,'挥手告别')
+}))

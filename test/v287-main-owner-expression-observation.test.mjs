@@ -346,6 +346,7 @@ for(const mode of ['autonomous-life','memory-foundation'])for(const variant of [
   const seed='原来就有的独处想法。'
   const work=createLifeSkillLearning({stateDir:x.dir}),practice=variant.startsWith('practice'),draft={kind:'text',title:'风声',body:'风吹过稻田。'}
   if(variant==='study')assert.ok(work.manage(tag,{op:'studyPermission',key:'enabled',enabled:true,revision:0},()=>true).ok)
+  if(variant==='study')assert.ok(work.manage(tag,{op:'suggest',title:'研究雨声',goal:'区分落点',revision:1},()=>true).ok)
   if(practice)assert.ok(work.manage(tag,{kind:'text',op:'permission',enabled:true,revision:0},()=>true).ok)
   assert.ok(store.updateThoughts({accountTag:tag,offered:[],updates:[{op:'retain',text:seed}],isCurrent:()=>true}).ok)
   const host=readFileSync(new URL('../index.js',import.meta.url),'utf8'),a=host.indexOf('    getLifeOwnerExpressionRecall:'),b=host.indexOf('    getLocalInnerExperiences:',a)
@@ -376,7 +377,7 @@ for(const mode of ['autonomous-life','memory-foundation'])for(const variant of [
     if(variant==='practice-revoked')assert.ok(work.manage(tag,{kind:'text',op:'permission',enabled:false,revision:1},()=>true).ok)
     if(variant==='late-revoked')cfg.ownerSpontaneousChatEnabled=false
     if(variant==='late-replaced')x.emit('user/message',x.messages[0],{op:'replace',startSeq:0,endSeq:1})
-    return JSON.stringify({action:'consider_inner_life',...(practice?{practice:draft}:{}),...(variant==='study'?{practice:{kind:'study',title:'研究雨声',goal:'区分落点',note:'窗台和水面听起来不一样',next:'尝试比较节奏'}}:{}),...(variant==='recognition'?{recognition_update:{op:'revise',id:'existing-recognition',text:'自己的新理解'}}:{}),...(privateCount===1?{intention_updates:[{op:'retain',text:summary}]}:{})})
+    return JSON.stringify({action:'consider_inner_life',...(practice?{practice:draft}:{}),...(variant==='study'?{practice:{kind:'study',id:work.inspect(tag).study.projects[0].id,note:'窗台和水面听起来不一样',next:'尝试比较节奏'}}:{}),...(variant==='recognition'?{recognition_update:{op:'revise',id:'existing-recognition',text:'自己的新理解'}}:{}),...(privateCount===1?{intention_updates:[{op:'retain',text:summary}]}:{})})
    }})
   const first=await planner.tick()
   const expanded=!['skip','contact','budget','quiet'].includes(variant)
@@ -834,6 +835,30 @@ for(const mode of ['ok','changed','wrong','unsupported'])test('自主联系画�
      assert.equal(x.ledger().ownerChatAttempts[0].drawingPrepared,true)
      assert.equal(x.messages[0].content[1].attachment.attachmentId,'art')
      assert.doesNotMatch(JSON.stringify(x.ledger()),/比例练习|attachmentId/)
+   }else assert.equal(r.ok,false)
+ }finally{x.close()}
+})
+
+for(const mode of ['ok','withdrawn','both'])test('主动联系仅在当前主会话选用有效表情 '+mode,async()=>{
+ let valid=true
+ const x=make({getOwnerProgress:()=>({rows:[],current:()=>true,stickers:[{position:1,label:'挥挥手'}],
+   sticker:()=>valid?{ok:true,bytes:Buffer.from('sample'),receipt:{kind:'study-sticker',mime:'image/gif'}}:null}),
+   getAttachmentService:key=>key==='llm'?{resolveModelInfo:async()=>({inputModalities:['image']})}:
+     {saveImages:async ([img])=>{assert.equal(img.mediaType,'image/gif')
+       if(mode==='withdrawn')valid=false
+       return [{attachmentId:'sticker',bytes:6,width:32,height:32,mediaType:'image/gif'}]}}})
+ try{
+   x.session.requestHeader=()=>({config:{provider:'fixture',model:'fixture'}})
+   const r=await x.request({prepareOwnerContact:async prompt=>{
+     assert.match(prompt,/挥挥手/)
+     return {action:'reply',text:'你好呀',showSticker:1,...(mode==='both'?{showDrawing:1}:{})}
+   }})
+   assert.equal(x.messages.length,mode==='ok'?1:0)
+   if(mode==='ok'){
+     assert.equal(r.queued,true);assert.equal(r.delivered,false)
+     assert.equal(x.ledger().ownerChatAttempts[0].drawingPrepared,false)
+     assert.equal(x.ledger().ownerChatAttempts[0].stickerPrepared,true)
+     assert.equal(x.messages[0].content[1].attachment.attachmentId,'sticker')
    }else assert.equal(r.ok,false)
  }finally{x.close()}
 })

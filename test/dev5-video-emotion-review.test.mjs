@@ -1,3 +1,5 @@
+import {createLifeSkillLearning} from '../lib/life-skill-learning.mjs'
+import {addLifeVideoGallery} from '../lib/life-video-gallery.mjs'
 import {createStudyActivity} from '../lib/study-session-activity.mjs'
 // Exact history and offline model-protocol integration regression.
 import test from 'node:test'
@@ -700,7 +702,11 @@ function mainFeelingFixture(t,f,{todoEngine=null,executeTodo,dm=null}={}){
  const ctx={studyActivity:createStudyActivity(),platformSkillLearningRevision:()=>String(epoch),isOwnerExperienceRead,randomUUID,ctx:{tools:{register:s=>hostTools.set(s.name,s)}},defineTool:x=>x,instanceWork:{enter:()=>()=>{}},registeredLifeTool,registeredLifeRead,executeRegisteredLifeRead,isPrivateSessionRead:()=>false,platformReady:()=>true,integrationAvailable:()=>true,sessionIntegration:{getCapabilities:()=>({persona})},getSessionIntegration:()=>policy,accountBinding:{generation:()=>epoch,status:()=>({blocked:false})},trustedLifeAccountTag:f.account,refreshCfg:()=>{},cfg,longTermMemory:memory,projectVideoModelView,projectVideoRevisitModelView,projectVideoTodoModelView,verifiedCompletedVideoTodo,runOwnerTodoWithFollowup:executeTodo,mainSessionVideoFeelingSource,settleVerifiedVideoFeeling,lifeMemory:f.g,emotionalState:state}
  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8').replaceAll('\r\n','\n'),a=source.indexOf('  const textOutput ='),b=source.indexOf("  tool({\n    name: 'bili_whoami'",a),c=source.indexOf('  const captureManualOwnerTurn='),d=source.indexOf('  const callOwnerManual=',c),e=source.indexOf('  const settleVideoObservationFeeling='),end=source.indexOf('  const readSharedVideoObservation=',e)
  assert.ok(a>=0&&b>a&&c>=0&&d>c&&e>=0&&end>e)
- let code=source.slice(a,b)+source.slice(c,d)+source.slice(e,end)
+ const start=source.indexOf('  function beginVideoStudy('),stop=source.indexOf('  const localSkillLearning=',start)
+ assert.ok(start>0&&stop>start)
+ Object.assign(ctx,{platformSkillLearningScope:f.account,localSkillLearning:createLifeSkillLearning({stateDir:f.dir}),
+   lifeManagementEvents:{publish(){}},log(){}})
+ let code=source.slice(start,stop)+source.slice(a,b)+source.slice(c,d)+source.slice(e,end)
  if(dm){
   const {dispatch,onAdmission,modelDecision,platform,onPublicReflection,watchResult}=dm
   cfg.friendDirectory=JSON.stringify([{uid:'4242',name:'测试好友',dm:true}])
@@ -1359,4 +1365,27 @@ for(const mode of ['normal','primary','omit','malformed','invalid','switch','dis
  if(mode.startsWith('action-'))assert.ok(traces.list().runs[0].thoughtFlow.events.some(x=>x.kind==='action-private-feeling'&&x.code==='recorded'))
  if(['normal','omit','malformed','both','imprint-only'].includes(mode)){const codes=traces.list().runs[0].thoughtFlow.events.filter(x=>x.kind==='continuation-private-feeling').map(x=>x.code);assert.deepEqual(codes,['offered',mode==='normal'?'recorded':mode==='omit'?'omitted':mode==='imprint-only'?'observation-route':'format-rejected'])}
  if(accepted){const reloaded=createEmotionalState({dataDir:f.dir,now:()=>f.clock});assert.equal(reloaded.snapshot().history[0].mood,'curious');assert.equal(reloaded.snapshot().history[0].intensity,2)}
+})
+
+test('主会话注册工具仅凭当前主人轮次和原次视觉回执给待决定原题附图',async t=>{
+ const f=fixture(t),m=mainFeelingFixture(t,f),book=createLifeSkillLearning({stateDir:f.dir})
+ f.cfg.visionEnabled=true
+ const current=()=>true
+ assert.ok(book.manage(A,{op:'studyPermission',key:'enabled',enabled:true,revision:0},current).ok)
+ assert.ok(book.fromSession(A,{title:'绘制奶蛙',goal:'比较奶蛙轮廓',subject:'奶蛙'},'看看奶蛙',current).ok)
+ const id='c'.repeat(32),file='storyboard-01.jpg',folder=join(f.dir,'vision-perception-captures',id)
+ mkdirSync(folder,{recursive:true});writeFileSync(join(folder,file),Buffer.from([255,216,42,255,217]))
+ const gallery=addLifeVideoGallery(f.dir,{account:A,bvid:BV,verified:true,at:Date.now(),analysis:'帽沿',captures:[{id,kind:'storyboard',images:[{file,times:[2,8,15]}]}]})
+ assert.ok(gallery.ok)
+ const original=mainViewObservation(f,1,{source:'main-session'})
+ const video=attachVideoObservationReceipt({...original,info:{...original.info,title:'奶蛙的圣诞节'}},
+   {...original.observationReceipt,visual:original.visual,visualGalleryId:gallery.id,memoryWrite:{status:'recorded',memoryId:original.observationReceipt.memoryId}})
+ await m.execute(video)
+ assert.equal(book.inspect(A).study.projects[0].frames,undefined)
+ m.claim()
+ const result=await m.execute(video)
+ assert.match(result.study_material,/候选资料/)
+ assert.ok(result.observation_ref)
+ assert.equal(book.inspect(A).study.projects[0].frames[0].linkedFrom,'session')
+ assert.doesNotMatch(JSON.stringify(result),/绘制奶蛙|linkedFrom/)
 })

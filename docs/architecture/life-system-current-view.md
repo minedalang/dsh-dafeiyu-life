@@ -1789,7 +1789,12 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code practiceLocal | lib/study-image-crop.mjs | export async function cropStudyInput
   localPlannerLane286 --> practiceLocal
 %% @code practiceLocal | index.js | const localSkillLearning=createLifeSkillLearning
-  platformPracticeNow["同账号自选独处 · 学习与认识修订分开 · 自主立题可拟词，方法按可用步骤复用，认知只提候选"]
+  platformPracticeNow["同账号新分镜入原题 · 主会话与独处自愿练习 · 表情共用现有图库"]
+%% @code platformPracticeNow | index.js | function beginVideoStudy(
+%% @code platformPracticeNow | lib/life-skill-learning.mjs | function offerVideoStudy(
+%% @code platformPracticeNow | lib/life-skill-learning.mjs | async function practiceFromSession(
+%% @code platformPracticeNow | lib/expression-materials.mjs | export function inventoryChoices(
+%% @code platformPracticeNow | lib/main-session-bridge.mjs | const sticker=choice&&Object.hasOwn(choice,'showSticker')
   platformPracticeNow --> practiceLocal
 %% @code platformPracticeNow | index.js | const platformSkillLearningScope=
 %% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=getPlatformPractice(
@@ -1808,7 +1813,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 
   ownerStudyProgress["原主会话联动与草图 · 自选现稿；仅记画稿准备，未知不重投"]
   practiceLocal --> ownerStudyProgress
-%% @code ownerStudyProgress | lib/life-skill-learning.mjs | function ownerProgress(scope,current)
+%% @code ownerStudyProgress | lib/life-skill-learning.mjs | function ownerProgress(scope,current,
 
   hostBiliRuntime4["DSHM Python / 链接环境 · 模块与 SQLite/TLS/QR + MCP 双向工具目录校验"]
   hostBiliRuntime4 --> childMode24
@@ -3154,7 +3159,12 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code practiceOffer | lib/long-term-memory.mjs | dafeiyu_study_suggest
   localOwnerDecision286 --> practiceOffer
 %% @code practiceOffer | lib/autonomous-planner.mjs | practice=getLocalPractice(
-  platformPracticeNow["同账号自选独处 · 学习与认识修订分开 · 当前疑问召回参考，保留同名分歧与原有焦点"]
+  platformPracticeNow["新分镜课题数进入动机 · 原题与外形候选私下核对 · 按语境选表情"]
+%% @code platformPracticeNow | index.js | function beginVideoStudy(
+%% @code platformPracticeNow | lib/life-skill-learning.mjs | function offerVideoStudy(
+%% @code platformPracticeNow | lib/life-skill-learning.mjs | async function practiceFromSession(
+%% @code platformPracticeNow | lib/expression-materials.mjs | export function inventoryChoices(
+%% @code platformPracticeNow | lib/main-session-bridge.mjs | const sticker=choice&&Object.hasOwn(choice,'showSticker')
   platformPracticeNow --> practiceOffer
 %% @code platformPracticeNow | index.js | const platformSkillLearningScope=
 %% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=getPlatformPractice(
@@ -4684,7 +4694,12 @@ scopedWatch134 --> outbox
 %% @code practiceLedger | lib/study-recognition.mjs | export function validRecognition
   localOwnerDecisionReceipt286 --> practiceLedger
 %% @code practiceLedger | lib/life-skill-learning.mjs | function commit(current,kind,entry)
-  platformPracticeNow["同账号自选独处 · 学习与认识修订分开 · 观察按原图保留，未取得结果不记完成，回想只核文字"]
+  platformPracticeNow["候选分镜和尝试分记 · 原件与版本复查 · 表情准备和交付分记"]
+%% @code platformPracticeNow | index.js | function beginVideoStudy(
+%% @code platformPracticeNow | lib/life-skill-learning.mjs | function offerVideoStudy(
+%% @code platformPracticeNow | lib/life-skill-learning.mjs | async function practiceFromSession(
+%% @code platformPracticeNow | lib/expression-materials.mjs | export function inventoryChoices(
+%% @code platformPracticeNow | lib/main-session-bridge.mjs | const sticker=choice&&Object.hasOwn(choice,'showSticker')
   platformPracticeNow --> practiceLedger
 %% @code platformPracticeNow | index.js | const platformSkillLearningScope=
 %% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=getPlatformPractice(
@@ -6062,7 +6077,12 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code practiceScope | lib/study-image-crop.py | def crop(raw, loc):
   localOwnerChoiceEpisode286 --> practiceScope
 %% @code practiceScope | lib/life-skill-learning.mjs | export function createLifeSkillLearning
-  platformPracticeNow["同账号自选独处 · 学习与认识修订分开 · 自愿接受可同时看图，原有预算与撤权逐次复核"]
+  platformPracticeNow["自选观看与主人主会话按同次回放归题 · 接受可同轮复看或交首稿"]
+%% @code platformPracticeNow | index.js | function beginVideoStudy(
+%% @code platformPracticeNow | lib/life-skill-learning.mjs | function offerVideoStudy(
+%% @code platformPracticeNow | lib/life-skill-learning.mjs | async function practiceFromSession(
+%% @code platformPracticeNow | lib/expression-materials.mjs | export function inventoryChoices(
+%% @code platformPracticeNow | lib/main-session-bridge.mjs | const sticker=choice&&Object.hasOwn(choice,'showSticker')
   platformPracticeNow --> practiceScope
 %% @code platformPracticeNow | index.js | const platformSkillLearningScope=
 %% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=getPlatformPractice(

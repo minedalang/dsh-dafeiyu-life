@@ -64,6 +64,21 @@ class LifeHistoryTest(unittest.TestCase):
             self.assertEqual(sample['studyEvidence'],{'study-memory/created':1,'study-decision/accept':1,
                 'study-entry/prepare':1,'study-window/recognition-only':3})
 
+    def test_video_links_and_sticker_claims_do_not_print_content(self):
+        with TemporaryDirectory() as root:
+            path = Path(root)/'evidence.zip'
+            with ZipFile(path,'w') as z:
+                z.writestr('duty.log','视频课题关联 session linked\n视频课题关联 life ambiguous\n视频课题关联 life private\n')
+                z.writestr('main-session-memory.json',json.dumps({'history':[],'queue':[],
+                    'ownerChatAttempts':[{'stickerPrepared':True,'status':'queued','text':'private'}]}))
+                z.writestr('_diagnostics/life-continuity-diagnostics.json',json.dumps({
+                    'skillLearningHeadCoverage':{'linkedSessionFrames':1,'withFrames':1,'private':1}}))
+            sample = audit([path])['snapshots'][0]
+            self.assertEqual(sample['projectCoverage'],{'linkedSessionFrames':1,'withFrames':1})
+            self.assertEqual(sample['videoStudyOutcomes'],{'session/linked':1,'life/ambiguous':1})
+            self.assertEqual(sample['stickerAttempts'],{'queued':1})
+            self.assertNotIn('private',json.dumps(sample))
+
     def test_invalid_zip_is_not_an_empty_history(self):
         with TemporaryDirectory() as root:
             path = Path(root)/'a.zip'

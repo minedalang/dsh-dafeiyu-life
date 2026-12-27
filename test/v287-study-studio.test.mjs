@@ -1390,3 +1390,155 @@ test('主人显式视觉回忆才关联当前角色，深层只取画面，不�
  }
  assert.deepEqual(calls,['桥边','街道'])
 })
+
+import {attachVideoObservationReceipt as observedVideo} from '../lib/life-episode-video-visual.mjs'
+import {createStudyActivity as sessionActivity} from '../lib/study-session-activity.mjs'
+const sampled=(frame,title='奶蛙祝你圣诞快乐',tag=account)=>observedVideo({ok:true,bvid:bv,info:{bvid:bv,title}},
+ {proof:{bvid:bv},accountTag:tag,bvid:bv,visual:{status:'analyzed'},visualGalleryId:frame.id,frameTimesMs:[2000,5000]})
+function invited(x){
+ x.enable();x.grant('visualRecognition');x.grant('visualPractice')
+ assert.ok(x.book.fromSession(scope,{...proposal,title:'学习绘制奶蛙',reference_label:'奶蛙',reference_features:'待核轮廓'},ask,live).ok)
+}
+test('主人看视频，待决定原题收到可删除候选，接受并观察后真实试画',async t=>{
+ const x=setup(t,{vision:async q=>q.task==='draw'?{lines:attempt.sketch,note:'试画帽沿',next:'对照眼睛位置',review:'弧度偏窄'}:{features:'小帽沿',doubt:'侧面遮挡',verdict:'candidate'}})
+ invited(x)
+ const frame=x.gallery(),value=sampled(frame),a=sessionActivity(),id=x.row().id
+ const finish=x.book.offerVideoStudy(scope,account,'session',live)
+ const opts={identity:()=>scope,current:live,account,bvid:bv,name:'bili_watch_video',link:v=>finish(v,bv)}
+ assert.equal(await a.track(opts,async()=>value),value)
+ assert.equal(a.snapshot(scope)[0].id,id)
+ assert.equal(x.row().decision.choice,'pending');assert.equal(x.row().progress?.attempts||0,0)
+ assert.equal(x.row().frames[0].linkedFrom,'session')
+ assert.equal(x.book.offerStudyStart(scope,{platform:true}).overview.videoTopics,1)
+ assert.match(x.book.skillRecall(scope,'奶蛙',live,{owner:true})[0].summary,/实际尝试 0 次/)
+ assert.equal(x.book.offerVideoStudy(scope,account,'life',live)(value,bv).status,'duplicate')
+ x.expire()
+ assert.deepEqual(Buffer.from(x.image().jpeg,'base64'),frame.bytes)
+ assert.match(x.offer().prompt,/linkedFrom/)
+ const decision={choice:'accept',why:'想对照轮廓'}
+ const r=await x.save({decision,observe:{frame:1,label:'奶蛙'}})
+ assert.equal(r.research,'received',JSON.stringify(r))
+ assert.equal(x.row().studyCard.verdict,'candidate');assert.equal(x.row().decision.choice,'accept')
+ assert.equal((await x.save({draw:{frame:1}})).research,'received')
+ assert.equal(x.row().progress.attempts,1);assert.deepEqual(x.row().artifact.lines,attempt.sketch)
+ assert.equal(x.book.offerStudyStart(scope,{platform:true}).overview.videoTopics,undefined)
+})
+test('主会话和日常取材不借缓存，不抢同名课题，撤权、串号、重放失败均不落图',t=>{
+ const x=setup(t);invited(x)
+ const frame=x.gallery(),value=sampled(frame),finish=x.book.offerVideoStudy(scope,account,'life',live)
+ assert.equal(finish({...value},bv).status,'unverified')
+ assert.equal(finish(sampled(frame,'奶蛙',other),bv).status,'no-replay')
+ assert.equal(finish(sampled(frame,'海边的桥'),bv).status,'unrelated')
+ assert.equal(finish(sampled({id:'f'.repeat(32)}),bv).reason,'replay-expired')
+ x.grant('archive',false)
+ assert.equal(finish(value,bv).reason,'conflict')
+ assert.equal(x.book.offerVideoStudy(scope,account,'session',live),undefined)
+ x.grant('archive')
+ assert.ok(x.manage({op:'suggest',title:'另一版',goal:'看看这版',term:'奶蛙'}).ok)
+ assert.equal(x.book.offerVideoStudy(scope,account,'life',live)(value,bv).status,'ambiguous')
+ assert.ok(x.read().study.projects.every(r=>!r.frames))
+})
+test('日常观看可关联已开放课题并回读，移除后候选和动机消失',t=>{
+ const x=setup(t);x.start();x.grant('visualRecognition')
+ const result=x.book.offerVideoStudy(scope,account,'life',live)(sampled(x.gallery()),bv)
+ assert.ok(result.ok,JSON.stringify(result))
+ assert.match(x.row().learningStage.next,/候选分镜/)
+ assert.equal(x.row().frames[0].linkedFrom,'life')
+ assert.ok(x.manage({op:'removeFrame',id:x.row().id,frame:1}).ok)
+ assert.equal(x.book.offerStudyStart(scope,{platform:true}).overview.videoTopics,undefined)
+})
+
+test('素材库独立收集和导入可在主会话检索，按内容去重并核对真实附件格式',async t=>{
+ const jpg=Buffer.from([255,216,6,255,217])
+ const gif=Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==','base64')
+ const x=setup(t,{cropExpression:async()=>jpg});x.enable()
+ const collect=x.book.publicStickerCollector(scope,bv,live)
+ assert.equal((await collect(jpg,'image/jpeg','开心挥手')).status,'received')
+ const dir=join(x.stateDir,'comment-memes')
+ for(const file of ['点头.gif','点头同意.gif'])writeFileSync(join(dir,file),gif)
+ writeFileSync(join(dir,'坏图.png'),jpg)
+ const lookup=(q,browse=false)=>x.book.skillRecall(scope,q,live,{owner:true,stickers:true,browse})
+ assert.equal(lookup('坏图').length,0)
+ assert.equal(lookup('点头').length,1)
+ assert.equal(lookup('不相关',true).length,2)
+ assert.deepEqual(x.book.stickerFrame(scope,lookup('挥手')[0].asset,live).bytes,jpg)
+ const images=[]
+ const main=session(t,x,null,key=>key==='llm'?{resolveModelInfo:async()=>({inputModalities:['image']})}:{
+   saveImages:async ([img])=>{images.push(img);return [{attachmentId:'gif',mediaType:img.mediaType,bytes:img.data.length,width:1,height:1}]}
+ },{getStudyRecognition:(q,current,notes,browse)=>x.book.skillRecall(scope,q,current,{owner:true,stickers:true,browse})})
+ main.insert('点头')
+ const result=await main.recall('点头')
+ assert.doesNotMatch(JSON.stringify(result),/comment-memes|\.gif|digest|stamp/)
+ assert.ok((await main.share(result.privateRecognitions[0].stickerRef)).attachmentPrepared)
+ assert.equal(images[0].mediaType,'image/gif')
+ assert.deepEqual(images[0].data,gif)
+ main.end();main.insert('随便看看')
+ const browse=await main.read({query:'随便看看',include_private_recognition:true,browse_stickers:true})
+ assert.equal(browse.privateRecognitions.filter(r=>r.stickerRef).length,2)
+ const ref=browse.privateRecognitions[0].stickerRef
+ x.grant('inbox',false)
+ assert.equal((await main.share(ref)).ok,false)
+ assert.equal(images.length,1)
+})
+test('导入重复图不再收藏，素材替换和同名冲突使旧引用失效',t=>{
+ const x=setup(t);x.enable()
+ const dir=join(x.stateDir,'comment-memes');mkdirSync(dir)
+ const name=join(dir,'惊喜.jpg'),bytes=Buffer.from([255,216,5,255,217])
+ writeFileSync(name,bytes)
+ const lookup=()=>x.book.skillRecall(scope,'惊喜',live,{owner:true,stickers:true})
+ const old=lookup(),asset=old[0].asset
+ assert.ok(x.book.stickerFrame(scope,asset,live))
+ writeFileSync(name,Buffer.from([255,216,7,255,217]))
+ assert.equal(old.validateRecall(),false);assert.equal(x.book.stickerFrame(scope,asset,live),undefined)
+ writeFileSync(join(dir,'惊喜.png'),bytes)
+ assert.equal(lookup().length,0)
+})
+test('按内容跨类别去重不会给予用户原件的撤下权',async t=>{
+ const {saveExpressionMaterial}=await import('../lib/expression-materials.mjs')
+ const x=setup(t),dir=join(x.stateDir,'comment-memes','分类')
+ mkdirSync(dir,{recursive:true})
+ const bytes=Buffer.from([255,216,77,255,217]),path=join(dir,'原件.jpg')
+ writeFileSync(path,bytes)
+ const saved=saveExpressionMaterial(x.stateDir,{bytes,bvid:bv,label:'笑容'},live)
+ assert.deepEqual(saved,{ok:true,status:'duplicate'})
+ assert.deepEqual(readFileSync(path),bytes)
+})
+
+test('看完视频可在当前私下回忆后自愿接题交首稿，旧轮次和伪造引用无法练习',async t=>{
+ const x=setup(t);invited(x)
+ assert.ok(x.book.offerVideoStudy(scope,account,'session',live)(sampled(x.gallery()),bv).ok)
+ const main=session(t,x,null,null,{
+  getStudyRecognition:(q,current)=>x.book.skillRecall(scope,q,current,{owner:true}),
+  practiceStudy:(target,args,current)=>x.book.practiceFromSession(scope,target,args,current)
+ })
+ const attemptArgs={practice_note:'试着把帽檐画成折线',practice_next:'再画侧脸',accept_reason:'想比较形状',sketch_json:JSON.stringify(attempt.sketch)}
+ main.insert('对照画面试画')
+ const read=async()=>{const r=await main.recall();assert.ok(r.ok);return r.privateRecognitions[0]}
+ const expired=await read()
+ assert.equal(expired.needsAcceptance,true)
+ main.end();main.insert('看看奶蛙')
+ const card=await read()
+ assert.ok(card.practiceRef&&card.canSketch)
+ for(const ref of ['forged',expired.practiceRef])assert.equal((await main.submit({...attemptArgs,practice_ref:ref})).ok,false)
+ const submit=()=>main.submit({...attemptArgs,practice_ref:card.practiceRef})
+ const result=await submit()
+ assert.equal(result.status,'practiced',JSON.stringify(result))
+ assert.equal(x.row().decision.choice,'accept')
+ assert.deepEqual(x.row().artifact.lines,attempt.sketch)
+ assert.equal((await submit()).ok,false)
+ assert.equal(x.row().progress.attempts,1)
+})
+test('按课题查最新分镜，外形联想只取原观察，撤图使回忆和练习资格同时失效',async t=>{
+ const x=setup(t);invited(x)
+ const id=x.row().id
+ for(const [title,label,features] of [['帽子','潮汐','蓝色小帽'],['夜景','落日','珊瑚发饰']])
+   assert.ok(x.manage({op:'suggest',title,goal:'核对',reference:{label,features}}).ok)
+ const value=sampled(x.gallery(),'奶蛙与珊瑚发饰')
+ assert.ok(x.book.offerVideoStudy(scope,account,'life',live)(value,bv).ok)
+ const recall=x.book.skillRecall(scope,'奶蛙',live,{owner:true})
+ assert.match(recall[0].summary,/潮汐/);assert.doesNotMatch(recall[0].summary,/落日/)
+ assert.equal(recall.validateRecall(),true)
+ assert.ok(x.manage({op:'removeFrame',id,frame:1}).ok)
+ assert.equal(recall.validateRecall(),false)
+ assert.equal((await x.book.practiceFromSession(scope,recall[0].practice,{practice_note:'试着对照',practice_next:'继续',accept_reason:'好奇'},live)).ok,false)
+})

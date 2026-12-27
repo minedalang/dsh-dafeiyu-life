@@ -1545,7 +1545,7 @@ def study_coverage():
                   storedOwnerImages=0, missingOwnerImages=0, accepted=0, deferred=0, declined=0,
                   pendingImageRequests=0, imageIssues={}, pendingProjectCleanup=0, practiced=0, transferred=0,
                   selfProjects=0, attempts=0, revisions=0, missingProgress=0, checkedText=0, failedTextCheck=0,
-                  awaitingDecision=0, adjusted=0, latestLookup={}, withFrames=0, withRecognition=0, withSightings=0, withReview=0, withMethod=0, withWork=0, withPictureObservation=0, withDrawing=0)
+                  awaitingDecision=0, adjusted=0, latestLookup={}, linkedSessionFrames=0, linkedLifeFrames=0, withFrames=0, withRecognition=0, withSightings=0, withReview=0, withMethod=0, withWork=0, withPictureObservation=0, withDrawing=0)
     image_issues = {'disabled','multiple-images','unsupported-format','oversize','unsupported-or-oversize',
                     'attachment-only','attachment-changed','attachment-service-missing','attachment-unavailable',
                     'attachment-mismatch','missing-data','missing-or-invalid'}
@@ -1607,6 +1607,9 @@ def study_coverage():
             totals['adjusted'] += int(choice == 'adjust')
             for field,metric in [('frames','withFrames'),('recognition','withRecognition'),('sightings','withSightings'),('artifact','withWork')]:
                 totals[metric] += int(bool(row.get(field)))
+            for frame in row.get('frames') or []:
+                if isinstance(frame, dict) and frame.get('linkedFrom') in ('session','life'):
+                    totals['linkedSessionFrames' if frame['linkedFrom']=='session' else 'linkedLifeFrames'] += 1
             lookup = row.get('lookup')
             if isinstance(lookup, dict):
                 outcome = lookup.get('status')

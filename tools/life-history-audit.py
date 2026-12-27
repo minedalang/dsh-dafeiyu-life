@@ -83,6 +83,11 @@ def audit(paths):
                 elif name in ('duty.log', 'duty.log.1'):
                     with z.open(name) as stream:
                         for line in stream:
+                            hit = re.search(rb'(session|life) (linked|unverified|no-replay|duplicate|full|ambiguous|unrelated|revoked|conflict|invalid|damaged|storage|replay-expired)\s*$',line) if '视频课题关联 '.encode() in line else None
+                            if hit:
+                                key = '/'.join(v.decode() for v in hit.groups())
+                                totals = sample.setdefault('videoStudyOutcomes', {})
+                                totals[key] = totals.get(key, 0) + 1
                             if b':matches-recorded-shipped' in line:
                                 integrity.add(line.strip())
                 elif name.endswith('.json'):
@@ -156,7 +161,7 @@ def audit(paths):
                                 ('listed','readable','unreadable','unreadableScopes','sessionSuggestions',
                                  'pendingReview','textReferences','storedOwnerImages',
                                  'missingOwnerImages','accepted','deferred','declined','awaitingDecision','adjusted',
-                                 'practiced','selfProjects','attempts','revisions','missingProgress','checkedText','failedTextCheck','withWork','withDrawing','withPictureObservation','pendingImageRequests','transferred','withMethod','withReview') if type(work.get(k)) is int}
+                                 'practiced','selfProjects','attempts','revisions','missingProgress','checkedText','failedTextCheck','withWork','withDrawing','withPictureObservation','withFrames','withRecognition','withSightings','linkedSessionFrames','linkedLifeFrames','pendingImageRequests','transferred','withMethod','withReview') if type(work.get(k)) is int}
                         recorded={'studyEvidence':('privateEvidenceOccurrences',('study-window/invitation-expanded','study-window/offered','study-window/unavailable','study-window/recognition-only',
                                       'study-decision/accept','study-decision/adjust','study-decision/defer','study-decision/decline',
                                       'study-decision/interrupted','study-decision/not-saved','study-entry/prepare','study-entry/research',
@@ -171,6 +176,7 @@ def audit(paths):
                         d = json.loads(z.read(name))
                         sample['history'] = len(d['history'])
                         sample['queue'] = len(d['queue'])
+                        sample['stickerAttempts'] = counts([r for r in d.get('ownerChatAttempts', []) if r.get('stickerPrepared') is True], 'status', ['queued','confirmed','unknown'])
                         sample['ownerAttempts'] = counts(d.get('ownerChatAttempts', []), 'status', ['queued','confirmed','unknown'])
             coverage.append(sample)
 
