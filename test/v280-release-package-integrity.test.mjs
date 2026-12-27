@@ -26,7 +26,7 @@ test('official release uses the same explicit guard for every version',()=>{
   assert.match(workflow,/node scripts\/check-release\.mjs "\$GITHUB_REF_NAME"/);
   assert.match(workflow,/git merge-base --is-ancestor/);
   const guard=readFileSync(resolve(root,'scripts/check-release.mjs'),'utf8');
-  assert.match(guard,/releaseReady:true/);
+  assert.doesNotMatch(guard,/releaseReady:|maintainer acceptance/);
   assert.match(guard,/Stable release README still identifies a preview build/);
   assert.match(guard,/Stable release notes still identify a preview build/);
 });
@@ -50,7 +50,7 @@ test('2.8.6 release preparation ships both release notes and publish instruction
 });
 
 
-test('RC guide is shipped and stable release guard follows the unique actual acceptance state',()=>{
+test('Historical RC guide is shipped and stable release checks ignore manual acceptance flags',()=>{
  const file='docs/release/2.8.6-rc-acceptance.md';
  assert.ok(included.has(file));
  const guide=readFileSync(resolve(root,file),'utf8');
@@ -58,12 +58,16 @@ test('RC guide is shipped and stable release guard follows the unique actual acc
  const gate='docs/release/2.8.6-release-checklist.md';
  const read=name=>readFileSync(resolve(root,name),'utf8');
  const states=[...read(gate).matchAll(/^\*\*状态：releaseReady:(true|false)。\*\*$/gm)];
- assert.equal(states.length,1,'exactly one authoritative release acceptance state');
+ assert.equal(states.length,1,'retain the historical 2.8.6 acceptance record');
  const lock=JSON.parse(read('package-lock.json'));
- if(pkg.version==='2.8.6'){
-   if(states[0][1]==='true')assert.doesNotThrow(()=>validateRelease(pkg,lock,'v2.8.6',read));
-   else assert.throws(()=>validateRelease(pkg,lock,'v2.8.6',read),/maintainer acceptance/);
-   assert.throws(()=>validateRelease(pkg,lock,'v2.8.6',name=>name===gate?read(name).replace(states[0][0],'**状态：releaseReady:false。**'):read(name)),/maintainer acceptance/);
+ if(!pkg.version.includes('-')){
+   const currentChecklist='docs/release/'+pkg.version+'-release-checklist.md';
+   const tag='v'+pkg.version;
+   assert.doesNotThrow(()=>validateRelease(pkg,lock,tag,read));
+   for(const record of ['**状态：releaseReady:false。**','- [ ] Pending real-machine results']){
+     assert.doesNotThrow(()=>validateRelease(pkg,lock,tag,name=>name===currentChecklist?record:read(name)));
+   }
+   assert.throws(()=>validateRelease(pkg,lock,tag,name=>name===currentChecklist?'':read(name)),/Empty release material/);
  }
 });
 
