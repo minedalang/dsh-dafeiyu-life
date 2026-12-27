@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {createHash} from 'node:crypto'
 import {mkdtempSync,mkdirSync,rmSync,writeFileSync,existsSync,cpSync,readFileSync,symlinkSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
@@ -1252,8 +1253,8 @@ test('带图建议可以同次接受并留下第一稿，失败不接受，展�
  assert.equal(x.row().decision.choice,'pending')
  assert.equal((await x.save({decision,firstAttempt})).ok,true)
  assert.equal(x.row().progress.attempts,1);assert.equal(x.row().artifact.version,1)
- assert.equal(x.book.ownerProgress(scope,live).drawing(1),null)
- x.grant('ownerShowcase')
+ assert.equal(x.read().study.ownerShowcase,true)
+ assert.equal(x.grant('ownerShowcase',false).reason,'study-showcase-retired')
  const preview=x.book.ownerProgress(scope,live)
  assert.equal(preview.rows[0].drawing,1)
  assert.equal(preview.drawing(1).bytes.subarray(1,4).toString(),'PNG')
@@ -1262,18 +1263,38 @@ test('带图建议可以同次接受并留下第一稿，失败不接受，展�
  x.grant('inbox',false)
  assert.equal(preview.drawing(1),null);assert.equal(x.book.ownerProgress(scope,live),null)
 })
-test('参考图观察须单独授权、课题已接受、预算充足，移除原图使描述失效',async t=>{
+test('参考图观察默认开启，可撤回，须课题已接受、预算充足，移除原图使描述失效',async t=>{
  let n=0
  const x=setup(t,{vision:async input=>{n++;assert.equal(input.images[0].toString('base64'),tiny)
    return {features:'像一顶圆形小帽',doubt:'看不到背面'}}}),main=session(t,x,recorded)
  x.enable();main.insert('一幅练习参考','user',[picture]);await main.remember({...learning,...reference})
  assert.equal((await x.save({inspectReference:1})).ok,false)
  await x.save({decision:{choice:'accept',why:'想自己画'}})
+ assert.equal(x.read().study.ownerVision,true)
+ assert.ok(x.grant('ownerVision',false).ok)
  assert.equal((await x.save({inspectReference:1})).ok,false)
- x.grant('ownerVision')
+ assert.ok(x.grant('ownerVision').ok)
  assert.equal((await x.save({inspectReference:1},()=>false)).ok,false)
  assert.equal(n,0);assert.equal((await x.save({inspectReference:1})).ok,true)
  assert.match(x.offer().prompt,/像一顶圆形小帽/);assert.doesNotMatch(x.offer().prompt,/iVBOR/)
  x.manage({op:'removeOwnerImage',id:x.row().id,position:1})
  assert.equal(x.row().pictureNote,undefined);assert.doesNotMatch(x.offer().prompt,/像一顶圆形小帽/)
+})
+
+test('旧资料默认授权迁移不破坏校验，保留明确关闭的参考图观察',t=>{
+ const x=setup(t)
+ x.enable()
+ const file=join(x.stateDir,'local-workbench',scope,'index.json')
+ const {checksum,...data}=JSON.parse(readFileSync(file,'utf8'))
+ data.study.ownerVision=false;data.study.ownerShowcase=false
+ const old={...data,checksum:createHash('sha256').update(JSON.stringify(data)).digest('hex')}
+ writeFileSync(file,JSON.stringify(old))
+ const book=createLifeSkillLearning({stateDir:x.stateDir})
+ assert.equal(book.inspect(scope).study.ownerVision,false)
+ assert.equal(book.inspect(scope).study.ownerShowcase,true)
+ assert.deepEqual(JSON.parse(readFileSync(file,'utf8')),old)
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'ownerVision',enabled:true,revision:old.revision},live).ok)
+ assert.equal(book.inspect(scope).study.ownerVision,true)
+ const ui=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
+ assert.doesNotMatch(ui,/setting\('ownerShowcase'/)
 })

@@ -1354,6 +1354,6 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   practiceScope --> privateCrop20
 %% @code privateCrop20 | lib/autonomous-planner.mjs | traceStep('context-evidence',{kind:'expression-material',code:expression})
 
-  privateReferenceScope["单独授权观察原图 · 仅内置视觉可读 · 关闭后停止提供观察"]
+  privateReferenceScope["原图观察默认开启、可撤权 · 仅内置视觉 · 关闭后停止提供观察"]
   practiceScope --> privateReferenceScope
 %% @code privateReferenceScope | lib/life-study-vision.mjs | if(input.task==='privateReference'&&mode!=='independent_native')return null

@@ -206,11 +206,21 @@ async function runColdInstall({uv='uv',explicit='',base='',old=false,failProbe='
       if(failPackages)return 1;depReady=true;return 0},persistCfg:async v=>{published.push(v);return {host:{ok:true}}},missingVenvDeps:()=>depReady?[]:['mcp'],venvReadyNow:()=>files.has(py)&&depReady&&!failReady,
     installLogFile:'fixture.log',appendInstall:s=>logs.push(s),log:()=>{},installing:false,installOutcome:'',installFailureHint:'',installProgress:{phase:'idle',completed:0},visionPythonCache:null,mainPythonRuntimeProbe:{clear(){calls.push(['clear-main-probe'])}},asrPythonRuntimeProbe:{clear(){calls.push(['clear-asr-probe'])}},
     installStage:(phase,completed)=>{sandbox.installProgress={phase,completed};stages.push([phase,completed])}}
-  if(sandbox.dshm)Object.assign(sandbox,{
-    mkdirSync(){},resolveUv:()=>assert.fail('desktop uv should not be used'),
-    dshmPython:()=>base?{ok:true,path:base}:{ok:false,reason:'python-executable-missing'},
-    storagePyEnv:opts=>opts,verifyDshmModules:()=>false,spawnTo:sandbox.spawnLogged,ASR_INSTALL_TIMEOUT_EXIT_CODE:124
-  })
+  if(sandbox.dshm){
+    const {prepareDshmMainPython}=await import('../lib/dshm-runtime.mjs')
+    Object.assign(sandbox,{
+      mkdirSync(){},managedVenvPython:()=>py,resolveUv:()=>assert.fail('desktop uv should not be used'),
+      uvEnv:opts=>({...opts,PATH:base?base.slice(0,base.lastIndexOf('/')):''}),
+      prepareDshmMainPython:opts=>prepareDshmMainPython({...opts,exists:f=>files.has(f),rename,
+        probe:sandbox.probePythonRuntime,isolated:()=>created,
+        inspect:p=>({ok:p===py&&depReady&&!failReady,reason:'dshm-import-failed',module:'mcp'})}),
+      spawnTo:async(cmd,args)=>{
+        if(args[1]==='pip'&&args[2]==='--version'){calls.push([cmd,...args]);return 0}
+        return sandbox.spawnLogged(cmd,args)
+      },
+      persistCfg:async v=>{published.push(v);sandbox.cfg.pythonPath=v.pythonPath;return {host:{ok:true},localVerified:true}}
+    })
+  }
   const accepted=runInNewContext(body+'\nrunInstall({localOwner:'+localOwner+'})',sandbox);assert.equal(accepted.started,true)
   for(let n=0;sandbox.installing&&n<100;n++)await new Promise(resolve=>setImmediate(resolve))
   assert.equal(sandbox.installing,false)
@@ -364,9 +374,9 @@ test('DSHM uses host Python without uv, keeps checks and never publishes after p
  const base='/runtime/bin/python3'
  const missing=await runColdInstall({platform:'ohos'})
  assert.equal(missing.sandbox.installOutcome,'failed')
- assert.match(missing.sandbox.installFailureHint,/不接入 B站/);assert.equal(missing.published.length,0)
+ assert.match(missing.sandbox.installFailureHint,/未找到可执行的宿主 Python/);assert.equal(missing.published.length,0)
  const good=await runColdInstall({platform:'ohos',base})
- assert.ok(good.calls.some(a=>a[0]===base&&a.includes('--copies')))
+ assert.ok(good.calls.some(a=>a[0]===base&&a.includes('--symlinks')))
  assert.ok(good.calls.some(a=>a.includes('--only-binary=:all:')))
  assert.equal(good.sandbox.installOutcome,'ready',good.logs);assert.equal(good.published[0].pythonPath,good.py)
  for(const flags of [{failPackages:true},{failReady:true}]){

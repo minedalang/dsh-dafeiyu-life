@@ -311,6 +311,17 @@ test('platform skills uses the real account projection, independent grants and s
  assert.equal(active.current(),false)
  const permission={op:'studyPermission',key:'enabled',enabled:true,localLifePlansRevision:api.revision(),revision:2}
  assert.equal((await call(()=>permission)).status,200)
+ const setting=async(key,enabled)=>{const state=(await call()).body;return call(()=>({op:'studyPermission',key,enabled,revision:state.revision,localLifePlansRevision:api.revision()}))}
+ assert.equal((await call()).body.study.ownerVision,true)
+ assert.equal((await call()).body.study.ownerShowcase,true)
+ assert.equal((await setting('ownerVision',false)).body.study.ownerVision,false)
+ assert.equal((await setting('ownerVision',true)).body.study.ownerVision,true)
+ const retired=await setting('ownerShowcase',false)
+ assert.equal(retired.status,409);assert.match(retired.body.error,/并入主会话联动/)
+ const malformed=await setting('ownerVision','true')
+ assert.equal(malformed.status,409);assert.match(malformed.body.error,/学习设置/)
+ assert.doesNotMatch(malformed.body.error,/公开检索词/)
+ assert.equal((await setting('ownerShowcase',true)).status,200)
  const start=api.getStudyStart(scope)
  assert.equal(api.getStudyStart(other),null)
  const note={title:'晨雾',goal:'观察色彩',note:'近处颜色更浓',next:'再次观察'}

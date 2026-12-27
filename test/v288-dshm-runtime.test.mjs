@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
+import {mkdtempSync,rmSync,readFileSync,existsSync,mkdirSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {createFirstStart} from '../lib/first-start.mjs'
-import {isDshmRuntime,dshmPython,verifyDshmModules} from '../lib/dshm-runtime.mjs'
+import {isDshmRuntime,dshmPython,verifyDshmModules,probeDshmModules,prepareDshmMainPython,verifyDshmVenv,dshmLlamaServer} from '../lib/dshm-runtime.mjs'
 
 test('Harmony runtime recognition is independent of request metadata and normal ARM Linux',()=>{
  for(const platform of ['ohos','harmonyos'])assert.equal(isDshmRuntime({platform}),true)
@@ -91,4 +91,38 @@ test('production Harmony routes persist navigation, normalize the old switch and
  const result=await request('config',{memeMemoryEnabled:false})
  assert.equal(result.status,200)
  assert.equal(JSON.parse((await request('config')).body).config.memeMemoryEnabled,true)
+})
+
+test('signed host Python wins, versioned command is discovered, and pip never touches host prefix',async t=>{
+ const root=mkdtempSync(join(tmpdir(),'dshm-native-'))
+ t.after(()=>rmSync(root,{recursive:true,force:true}))
+ const py=join(root,'host','bin','python3.12'),old=join(root,'.venv'),commands=[],stages=[]
+ const options={cwd:root,venvRoot:old,env:{DSHM_RUNTIME_ROOT:join(root,'host')},requirements:'/requirements.txt',
+  mirrors:['https://example.invalid/simple'],probe:path=>({ok:path===py,version:[3,12],reason:'python-executable-missing'}),
+  inspect:path=>({ok:path===py}),spawn:async(...args)=>{commands.push(args);return 1},stage:(...args)=>stages.push(args),log(){}}
+ const ready=await prepareDshmMainPython(options)
+ assert.equal(ready.ok,true);assert.equal(ready.path,py);assert.equal(ready.source,'host')
+ assert.deepEqual(commands,[]);assert.deepEqual(stages,[['environment',1],['packages',2],['verifying',3]])
+ assert.equal((await prepareDshmMainPython({...options,explicit:'/missing/python'})).ok,false)
+ assert.deepEqual(commands,[])
+})
+test('native smoke checks report only known import failure data, and reject unsigned or missing runtimes',()=>{
+ const opts={cwd:'/project',env:{DSHM_LLAMA_SERVER:'/signed/bin/llama-server'},exists:()=>true}
+ assert.equal(dshmLlamaServer({...opts,run:()=>({status:0,stdout:'version: b12110'})}),opts.env.DSHM_LLAMA_SERVER)
+ assert.equal(dshmLlamaServer({...opts,run:()=>({status:126,stderr:'permission denied'})}),'')
+ const failed=probeDshmModules('/python',{run:()=>({status:42,stdout:'DSHM_IMPORT_FAILED:{"module":"PIL.Image","type":"ImportError"}\n',stderr:'/private/path'})})
+ assert.deepEqual(failed,{ok:false,reason:'dshm-import-failed',module:'PIL.Image',type:'ImportError'})
+ assert.deepEqual(probeDshmModules('/python',{run:()=>({error:{code:'EACCES'}})}),{ok:false,reason:'dshm-exec-denied'})
+ assert.equal(verifyDshmVenv('/python','/venv',{run:()=>({status:0,stdout:'DSHM_VENV_BAD'})}),false)
+})
+test('DSHM linked venv rejects unisolated prefix before pip and restores existing files',async t=>{
+ const root=mkdtempSync(join(tmpdir(),'dshm-rollback-'));t.after(()=>rmSync(root,{recursive:true,force:true}))
+ const old=join(root,'.venv'),py=join(old,'bin','python'),host=join(root,'host','bin','python3')
+ mkdirSync(join(old,'bin'),{recursive:true});writeFileSync(py,'OLD')
+ const args=[]
+ const result=await prepareDshmMainPython({explicit:host,venvRoot:old,cwd:root,env:{},requirements:'/requirements',mirrors:[],
+  probe:()=>({ok:true,version:[3,12]}),inspect:()=>({ok:false,reason:'dshm-import-failed'}),isolated:()=>false,stage(){},log(){},
+  spawn:async(cmd,argv)=>{args.push([cmd,...argv]);mkdirSync(join(old,'bin'),{recursive:true});writeFileSync(py,'NEW');return 0}})
+ assert.equal(result.ok,false);assert.equal(args.length,1);assert.ok(args[0].includes('--symlinks'))
+ assert.equal(readFileSync(py,'utf8'),'OLD')
 })

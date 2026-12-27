@@ -974,3 +974,21 @@ test('reusing a verified live embedding process settles the install phase withou
  const run=runInNewContext(source.slice(a,b)+'\nthrow Error("unexpected new launch")\n}; startInternal',context)
  const result=await run();assert.equal(result.phase,'ready');assert.equal(result.percent,100);assert.equal(result.lastError,'')
 })
+
+test('DSHM only uses host-provided native runtime and does not remove it with model assets',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'dshm-host-models-'))
+ try{
+  const runtime=join(root,'host-llama-server')
+  await writeFile(runtime,'host-owned fixture')
+  const dataDir=join(root,'data');await mkdir(dataDir)
+  const options={dataDir,platform:'linux',arch:'arm64',hostOnly:true,cpuOnly:true,fetchImpl:async()=>{assert.fail('unexpected desktop runtime fetch')}}
+  const unavailable=createRealManager(options)
+  assert.equal((await unavailable.inspect()).supported,false)
+  const manager=createRealManager({...options,hostRuntime:runtime})
+  const status=await manager.inspect()
+  assert.equal(status.supported,true);assert.equal(status.runtime.source,'dshm-host')
+  assert.equal(status.runtime.installed,true);assert.equal(status.server.ready,false)
+  await manager.removeAssets()
+  assert.equal(await readFile(runtime,'utf8'),'host-owned fixture')
+ }finally{await rm(root,{recursive:true,force:true})}
+})

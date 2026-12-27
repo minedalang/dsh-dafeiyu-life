@@ -1798,9 +1798,15 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   practiceLocal --> catalogPages20
 %% @code catalogPages20 | lib/management-console.js | const searchCognitionText=async
 
-  ownerStudyProgress["来自主会话的课题 · 自主联系时可聊进度或按许可选现稿"]
+  ownerStudyProgress["原主会话联动与草图 · 自选现稿，无单独展示开关"]
   practiceLocal --> ownerStudyProgress
 %% @code ownerStudyProgress | lib/life-skill-learning.mjs | function ownerProgress(scope,current)
+
+  hostBiliRuntime4["DSHM 原生 Python / 隔离链接环境 · SDK、MCP、SQLite、TLS 与 QR 实测"]
+  hostBiliRuntime4 --> childMode24
+  hostBiliRuntime4 --> hostNativeModel4["原生 llama-server 可选 · B站接入独立核验"]
+%% @code hostBiliRuntime4 | lib/dshm-runtime.mjs | export async function prepareDshmMainPython
+%% @code hostNativeModel4 | lib/dshm-runtime.mjs | export function dshmLlamaServer
 ```
 
 ## 二、八类候选细目
@@ -3146,7 +3152,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   practiceOffer --> firstFrame20
 %% @code firstFrame20 | lib/life-study.mjs | if(!result.capture)return {notCaptured:true,lookup:result.lookup}
 
-  firstStudyAttempt["可接续原题 · 接受或调整时可一并提交首次尝试"]
+  firstStudyAttempt["缺省原图观察且可撤权 · 自选接续原题与首次尝试"]
   practiceOffer --> firstStudyAttempt
 %% @code firstStudyAttempt | lib/life-study.mjs | if(Object.hasOwn(p,'firstAttempt'))
 ```
@@ -4666,7 +4672,7 @@ scopedWatch134 --> outbox
   practiceLedger --> reviewViews20
 %% @code reviewViews20 | lib/study-recognition.mjs | export function recognitionLinks
 
-  ownerDrawingReceipt["画稿经宿主准备后入队 · 无主人已读证明"]
+  ownerDrawingReceipt["同会话现稿经宿主准备后入队 · 无主人已读证明"]
   practiceLedger --> ownerDrawingReceipt
 %% @code ownerDrawingReceipt | lib/main-session-bridge.mjs | const show=choice&&Object.hasOwn(choice,'showDrawing')
 ```
@@ -6030,7 +6036,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   practiceScope --> privateCrop20
 %% @code privateCrop20 | lib/autonomous-planner.mjs | traceStep('context-evidence',{kind:'expression-material',code:expression})
 
-  privateReferenceScope["单独授权观察原图 · 仅内置视觉可读 · 关闭后停止提供观察"]
+  privateReferenceScope["原图观察默认开启、可撤权 · 仅内置视觉 · 关闭后停止提供观察"]
   practiceScope --> privateReferenceScope
 %% @code privateReferenceScope | lib/life-study-vision.mjs | if(input.task==='privateReference'&&mode!=='independent_native')return null
 ```

@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 $archive = $null
 $exitCode = 0
 $manualRecovery = $false
-$lifeFiles = @('lib/management-appearance.mjs','lib/management-console.html','lib/management-console.js','lib/autonomous-planner.mjs','lib/life-study.mjs','lib/life-skill-learning.mjs','lib/life-decision-trace.mjs','lib/study-encounters.mjs','lib/dshm-runtime.mjs','lib/management-host-auth.mjs','lib/first-start.mjs','lib/main-session-bridge.mjs','lib/life-video-gallery.mjs','lib/life-study-vision.mjs','lib/life-study-studio.mjs','lib/meme-memory-admin.py')
+$lifeFiles = @('lib/management-appearance.mjs','lib/management-console.html','lib/management-console.js','lib/autonomous-planner.mjs','lib/life-study.mjs','lib/life-skill-learning.mjs','lib/life-decision-trace.mjs','lib/study-encounters.mjs','lib/dshm-runtime.mjs','lib/embedding-runtime-manager.mjs','lib/python-runtime-health.mjs','lib/management-host-auth.mjs','lib/first-start.mjs','lib/main-session-bridge.mjs','lib/life-video-gallery.mjs','lib/life-study-vision.mjs','lib/life-study-studio.mjs','lib/meme-memory-admin.py')
 function Assert-HostStopped {
     $running = @(Get-Process -Name 'DeepSeek Harness','dsh' -ErrorAction SilentlyContinue)
     if ($running.Count -gt 0) {
