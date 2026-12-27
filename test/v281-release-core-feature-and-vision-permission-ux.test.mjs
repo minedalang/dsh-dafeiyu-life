@@ -2,10 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 const read=n=>readFileSync(new URL('../'+n,import.meta.url),'utf8')
-test('DSH setting separates current 2.8.7 release highlights from persistent product features',()=>{
+test('DSH setting separates current 2.8.8 release highlights from persistent product features',()=>{
   const code=read('client.js')
   assert.match(code,/data-bd-feature-panel':'release'/)
-  assert.match(code,/✨ 2\.8\.7 · 自主想法、认知与技能学习/)
+  assert.match(code,/✨ 2\.8\.8 · 自主想法、认知与技能学习/)
   assert.match(code,/自主想法驱动行为/)
   assert.match(code,/认知系统/)
   assert.doesNotMatch(code,/经历影响未来|自主独处/)

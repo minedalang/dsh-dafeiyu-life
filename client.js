@@ -1270,7 +1270,7 @@ window.__ModuleLoader__.load({
       }
 
       const onUpgrade = async () => {
-        if(upgradeLocked||upgradePending.current)return
+        if(upgradeLocked||upgradePending.current||!newVer||npmUpdateState.status!=='available')return
         upgradePending.current=true;upgradeEpoch.current++
         setBusy('upgrade');setUpgradeConnection('')
         setUpgradeState({phase:'preparing',target:newVer,current:st?.version,completed:0})
@@ -1287,7 +1287,7 @@ window.__ModuleLoader__.load({
         // genuine in-progress/failure receipts visible, but never invent one.
         if(!phase||phase==='idle'||phase==='applied')return null
         const heading=({preparing:'准备更新',installing:'正在安装新版本',verifying:'正在核验安装版本','restart-required':'安装已核验 · 等待重启',failed:'更新未完成',idle:'版本更新'})[phase]||'版本更新'
-        const reason=({ 'version-mismatch':'安装命令结束，但目标 Profile 的版本未达到目标；不会提示更新成功。','cli-exit':'DSH 安装命令失败，请检查 duty.log 或宿主插件管理。','cli-launch-failed':'DSH 安装进程无法启动，请检查 duty.log 或使用当前宿主插件管理。','cli-unavailable':'无法安全启动 DSH CLI，请在宿主插件管理中更新。','restart-not-applied':'目标版本已安装，但本次仍加载旧版本；请完全退出 DSH（包括托盘）再启动。','interrupted':'上次升级未结算，请核对宿主插件管理后重试。','upgrade-error':'升级过程发生错误。','receipt-write-failed':'升级状态无法保存，请核对实际安装版本。'})[u.reason]
+        const reason=({ 'version-mismatch':'安装命令结束，但目标 Profile 的版本未达到目标；不会提示更新成功。','cli-exit':'DSH 安装命令失败，请检查 duty.log 或宿主插件管理。','release-age-policy':'DSH 的供应链发布时间策略尚不允许安装此版本。请等待允许安装的时间，或由维护者核验后通过宿主的受支持流程处理；不要关闭全局安全策略。','cli-launch-failed':'DSH 安装进程无法启动，请检查 duty.log 或使用当前宿主插件管理。','cli-unavailable':'无法安全启动 DSH CLI，请在宿主插件管理中更新。','restart-not-applied':'目标版本已安装，但本次仍加载旧版本；请完全退出 DSH（包括托盘）再启动。','interrupted':'上次升级未结算，请核对宿主插件管理后重试。','upgrade-error':'升级过程发生错误。','receipt-write-failed':'升级状态无法保存，请核对实际安装版本。'})[u.reason]
         return h('div',{'data-bd-upgrade':'',role:'status','aria-live':'polite',style:{marginTop:'10px',padding:'12px',border:'1px solid var(--dsw-alias-bg-layer-3,rgba(127,127,127,.35))',borderRadius:'10px',display:'grid',gap:'8px'}},
           h('strong',null,heading),
           h('div',{'data-bd-note':''},'当前运行：v'+(u.current||st?.version||'?')+' · 目标：v'+(u.target||newVer||'?')+(u.profile?' · Profile: '+u.profile:'')),
@@ -1303,8 +1303,8 @@ window.__ModuleLoader__.load({
       // one query only; no background polling or automatic installation.
       const readNpmVersion = async ({fresh=false}={}) => {
         const r = await jget('/update?source=npm'+(fresh?'&refresh=1':''))
-        const status=r?.ok===true&&r.source==='npm'?(r.hasNew===true?'available':'current'):'error'
-        setNpmUpdateState({status,latest:String(r?.latest||''),current:String(r?.current||''),registry:String(r?.registry||''),
+        const status=r?.ok===true&&r.source==='npm'?(r.blockedReason?'blocked':r.hasNew===true?'available':'current'):'error'
+        setNpmUpdateState({status,latest:String(r?.latest||''),current:String(r?.current||''),registry:String(r?.registry||''),blockedReason:String(r?.blockedReason||''),
           error:status==='error'?String(r?.error||'npm 版本查询失败'):''})
         setNewVerSource('npm');setNewVer(status==='available'?String(r.latest):'')
         return r
@@ -1313,22 +1313,25 @@ window.__ModuleLoader__.load({
         let alive=true
         jget('/update?source=npm').then(r=>{
           if(!alive)return
-          const status=r?.ok===true&&r.source==='npm'?(r.hasNew===true?'available':'current'):'error'
-          setNpmUpdateState({status,latest:String(r?.latest||''),current:String(r?.current||''),registry:String(r?.registry||''),
+          const status=r?.ok===true&&r.source==='npm'?(r.blockedReason?'blocked':r.hasNew===true?'available':'current'):'error'
+          setNpmUpdateState({status,latest:String(r?.latest||''),current:String(r?.current||''),registry:String(r?.registry||''),blockedReason:String(r?.blockedReason||''),
             error:status==='error'?String(r?.error||'npm 版本查询失败'):''})
           setNewVerSource('npm');setNewVer(status==='available'?String(r.latest):'')
         }).catch(e=>alive&&setNpmUpdateState({status:'error',latest:'',current:'',error:String(e?.message||e)}))
         return ()=>{alive=false}
       }, [])
 
+      const updateBlockedText=(r)=>r.blockedReason==='channel-mismatch'
+        ?'当前运行 v'+(r.current||'?')+'，仓库 v'+(r.latest||'?')+' 属于不同发行通道。为保护记忆资料，不提供跨通道一键安装；开发版请使用本地开发包，切换通道前须停机备份并确认兼容性。'
+        :'当前运行或仓库版本格式无法核验，不提供一键安装。'
       const onCheckUpdate = async () => {
         setBusy('update')
         setNpmUpdateState(old=>({...old,status:'checking'}))
         try {
           const r=await readNpmVersion({fresh:true})
           if(r?.ok===true){
-            say(r.hasNew===true?'npm 发现新版本 v'+r.latest+'（当前 v'+r.current+'），可点红点更新':
-              (r.registry==='registry.npmmirror.com'?'国内 npm 镜像暂未发现更高版本（可能滞后）':'npm 当前没有比 v'+r.current+' 更高的正式版本'),r.hasNew===true?'warn':'good')
+            say(r.blockedReason?updateBlockedText(r):r.hasNew===true?'npm 发现新版本 v'+r.latest+'（当前 v'+r.current+'），可点红点更新':
+              (r.registry==='registry.npmmirror.com'?'国内 npm 镜像暂未发现更高版本（可能滞后）':'npm 当前没有比 v'+r.current+' 更高的正式版本'),r.hasNew===true||r.blockedReason?'warn':'good')
           }else say('npm 查询失败：'+String(r?.error||'网络或 npm 服务不可用'),'warn')
         }catch(e){setNpmUpdateState(old=>({...old,status:'error',error:String(e?.message||e)}));say(String(e?.message||e),'warn')}
         finally{setBusy('')}
@@ -1560,9 +1563,9 @@ window.__ModuleLoader__.load({
             h('strong',null,'升级后，建议复查生活节奏'),
             h('div',{'data-bd-note':''},'鱼鱼会在一轮里多次思考和查资料，普通生活预约可能更快用完。原设置已保留，请按用量调整每日上限和最短间隔。本地模式请点「选择整体生活方案」。提高上限可能增加模型费用。'),
             h('button',{type:'button','data-bd-btn':'',disabled:manageOpening,onClick:()=>onOpenManage('life-agent','life-now-settings')},'查看生活节奏与整体方案 ↗')):null,
-          h('div',{'data-bd-feature-panel':'release','aria-label':'2.8.7 版本亮点'},
-            h('div',{'data-bd-feature-heading':''},'✨ 2.8.7 · 自主想法、认知与技能学习'),
-            h('div',{'data-bd-note':''},'让鱼鱼的想法、认知和学习参与真实生活。原有 B站功能和旧设置保留。升级请先备份。自主技能学习默认关闭，可在「鱼鱼的技能」预选取材来源和主会话权限。'),
+          h('div',{'data-bd-feature-panel':'release','aria-label':'2.8.8 版本亮点'},
+            h('div',{'data-bd-feature-heading':''},'✨ 2.8.8 · 自主想法、认知与技能学习'),
+            h('div',{'data-bd-note':''},'让鱼鱼的想法、认知和学习参与真实生活。当前开发预览；2.8.7 正式版仅修复主会话情绪导致的业务备份失败。原有 B站功能和旧设置保留。升级请先备份。自主技能学习默认关闭，可在「鱼鱼的技能」预选取材来源和主会话权限。'),
             h('div',{'data-bd-281-intro':''},
               h('span',null,'💭 自主想法驱动行为 · 鱼鱼可以保留、接续、调整或放下想法，并据此选择后续行动'),
               h('span',null,'📚 认知系统 · 整理角色、作品与知识资料，区分已确认的认识和待核对的判断'),
@@ -1584,6 +1587,7 @@ window.__ModuleLoader__.load({
               h('span',null,'🛡️ 主人授权与安全边界'))),
           h('div',{'data-bd-note':'',style:{marginTop:'6px',...(newVer?{color:'#c62828'}:{})}},
             upgradeActive||upgradeState?.phase==='restart-required'?null:npmUpdateState.status==='available'?'npm 发现新版本 v'+newVer+'；点击上方按钮更新并重启 DSH。':
+              npmUpdateState.status==='blocked'?updateBlockedText(npmUpdateState):
               npmUpdateState.status==='checking'?'正在查询 npm 仓库版本（不会自动更新）…':
               npmUpdateState.status==='error'?'npm 查询失败：'+npmUpdateState.error+'。请检查网络后手动重试。':
               (npmUpdateState.registry==='registry.npmmirror.com'?'国内 npm 镜像暂未发现更高版本（镜像可能滞后；本地 v':'npm 未发现更高正式版（本地 v')+(st.version||'?')+'；仓库 v'+(npmUpdateState.latest||'?')+'）。')),

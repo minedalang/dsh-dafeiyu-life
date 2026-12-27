@@ -21,6 +21,10 @@ if ((git config --local --get core.hooksPath) -eq '.githooks') { git config --lo
 
 PR 的原生全量 Node/Python、治理、架构、打包、自检和失败摘要保持；在 GitHub main 分支规则要求 CI 成功后才能合并。影响分析仅用于辅助评审，不代替测试。新增测试的删除/归档由 CI 基线对比审查。
 
+## 本地开发版安装与版本通道
+
+关闭 DSH 和托盘，先备份运行资料。仓库根目录首选在已能运行 dsh 的 PowerShell 中执行 `.\UPDATE_LOCAL_DSH.ps1 -Profile desktop`，或使用 `.\UPDATE_LOCAL_DSH.cmd -Profile desktop`。后者默认不加载配置；仅存于当前会话的函数/别名不会传给 CMD 子进程。支持指定 `-DshCliPath`（本机可信的 CLI 文件）、首参 `-UseShellProfile`（加载 Windows PowerShell 配置）与 `-PackOnly`。核验失败保留 TGZ，禁止自动卸载或修改供应链策略。设置页只允许当前通道递增更新；跨通道应按停机指南手动确认兼容性，不承诺降级。
+
 ## 新开发周期（只做一次）
 
 例如开启 2.8.4 开发：`npm version 2.8.4-dev.1 --no-git-tag-version --ignore-scripts`。manifest 和 lock 自动同步。正式进入路线图下一个编号 dev 批次的首个生产交付时同步更新 manifest/lock（例如进入 dev.9 即升为 `2.8.6-dev.9`），版本只标记当前实施批次，不代表已完成或验收。批次内日常提交由 Git SHA 区分；对外候选包仍须使用唯一的 npm 版本，不覆盖已发布版本。README 继续展示最近正式版。

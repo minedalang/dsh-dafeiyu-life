@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {Readable} from 'node:stream'
-import {createPluginUpgrade,findUpgradeProfile} from '../lib/plugin-upgrade.mjs'
+import {createPluginUpgrade,findUpgradeProfile,evaluatePluginUpdate,selectPluginUpdate} from '../lib/plugin-upgrade.mjs'
 const name='dsh-dafeiyu-life',old='2.8.3',target='2.8.4'
 const settle=()=>new Promise(resolve=>setImmediate(resolve))
 function fixture(t,profile='desktop'){
@@ -85,22 +85,22 @@ test('already verified historical receipt from the previous candidate stays idle
 
 
 test('old local candidate upgrade receipt retires only after a confirmed registry check, with history preserved',async t=>{
- const f=fixture(t),current='2.8.4-rc.1',candidate='2.8.4-rc.2',receiptFile=join(f.stateDir,'plugin-upgrade-desktop.json')
+ const f=fixture(t),current='2.8.4-rc.1',candidate='2.8.4-rc.2',older='2.8.3-rc.1',receiptFile=join(f.stateDir,'plugin-upgrade-desktop.json')
  f.put('desktop',current)
  // Old updater did not persist its successful runtime observation; after
  // manually reinstalling rc.1 the old rc.2 receipt appears as a failure.
  writeFileSync(receiptFile,JSON.stringify({phase:'restart-required',target:candidate,from:current,instance:'old-host',completed:3,exitCode:0}))
- const run=f.make(async()=>{f.put('desktop',target);return 0},{current})
+ const run=f.make(async()=>{f.put('desktop',candidate);return 0},{current})
  assert.equal(run.status().phase,'failed');assert.equal(run.status().reason,'version-mismatch')
  const unchanged=readFileSync(receiptFile,'utf8')
- for(const check of [{latest:'',hasNew:false,source:'npm'},{latest:candidate,hasNew:true,source:'npm'},{latest:old,hasNew:false,source:'github'}])assert.equal(run.reconcileUnavailable(check),false)
+ for(const check of [{latest:'',hasNew:false,source:'npm'},{latest:candidate,hasNew:true,source:'npm'},{latest:older,hasNew:false,source:'github'}])assert.equal(run.reconcileUnavailable(check),false)
  assert.equal(readFileSync(receiptFile,'utf8'),unchanged)
- assert.equal(run.reconcileUnavailable({latest:old,hasNew:false,source:'npm'}),true)
+ assert.equal(run.reconcileUnavailable({latest:older,hasNew:false,source:'npm'}),true)
  assert.equal(run.status().phase,'idle')
  const retired=JSON.parse(readFileSync(receiptFile,'utf8'))
- assert.equal(retired.phase,'dismissed');assert.equal(retired.previousPhase,'restart-required');assert.equal(retired.reason,'version-mismatch');assert.equal(retired.target,candidate);assert.equal(retired.exitCode,0);assert.equal(retired.checkedLatest,old);assert.equal(retired.appliedInstance,undefined)
+ assert.equal(retired.phase,'dismissed');assert.equal(retired.previousPhase,'restart-required');assert.equal(retired.reason,'version-mismatch');assert.equal(retired.target,candidate);assert.equal(retired.exitCode,0);assert.equal(retired.checkedLatest,older);assert.equal(retired.appliedInstance,undefined)
  assert.equal(f.make(()=>assert.fail(),{current}).status().phase,'idle')
- run.start({target,source:'npm'});await settle();assert.equal(run.status().phase,'restart-required');assert.equal(f.make(()=>assert.fail(),{current:target}).status().phase,'idle')
+ run.start({target:candidate,source:'npm'});await settle();assert.equal(run.status().phase,'restart-required');assert.equal(f.make(()=>assert.fail(),{current:candidate}).status().phase,'idle')
 })
 
 test('registry check cannot retire a live upgrade, a disk mismatch, or a GitHub receipt',async t=>{
@@ -117,7 +117,7 @@ test('registry check cannot retire a live upgrade, a disk mismatch, or a GitHub 
 })
 
 test('real authenticated update route retires the old receipt only after a successful fresh no-update check',async t=>{
- const f=fixture(t),root=fileURLToPath(new URL('../',import.meta.url)),current=JSON.parse(readFileSync(join(root,'package.json'),'utf8')).version,candidate='99.0.0'
+ const f=fixture(t),root=fileURLToPath(new URL('../',import.meta.url)),current=JSON.parse(readFileSync(join(root,'package.json'),'utf8')).version,suffix=current.match(/-(dev|rc)\./)?.[1],candidate=suffix?'99.0.0-'+suffix+'.1':'99.0.0',older=suffix?'0.0.1-'+suffix+'.1':'0.0.1'
  rmSync(f.dir('desktop'),{recursive:true});symlinkSync(root,f.dir('desktop'),process.platform==='win32'?'junction':'dir')
  const receiptFile=join(f.stateDir,'plugin-upgrade-desktop.json')
  writeFileSync(receiptFile,JSON.stringify({phase:'restart-required',target:candidate,from:current,instance:'old-host',completed:3,exitCode:0}))
@@ -126,12 +126,21 @@ test('real authenticated update route retires the old receipt only after a succe
  t.after(()=>{for(const fn of cleanups.reverse())try{fn()}catch{};globalThis.fetch=originalFetch})
  const {apply}=await import('../index.js')
  apply({get:k=>k==='dshHomePath'?(...p)=>join(f.home,...p):undefined,agents:{list:()=>[]},logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:fn=>{const r=fn();if(typeof r==='function')cleanups.push(r);else if(r?.dispose)cleanups.push(()=>r.dispose());return r},settings:{describe(){return []}}},{})
- const call=async(path,origin='http://127.0.0.1:8011')=>{const req=Readable.from([]);req.method='GET';req.url='/api/bili-duty/'+path;req.headers={host:'127.0.0.1:8011',origin};let status=200,payload='';await handler(req,{writeHead(x){status=x},end(x){payload=String(x||'')}});return {status,data:JSON.parse(payload)}}
+ const call=async(path,origin='http://127.0.0.1:8011',body)=>{const req=Readable.from(body?[Buffer.from(JSON.stringify(body))]:[]);req.method=body?'POST':'GET';req.url='/api/bili-duty/'+path;req.headers={host:'127.0.0.1:8011',origin,'content-type':'application/json'};let status=200,payload='';await handler(req,{writeHead(x){status=x},end(x){payload=String(x||'')}});return {status,data:JSON.parse(payload)}}
  assert.equal((await call('upgrade')).data.phase,'failed')
  assert.equal((await call('update?source=npm&refresh=1','https://outside.invalid')).status,403);assert.equal(fetches,0)
  assert.equal((await call('update?source=npm')).data.ok,false);assert.equal((await call('upgrade')).data.phase,'failed')
+ if(suffix){
+  remote=current.split('-')[0];
+  const blocked=(await call('update?source=npm&refresh=1')).data;
+  assert.equal(blocked.ok,true);assert.equal(blocked.latest,remote);assert.equal(blocked.hasNew,false);assert.equal(blocked.blockedReason,'channel-mismatch');
+  assert.equal((await call('upgrade')).data.phase,'failed','cross-channel observation cannot hide same-channel failure');
+  const denied=(await call('upgrade','http://127.0.0.1:8011',{source:'npm',expectedLatest:remote})).data;
+  assert.equal(denied.ok,false);assert.equal(denied.reason,'channel-mismatch');
+  assert.equal(JSON.parse(readFileSync(receiptFile,'utf8')).target,candidate);
+ }
  remote=candidate;assert.equal((await call('update?source=npm&refresh=1')).data.hasNew,true);assert.equal((await call('upgrade')).data.phase,'failed')
- remote=old;assert.equal((await call('update?source=npm')).data.hasNew,true,'cached higher version cannot clear receipt');assert.equal((await call('upgrade')).data.phase,'failed')
+ remote=older;assert.equal((await call('update?source=npm')).data.hasNew,true,'cached higher version cannot clear receipt');assert.equal((await call('upgrade')).data.phase,'failed')
  assert.equal((await call('update?source=npm&refresh=1')).data.hasNew,false);assert.equal((await call('upgrade')).data.phase,'idle')
  assert.equal(JSON.parse(readFileSync(receiptFile,'utf8')).phase,'dismissed')
 })
@@ -208,4 +217,77 @@ test('real spawn failure is distinct from child CLI nonzero exit; real child out
 test('spawn error cannot become success on close, and an incomplete diagnostic write cannot expose output',async()=>{
  const out=await runDshUpgradeProcess('fixture',[],{spawnImpl(){const c=new EventEmitter();setImmediate(()=>{c.emit('error',Object.assign(Error('secret message'),{errno:-2}));c.emit('close',0,null)});return c}})
  assert.equal(out.launchError,'ENOENT');assert.doesNotMatch(JSON.stringify(out),/secret message/)
+})
+
+
+test('same channel version ordering and eligible source choice are independent of SemVer cross-channel precedence',()=>{
+ for(const [current,target,hasNew,reason] of [
+  ['2.8.7-dev.35','2.8.7',false,'channel-mismatch'],
+  ['2.8.8-dev.1','9.0.0',false,'channel-mismatch'],
+  ['2.8.7','2.8.8-dev.1',false,'channel-mismatch'],
+  ['2.8.8-rc.1','2.8.8',false,'channel-mismatch'],
+  ['2.8.8-dev.1','2.8.8-rc.1',false,'channel-mismatch'],
+  ['2.8.7','2.8.8',true,''],
+  ['2.8.8','2.8.7',false,''],
+  ['2.8.8-dev.2','2.8.8-dev.10',true,''],
+  ['2.8.8-dev.10','2.8.8-dev.2',false,''],
+  ['2.8.8-dev.1','2.8.8-dev.1',false,''],
+  ['2.8.8-dev.1','2.8.8-custom.1',false,'invalid-version'],
+ ])assert.deepEqual(evaluatePluginUpdate(current,target),{hasNew,blockedReason:reason});
+ assert.deepEqual(selectPluginUpdate('2.8.7-dev.35','2.8.7','2.8.8-dev.1'),{latest:'2.8.8-dev.1',source:'github',hasNew:true,blockedReason:''});
+ assert.deepEqual(selectPluginUpdate('2.8.7','2.8.8','2.8.8'),{latest:'2.8.8',source:'npm',hasNew:true,blockedReason:''});
+});
+
+test('cross-channel and older requests cannot reach installer from either source, even with a cached exact target',t=>{
+ const f=fixture(t),current='2.8.7-dev.35';
+ f.put('desktop',current);
+ const run=f.make(()=>assert.fail('must not launch'),{current});
+ for(const source of ['npm','github']){
+  assert.equal(run.start({source,target:'2.8.7'}).reason,'channel-mismatch');
+  assert.equal(run.start({source,target:'2.8.7-dev.34'}).reason,'not-newer');
+  assert.equal(run.start({source,target:'2.8.8-rc.1'}).reason,'channel-mismatch');
+ }
+ assert.equal(run.status().phase,'idle');
+ f.put('desktop','2.8.7');
+ assert.equal(run.start({source:'npm',target:'2.8.8-dev.1'}).reason,'installed-version-mismatch');
+ assert.equal(run.status().phase,'idle');
+});
+
+test('manual return to a development version retains and retires only the exact stale cross-channel receipt',t=>{
+ const f=fixture(t),current='2.8.7-dev.35',target='2.8.7',receiptFile=join(f.stateDir,'plugin-upgrade-desktop.json');
+ f.put('desktop',current);writeFileSync(receiptFile,JSON.stringify({phase:'restart-required',target,instance:'old-host',from:current,source:'npm',completed:3}));
+ const run=f.make(()=>assert.fail(),{current});
+ assert.equal(run.status().phase,'failed');
+ assert.equal(run.reconcileUnavailable({latest:'2.8.8',hasNew:false,source:'npm'}),false);
+ assert.equal(run.reconcileUnavailable({latest:target,hasNew:false,source:'npm'}),true);
+ assert.equal(run.status().phase,'idle');
+ assert.equal(JSON.parse(readFileSync(receiptFile,'utf8')).dismissedReason,'manual-channel-restored');
+});
+
+test('release age rejection retains a distinct safe diagnostic and never retries or changes policy',async t=>{
+ const f=fixture(t),calls=[];
+ const run=f.make((cmd,args,opts)=>runDshUpgradeProcess(cmd,args,{...opts,spawnImpl(){calls.push(args);const child=new EventEmitter();child.stdout=new EventEmitter();child.stderr=new EventEmitter();setImmediate(()=>{child.stderr.emit('data','ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION opaque output');child.emit('close',1,null)});return child}}));
+ run.start({target,source:'npm'});await run.closeAndWait();
+ assert.equal(run.status().reason,'release-age-policy');assert.equal(calls.length,1);assert.equal(run.status().installed,old);
+ const receipt=JSON.parse(readFileSync(join(f.stateDir,'plugin-upgrade-desktop.json'),'utf8'));
+ assert.deepEqual(receipt.diagnostic.codes,['ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION']);assert.doesNotMatch(JSON.stringify(receipt),/opaque output/);
+});
+
+test('native settings query clears a stale update button on cross-channel observation; handler cannot start a blocked update',async()=>{
+ const code=readFileSync(new URL('../client.js',import.meta.url),'utf8')
+ const readStart=code.indexOf('      const readNpmVersion = async'),readEnd=code.indexOf('      React.useEffect',readStart)
+ const actionStart=code.indexOf('      const onUpgrade = async'),actionEnd=code.indexOf('      const upgradePanel=',actionStart)
+ assert.ok(readStart>=0&&readEnd>readStart&&actionStart>=0&&actionEnd>actionStart)
+ let projection,newVer='2.8.7',source,posts=0
+ const build=new Function('jget','setNpmUpdateState','setNewVerSource','setNewVer',code.slice(readStart,readEnd)+'\nreturn readNpmVersion')
+ const reader=build(async()=>({ok:true,source:'npm',latest:'2.8.7',current:'2.8.7-dev.35',hasNew:false,blockedReason:'channel-mismatch'}),x=>projection=x,x=>source=x,x=>newVer=x)
+ await reader({fresh:true})
+ assert.equal(projection.status,'blocked');assert.equal(newVer,'');assert.equal(source,'npm')
+ const action=new Function('upgradeLocked','upgradePending','upgradeEpoch','newVer','newVerSource','npmUpdateState','setBusy','setUpgradeConnection','setUpgradeState','st','jpost',code.slice(actionStart,actionEnd)+'\nreturn onUpgrade')
+ const invoke=(ver,status)=>action(false,{current:false},{current:0},ver,'npm',{status},()=>{},()=>{},()=>{},{version:'2.8.7-dev.35'},async(path,body)=>{posts++;assert.equal(path,'/upgrade');assert.equal(body.expectedLatest,ver);return {ok:true}})()
+ await invoke('2.8.7','blocked')
+ await invoke('2.8.8-dev.1','checking')
+ assert.equal(posts,0)
+ await invoke('2.8.8-dev.1','available')
+ assert.equal(posts,1)
 })

@@ -4056,6 +4056,13 @@
       "newCheck": "assert.doesNotThrow(()=>validateRelease(p,l,'v2.9.0',readFixture));",
       "date": "2026-12-26",
       "reason": "维护者明确取消手工发行状态开关。保留包、Tag、发行材料、预览标识、主线来源及全量 CI 自动校验；历史验收证据继续保留。"
+    },
+    {
+      "file": "v282-dev31-board-provenance.test.mjs",
+      "oldCheck": "assert.match(client,/aria-label':'2\\.8\\.7 版本亮点/)",
+      "newCheck": "assert.match(client,/aria-label':'2\\.8\\.8 版本亮点/)",
+      "date": "2026-12-26",
+      "reason": "2.8.7 已正式发行备份热修，原开发候选功能移至 2.8.8；更新当前版文案，保留功能及历史保护。"
     }
   ]
 }

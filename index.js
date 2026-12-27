@@ -88,7 +88,7 @@ import { fileURLToPath } from 'node:url'
 import { McpClient } from './lib/mcp.mjs'
 import { verifyRecent,commentVisibilitySnapshot } from './lib/verify.mjs'
 import { stateDirOf, readJson, writeJson, readLocalConfig, writeLocalConfig, ensureHomeFiles, ensureCharter, charterPath, dayKey } from './lib/state.mjs'
-import {createPluginUpgrade} from './lib/plugin-upgrade.mjs'
+import {createPluginUpgrade,selectPluginUpdate} from './lib/plugin-upgrade.mjs'
 import {originalStateDir,storageLocationStatus,inspectStorageTarget,storageCategories,validateLocalDataPath} from './lib/storage-location.mjs'
 import {storageDataPath,storageDomainRoot,storagePythonRuntimeRoot,storageLayoutStatus,inspectDomainMigration,inspectDomainReturnHome,storageDomainsUsage,storageMigrationGroups} from './lib/storage-layout.mjs'
 import {largeDataStatus,inspectLargeDataMigration} from './lib/storage-large-data-v2.mjs'
@@ -14529,31 +14529,8 @@ logger:{warn:m=>log('社交意图：'+m)}
       // historical GitHub fallback, without claiming it is an npm release.
       const npmOnly = url.searchParams.get('source') === 'npm'
       const refreshNpm = npmOnly && url.searchParams.get('refresh') === '1'
-      const out = { ok: true, current: myVersion(), latest: '', hasNew: false, source: 'npm', page: 'https://www.npmjs.com/package/dsh-dafeiyu-life' }
-      // ⭐ 要比谁更新，不能只比不相等 —— 否则本地版本高于 npm 时会误报有新版
-      // ⭐ 2026-10-20：预发布标签要单独看 —— 以前只比三段数字 ⇒ `0.2.0-rc.1` 被当成 [0,2,0]，
-      //    跟正式版打平、却比 0.1.18 更大 ⇒ 用户会被提示"升级到 rc 版" ✗；现在数字段相同时**正式版 > 预发布版**
-      const cmp = (a,b) => {
-        const parts = v => /^v?(\d+)\.(\d+)\.(\d+)(?:-([\w.-]+))?$/.exec(String(v||'').trim())
-        const x=parts(a),y=parts(b)
-        if(!x||!y)return 0
-        for(let i=1;i<=3;i++)if(Number(x[i])!==Number(y[i]))return Number(x[i])-Number(y[i])
-        if(!x[4]&&!y[4])return 0
-        if(!x[4])return 1
-        if(!y[4])return -1
-        const pre=s=>s.split('.').map(p=>/^(?:0|[1-9]\d*)$/.test(p)?Number(p):p)
-        const px=pre(x[4]),py=pre(y[4])
-        for(let i=0;i<Math.max(px.length,py.length);i++){
-          if(px[i]===undefined)return -1
-          if(py[i]===undefined)return 1
-          if(px[i]===py[i])continue
-          if(typeof px[i]==='number'&&typeof py[i]==='number')return px[i]-py[i]
-          if(typeof px[i]==='number')return -1
-          if(typeof py[i]==='number')return 1
-          return px[i]<py[i]?-1:1
-        }
-        return 0
-      }
+      // Version of the code that is executing, never the changed on-disk manifest.
+      const out = { ok: true, current: loadedPluginVersion, latest: '', hasNew: false, blockedReason: '', source: 'npm', page: 'https://www.npmjs.com/package/dsh-dafeiyu-life' }
       const fresh = (c) => Boolean(c) && Date.now() - c.at < 24 * 3600 * 1000
       // ① npm（不依赖加速器，通常最快）
       let npmVer = '', npmObserved = false
@@ -14587,11 +14564,10 @@ logger:{warn:m=>log('社交意图：'+m)}
           }
         }
       } catch { /* 没有加速器时这里基本都失败 —— 静默，别打扰 */ }
-      // 谁新用谁；一样新时优先 npm（装起来快）
-      if (ghVer && (!npmVer || cmp(ghVer, npmVer) > 0)) { out.latest = ghVer; out.source = 'github' }
-      else out.latest = npmVer || ghVer
+      // Select an eligible version before comparing sources. A newer version
+      // from another channel is visible but not installable by one click.
+      Object.assign(out,selectPluginUpdate(out.current,npmVer,ghVer))
       if (out.source === 'github') out.page = 'https://github.com/minedalang/dsh-dafeiyu-life'
-      out.hasNew = Boolean(out.latest) && cmp(out.latest, out.current) > 0
       lastUpdateSource = out.source
       if(npmOnly&&npmObserved&&out.latest&&out.source==='npm'&&!out.hasNew)
         pluginUpgrade.reconcileUnavailable({latest:out.latest,hasNew:out.hasNew,source:out.source})
