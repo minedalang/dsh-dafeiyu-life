@@ -184,13 +184,23 @@ test('former tiers preserve every saved value on hours-only updates and require 
    assert.deepEqual(plan(before,{pace:name,paceSelected:false,schedule:{startHour:8,endHour:23}}).patch,{autonomousPlannerStartHour:8})
   }
   const selected=plan(before,{pace,paceSelected:true})
-  assert.deepEqual(selected.patch,{autonomousPlannerDailyLimit:limit})
+  assert.deepEqual(selected.patch,{autonomousPlannerDailyLimit:limit,...(pace==='quiet'?{}:{autonomousPlannerMinutes:minutes+5})})
   assert.equal(selected.after.pace,pace)
   assert.equal(planBackupLifeSettings({...before,...selected.patch},before).patch.autonomousPlannerDailyLimit,old)
   assert.throws(()=>plan({...before,...selected.patch},{pace:'legacy-287-'+pace}),/旧版活跃度/)
   const paused={...before,lifeAgentMode:'off',autonomousPlannerEnabled:false}
   assert.deepEqual(plan(paused,{pace,paceSelected:false}).patch,{})
-  assert.deepEqual(plan(paused,{pace,paceSelected:true}).patch,{autonomousPlannerDailyLimit:limit})
+  assert.deepEqual(plan(paused,{pace,paceSelected:true}).patch,{autonomousPlannerDailyLimit:limit,...(pace==='quiet'?{}:{autonomousPlannerMinutes:minutes+5})})
   assert.equal(lifeSettingsV2({...before,videoAgentMinIntervalMinutes:47}).pace,'custom')
+ }
+})
+
+test('dev.8 natural and lively remain selectable only as retained settings; explicit reselect applies dev.9 minutes',()=>{
+ for(const [pace,oldMinutes,newMinutes,limit,social,video,reads] of [['natural',15,20,480,150,20,5],['lively',10,15,720,240,15,8]]){
+   const c={...cfg,autonomousPlannerMinutes:oldMinutes,autonomousPlannerDailyLimit:limit,autonomousSocialAttentionDailyLimit:social,videoAgentMinIntervalMinutes:video,videoAgentReadTargetPerRound:reads,videoAgentPickTargetPerRound:5}
+   const former='legacy-288-'+pace
+   assert.equal(lifeSettingsV2(c).pace,former)
+   for(const name of [former,pace])assert.deepEqual(plan(c,{pace:name,paceSelected:false,schedule:{startHour:8,endHour:23}}).patch,{autonomousPlannerStartHour:8})
+   const chosen=plan(c,{pace,paceSelected:true});assert.deepEqual(chosen.patch,{autonomousPlannerMinutes:newMinutes});assert.equal(chosen.after.pace,pace)
  }
 })

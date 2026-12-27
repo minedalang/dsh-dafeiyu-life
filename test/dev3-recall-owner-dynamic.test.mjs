@@ -24,7 +24,7 @@ test('dev.3 相同主题的不同 BV 可以产生证据候选，不相关或无�
 test('dev.3 历史记录超过 20 条可实际检索，仍限制在本地已记录事实',()=>{
  const dir=mkdtempSync(join(tmpdir(),'dev3-bridge-'))
  try{
-  const items=Array.from({length:58},(_,i)=>({day:'2026-10-20',bvid:'BV'+String(i).padStart(10,'0'),title:'视频 '+i,picked:true,status:'已选'}))
+  const items=Array.from({length:58},(_,i)=>({day:'2026-10-20',bvid:'BV'+String(i).padStart(10,'0'),title:'视频 '+i,picked:false,status:'主人指定观看'}))
   const b=createMainSessionBridge({dataDir:dir,getConfig:()=>({mainSessionBridgeEnabled:false}),getWatched:()=>items,getComments:()=>({rows:[]}),now:()=>T})
   b.collect()
   assert.ok(b.recall('',100).length>20)

@@ -234,3 +234,25 @@ test('dev116 Life outbox enforces its readable byte ceiling before admission and
   c.stop()
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
+
+test('selection-only replay never writes new memory or reflection; real observation in same queue survives',async()=>{
+ const dir=temp(),scope='a'.repeat(16),day='2026-12-27',bvid='BV1234567890',at=Date.parse(day+'T12:00:00Z'),calls=[]
+ try{
+  const coordinator=createLifeMemoryCoordinator({dataDir:dir,getAccountTag:()=>scope,now:()=>at,
+    memoryGateway:{recordEvents:e=>{calls.push(['episode',e.map(x=>x.key)]);return {ok:true}}},
+    lifeReflection:{addEvents:e=>{calls.push(['reflection',e.map(x=>x.key)]);return {ok:true}}}})
+  const pick={kind:'watch',key:'watch:'+day+':'+bvid,day,bvid,title:'仅选中',autonomousSelected:true}
+  const actual={kind:'watch',key:'video-explore:fixture',day,bvid,title:'核验的资料',experience:{source:'bili-life',metadata:true},accountTag:scope,at}
+  assert.equal((await coordinator.recordEvents([pick])).skipped,'selection-only')
+  assert.deepEqual(calls,[])
+  mkdirSync(dirname(coordinator.file),{recursive:true})
+  writeFileSync(coordinator.file,JSON.stringify({schema:1,complete:[],pending:[
+   {id:'old-pick-only',accountTag:scope,events:[pick],reflect:true,episode:false,candidate:false,interest:false},
+   {id:'old-mixed',accountTag:scope,events:[pick,actual],reflect:true,episode:false,candidate:false,interest:false}
+  ]}))
+  const replay=await coordinator.flush();assert.equal(replay.pending,0)
+  assert.deepEqual(calls,[['episode',[actual.key]],['reflection',[actual.key]]])
+  const persisted=JSON.parse(readFileSync(coordinator.file,'utf8'));assert.equal(persisted.complete.length,2);assert.deepEqual(persisted.pending,[])
+  coordinator.stop()
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})

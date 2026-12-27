@@ -100,9 +100,9 @@ test('自主社交：只在白名单朋友推荐且真实入选视频后产生�
  }finally{rmSync(home,{recursive:true,force:true})}
 })
 
-test('人生经历来源与主 Session 独立；只有真实选片和已发评论成为反思候选',()=>{
- const data=collectLocalLifeEvents({watched:[{day:'2026-10-27',bvid:BV,title:'看过的视频',picked:true},{day:'2026-10-27',bvid:'BV1abcdefghij',title:'没看过',picked:false}],now:Date.parse('2026-10-28T00:00:00Z')})
- assert.equal(data.length,1);assert.equal(data[0].kind,'watch');assert.equal(data[0].bvid,BV)
+test('人生经历来源与主 Session 独立；仅入选不形成经历，保留主人指定观看的旧回执',()=>{
+ const data=collectLocalLifeEvents({watched:[{day:'2026-10-27',bvid:BV,title:'看过的视频',picked:true},{day:'2026-10-27',bvid:'BV1abcdefghij',title:'没看过',picked:false},{day:'2026-10-27',bvid:'BV0987654321',title:'主人指定查看',picked:false,status:'主人指定观看'}],now:Date.parse('2026-10-28T00:00:00Z')})
+ assert.equal(data.length,1);assert.equal(data[0].kind,'watch');assert.equal(data[0].bvid,'BV0987654321')
 })
 
 test('隐私管理页可撤回画像；自主社交不提供人工发草稿，私人画像不进入可携带备份',()=>{

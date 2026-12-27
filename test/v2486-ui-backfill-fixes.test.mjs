@@ -57,7 +57,7 @@ test('真实模拟打开模型页刷新时不会因缺失 DOM 的 checked 属性
     registry.get(id).value=tag.match(/value="([^"]+)"/)[1]
   }
   // The existing panorama hover node is mounted on document.body during startup.
-  const document={body:new Element(),getElementById:id=>registry.get(id)||null,createElement:()=>new Element(),querySelectorAll:()=>[],querySelector:()=>new Element(),addEventListener(){}}
+  const document={body:new Element(),documentElement:new Element(),styleSheets:[],getElementById:id=>registry.get(id)||null,createElement:()=>new Element(),querySelectorAll:()=>[],querySelector:()=>new Element(),addEventListener(){}}
   const fetchCalls=[]
   const caps={platform:true,autonomous:true,persona:true,automaticMemory:true,bridge:true}
   const onboarding={ok:true,localMemoryReady:true,requiredReady:true,welcomeCompleted:true,completed:true,quickSetupSeen:true,welcomeSeen:true,biliVerified:true,headlessVerified:true,capabilities:{ok:true,available:true,restartRequired:false,active:caps,requested:caps}}
@@ -89,7 +89,7 @@ test('旧手动回填不能绕过关闭汇报；不删除本地经历',async()=>
   const calls=[]
   try{
     const cfg={mainSessionBridgeEnabled:false,mainSessionAutoSync:false,mainSessionId:'abc',mainSessionIncludeComments:false}
-    const watched=[{day:'2026-10-24',bvid:'BV1234567890',title:'本周记录',picked:true,status:'挑中'}]
+    const watched=[{day:'2026-10-24',bvid:'BV1234567890',title:'本周记录',picked:false,status:'主人指定观看'}]
     const agent={id:'abc',followup:async msg=>calls.push(msg)}
     const bridge=createMainSessionBridge({dataDir:dir,agents:{get:()=>agent,list:()=>[agent]},getConfig:()=>cfg,getWatched:()=>watched,getComments:()=>({rows:[]}),now:()=>Date.parse('2026-10-27T14:00:00')})
     bridge.collect()

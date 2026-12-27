@@ -93,9 +93,12 @@ test('new production share ledger with no physical receipt cannot create a backf
  assert.deepEqual(verifiedShareMemoryEvents(f.dir,{accountTag:A,now:T}),[])
 })
 
-test('owned local selection preserves original watch key and can be admitted to the real coordinator',async t=>{
+test('selection-only records never reach the coordinator; an owner observation keeps its original watch key',async t=>{
  const f=fixture(t),d=new Date(T),day=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
- const events=collectLocalLifeEvents({watched:[{bvid:BV,day,picked:true,title:'音乐作品',observedAt:T}],now:T})
+ const picked={bvid:BV,day,picked:true,title:'音乐作品',observedAt:T}
+ assert.deepEqual(collectLocalLifeEvents({watched:[picked],now:T}),[])
+ const skip=await f.coordinator.recordEvents([{kind:'watch',key:'watch:'+day+':'+BV,bvid:BV,day,accountTag:A,title:'仅入选'}]);assert.equal(skip.skipped,'selection-only');assert.equal(skip.admitted,false)
+ const events=collectLocalLifeEvents({watched:[{...picked,picked:false,status:'主人指定观看'}],now:T})
  assert.equal(events[0].key,'watch:'+day+':'+BV)
  const rows=events.map(e=>({...e,accountTag:A}))
  assert.equal((await f.coordinator.recordEvents(rows,{reflect:true})).admitted,true)

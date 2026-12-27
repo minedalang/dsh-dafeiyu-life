@@ -49,7 +49,7 @@ test('2.8.0 新安装允许受限互动，动态可在独立授权后发表且�
     assert.equal(c.emotionSystemEnabled, true)
     assert.equal(c.autonomousPlannerEnabled, true)
     assert.equal(c.autonomousPlannerDailyLimit, 480)
-    assert.equal(c.autonomousPlannerMinutes, 15)
+    assert.deepEqual([c.autonomousPlannerMinutes,c.autonomousPlannerDailyLimit],[20,480])
     assert.equal(c.dailyDynamicEnabled, true)
     assert.equal(c.dailyDynamicDraftOnly, false)
     assert.equal(c.dailyDynamicDailyLimit, 1)

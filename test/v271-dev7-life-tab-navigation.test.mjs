@@ -126,19 +126,19 @@ test('direct Life link accepts same registered route and is not removed by the o
 
 test('custom favorites retain one canonical route and never duplicate settings or bypass navigation guards',()=>{
   const primary=html.split('<div class="tab-cluster tab-primary">')[1].split('</div>')[0]
-  assert.deepEqual([...primary.matchAll(/data-(?:favorite-)?tab="([^"]+)"/g)].map(m=>m[1]),['home','firststart','models'])
+  assert.deepEqual([...primary.matchAll(/data-(?:favorite-)?tab="([^"]+)"/g)].map(m=>m[1]),[])
   const other=html.slice(html.indexOf('<div class="tab-cluster"><span class="tab-cluster-label">🏠'),html.indexOf('</nav>',html.indexOf('<div class="tab-cluster tab-primary">')))
-  for(const tab of ['models','life-agent','life'])assert.match(other,new RegExp(`data-tab="${tab}"`))
-  assert.doesNotMatch(other,/data-tab="(?:home|firststart)"/)
-  const start=js.indexOf('fixedFavorites=new Set('),end=js.indexOf(';',start)
-  const fixed=js.slice(start,end),normalize=js.match(/const normalizeFavorites=items=>[^;]+;/)[0]
-  const cleaned=runInNewContext('const '+fixed+';'+normalize+'normalizeFavorites(items)',{tabNames:tabs,items:['home','firststart','models','life','life-agent','diagnostics','unknown','backup','diagnostics','workbench','skills',4]})
-  assert.deepEqual([...cleaned],['life','life-agent','diagnostics','backup','skills'])
+  for(const tab of ['home','firststart','models','life-agent','life'])assert.match(other,new RegExp(`data-tab="${tab}"`))
+  assert.match(other,/data-tab="open-platform"[^<]*<\/button>\s*<button data-tab="home"[^<]*<\/button>\s*<button data-tab="firststart"/)
+  assert.match(js,/defaultFavorites=\['home','firststart','models','life-agent','life'\]/)
+  const normalize=js.match(/const normalizeFavorites=items=>[^;]+;/)[0]
+  const cleaned=runInNewContext(normalize+'normalizeFavorites(items)',{tabNames:tabs,items:['home','firststart','models','life','life-agent','diagnostics','unknown','backup','diagnostics','workbench','skills',4]})
+  assert.deepEqual([...cleaned],['home','firststart','models','life','life-agent','diagnostics','backup','skills'])
   assert.match(js,/remove.dataset.favoriteRemove=t/)
   assert.match(js,/localStorage\.setItem\(favoriteKey,JSON\.stringify\(customFavorites\)\)/)
   assert.match(js,/b\.hidden=!tabAvailable\(t\)/)
-  assert.match(js,/if\(link&&!favoriteEditing&&tabAvailable\(link\.dataset\.favoriteTab\)\)switchTab\(link\.dataset\.favoriteTab\)/)
-  assert.match(js,/link\.dataset\.tab\|\|link\.dataset\.favoriteTab/)
+  assert.match(js,/if\(link&&!favoriteEditing&&tabAvailable\(link\.dataset\.favoriteTab\)\)switchTab\(link\.dataset\.favoriteTab,undefined,'favorite'\)/)
+  assert.match(js,/route\.dataset\.tab\|\|route\.dataset\.favoriteTab/)
   assert.match(js,/favoriteHost\.replaceChildren\(\)/)
   assert.match(js,/primaryNav\?\.addEventListener\('drop'/)
 })

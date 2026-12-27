@@ -2631,6 +2631,13 @@
     },
     {
       "file": "dev15-safe-lively-defaults.test.mjs",
+      "oldCheck": "assert.equal(c.autonomousPlannerMinutes, 15)",
+      "newCheck": "assert.deepEqual([c.autonomousPlannerMinutes,c.autonomousPlannerDailyLimit],[20,480])",
+      "date": "2026-12-27",
+      "reason": "dev.9 应维护者要求将新自然档调整为 20 分钟，普通额度仍为 480；旧版已保存值继续保持。"
+    },
+    {
+      "file": "dev15-safe-lively-defaults.test.mjs",
       "oldCheck": "assert.equal(a.budget.dailyLimit,150)",
       "newCheck": "assert.equal(a.budget.dailyLimit,200)",
       "date": "2026-12-13",

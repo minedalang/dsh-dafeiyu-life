@@ -75,7 +75,7 @@ class Element{
 test('actual panorama renderer: range, timestamp selection, journal linkage, expiry, evidence failure and clear',async()=>{
  const ids=Object.fromEntries([...html.matchAll(/id="([^"]+)"/g)].map(x=>[x[1],new Element('div',x[1])]))
  assert.equal(ids['life-panorama-journal-scope'],undefined,'retired range/near control is not part of V8')
- const buttons=[30,120,1440,10080].map(n=>{const el=new Element('button');el.dataset.panoramaSpan=String(n);return el})
+ const buttons=[30,120,1440].map(n=>{const el=new Element('button');el.dataset.panoramaSpan=String(n);return el})
  const node=(tag,value='',cls='')=>{const el=new Element(tag);el.className=cls;el.textContent=value;return el}
  let filters=0;let message='';let opened=[];let matching=true;let expireHistory,historyConcurrent=0,maxHistoryConcurrent=0;const historyResolvers=new Map(),historyCalls=[],deferred=new Set(['c'.repeat(16)]),historyFixtures=new Map(),failedHistory=new Set()
  let now=NOW,animationFrame=null
@@ -452,10 +452,12 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  assert.ok(find('flow-'+weekRef+'-'+weekRecentAction));
  assert.ok(!chart.querySelectorAll('[data-pan-key]').some(e=>e.attrs['data-pan-boundary']));
  assert.equal(chart.attrs.viewBox,cleanHeight,'closing the scope restores the compact layout');
- // Widening the chart genuinely includes the original timestamps.
- buttons[3].listeners.click();
- assert.ok(find('retained-source-'+weekRef+'-'+weekInstant));
+ // 24-hour zoom remains available; no seven-day chart option.
+ buttons[2].listeners.click();
+ assert.equal(ids['life-panorama-cursor'].max,'1440');
  assert.ok(find('flow-'+weekRef+'-'+weekRecentAction));
+ assert.doesNotMatch(html,/data-panorama-span="10080"/);
+ assert.ok(Number(chart.attrs.viewBox.split(' ').at(-1))<700);
  buttons[0].listeners.click();ids['life-panorama-now'].listeners.click();
  // Restore the original scenario for the remaining navigation tests.
  ui.setThoughts(retained,instant);ui.setFlow([]);ui.setDiary([...journalRows,oldRow]);ui.jump(oldRow.at);
@@ -589,6 +591,25 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  content.querySelector('.life-panorama-retained-open').listeners.click();assert.match(content.textContent,/想法|正文未保留/);modal.close();
  chart.listeners.click({target:{closest:()=>cluster}});ui.setThoughts([],{state:'none'});
  assert.equal(modal.open,false,'ledger invalidation closes the cluster detail');assert.doesNotMatch(content.textContent,/密集正文/);
+ // 24-hour view holds hundreds of exact events in bounded lanes, without
+ // speculative local-body reads. One chosen detail is loaded on demand.
+ buttons[2].listeners.click();nowButton.listeners.click();
+ await new Promise(setImmediate);
+ const historyBefore=historyCalls.length,instantEvents=Array.from({length:200},(_,i)=>{
+   const ref=(500+i).toString(16).padStart(16,'0'),stamp=at(90)+i;
+   historyFixtures.set(ref,{at:stamp,expiresAt:NOW+10000,text:'精准历史 '+ref});
+   return {type:'context-evidence',kind:'instant-thought',code:'accepted',instantRef:ref,at:stamp};
+ });
+ ui.setFlow([{steps:instantEvents}]);ui.setThoughts([],{state:'none'});
+ const markers=chart.querySelectorAll('[data-pan-key]').filter(e=>e.attrs['data-instant-event-count']);
+ assert.equal(markers.reduce((n,e)=>n+Number(e.attrs['data-instant-event-count']),0),200);
+ assert.ok(Number(chart.attrs.viewBox.split(' ').at(-1))<700);assert.equal(historyCalls.length,historyBefore);
+ const group=markers.find(e=>Number(e.attrs['data-instant-event-count'])>1);
+ chart.listeners.click({target:{closest:()=>group}});assert.equal(content.querySelectorAll('.life-panorama-instant-open').length,Number(group.attrs['data-instant-event-count']));
+ assert.equal(historyCalls.length,historyBefore);
+ content.querySelector('.life-panorama-instant-open').listeners.click();await new Promise(setImmediate);
+ assert.match(content.textContent,/精准历史/);assert.equal(historyCalls.length,historyBefore+1);modal.close();
+ ui.setFlow([]);
  buttons[1].listeners.click();ids['life-panorama-now'].listeners.click();ui.setThoughts(retained,instant);hover('revised-r');ui.setThoughts([]);assert.equal(tip.hidden,true);assert.equal(tip.textContent,'');assert.doesNotMatch(chart.textContent,/当前版本/);assert.doesNotMatch(history.textContent,/当前版本/)
  ui.setMood(null);ui.setDiary(null);assert.match(ids['life-panorama-snapshot-action'].textContent,/暂不可读/);assert.equal(ui.journalVisible(at(60)),false)
  assert.ok(maxHistoryConcurrent<=4,'chart and story share bounded in-flight calls');
@@ -789,3 +810,14 @@ test('public discussion direction and attempted handoff remain local intentions;
  assert.equal(confirmed.filter(row=>row.type==='life-consider').length,3);
  assert.match(confirmed.find(row=>row.type==='life-write').title,/留了言/);
 });
+
+test('management timeline suppresses ordinary selection receipts but retains owner and actual read actions',()=>{
+ const now=Date.now(),d=new Date(now),day=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')
+ const watched=[{bvid:'BV1234567890',day,title:'仅入选',picked:true,observedAt:now},{bvid:'BV0987654321',day,title:'未选中',picked:false,observedAt:now},{bvid:'BV1111111111',day,title:'主人指定查看',picked:false,status:'主人指定观看',observedAt:now}]
+ const rows=buildLifeTimeline({watched,now,includeSelectionLedger:false})
+ assert.equal(rows.filter(r=>r.type==='video').length,1)
+ assert.equal(rows.find(r=>r.type==='video').bvid,'BV1111111111')
+ assert.equal(watched.length,3)
+ const index=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ assert.match(index,/buildLifeTimeline\(\{[^\n]+includeSelectionLedger:false\}/)
+})

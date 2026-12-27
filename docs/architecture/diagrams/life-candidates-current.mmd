@@ -1237,8 +1237,15 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   ownerVisualCueNow["主人已授权视觉反向召回｜真实匹配观察 ID 与 timeAnchorMs｜其他通道不提供 ID"]
   ownerVisualDeepNow["原 detail_bvid / detail_memory_id / 时间窗｜自主选择原时间顺序或 relevance 主题分页｜原遗忘与回执"]
   ownerVisualCueNow --> ownerVisualDeepNow
-  panoramaPreloadNow["原 7 天手账及保留轨迹｜普通列表预算之外补原 actionRef / selectionRef 端点候选"]
-  panoramaPreloadNow --> liveInstantOwnerViewNow
+  panoramaPreloadNow["原 7 天回看窗口｜真实行为 actionRef 优先；独立技术选片不再投影"]
+  selectionProjection9["原选片及去重账本保留｜仅入选不进入新经历、反思或兴趣投影"]
+  compactPanorama9["30 分 / 2 小时 / 24 小时｜密集事件有限轨道；按需打开精确正文"]
+  paceDev9["自然 20 分钟 / 活跃 15 分钟｜旧显式配置保留"]
+  panoramaPreloadNow --> selectionProjection9 --> compactPanorama9 --> liveInstantOwnerViewNow
+%% @code selectionProjection9 | lib/life-memory-coordinator.mjs | const events=row.events.filter(e=>!isSelectionOnlyWatch(e))
+%% @code selectionProjection9 | index.js | includeSelectionLedger:false
+%% @code compactPanorama9 | lib/management-console.js | compactThoughts=span===1440
+%% @code paceDev9 | lib/life-settings-control.mjs | natural:Object.freeze({minutes:20
 %% @code ownerVisualCueNow | index.js | const projected=publicVisualAssociationContext(rows).map
 %% @code ownerVisualDeepNow | lib/long-term-memory.mjs | historicalDetail.timeAnchorMs
 %% @code ownerVisualDeepNow | lib/life-memory-gateway.mjs | ranked.sort((a,b)=>b.score-a.score||a.pos-b.pos)

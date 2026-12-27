@@ -10,7 +10,7 @@ import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
 
 const tmp=()=>mkdtempSync(join(tmpdir(),'dafeiyu-silent-sync-'))
 const cfg=()=>({mainSessionBridgeEnabled:true,mainSessionId:'abc',mainSessionAutoSync:true,mainSessionSyncMinutes:60,mainSessionDailyBatches:4,mainSessionBatchSize:8,mainSessionIncludeComments:false})
-const watched=(bvid)=>({day:'2026-10-31',bvid,title:'确实探访过的视频',picked:true})
+const watched=(bvid)=>({day:'2026-10-31',bvid,title:'确实探访过的视频',picked:false,status:'主人指定观看'})
 const create=(dir,rows,agent)=>createMainSessionBridge({dataDir:dir,
   agents:{get:()=>agent,list:()=>[agent]},getConfig:cfg,getWatched:()=>rows.value,getComments:()=>({rows:[]}),
   now:()=>Date.parse('2026-10-31T11:00:00+08:00')})

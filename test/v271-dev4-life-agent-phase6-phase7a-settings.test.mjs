@@ -26,7 +26,7 @@ test('preview and save use the same changes, no second authority or social permi
  const applied=planLifeSettingsV2(old,request(old,'active','natural',{confirm:'APPLY_LIFE_SETTINGS_V2'}))
  assert.deepEqual(applied.patch,preview.patch)
  assert.deepEqual(applied.patch,{lifeAgentMode:'active',peakValley:false,autonomousPlannerEnabled:true,
-  autonomousPlannerMinutes:15,autonomousPlannerDailyLimit:480,videoAgentMinIntervalMinutes:20,
+  autonomousPlannerMinutes:20,autonomousPlannerDailyLimit:480,videoAgentMinIntervalMinutes:20,
   videoAgentReadTargetPerRound:5,videoAgentPickTargetPerRound:5})
  for(const k of ['masterEnabled','perDay','autonomousPlannerStartHour','autonomousPlannerEndHour','dmStrangerAutonomyEnabled','socialAutoSend','lifeAgentSocialContextOptIn'])
    assert.equal(Object.hasOwn(applied.patch,k),false,k)

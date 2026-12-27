@@ -13679,7 +13679,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         if(ownerScope&&ownerScope===lifeWillingnessScope()&&(!timelineScope||ownerScope===timelineScope))ownerExpressionEvidence=readLifeDiagnostic('主人自主表达',()=>mainSessionBridge?.ownerExpressionEvidence({scope:ownerScope})||[],[])
         const diaryComments=comments.map(row=>({...row,commentReceiptRef:lifeEpisodeCommentReceiptRef(timelineScope,row.rpid),
           actionRef:discussionRefs.get(row.bvid+':'+row.rpid)}))
-        const rows=buildLifeTimeline({watched,ownerWatches:watchSnapshot.ownerWatches||[],videoRounds,lifeDecisions,comments:diaryComments,emotionHistory:emotion.history,relationshipRows:relationships,episodes:episodeRows,explorationEvidence,sharedVideoEvidence,ownerWatchEvidence,lifeTraceRuns,ownerExpressionEvidence,days,limit:160,preloadTraceEndpoints:true})
+        const rows=buildLifeTimeline({watched,ownerWatches:watchSnapshot.ownerWatches||[],videoRounds,lifeDecisions,comments:diaryComments,emotionHistory:emotion.history,relationshipRows:relationships,episodes:episodeRows,explorationEvidence,sharedVideoEvidence,ownerWatchEvidence,lifeTraceRuns,ownerExpressionEvidence,days,limit:160,preloadTraceEndpoints:true,includeSelectionLedger:false})
         const continuity=groupLifeTimeline(rows)
         const counts=Object.fromEntries(['video','video-round','life-read','life-write','life-reflection','life-rest','life-action','comment','life-idle','life-consider','emotion','relationship'].map(k=>[k,rows.filter(row=>row.type===k).length]))
         return sendJson(res,200,{ok:true,days,rows,continuity,counts,commentReadiness,privacy:'展示公开经历、情绪类别和当前核验主 Session 的匿名表达状态；不展示私信正文、主 Session 原话或私人画像内容。未出现的动作不能据此推断发生过。'})
