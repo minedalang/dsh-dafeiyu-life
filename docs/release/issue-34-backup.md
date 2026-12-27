@@ -34,7 +34,7 @@ npm pack --dry-run --ignore-scripts
 git commit -F D:\fish34\COMMIT_ISSUE_34.txt
 ```
 
-按热修树中的 docs/release/2.8.7-release-checklist.md 和 2.8.7-publish-commands.md 分阶段核验、签认和发布。签认初值为 false。检查最终提交只含稳定线修复。若主线已经含开发功能，使用隔离发行提交并安排相应 CI，不把混合后的开发树打成热修标签。若 2.8.7 已占用，先统一更换目标版本、公告、文件名和链接。
+按热修树中的 docs/release/2.8.7-release-checklist.md 和 2.8.7-publish-commands.md 分阶段核验和发布。验收清单只记录结果，无需设置手工状态开关。检查最终提交只含稳定线修复。若主线已经含开发功能，使用隔离发行提交并安排相应 CI，不把混合后的开发树打成热修标签。若 2.8.7 已占用，先统一更换目标版本、公告、文件名和链接。
 
 ## 设置页公告
 
@@ -84,3 +84,13 @@ git diff --cached --check
 ```
 
 定向通过后提交并推送同一分支，等待现有 PR CI 全部成功，再按发行验收清单合并、打 Tag、发布 npm 和公告。若 PR 已合并，先核对 main 是否包含以上修复；缺失时在 main 上创建独立补正 PR，禁止强推或移动已经发行的 Tag。
+
+## 2.8.7 发行失败后的流程补正
+
+维护者报告 Tag 流水线在 check-release.mjs 报 Stable release requires maintainer acceptance。失败 Tag v2.8.7 指向 `f51b0e4be73e8995395e95dfa8e7a5ee6da63a4a`。本轮从 GitHub 该 Tag 源码 ZIP（SHA-256 `84960e00dd2d3704bc582ecfd47f33a450e089229eef00fd4c3c21c4aaafc385`）核对并复现。查询时 GitHub 最新正式 Release 与 npm latest 均为 2.8.6，Registry 查询 2.8.7 返回 E404。尚未核验 DSHMarket，操作前须复查各渠道。
+
+按维护者明确要求，永久移除验收清单的人工 releaseReady 开关。保留发行材料非空及打包清单、manifest/lock、Tag、README/版本说明与 CHANGELOG 校验，原主线来源、Node/Python 全量 CI 和平台打包工作流不改。历史签认与实际待验项目继续保留，不补写虚假通过。
+
+静态巡检：治理清单 713 Node + 110 Python，影响分析命中 v262、v280 两个文件，另遍历全 test 的 releaseReady/maintainer acceptance 等断言。历史 2.8.4–2.8.6 记录及独立运行时 readiness 指标保留。更新两项正式发行契约，证明历史 true、false 或无开关均可通过，缺失/空材料、错误 Tag、版本不一致、预览标记及缺失变更记录仍被拒绝。Node 24.24.0 上两项发行契约、两项首页/设置契约及 #34 备份专项共 21 项通过；治理检查及实际 v2.8.7 发布脚本通过，npm pack dry-run 包含四项发行材料。未执行全量测试、Windows/DSH/NEXT 实机或真实 npm 发布。
+
+后续：本补正先合入 main，待 CI 成功后按[未发行失败 Tag 恢复](../development-workflow.md#尚未发行的失败-tag-恢复)处理。确认没有公开发行后保留失败提交的归档引用，重新创建正确 Tag 并等待全量发行检查；任何渠道已发行则保留版本和 Tag，另开新版本。新包实际可安装且备份可回读后再发定向升级公告。将相同无开关规则同步至开发线，后续开发正式版本目标避开已发稳定热修版本。
