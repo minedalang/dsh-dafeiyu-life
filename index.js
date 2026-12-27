@@ -8994,6 +8994,18 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       automaticSession.current()&&cfg.visionEnabled===true&&!accountBinding.status().blocked
   }
   const localSkillLearning=createLifeSkillLearning({stateDir,
+    onStudyActivity:({scope,proposal,entry,result})=>{
+      if(result?.ok!==true||typeof longTermMemory?.recordAutonomousActivity!=='function')return
+      const provider=entry?.lookup?.provider||(
+        proposal?.collectExpression!==undefined?'collectExpression':
+        proposal?.expression!==undefined?'expression':entry?.event||'study')
+      const labels={collectExpression:'收集表达素材',expression:'制作表情包',observe:'观察素材',watch:'观看并留图',draw:'试画',critique:'视觉复盘',locate:'定位主体',recognize:'检索角色档案',verifyRecognition:'核对角色参考',validateDrawing:'复练检验',research:'查阅资料',learn:'完成练习',suggest:'建立课题'}
+      const label=labels[provider]||labels[entry?.event]||'推进技能学习'
+      const expression=result.expression?.label?`，成品为「${String(result.expression.label).slice(0,64)}」`:''
+      const title=typeof proposal?.title==='string'?`，课题「${proposal.title.slice(0,64)}」`:''
+      const key=`life-study:${scope}:${result.revision||0}:${result.number||'standalone'}:${provider}`
+      longTermMemory.recordAutonomousActivity({text:`自主技能学习完成：${label}${title}${expression}。`,sourceKey:key,tags:['自主生活','技能学习',provider],importance:['expression','collectExpression'].includes(provider)?.66:.58})
+    },
     canInspectOwner:()=>studyVisualCurrent(()=>true)&&resolvedVisionMode()==='independent_native',
     cropExpression:async(bytes,location,live)=>{
       const mode=resolvedVisionMode(),modelId=cfg.visionLocalModel,epoch=videoVisionState?.epoch,tag=trustedLifeAccountTag()
