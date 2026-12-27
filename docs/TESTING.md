@@ -1,5 +1,7 @@
 # 当前测试入口（2.8.7）
 
+dev.35 见[测试清单与首轮失败](release/2.8.7-dev35-audit.md#验证)。安装 Python Playwright 与 Chromium 后可运行 `python tools/check-management-appearance.py`。使用离线样例，不接触真实账号。
+
 dev.23 参见[定向回归、失败记录与自然度用例](release/2.8.7-dev23-audit.md)。有本机诊断 ZIP 时可运行 `python tools/life-history-audit.py tools` 汇总重叠快照。请用同一安装的数据，勿公开原日志。
 
 dev.20 快速回归可运行 `node --test test/v287-cognition-ui.test.mjs test/v287-study-studio.test.mjs test/v287-study-recognition.test.mjs test/v287-workbench-history-view.test.mjs test/v281-release-onboarding-vision-guidance.test.mjs test/manage-console.test.mjs` 与 `python -m unittest discover -s test -p test_meme_memory.py`。SQLite 使用临时目录，验证超过一页的审核可见性及别名检索。视觉与规划器测试使用确定性输入，不调用付费模型。实际扩大范围、首轮失败与复跑结果见[本批台账](release/2.8.7-development-scope.md#dev20-交付与验证)。

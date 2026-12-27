@@ -92,9 +92,37 @@ test('production CSS uses the neutral generator fallback, separate light/dark al
  for(const [key,value] of Object.entries(fallback))assert.ok(html.includes(key+':'+value),'fallback '+key)
  assert.match(html,/--fish-mood-a:var\(--fish-ambient-day-a\);--fish-mood-b:var\(--fish-ambient-day-b\)/)
  assert.match(html,/--fish-mood-a:var\(--fish-ambient-night-a\);--fish-mood-b:var\(--fish-ambient-night-b\)/)
- assert.match(html,/:root\[data-fish-mood\] body\{background:linear-gradient\(135deg,var\(--fish-mood-a\),var\(--fish-mood-b\)\)/)
+ assert.match(html,/:root\[data-fish-mood\] #management-shell #shared-life-mood\{[^}]+--fish-mood-accent/)
+ assert.doesNotMatch(html,/:root\[data-fish-mood\][^{}]*(?:body|\.tabs|\.top|button|\.card)\b/)
  assert.match(html,/--fish-control-bg:var\(--fish-action-night\);--fish-control-fg:var\(--panel\)/)
- assert.match(html,/button\.primary:not\(\.danger\)\{background:var\(--fish-control-bg\);border-color:var\(--fish-control-bg\);color:var\(--fish-control-fg\)/)
+ assert.match(html,/button\.primary,button\.studio-main[^{}]*\{\s*background:var\(--fill\);color:var\(--on-fill\)/)
+ assert.doesNotMatch(html,/:root\[data-fish-mood\][^{}]*\{[^{}]*--(?:action|tint|page|ink):/)
  assert.doesNotMatch(html,/:root\[data-fish-mood[^\]]*\][^{}]*\{[^{}]*--(?:bad|ui-amber-bg|ui-amber-ink):/)
  assert.doesNotMatch(html,/:root\[data-fish-mood="(?:joyful|curious|warm|calm|tired|sad|irritated)"\]/)
+})
+
+test('主题与导航独立保存，系统模式复原，存储失败不影响当前页面',()=>{
+ const a=src.indexOf('  function installAppearance('),b=src.indexOf('  const appearanceToggle=',a)
+ const install=new Function(src.slice(a,b)+'return installAppearance')()
+ const root={dataset:{}},media={mediaText:'(prefers-color-scheme: dark)'},status={}
+ const sheets=[{cssRules:[{media}]}]
+ let handle,saved='{"theme":"invalid","placement":"top","secret":"ignore"}'
+ const storage={getItem:()=>saved,setItem:(_,value)=>{saved=value}}
+ const bar={addEventListener:(_,f)=>{handle=f},querySelectorAll:()=>[],querySelector:()=>status}
+ const choose=(look,value)=>handle({target:{closest:()=>({dataset:{look},value})}})
+ install(root,bar,sheets,()=>storage,false)
+ assert.deepEqual(root.dataset,{theme:'journal',placement:'top'})
+ choose('theme','night')
+ assert.equal(media.mediaText,'all')
+ choose('placement','left')
+ assert.deepEqual(JSON.parse(saved),{theme:'night',placement:'left'})
+ choose('theme','system')
+ assert.equal(media.mediaText,'(prefers-color-scheme: dark)')
+ choose('theme','__proto__')
+ assert.equal(root.dataset.theme,'system')
+ install(root,bar,sheets,()=>{throw Error('unavailable')},false)
+ choose('theme','club')
+ assert.match(status.textContent,/未保存/)
+ assert.equal(root.dataset.theme,'club')
+ assert.equal(media.mediaText,'not all')
 })

@@ -5779,13 +5779,14 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   const currentOwnerTodos=()=>listChosenOwnerTodos(ownerTodos,task=>accountBinding.taskAllowed(task),{limit:12})
   // No implicit disclosure of private study. Only the precise method
   // explicitly released for expression on this revision can leave the book.
-  const expressionSkills=(query,live)=>{
+  const expressionSkills=(query,live,channel)=>{
+    if(channel!=='dm'&&channel!=='comment')return
     refreshCfg()
     const scope=platformSkillLearningScope(),version=platformSkillLearningRevision(scope)
     const current=()=>{refreshCfg();return Boolean(scope&&live()&&platformPracticeActive()&&automaticSession.current()&&
       !accountBinding.status().blocked&&scope===platformSkillLearningScope()&&version===platformSkillLearningRevision(scope))}
     if(!current())return
-    return localSkillLearning.skillRecall(scope,query,current,{publicOnly:true})
+    return localSkillLearning.skillRecall(scope,query,current,{publicOnly:true,channel})
   }
   const interactionBatcher = createInteractionBatcher({
     expressionSkills,

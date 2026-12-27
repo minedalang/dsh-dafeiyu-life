@@ -8,8 +8,8 @@
 | [@wotorrrrr](https://github.com/wotorrrrr) | `uv venv` 钉 Python 3.10–3.13（3.14+ 没有 `av` / `ctranslate2` 的 wheel）；私信模式必须把 `bili_send_message` 放进 MCP 白名单；数组类设置不能用 `!==` 比默认值 |
 | [@Rookiexg](https://github.com/Rookiexg) | headless overlay 要补 `agent-default-model`，否则账号登录的机器会 `MISSING_CREDENTIAL`（PR #50） |
 | [@383891598](https://github.com/383891598) | yt-dlp 的进度条会污染 stdout，导致"输出非空 = 成功"恒真（PR #23，部分采纳） |
-
 | [@lzr-pkusky](https://github.com/lzr-pkusky) | PR #26：定位私信自主关注缺失默认配置导致视频设置保存失败；采纳配置归一化、保存回读与显式开关回归思路，按本项目原授权体系适配；最终缺键默认开启，旧显式关闭保留（后续维护者决议） |
+| [@zynowhere](https://github.com/zynowhere) | [#34](https://github.com/minedalang/dsh-dafeiyu-life/issues/34) / [PR #35](https://github.com/minedalang/dsh-dafeiyu-life/pull/35) · 定位 2.8.6 主会话情绪导致业务备份失败，提出补齐 `main-session` 的修法。开发版已包含该来源，本次据此统一来源校验并补自动备份回归。 |
 
 ## 关于"为什么不整包合 PR"
 

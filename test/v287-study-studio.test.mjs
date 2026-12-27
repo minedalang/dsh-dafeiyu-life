@@ -1108,7 +1108,7 @@ test('method directory reuses reviewed techniques without disclosing notes or st
  const {createInteractionBatcher}=await import('../lib/interaction-batch.mjs')
  const x=setup(t);x.start()
  const method='先轻轻点出反差，再用一句短句收尾'
- const ask=(q,current=live)=>x.book.skillRecall(scope,q,current,{publicOnly:true})
+ const ask=(q,current=live,channel)=>x.book.skillRecall(scope,q,current,{publicOnly:true,channel})
  assert.ok((await x.save({note:'私下练习记录',method,review:'收尾有点长',next:'下次减字'})).ok)
  assert.deepEqual(ask('收尾'),[])
  assert.match(x.book.skillRecall(scope,'收尾',live,{owner:true})[0].summary,/收尾有点长/)
@@ -1117,7 +1117,7 @@ test('method directory reuses reviewed techniques without disclosing notes or st
  const offered=ask('短句')
  assert.deepEqual(offered,[method])
  const seen=[]
- const batcher=createInteractionBatcher({delayMs:1,getPersona:()=>'肥鱼',expressionSkills:ask,invoke:async prompt=>{
+ const batcher=createInteractionBatcher({delayMs:1,getPersona:()=>'肥鱼',expressionSkills:(q,current,channel)=>{assert.equal(channel,seen.length?'comment':'dm');return ask(q,current,channel)},invoke:async prompt=>{
    seen.push(prompt)
    return JSON.stringify({items:[{id:'0',action:'reply',reply:'听起来挺有意思的～',mood:'curious',intensity:1}]})
  }})
@@ -1156,4 +1156,76 @@ test('同图搬运、不同主体、歧义和补充确认不会叠加为独立�
  assert.equal(recordEncounter({subjects:[subject]},first.frames[0],first,null,()=>12).sightings,undefined)
  first.anchor=first.frames[0].hash
  assert.deepEqual(encounterDirectory([copy,first,second]).cards.map(c=>c.count),[1])
+})
+
+test('分渠道借用只给对应回复，撤权再开相同文字也不能复活旧回执',async t=>{
+ const x=setup(t);x.start()
+ const method='开头说近况，然后用轻松的短句收尾'
+ assert.ok((await x.save({note:'日常记录',method,review:'更自然',next:'再试'})).ok)
+ const id=x.row().id
+ const toggle=(channel,enabled)=>x.manage({op:'shareMethod',id,channel,enabled})
+ const ask=(channel,book=x.book)=>book.skillRecall(scope,'短句',live,{publicOnly:true,channel})
+ assert.equal(toggle('other',true).ok,false)
+ assert.ok(toggle('dm',true).ok)
+ assert.deepEqual(x.row().methodChannels,['dm'])
+ assert.deepEqual(ask('comment'),[])
+ assert.deepEqual(ask(undefined),[])
+ const first=ask('dm')
+ assert.deepEqual(first,[method])
+ const reopened=createLifeSkillLearning({stateDir:x.stateDir})
+ assert.deepEqual(ask('dm',reopened),[method])
+ assert.deepEqual(ask('comment',reopened),[])
+ assert.ok(toggle('dm',false).ok)
+ assert.ok(toggle('dm',true).ok)
+ assert.equal(first.validateRecall(),false)
+ assert.ok(toggle('comment',true).ok)
+ const pending=ask('dm')
+ assert.deepEqual(ask('comment'),[method])
+ assert.ok(toggle('dm',false).ok)
+ assert.deepEqual(ask('dm'),[])
+ assert.deepEqual(ask('comment'),[method])
+ assert.equal(pending.validateRecall(),false)
+ assert.deepEqual(reopened.skillRecall(other,'短句',live,{publicOnly:true,channel:'comment'}),[])
+ assert.equal(x.manage({op:'shareMethod',id,enabled:false}).ok,true)
+ assert.deepEqual(ask('comment'),[])
+})
+
+test('旧版双渠道授权可继续使用，缩小后不能被旧读取器扩大',async()=>{
+ const {approvedChannels,approvedMethod,methodStamp}=await import('../lib/skill-directory.mjs')
+ const r={status:'active',id:7,number:2,step:{at:2,method:'先试短句',review:'很好'}}
+ const stamp=methodStamp(r)
+ r.sharedMethod={entry:2,stamp}
+ assert.deepEqual(approvedChannels(r),['comment','dm'])
+ r.sharedMethod.channels=['comment']
+ assert.deepEqual(approvedChannels(r),[])
+ r.sharedMethod.stamp=methodStamp(r)
+ assert.notEqual(r.sharedMethod.stamp,stamp)
+ assert.equal(approvedMethod(r,'dm'),'')
+ assert.equal(approvedMethod(r,'comment'),'先试短句')
+ delete r.sharedMethod.channels
+ assert.deepEqual(approvedChannels(r),[])
+})
+
+test('同帧逐主体撤回保留其余主体编号和引用，拒绝旧版本、重复和越界',async t=>{
+ const x=setup(t,{vision:async input=>({
+   subjects:[{features:'左边小扇子',doubt:'翅膀遮挡',cell:1,box:[10,10,420,750]},
+     {features:'右边小水壶',doubt:'底部遮挡',cell:1,box:[520,20,900,900]}],
+   unidentified:[1,2],...(input.images.length===2?{comparison:{subject:2,verdict:'similar',evidence:'壶口相似'}}:{})
+ })})
+ x.enable();x.gallery()
+ const {id}=await x.offer().study({kind:'study',title:'两件物品',goal:'学习区分轮廓',collect:1,notice:true},live,null,live)
+ x.gallery(account,'BV1abc234568')
+ assert.equal((await x.save({collect:1})).research,'received')
+ assert.equal((await x.save({locate:{frame:2,compare:{project:id,frame:1,subject:2}}})).research,'received')
+ const remove=(subject,rest={})=>x.manage({op:'forgetSighting',id,frame:1,subject,...rest})
+ const revision=x.read().revision
+ for(const bad of [0,3,'1',null])assert.equal(remove(bad).ok,false)
+ assert.equal(remove(1).ok,true)
+ assert.equal(remove(1).ok,false)
+ assert.equal(remove(2,{revision}).ok,false)
+ const read=()=>createLifeSkillLearning({stateDir:x.stateDir}).inspect(scope).study.projects[0].unidentified.map(i=>[i.frame,i.subject,i.count])
+ assert.deepEqual(read(),[[1,2,2],[2,1,1],[2,2,2]])
+ assert.equal(remove(2).ok,true)
+ assert.deepEqual(read(),[[2,1,1],[2,2,1]])
+ assert.equal(x.row().frames.length,2)
 })

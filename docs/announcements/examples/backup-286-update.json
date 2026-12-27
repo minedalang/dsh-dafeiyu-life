@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "notices": [
+    {
+      "id": "backup-main-session-286",
+      "severity": "urgent",
+      "title": "请从 2.8.6 更新至 2.8.7，恢复业务备份",
+      "body": "2.8.6 的主会话情绪记录可能导致业务备份失败。请保留旧备份，完全退出 DSH（含托盘和共用资料的其他实例），另存核心及分盘资料，再按升级指南安装 2.8.7。重启后请手动创建一份业务备份并核对校验结果，再检查下一次每日备份。无需删除情绪历史。",
+      "affectedVersions": {
+        "eq": "2.8.6"
+      },
+      "detailUrl": "https://github.com/minedalang/dsh-dafeiyu-life/blob/v2.8.7/docs/release/2.8.7-user-upgrade-guide.md"
+    }
+  ]
+}

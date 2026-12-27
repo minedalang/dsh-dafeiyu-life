@@ -1,0 +1,149 @@
+"""Optional offline Chromium check. All requests are intercepted, unknown APIs fail closed."""
+import argparse
+import asyncio
+from pathlib import Path
+from playwright.async_api import async_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+ASSETS = {
+    '/manage': ('text/html', 'management-console.html'),
+    '/manage.js': ('application/javascript', 'management-console.js'),
+    '/life-character.png': ('image/png', 'assets/deepseek-girl-front.png'),
+}
+ORIGIN = 'https://fixture.invalid/api/bili-duty'
+FIXTURE = """
+window.EventSource=undefined;
+window.changes=[];
+window.mode='normal';
+const active={platform:true,autonomous:true,persona:true,automaticMemory:true,bridge:true};
+const caps={ok:true,available:true,restartRequired:false,active,requested:active};
+const now=Date.now();
+const sample={ok:true,localMemoryReady:true,requiredReady:true,welcomeCompleted:true,completed:true,
+ welcomeSeen:true,guideRequired:false,runtimeReady:true,capabilities:caps,platformReady:true,platformSkillLearningRevision:'offline'};
+const control={ok:true,ready:true,localReady:true,masterEnabled:true,lifeEnabled:true,lifeReady:true,lifeRunning:true,
+ lifeMode:'active',repliesEnabled:true,repliesReady:true,visionEnabled:true,visionAvailable:true,revision:1};
+const step={at:now,note:'练习观察表情',method:'先画轮廓，再调整眼睛的弧度。',review:'还可以再试',next:'换个角度'};
+const task={id:14,title:'学习绘制奶蛙',goal:'练习身体比例和神态',number:3,at:now,methodChannels:[],methodShareable:true,
+ step,status:'active',origin:'owner',sources:[],unidentified:[1,2].map(subject=>({subject,frame:1,features:'观察对象 '+subject,doubt:'待确认',count:1}))};
+window.fetch=async(url,opts={})=>{
+ const path=String(url).split('?')[0].split('/api/bili-duty').pop();
+ const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{'content-type':'application/json'}});
+ const error=()=>json({ok:false,error:'离线检查，接口不可用'},503);
+ if(path==='/local-skill-learning'){
+   if(window.mode==='error')return error();
+   const b=opts.body?JSON.parse(opts.body):{};
+   if(b.op==='shareMethod'){
+     window.changes.push(b);
+     task.methodChannels=b.enabled?[b.channel]:[];
+   }else if(b.op==='forgetSighting'){
+     window.changes.push(b);
+     task.unidentified=task.unidentified.filter(x=>x.subject!==b.subject);
+   }else if(b.op)return error();
+   return json({ok:true,revision:10+window.changes.length,localLifePlansRevision:'offline',active:true,works:[],
+     study:{enabled:true,inbox:true,bili:true,archive:true,visualRecognition:true,subjects:true,projects:window.mode==='empty'?[]:[task]}});
+ }
+ if(opts.method&&opts.method!=='GET')return error();
+ if(path==='/onboarding/status')return json(sample);
+ if(path==='/config')return json({ok:true,config:{masterEnabled:true,mainSessionId:'example',autonomousPlannerEnabled:true}});
+ if(path==='/runtime-controls')return json(control);
+ if(path==='/live-activity')return json({ok:true,active:[{title:'正在看海',detail:'观察水面',since:now}],recent:[]});
+ if(path==='/emotion-state')return json({ok:true,state:{enabled:true,layers:{status:'current',longTermMood:22,feelings:[{mood:'curious',intensity:65}]}}});
+ return error();
+};
+"""
+
+async def main(args):
+    errors = []
+    async with async_playwright() as pw:
+        browser = await pw.chromium.launch(executable_path=args.browser)
+        page = await browser.new_page(viewport={'width':1440,'height':940},reduced_motion='reduce',service_workers='block')
+        page.set_default_timeout(3500)
+        page.on('pageerror',lambda error: errors.append(str(error)))
+
+        async def intercept(route):
+            path = route.request.url.split('?')[0].removeprefix(ORIGIN)
+            if path not in ASSETS:
+                return await route.abort()
+            mime, filename = ASSETS[path]
+            await route.fulfill(content_type=mime,body=(ROOT/'lib'/filename).read_bytes())
+
+        await page.route('**/*',intercept)
+        await page.add_init_script(FIXTURE)
+        await page.goto(ORIGIN+'/manage?tab=skills')
+        await page.locator('.studio-detail').wait_for()
+        find = page.locator
+        async def choose(value):
+            button = find('#desk-appearance [value="'+value+'"]')
+            if not await button.is_visible():
+                await find('#desk-appearance-toggle').click()
+            await button.press('Enter')
+            assert await button.get_attribute('aria-pressed')=='true'
+
+        await choose('night')
+        await choose('top')
+        await page.reload()
+        await find('.studio-detail').wait_for()
+        assert await find('html[data-theme=night][data-placement=top]').count()
+        assert await page.evaluate('getComputedStyle(document.documentElement).colorScheme')=='dark'
+        await choose('club')
+        assert await page.evaluate('getComputedStyle(document.documentElement).colorScheme')=='light'
+        await choose('left')
+        await choose('journal')
+        await find('.studio-release button').last.click()
+        await page.keyboard.press('Escape')
+        assert await page.evaluate('changes.length')==0
+        await find('.studio-release button').last.click()
+        await page.get_by_role('button',name='允许此版用于私信').click()
+        await page.get_by_role('button',name='停止私信借用').click()
+        assert await page.evaluate('changes.map(b=>[b.channel,b.enabled])')==[['dm',True],['dm',False]]
+        await find('.studio-tabs [data-section=records]').click()
+        await page.get_by_role('button',name='仅移除这个主体').first.click()
+        await page.get_by_role('button',name='移除此主体',exact=True).click()
+        await page.wait_for_function('changes.length===3')
+        assert await page.evaluate('changes.at(-1).subject')==1
+        for mode in ['empty','error','normal']:
+            await page.evaluate('(m)=>window.mode=m',mode)
+            await find('#skill-learning-refresh').click()
+            if mode=='empty':
+                await page.get_by_text('还没有学习课题',exact=True).first.wait_for()
+            elif mode=='error':
+                await find('#skill-learning-status').filter(has_text='离线检查').wait_for()
+            else:
+                await find('.studio-detail').wait_for()
+
+        tabs = await find('nav.tabs [data-tab]:not([hidden])').evaluate_all('els=>els.map(b=>b.dataset.tab)')
+        assert len(tabs)>0
+        for width,theme,placement in [(1440,'journal','left'),(1280,'club','top'),(1040,'night','left'),(390,'night','left'),(390,'journal','top')]:
+            await page.set_viewport_size({'width':width,'height':900})
+            await choose(theme)
+            await choose(placement)
+            if width==390:
+                await find('#desk-appearance-toggle').click()
+            for tab in tabs:
+                target=find('nav.tabs [data-tab="'+tab+'"]')
+                if not await target.is_visible():
+                    if width==390:
+                        await find('#management-nav-toggle').click()
+                    else:
+                        index=await target.evaluate("e=>[...document.querySelectorAll('nav.tabs .tab-cluster')].indexOf(e.closest('.tab-cluster'))")
+                        await find('[data-desk-section]').nth(index).click()
+                await target.click()
+                await find('#panel-'+tab).wait_for(state='visible')
+                await page.wait_for_timeout(75)
+                sizes=await page.evaluate("""()=>[document.documentElement.scrollWidth,innerWidth,
+                 document.querySelector('nav.tabs').scrollWidth,document.querySelector('nav.tabs').clientWidth]""")
+                if sizes[0]>sizes[1]+1 or width>=1040 and sizes[2]>sizes[3]+1:
+                    errors.append((width,theme,tab,sizes))
+                if args.screens:
+                    await page.evaluate('scrollTo(0,0)')
+                    await page.screenshot(path=args.screens/f'{theme}-{width}-{tab}.png')
+            print(width,theme,placement,len(tabs),flush=True)
+        await browser.close()
+        if errors:
+            raise RuntimeError(errors)
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--browser',help='Optional path to a Chromium executable')
+    parser.add_argument('--screens',type=Path,help='Optional screenshot directory outside the repository')
+    asyncio.run(main(parser.parse_args()))

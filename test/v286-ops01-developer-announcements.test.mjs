@@ -349,3 +349,16 @@ test('native announcement diagnostic distinguishes successful AtomGit comparison
  const component=runInNewContext(segment+'\nDeveloperAnnouncements',{React,h:(tag,props,...children)=>({tag,props,children}),Date})
  const text=JSON.stringify(component());assert.match(text,/AtomGit 国内镜像读取成功/);assert.match(text,/GitHub 尚未重新核验/);assert.doesNotMatch(text,/公告源暂不可达/)
 })
+
+test('备份热修两阶段公告只匹配 2.8.6 正式包，不覆盖开发版和已修复用户',async()=>{
+ for(const stage of ['warning','update']){
+  const raw=readFileSync(new URL('../docs/announcements/examples/backup-286-'+stage+'.json',import.meta.url),'utf8')
+  for(const version of ['2.8.5','2.8.6-rc.1','2.8.6','2.8.7-dev.35','2.8.7']){
+   const service=createEmergencyAnnouncements({version,fetchImpl:async()=>json(JSON.parse(raw))})
+   try{
+    const result=await service.read()
+    assert.deepEqual(result.notices.map(n=>n.id),version==='2.8.6'?['backup-main-session-286']:[])
+   }finally{await service.stop()}
+  }
+ }
+})

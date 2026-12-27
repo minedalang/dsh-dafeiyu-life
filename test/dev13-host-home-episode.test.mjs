@@ -1605,7 +1605,7 @@ for(const mode of ['allowed','disabled','copied','partial','withdraw-during-proj
 test('A3 video wording uses public sources only and retains the original exact comment writer',()=>temp(async dir=>{
  const secret='私下讨论过一个独特的学习计划之后形成的主观认识。',general='我愿意在学习时给自己留下试错和观察的空间。';let r,projection=0,wording=0,sent=0,live=true
  const method='先从画面中的一个细节说起'
- r=rig(dir,{native:true,searchMemory:{getExpressionSkills:(_query,current)=>Object.assign([method],{validateRecall:current}),getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req),getLifePublicWriteVoice:()=> '公开角色表达',
+ r=rig(dir,{native:true,searchMemory:{getExpressionSkills:(_query,current,channel)=>{assert.equal(channel,'comment');return Object.assign([method],{validateRecall:current})},getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req),getLifePublicWriteVoice:()=> '公开角色表达',
  getAuthorizedPublicRecognitionContext:()=>({rows:[secret],isCurrent:()=>live}),executeLifeWrite:async()=>{sent++;return {ok:true,status:'verified'}}},hostReply:(p,max,n)=>{
   if(p.startsWith('你仍是大肥鱼。已自主选择一项公开评论')){projection++;assert.ok(p.includes(secret));assert.ok(!p.includes(BV));return JSON.stringify({generalRecognition:general})}
   if(p.startsWith('【Life 独立公开措辞】')){wording++;assert.ok(p.includes(method));assert.ok(!p.includes(general));assert.ok(!p.includes(secret));live=false;return '{"parameters":[{"action":"comment_video","text":"这些细节很值得观察。"}]}'}

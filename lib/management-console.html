@@ -2569,6 +2569,22 @@ dialog[open]::backdrop{opacity:1}
 </head>
 <body><main class="wrap" id="management-shell" data-platform="checking" data-platform-ready="false">
 <div class="manage-return-bar" hidden><a class="button mobile-back" href="/" aria-label="返回 DSH 主界面">← 返回 DSH 主界面</a><span class="muted">在 DSH 内打开时，请使用此按钮返回聊天；窗口 × 仅关闭或隐藏窗口。</span></div>
+<button type="button" id="desk-appearance-toggle" aria-controls="desk-appearance" aria-expanded="false">外观与导航</button>
+<div id="desk-appearance">
+  <div role="group" aria-label="主题">
+    <button type="button" data-look="theme" value="journal">海风手账</button>
+    <button type="button" data-look="theme" value="club">汽水同好会</button>
+    <button type="button" data-look="theme" value="night">深夜放映室</button>
+    <button type="button" data-look="theme" value="system">跟随系统</button>
+  </div>
+  <div role="group" aria-label="一级导航位置">
+    <span>一级导航</span>
+    <button type="button" data-look="placement" value="left">左侧</button>
+    <button type="button" data-look="placement" value="top">顶部</button>
+  </div>
+  <small class="desk-adapt">窄屏自动使用顶部导航，宽屏恢复所选位置。</small>
+  <small role="status"></small>
+</div>
 <header class="top"><div><h1 id="workspace-title">🐳 大肥鱼 · DSH 生活系统</h1><p class="muted" id="workspace-description">管理中心 · 生活成长、B站探索与社交、角色设置及数据维护</p></div><div class="top-actions"><div class="settings-finder" role="search"><label for="settings-finder-input">查找设置</label><input id="settings-finder-input" type="search" placeholder="搜索设置或工作台…" autocomplete="off" aria-controls="settings-finder-results" aria-expanded="false"><div id="settings-finder-results" class="settings-finder-results" role="listbox" hidden></div></div></div><div id="runtime-controls" role="group" aria-label="运行总控" hidden><button id="runtime-master" type="button" role="switch" aria-checked="false" aria-pressed="false" disabled>🐳 大肥鱼总开关 · 未知</button><button id="runtime-pause-details" type="button" hidden>查看停止流程</button><button id="runtime-life" type="button" aria-pressed="false" disabled>自主生活 · 未知</button><button id="runtime-replies" type="button" aria-pressed="false" disabled>互动回复 · 未知</button><button id="runtime-vision" type="button" aria-pressed="false" disabled>视频感知 · 未知</button></div></header>
 <aside id="episodic-migration-banner" class="card" role="status" aria-label="人生记忆迁移" hidden><strong id="episodic-migration-title"></strong><p id="episodic-migration-description" class="muted"></p><p id="episodic-migration-counts" class="muted" hidden></p><details id="episodic-migration-help" hidden><summary>查看失败原因与停机救援</summary><p id="episodic-migration-reason" class="muted"></p><p class="muted">修复问题后重启 DSH。仍失败，请先完整退出 DSH（包括托盘），再运行只读状态检查。</p><code id="episodic-migration-command" hidden></code><button type="button" id="episodic-migration-copy" hidden>复制状态检查命令</button><span id="episodic-migration-copy-result" class="muted"></span></details></aside>
 <aside id="main-dependency-update-banner" class="fs-warning" data-kind="update" role="status" hidden><div class="fs-notice-copy"><strong id="main-dependency-update-title">升级后建议更新主依赖</strong><span id="main-dependency-update-text">请核对主依赖实际运行状态。仅缺少历史安装回执不需要重装；不必重新登录或配置模型。</span></div><button type="button" class="primary" data-open-tab="firststart" data-open-anchor="fs-deps-card" id="main-dependency-update-open">前往更新主依赖 ↗</button></aside>
@@ -2587,6 +2603,8 @@ dialog[open]::backdrop{opacity:1}
 </aside>
 <div id="management-nav-marker" aria-hidden="true"></div>
 <nav class="tabs" aria-label="管理分类">
+<div class="desk-brand" aria-hidden="true"><img src="/api/bili-duty/life-character.png" alt=""><div>大肥鱼<small>DAFEIYU · LIFE</small></div></div>
+<div class="desk-sections" role="group" aria-label="一级分类"></div>
 <div class="management-nav-heading"><div class="management-nav-current"><small>管理导航</small><strong id="management-nav-current"></strong></div><button id="management-nav-toggle" type="button" aria-expanded="true" hidden>收起 ▴</button></div>
 <div class="tab-cluster tab-primary"><span class="tab-cluster-label">常用</span>
 <button data-tab="home" aria-selected="false">Session 接入</button>
@@ -4467,7 +4485,7 @@ POST   /api/bili-duty/pet-bridge/v1/world/observations   # 面向未来 3D 世�
 </style><style>
 #management-shell:has(:is(#panel-meme,#panel-stickers,#panel-skills,#panel-plans):not([hidden])) #shared-life-banner{min-height:0;padding:12px 18px;gap:12px}
 #management-shell:has(:is(#panel-meme,#panel-stickers,#panel-skills,#panel-plans):not([hidden])) #shared-life-banner .page-eyebrow{display:none}
-#management-shell:has(:is(#panel-meme,#panel-stickers,#panel-skills,#panel-plans):not([hidden])) #shared-life-banner img{height:66px;width:62px}
+#management-shell:has(:is(#panel-meme,#panel-stickers,#panel-skills,#panel-plans):not([hidden])) #shared-life-banner img{height:76px;width:76px;margin:0;align-self:center}
 #management-shell:has(:is(#panel-meme,#panel-stickers,#panel-skills,#panel-plans):not([hidden])) #shared-life-banner h2{font-size:16px;margin:0 0 3px}
 @media(min-width:760px){
   #management-shell:has(:is(#panel-meme,#panel-stickers,#panel-skills,#panel-plans):not([hidden])) #shared-life-banner .shared-life-copy{display:flex;flex-flow:row wrap;align-items:center;gap:12px}
@@ -4990,10 +5008,6 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 /* dev.145 · Ocean cabin: one UI projection of existing Life state, no new behavior source. */
 :root{--fish-ambient-day-a:#e9f2f7;--fish-ambient-day-b:#f1f8fc;--fish-ambient-night-a:#15232b;--fish-ambient-night-b:#222d35;--fish-action-filled:#445c68;--fish-action-filled-end:#526a77;--fish-action-night:#abc6d3;--fish-accent-day:#637c88;--fish-accent-night:#89a3b0;--fish-mood-a:var(--fish-ambient-day-a);--fish-mood-b:var(--fish-ambient-day-b);--fish-mood-accent:var(--fish-accent-day);--fish-mood-deep:var(--fish-action-filled);--fish-mood-light:var(--fish-action-night);--fish-control-bg:var(--fish-action-filled);--fish-control-fg:#fff}
 @media(prefers-color-scheme:dark){:root{--fish-mood-a:var(--fish-ambient-night-a);--fish-mood-b:var(--fish-ambient-night-b);--fish-mood-accent:var(--fish-accent-night);--fish-control-bg:var(--fish-action-night);--fish-control-fg:var(--panel)}}
-:root[data-fish-mood] body{background:linear-gradient(135deg,var(--fish-mood-a),var(--fish-mood-b)) fixed}
-:root[data-fish-mood] #management-shell :is(.top,.tabs){background:color-mix(in srgb,var(--fish-mood-a) 35%,var(--panel));border-color:color-mix(in srgb,var(--fish-mood-accent) 23%,var(--stroke))}
-:root[data-fish-mood] #management-shell .tabs [aria-selected="true"]{background:var(--fish-control-bg);color:var(--fish-control-fg);border-color:var(--fish-control-bg)}
-:root[data-fish-mood] #management-shell :is(.card,.settings-section,.life-behavior-card,.life-now-emotion){border-color:color-mix(in srgb,var(--fish-mood-accent) 16%,var(--stroke))}
 .shared-life-banner{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:102px;padding:15px 20px;margin:0 0 16px;overflow:hidden;border-radius:18px;border:1px solid var(--stroke);background:linear-gradient(115deg,color-mix(in srgb,var(--fish-mood-a) 35%,var(--panel)),color-mix(in srgb,var(--fish-mood-b) 45%,var(--panel)))}
 .shared-life-banner[hidden],#management-shell[data-setup-wizard="true"] .shared-life-banner{display:none!important}.shared-life-banner>div{min-width:0;flex:1}.shared-life-banner strong,.shared-life-banner small{display:block;overflow-wrap:anywhere}.shared-life-banner strong{font-size:19px;margin:4px 0}.shared-life-banner small{font-size:12px;color:var(--muted)}.shared-life-banner .page-eyebrow{color:var(--muted)}.shared-life-banner img{width:78px;height:92px;object-fit:contain;filter:drop-shadow(0 0 15px var(--fish-mood-light));flex:none}
 #panel-life-agent .life-command-hero{min-height:218px;padding:22px 30px;background:linear-gradient(115deg,var(--fish-mood-deep),var(--fish-action-filled-end));transition:background .35s}
@@ -5075,8 +5089,6 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 @media(max-width:580px){#panel-life-agent .life-ocean-grid>.life-behavior-card,#panel-life-agent .life-ocean-grid>.life-now-emotion{padding:12px}#panel-life-agent .life-ocean-grid #life-behavior-tree{min-width:520px}}
 
 /* dev.151: one role stage for every operational tab. Page-specific introductions are headings, not competing banners. */
-:root[data-fish-mood]{--action:var(--fish-mood-deep);--tint:color-mix(in srgb,var(--fish-mood-a) 37%,var(--panel))}
-:root[data-fish-mood] #management-shell .tabs :is(button[aria-selected="true"],button[data-favorite-tab][aria-current="page"]){background:var(--fish-control-bg);color:var(--fish-control-fg);border-color:var(--fish-control-bg)}
 #management-shell .shared-life-banner{box-sizing:border-box;min-height:164px;gap:18px;padding:18px 24px;margin:0 0 16px;border-radius:16px;border:1px solid var(--stroke);background:linear-gradient(115deg,color-mix(in srgb,var(--fish-mood-a) 60%,var(--panel)),color-mix(in srgb,var(--fish-mood-b) 65%,var(--panel)));box-shadow:none;align-items:center}
 #management-shell .shared-life-banner .shared-life-copy{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:3px}
 #management-shell .shared-life-banner .page-eyebrow{font-size:12px;font-weight:750;color:var(--action)}
@@ -5093,16 +5105,11 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 #management-shell #panel-life .life-memory-hero-copy{max-width:100%;width:100%;padding:0;display:flex;flex-wrap:wrap;align-items:center;gap:5px 12px}#management-shell #panel-life .life-memory-hero-copy h2{flex:1 1 65%;order:-1}#management-shell #panel-life .life-memory-hero-copy .page-eyebrow{display:none}#management-shell #panel-life .life-memory-hero-copy p{flex:1 1 65%}#management-shell #panel-life .life-memory-hero-copy .status-line{order:0;margin:0}#management-shell #panel-life .life-memory-hero-copy button{margin:0}
 #management-shell #panel-plans .life-plan-hub-top,#management-shell #panel-social .friend-directory-banner{background:var(--panel);border-color:var(--stroke);box-shadow:none}#management-shell #panel-plans .life-plan-hub{background:var(--panel)}
 #management-shell #panel-plans .life-plan-hub-top h3{font-size:20px}#management-shell #panel-plans .life-plan-hub-top{padding:14px 16px}
-:root[data-fish-mood] #management-shell section[id^="panel-"] button.primary:not(.danger){background:var(--fish-control-bg);border-color:var(--fish-control-bg);color:var(--fish-control-fg)}
 /* Keep the verified foreground/background pair during hover; signal interaction at the edge. */
-:root[data-fish-mood] #management-shell section[id^="panel-"] button.primary:not(.danger):not(:disabled):hover{filter:none;box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--fish-control-fg) 32%,transparent)}
-@media(prefers-color-scheme:dark){:root[data-fish-mood]{--action:var(--fish-mood-light)}}
 @media(max-width:700px){#management-shell .shared-life-banner{min-height:142px;padding:12px 14px;gap:8px}#management-shell .shared-life-banner img{width:68px;height:96px}#management-shell .shared-life-banner h2{font-size:18px}#management-shell .shared-life-banner p{font-size:12px}#management-shell section[id^="panel-"] :is(.feature-intro,.life-hero,.social-hero,.backup-hero,.openpet-hero,.fs-hero,.ps-hero) :is(h2,h3){font-size:18px}}
 #shared-life-banner :is(#life-now-title,#life-now-detail).is-arriving{animation:life-entry-arrive .55s ease both}
 #management-shell #panel-personality .personality-page-heading{background:none;border:0;border-bottom:1px solid var(--stroke);box-shadow:none;border-radius:0;padding:9px 2px 13px;margin:0 0 12px;color:var(--ink)}
 #management-shell #panel-personality .personality-page-heading::before,#management-shell #panel-personality .personality-page-heading::after{display:none}
-:root[data-fish-mood] #management-shell section[id^="panel-"] :is(button.life-sky,button.life-indigo,button.life-green,button.life-purple):not(.danger):not(.backup-danger-action),:root[data-fish-mood] #management-shell #panel-life .memory-filter-pills button[aria-pressed="true"]{background:var(--fish-control-bg);border-color:var(--fish-control-bg);color:var(--fish-control-fg);box-shadow:none}
-:root[data-fish-mood] #management-shell section[id^="panel-"] button:focus-visible{outline:2px solid var(--fish-mood-accent);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){#shared-life-banner *{animation:none!important;transition:none!important}}
 </style>
 
@@ -5357,13 +5364,10 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 #panel-life-agent #life-panorama #emotion-current .emotion-valence-label{justify-self:center;text-align:center;font-size:12px;font-weight:650;color:color-mix(in srgb,var(--valence-color) 65%,var(--text));overflow-wrap:anywhere}
 
 #panel-life-agent #life-panorama #emotion-current .emotion-feeling-card{border:1px solid var(--pan-line);padding:9px}
-/* Current feeling accent stays visible on the shared shell, including compact navigation. */
+/* Feeling accent is local to the status label and emotion detail. */
 #management-shell #shared-life-mood{display:inline-block;font-size:11px;line-height:1.5;color:var(--muted)}
 #management-shell #shared-life-mood[hidden]{display:none}
 :root[data-fish-mood] #management-shell #shared-life-mood{color:var(--action);font-weight:650;border-inline-start:3px solid var(--fish-mood-accent);padding-inline-start:7px}
-:root[data-fish-mood] #management-shell .shared-life-banner{border-inline-start:4px solid var(--fish-mood-accent)}
-:root[data-fish-mood] #management-shell .tabs[data-mobile-nav="true"] .management-nav-heading{border-block-start:3px solid var(--fish-mood-accent);background:var(--tint)}
-:root[data-fish-mood] #management-shell .top{border-block-end:2px solid var(--fish-mood-accent)}
 
 /* Plans share one category control and one skills across both projections. */
 #panel-plans .plans-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:12px 0 16px}
@@ -5569,7 +5573,7 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
   #skill-learning-content .studio-hero h3{font-size:22px}
 }
 @media(min-width:1160px){
-  #management-shell:not([data-setup-wizard=true]) .tabs[data-pinned=false][data-compact=false]:not([data-favorite-edit=true])>.tab-cluster:not(.tab-primary){
+  html:not([data-placement]) #management-shell:not([data-setup-wizard=true]) .tabs[data-pinned=false][data-compact=false]:not([data-favorite-edit=true])>.tab-cluster:not(.tab-primary){
     display:grid;grid-template-columns:124px 1fr 1fr 1fr 1fr 1fr 1.25fr 1.6fr;align-items:center;gap:4px
   }
   #management-shell .tabs[data-pinned=false][data-compact=false]>.tab-cluster:not(.tab-primary)>button{white-space:normal;min-width:0;text-align:left;padding-inline:10px;line-height:1.45}
@@ -5659,5 +5663,166 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
  #skill-learning-content .studio-content :is(.studio-source,.studio-guidance,.studio-next,.studio-notebook){padding:14px}
  #skill-learning-content .studio-file>input[type=file]{flex-basis:100%}
  #skill-learning-content .studio-metrics strong{font-size:19px}
+}
+</style>
+<style>
+/* Management centre. Themes own the workspace, mood belongs to the fish. */
+:root[data-theme=journal]{
+ color-scheme:light;--page:#f5f4ee;--panel:#fffefa;--ink:#20364a;--muted:#566878;--stroke:#d5dbd9;
+ --action:#265783;--tint:#e5eef7;--rail:#ebece5;--cover:#dfedf8;--mark:#c06546;--corner:8px;
+ --rule:#aec6db;--fill:#315f8d;--on-fill:white;--gutter:clamp(20px,3.1vw,48px)
+}
+:root[data-theme=club]{
+ color-scheme:light;--page:#faf8ff;--panel:#fff;--ink:#302744;--muted:#695d79;--stroke:#ded8e9;
+ --action:#6a4189;--tint:#f2eafc;--rail:#f2edfa;--cover:#f3eaff;--mark:#c4507d;--corner:17px;
+ --rule:#cebade;--fill:#70488d;--on-fill:white;--gutter:clamp(18px,2.8vw,40px)
+}
+:root[data-theme=night]{
+ color-scheme:dark;--page:#101722;--panel:#1a2533;--ink:#e3ecf6;--muted:#aabdd1;--stroke:#344658;
+ --action:#95d5f5;--tint:#23394d;--rail:#141f2c;--cover:#203348;--mark:#ffba91;--corner:5px;
+ --rule:#476581;--fill:#97cfee;--on-fill:#0c293e;--gutter:clamp(18px,2.5vw,36px)
+}
+:root[data-theme=system]{
+ --rail:var(--panel);--cover:var(--tint);--mark:var(--action);--rule:var(--stroke);
+ --corner:12px;--fill:var(--ui-accent);--on-fill:var(--ui-accent-ink);--gutter:24px
+}
+:root[data-theme]:not([data-theme=system]){
+ --ui-surface:color-mix(in srgb,var(--page) 60%,var(--panel));--ui-accent:var(--fill);--ui-accent-ink:var(--on-fill);
+ --ui-selected:var(--tint);--ui-elevation:none;--ui-radius:var(--corner);
+ --life-ui-ink:var(--ink);--life-ui-ocean:var(--action);--life-ui-line:var(--stroke);--life-ui-soft:var(--tint);--life-ui-shadow:none
+}
+html[data-theme] body{background:var(--page);color:var(--ink);font-family:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",system-ui,sans-serif;line-height:1.6}
+html[data-theme] #management-shell{--desk-shadow:none;--desk-mist:var(--tint);max-width:1536px;min-width:0}
+html[data-theme] #management-shell .top{background:none;border:0;border-radius:0;box-shadow:none;padding:14px 0}
+html[data-theme] #management-shell #workspace-title{font-size:clamp(19px,2vw,25px);font-weight:750;letter-spacing:.025em}
+html[data-theme] #workspace-description{font-size:13px;margin-block:4px 0;color:var(--muted)}
+#desk-appearance,#desk-appearance [role=group]{display:flex;align-items:center;flex-wrap:wrap;gap:4px;min-width:0}
+#desk-appearance{justify-content:space-between;padding:0 0 10px;border-bottom:1px solid var(--stroke);gap:6px 14px;color:var(--muted);font-size:12px}
+#desk-appearance span{margin-inline-end:6px}
+#desk-appearance button[data-look]{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:5px 10px;border-radius:var(--corner);font-size:13px;color:var(--muted);background:transparent;border:1px solid transparent;box-shadow:none;transform:none}
+#desk-appearance button[data-look]:hover{background:var(--tint);color:var(--action)}
+#desk-appearance button[data-look][aria-pressed=true]{color:var(--action);font-weight:700;border-color:var(--rule);background:var(--panel)}
+#desk-appearance [data-look=theme]::before{content:"";width:12px;height:12px;border-radius:50%;box-shadow:0 0 0 1px var(--stroke);background:linear-gradient(130deg,var(--swatch-a,#fff) 50%,var(--swatch-b,#273649) 50%)}
+#desk-appearance [value=journal]{--swatch-a:#93bee3;--swatch-b:#315f8d}
+#desk-appearance [value=club]{--swatch-a:#ffc1d3;--swatch-b:#9262b9}
+#desk-appearance [value=night]{--swatch-a:#ffc497;--swatch-b:#223455}
+#desk-appearance small:empty,.desk-adapt,.desk-brand,.desk-sections{display:none}
+#desk-appearance small:not(:empty){flex-basis:100%;font-size:12px}
+html[data-theme] #management-shell nav.tabs{border:1px solid var(--stroke);border-radius:var(--corner);background:var(--rail);box-shadow:none}
+html[data-theme] #management-shell nav.tabs button:not(.favorite-remove){border-radius:var(--corner);color:var(--ink);background:transparent;box-shadow:none;border-color:transparent;transform:none}
+html[data-theme] #management-shell nav.tabs button:not(.favorite-remove):hover{background:var(--panel);color:var(--action)}
+html[data-theme] #management-shell nav.tabs button:is([aria-selected=true],[aria-current=page],[aria-pressed=true]){
+ color:var(--action);background:var(--panel);border-color:var(--rule);font-weight:750
+}
+html[data-theme] #management-shell nav.tabs button:focus-visible{outline-offset:-3px}
+html[data-theme] #management-shell nav.tabs [hidden]{display:none!important}
+html[data-theme] #management-shell #runtime-controls{border:0;padding:0;gap:7px}
+html[data-theme] #management-shell #runtime-controls button{border-radius:var(--corner);font-size:13px;box-shadow:none}
+html[data-theme] #management-shell #life-system-health{border-radius:var(--corner);box-shadow:none}
+html[data-theme] #management-shell #life-system-health[data-level=ok]{background:var(--panel);padding:8px 12px;margin:6px 0 14px;border:1px solid var(--stroke)}
+#desk-appearance-toggle{display:none}
+#management-shell #life-system-health .health-channel-chip{padding:3px 8px}
+#management-shell #life-system-health .health-channel-chip[data-state=ok]{color:color-mix(in srgb,var(--ink) 60%,#27a977)}
+#management-shell #life-system-health .health-strip-heading button{padding:4px 10px;min-height:30px}
+#management-shell #life-system-health .health-retry:empty{display:none}
+@media(min-width:960px){
+ #management-shell #life-system-health[data-level=ok]:not([hidden]){display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap}
+ #management-shell #life-system-health[data-level=ok] .health-strip-heading{display:contents}
+ #management-shell #life-system-health[data-level=ok] .health-channel-list{margin:0}
+ #management-shell #life-system-health[data-level=ok] #life-health-detail{margin:0;flex:1 1 200px}
+ #management-shell #life-system-health[data-level=ok] .health-strip-heading button{order:2;margin:0}
+}
+html[data-theme] #management-shell .shared-life-banner{
+ border:1px solid var(--rule);border-radius:var(--corner);background:var(--cover);color:var(--ink);isolation:isolate;
+ box-shadow:none;overflow:hidden;position:relative
+}
+html[data-theme] #management-shell .shared-life-banner :is(h2,p,small){color:var(--ink)}
+html[data-theme] #management-shell .shared-life-banner img{filter:none;z-index:1}
+html[data-theme] #management-shell .shared-life-banner .page-eyebrow{letter-spacing:.08em;color:var(--action)}
+html[data-theme] #management-shell #shared-life-mood:not([hidden]){font-size:12px;background:color-mix(in srgb,var(--fish-mood-a) 54%,var(--panel));padding:4px 9px;border-radius:4px}
+html[data-theme] #management-shell section[id^=panel-] :is(.card,.settings-section,.life-plan-item,.life-plan-overview-card,.quota-tile,.record,.life-behavior-card,.life-now-emotion,.book-plate,.model-card,.model-route-card,.studio-rail,.studio-detail,.studio-release,.studio-next,.studio-notebook,.studio-settings){
+ border-radius:var(--corner);box-shadow:none;min-width:0
+}
+html[data-theme] #management-shell :is(input:not([type=checkbox]):not([type=radio]),select,textarea,button:not(.danger):not(.backup-danger-action)){border-radius:var(--corner)}
+html[data-theme] #management-shell section[id^=panel-] :is(button.primary,button.studio-main):not(.danger):not(.backup-danger-action){
+ background:var(--fill);color:var(--on-fill);border-color:var(--fill);box-shadow:none
+}
+html[data-theme] #management-shell :is(button.primary,button.studio-main):not(:disabled):hover{outline:2px solid var(--action);outline-offset:2px}
+html[data-theme] #management-shell #life-panorama{--pan-accent:var(--action);--pan-soft:var(--tint);--pan-line:var(--stroke);--pan-chart:var(--panel);border-radius:var(--corner)}
+html[data-theme] #management-shell #panel-meme .book-head,
+html[data-theme] #management-shell #skill-learning-content .studio-hero{
+ background:var(--panel);color:var(--ink);border:1px solid var(--stroke);border-radius:var(--corner);box-shadow:none
+}
+html[data-theme] #skill-learning-content .studio-hero .studio-caption{color:var(--action)}
+html[data-theme] #skill-learning-content .studio-hero :is(.studio-art){background:var(--tint);box-shadow:none;border-color:var(--rule)}
+html[data-theme] #skill-learning-content .studio-hero::before,html[data-theme] #skill-learning-content .studio-hero::after{display:none}
+html[data-theme] #skill-learning-content .studio-tabs button[aria-pressed=true]{background:var(--tint);color:var(--action);border-color:var(--rule)}
+html[data-theme] #skill-learning-content .studio-detail .studio-next{background:var(--tint);border-left:3px solid var(--mark)}
+html[data-theme=journal] #management-shell .shared-life-banner{border-left:5px solid var(--action);background:repeating-linear-gradient(transparent 0 29px,#3974ae0d 29px 30px),var(--cover)}
+html[data-theme=journal] #management-shell :is(#life-now-title,.book-head h2,.studio-hero h3){font-family:"Songti SC","Noto Serif CJK SC",serif;font-weight:700}
+html[data-theme=journal] #skill-learning-content .studio-notebook>.studio-row{border-bottom-style:dashed}
+html[data-theme=club] #management-shell .shared-life-banner{background:radial-gradient(circle at 90% 15%,#fff9 0 3px,transparent 4px) 0 0/30px 30px,var(--cover);box-shadow:4px 4px 0 #e8def4}
+html[data-theme=club] #management-shell #workspace-title{color:#674085;letter-spacing:.045em}
+html[data-theme=club] #management-shell #skill-learning-content .studio-hero{border-top:4px solid #c2a5df}
+html[data-theme=journal] #management-shell #skill-learning-content .studio-hero{border-left:4px solid var(--mark)}
+html[data-theme] #management-shell #skill-learning-content .studio-hero{padding:17px 22px}
+html[data-theme] #management-shell #skill-learning-content .studio-hero h3{font-size:24px}
+html[data-theme] #management-shell #skill-learning-content .studio-hero>p{margin-bottom:10px}
+html[data-theme] #management-shell #skill-learning-content .studio-art{max-height:120px;right:6%}
+html[data-theme=night] #management-shell .shared-life-banner{border-left:3px solid var(--mark);background:linear-gradient(105deg,#19293a,#233b55)}
+html[data-theme=night] #management-shell #life-now-time,html[data-theme=night] #management-shell .page-eyebrow{color:var(--mark);font-variant-numeric:tabular-nums}
+html[data-theme=night] #management-shell :is(.record,pre,code,time){font-variant-numeric:tabular-nums}
+@media(min-width:1040px){
+ html[data-theme] #management-shell{padding:16px var(--gutter) 100px}
+ html[data-theme] #management-shell .shared-life-banner{padding:18px 26px;min-height:172px;margin-bottom:20px}
+ html[data-theme] #management-shell .shared-life-banner img{width:152px;height:158px;align-self:flex-end;margin:-10px 5px -18px 0}
+ html[data-theme] #management-shell .shared-life-banner h2{font-size:clamp(22px,2vw,30px);line-height:1.4}
+ html[data-theme=journal] #management-shell:not(:has(:is(#panel-meme,#panel-stickers,#panel-skills,#panel-plans):not([hidden]))) .shared-life-banner::after{content:"";position:absolute;inset:9px 10px 9px auto;width:184px;border:1px dashed var(--rule);z-index:-1;pointer-events:none}
+ html[data-theme=night] #management-shell .shared-life-banner{padding-block:12px;min-height:132px}
+ html[data-theme=night] #management-shell .shared-life-banner img{height:120px;margin-block:-5px -12px}
+ html[data-placement=left]{--desk-side:clamp(210px,16vw,244px)}
+ html[data-placement=left] #management-shell:not([data-setup-wizard=true]){margin-left:max(var(--desk-side),calc(50% - 768px + var(--desk-side)/2));width:calc(100% - var(--desk-side))}
+ html[data-placement=left] #management-shell:not([data-setup-wizard=true]) nav.tabs{
+  position:fixed;inset:0 auto 0 0;width:var(--desk-side);max-height:none;overflow:auto;overscroll-behavior:contain;
+  margin:0;padding:18px 13px 32px;border:0;border-right:1px solid var(--stroke);border-radius:0;
+  display:flex;flex-flow:column nowrap;align-items:stretch;gap:12px;scrollbar-width:thin
+ }
+ html[data-placement=left] #management-shell:not([data-setup-wizard=true]) .desk-brand{display:flex;gap:12px;align-items:center;padding:0 6px 15px;border-bottom:1px solid var(--stroke);font-size:21px;font-weight:800}
+ .desk-brand img{width:45px;height:48px;object-fit:cover;object-position:50% 10%;background:var(--cover);border-radius:var(--corner);border:1px solid var(--rule)}
+ .desk-brand small{display:block;font-size:10px;font-weight:600;letter-spacing:.14em;color:var(--muted)}
+ html[data-placement=left] #management-shell:not([data-setup-wizard=true]) nav.tabs>.tab-cluster:not([hidden]){
+  display:flex;flex-flow:column nowrap;flex:0 0 auto;position:static;align-items:stretch;width:100%!important;min-width:0;
+  padding:0;gap:1px;background:none;border:0;min-width:0
+ }
+ html[data-placement=left] #management-shell nav.tabs .tab-cluster-label{width:auto!important;flex-basis:auto!important;letter-spacing:.07em;margin:4px 0;padding-inline:9px;font-size:12px}
+ html[data-placement=left] #management-shell nav.tabs .tab-cluster button:not(.favorite-remove){flex:0 1 auto;display:flex;align-items:center;justify-content:flex-start;width:100%;min-height:34px;padding:6px 10px;text-align:left;font-size:13px;white-space:normal;line-height:1.5;margin:0}
+ html[data-placement=left] #management-shell nav.tabs .tab-cluster button:is([aria-selected=true],[aria-current=page]){border-left:3px solid var(--action)}
+ html[data-placement=left] #management-shell nav.tabs #management-nav-favorites{display:grid;gap:2px;min-width:0}
+ html[data-placement=left] #management-shell nav.tabs .favorite-shortcut{width:100%}
+ html[data-placement=top] #management-shell:not([data-setup-wizard=true]) nav.tabs:not([data-favorite-edit=true]){
+  display:flex;flex-flow:column nowrap;align-items:stretch;gap:6px;padding:9px 12px;max-height:40vh;overflow:auto
+ }
+ html[data-placement=top] #management-shell:not([data-setup-wizard=true]) nav.tabs:not([data-favorite-edit=true]) .desk-sections{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--stroke);padding-bottom:6px}
+ html[data-placement=top] #management-shell nav.tabs .desk-sections button{font-size:14px;font-weight:650;padding:7px 15px}
+ html[data-placement=top] #management-shell:not([data-setup-wizard=true]) nav.tabs:not([data-favorite-edit=true])>.tab-cluster[data-section-open=false]{display:none}
+ html[data-placement=top] #management-shell:not([data-setup-wizard=true]) nav.tabs:not([data-favorite-edit=true])>.tab-cluster[data-section-open=true]:not([hidden]){display:flex;position:static;flex-flow:row wrap;align-items:center;gap:6px;padding:0;border:0;background:none}
+ html[data-placement=top] #management-shell nav.tabs:not([data-favorite-edit=true]) .tab-cluster-label{display:none}
+ html[data-placement=top] #management-shell nav.tabs .tab-cluster button:not(.favorite-remove){width:auto;min-height:32px;padding:5px 11px;font-size:13px}
+ html[data-placement=top] #management-shell nav.tabs [data-section-open=true] button[aria-selected=true]{background:var(--tint);border-color:var(--rule)}
+ html[data-theme] #management-shell nav.tabs .tab-primary::before{display:none}
+}
+@media(max-width:1039px){
+ #desk-appearance .desk-adapt{display:block}
+ #desk-appearance button[data-look]{font-size:12px;padding:6px;min-height:38px}
+ #desk-appearance{gap:4px}
+ #desk-appearance [role=group]{gap:2px}
+ html[data-theme] #management-shell .shared-life-banner img{max-width:23%}
+}
+@media(max-width:700px){
+ #desk-appearance-toggle{display:block;min-height:36px;padding:6px 12px;font-size:12px;color:var(--action);margin-left:auto}
+ #desk-appearance-toggle[aria-expanded=false]+#desk-appearance{display:none}
+ #desk-appearance [role=group]{width:100%}
+ #desk-appearance button[data-look=theme]{flex:1 1 44%}
+ #desk-appearance [role=group]:last-of-type{justify-content:center}
 }
 </style>
