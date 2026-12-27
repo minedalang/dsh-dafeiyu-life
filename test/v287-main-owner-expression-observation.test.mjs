@@ -597,7 +597,7 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
   writeFileSync(join(duty,'main-session-memory.json'),JSON.stringify({version:1,ownerChatAttempts:[
    {channel:'main',status:'queued',notificationId:'PRIVATE ID',observationScope:'PRIVATE SCOPE',expression:{status:'text-observed'}},
    {channel:'main',status:'queued',notificationId:'PRIVATE ID',observationScope:'PRIVATE SCOPE'},
-   {channel:'main',status:'queued'},{channel:'owner-dm',status:'confirmed'}],shortPauseAttempts:[{status:'unknown',notificationId:'PRIVATE ID',observationScope:'PRIVATE SCOPE',expression:{status:'no-text-observed'}}]}))
+   {channel:'main',status:'queued',drawingPrepared:true},{channel:'owner-dm',status:'confirmed'}],shortPauseAttempts:[{status:'unknown',notificationId:'PRIVATE ID',observationScope:'PRIVATE SCOPE',expression:{status:'no-text-observed'}}]}))
   const bat=readFileSync(new URL('../tools/导出B站日志.bat',import.meta.url),'utf8').replace(/\r\n/g,'\n')
   const start=bat.indexOf("  $pythonBody = @'\n")+"  $pythonBody = @'\n".length,end=bat.indexOf("\n'@\n  [System.IO.File]::WriteAllText($helper",start)
   assert.ok(start>0&&end>start)
@@ -623,6 +623,10 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
    assert.equal(summary.skillLearningHeadCoverage.pendingProjectCleanup,0)
    assert.equal(summary.skillLearningHeadCoverage.awaitingDecision,1)
    assert.equal(summary.skillLearningHeadCoverage.practiced,0)
+   assert.equal(summary.skillLearningHeadCoverage.withDrawing,0)
+   assert.equal(summary.skillLearningHeadCoverage.withPictureObservation,0)
+   assert.equal(summary.drawingClaimCoverage['prepared/queued'],1)
+   assert.ok(summary.drawingClaimCoverage.unclassified>0)
    assert.deepEqual(summary.skillLearningHeadCoverage.latestLookup,{})
    assert.equal(summary.skillLearningHeadCoverage.pendingReview,1)
    assert.doesNotMatch(JSON.stringify(summary),/某角色|蓝色|iVBOR|dddddddddddddddd/)
@@ -823,6 +827,7 @@ for(const mode of ['ok','changed','wrong','unsupported'])test('自主联系画�
    assert.equal(x.messages.length,mode==='ok'?1:0)
    if(mode==='ok'){
      assert.equal(r.queued,true);assert.equal(r.delivered,false);assert.equal(r.attachmentPrepared,true)
+     assert.equal(x.ledger().ownerChatAttempts[0].drawingPrepared,true)
      assert.equal(x.messages[0].content[1].attachment.attachmentId,'art')
      assert.doesNotMatch(JSON.stringify(x.ledger()),/比例练习|attachmentId/)
    }else assert.equal(r.ok,false)

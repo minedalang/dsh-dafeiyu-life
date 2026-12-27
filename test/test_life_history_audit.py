@@ -64,10 +64,17 @@ class LifeHistoryTest(unittest.TestCase):
                     'sourceState':'present','availableRows':2,'observedTraceRefs':3,'matchedTraceRefs':1,
                     'rows':[{'text':'DO NOT PRINT','ref':'PRIVATE_REF'}]}))
                 z.writestr('_diagnostics/life-continuity-diagnostics.json', json.dumps({
-                    'workbenchHeadCoverage':{'listed':4,'readable':3}}))
+                    'workbenchHeadCoverage':{'listed':4,'readable':3,'withDrawing':0},
+                    'drawingClaimCoverage':{'prepared/queued':1,'PRIVATE_REF':4}}))
+                z.writestr('_diagnostics/live-status-snapshot.json',json.dumps(
+                    {'pluginVersion':'2.8.8-dev.2','isLive':False,'secret':'PRIVATE_REF'}))
             result=audit([path])['snapshots'][0]
             self.assertEqual(result['instantThoughtTextCoverage'],{'sourceState':'present','availableRows':2,'observedTraceRefs':3,'matchedTraceRefs':1})
-            self.assertEqual(result['projectCoverage'],{'listed':4,'readable':3})
+            self.assertEqual(result['projectCoverage'],{'listed':4,'readable':3,'withDrawing':0})
+            self.assertEqual(result['drawingClaimCoverage'],{'prepared/queued':1})
+            self.assertEqual(result['runtimeVersion'],'2.8.8-dev.2')
+            self.assertFalse(result['runtimeIsLive'])
+            self.assertNotIn('withPictureObservation',result['projectCoverage'])
             self.assertNotRegex(json.dumps(result),'DO NOT PRINT|PRIVATE_REF')
 
     def test_focus_counts_do_not_double_count_overlapping_snapshots_or_echo_fields(self):

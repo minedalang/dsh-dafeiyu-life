@@ -1298,3 +1298,27 @@ test('旧资料默认授权迁移不破坏校验，保留明确关闭的参考�
  const ui=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
  assert.doesNotMatch(ui,/setting\('ownerShowcase'/)
 })
+
+test('补图后旧观察随当前图片序号移动，视觉能力异步撤回时不保存迟到观察',async t=>{
+ let allowed=true,interrupted=false
+ const x=setup(t,{canInspectOwner:()=>allowed,vision:async input=>{
+   assert.ok(input.live())
+   if(interrupted){allowed=false;assert.equal(input.live(),false)}
+   return {features:'原参考轮廓',doubt:'未核另一侧'}
+ }}),main=session(t,x,recorded)
+ x.enable();main.insert('练习参考','user',[picture]);await main.remember({...learning,...reference})
+ assert.ok((await x.save({decision:{choice:'accept',why:'试画轮廓'}})).ok)
+ assert.ok((await x.save({inspectReference:1})).ok)
+ assert.match(x.offer().prompt,/"localObservation":\{"position":1,"features":"原参考轮廓"/)
+ assert.ok(x.manage({op:'ownerImage',id:x.row().id,data:expressionJpeg.toString('base64')}).ok)
+ assert.match(x.offer().prompt,/"localObservation":\{"position":2,"features":"原参考轮廓"/)
+ const prior=x.row().number
+ interrupted=true
+ assert.equal((await x.save({inspectReference:1})).ok,false)
+ assert.equal(x.row().number,prior)
+ assert.doesNotMatch(x.offer().prompt,/"localObservation":/)
+ allowed=true
+ assert.match(x.offer().prompt,/"localObservation":\{"position":2/)
+ assert.ok(x.manage({op:'removeOwnerImage',id:x.row().id,position:2}).ok)
+ assert.doesNotMatch(x.offer().prompt,/"localObservation":/)
+})

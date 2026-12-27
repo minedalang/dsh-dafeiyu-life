@@ -126,3 +126,49 @@ test('DSHM linked venv rejects unisolated prefix before pip and restores existin
  assert.equal(result.ok,false);assert.equal(args.length,1);assert.ok(args[0].includes('--symlinks'))
  assert.equal(readFileSync(py,'utf8'),'OLD')
 })
+
+test('DSHM wrapper restores only its py-site during isolated import checks',()=>{
+ const env={DSHM_SANDBOX_HOME:'/sandbox',PYTHONPATH:'/unrelated',PATH:'/system/bin'}
+ const run=(cmd,args)=>{
+   assert.equal(args[0],'-I')
+   assert.equal(args.at(-1),'/sandbox/py-site')
+   assert.doesNotMatch(args.join(' '),/unrelated/)
+   return {status:0,stdout:'DSHM_IMPORT_OK'}
+ }
+ assert.ok(probeDshmModules('/sandbox/bin/python3',{cwd:'/base',env,run}).ok)
+ assert.ok(probeDshmModules('/other/bin/python3',{cwd:'/base',env,run:(cmd,args)=>{
+   assert.notEqual(args.at(-1),'/sandbox/py-site');return {status:0,stdout:'DSHM_IMPORT_OK'}
+ }}).ok)
+})
+
+test('old Python still starts but an upgraded DSHM wrapper has the complete dependencies',async()=>{
+ const old='/old/bin/python3',wrapper='/sandbox/bin/python3',env={DSHM_SANDBOX_HOME:'/sandbox'}
+ const prepared=await prepareDshmMainPython({configured:old,cwd:'/base',env,venvRoot:'/base/.venv',
+   probe:p=>({ok:true,version:[3,12]}),inspect:p=>({ok:p===wrapper,reason:'dshm-import-failed'}),
+   exists:p=>p===wrapper,spawn:()=>assert.fail('must reuse host'),stage(){},log(){}})
+ assert.equal(prepared.path,wrapper);assert.equal(prepared.source,'host')
+})
+
+test('DSHM importable command bridge must complete MCP directory exchange and close',async()=>{
+ const {verifyDshmTransport}=await import('../lib/dshm-runtime.mjs')
+ for(const mode of ['verified','tools-missing','stdio-failed']){
+   let closed=0
+   const result=await verifyDshmTransport({python:'/sandbox/bin/python3',cwd:'/base',env:{},script:'/base/mcp_server.py',
+     makeClient:opts=>{
+       assert.equal(opts.env.BILI_MCP_TOOLS,'bili_check_credential,bili_search,bili_video_info')
+       return {listToolNames:async()=>{
+         if(mode==='stdio-failed')throw Error('no pipes')
+         return mode==='tools-missing'?['bili_search']:opts.env.BILI_MCP_TOOLS.split(',')
+       },stopAndWait:async()=>closed++}
+     }})
+   assert.equal(result,mode);assert.equal(closed,1)
+ }
+})
+
+test('a one-shot host process closing stdin cannot crash the plugin or leave an installed receipt',async()=>{
+ const {McpClient}=await import('../lib/mcp.mjs')
+ const client=new McpClient({command:process.execPath,args:['-e','process.exit(90)']})
+ try{await assert.rejects(()=>client.listToolNames(),error=>['worker-closed','send-failed'].includes(error.transportCode))}
+ finally{await client.stopAndWait()}
+ assert.equal(client.running,false)
+})

@@ -209,6 +209,7 @@ async function runColdInstall({uv='uv',explicit='',base='',old=false,failProbe='
   if(sandbox.dshm){
     const {prepareDshmMainPython}=await import('../lib/dshm-runtime.mjs')
     Object.assign(sandbox,{
+      mcp:null,dshmTransport:"unchecked",lastDshmTransport:"unchecked",dshmTransportPath:"",assertSecureMcp:()=>true,verifyDshmTransport:async()=>{calls.push(['mcp-stdio']);return 'verified'},
       mkdirSync(){},managedVenvPython:()=>py,resolveUv:()=>assert.fail('desktop uv should not be used'),
       uvEnv:opts=>({...opts,PATH:base?base.slice(0,base.lastIndexOf('/')):''}),
       prepareDshmMainPython:opts=>prepareDshmMainPython({...opts,exists:f=>files.has(f),rename,
@@ -294,7 +295,7 @@ test('shared uv resolution coalesces overlapping installer requests and rechecks
  const {runInNewContext}=await import('node:vm')
  const source=read('index.js'),start=source.indexOf('  /** 找 uv：'),end=source.indexOf('  /** 跟 spawnLogged',start)
  let fetches=0,exists=false,healthy=true,release,system=false;const logs=[]
- const resolveUv=runInNewContext(source.slice(start,end)+'\nresolveUv',{join:(...p)=>p.join('/'),stateDir:'/fixture',process:{platform:'linux'},haveUv:async()=>system,existsSync:()=>exists,probeCmd:async()=>healthy,appendInstall:v=>logs.push(v),ensureUv:()=>{fetches++;return new Promise(r=>{release=()=>{exists=true;r('/fixture/bin/uv')}})}})
+ const resolveUv=runInNewContext(source.slice(start,end)+'\nresolveUv',{dshm:false,join:(...p)=>p.join('/'),stateDir:'/fixture',process:{platform:'linux'},haveUv:async()=>system,existsSync:()=>exists,probeCmd:async()=>healthy,appendInstall:v=>logs.push(v),ensureUv:()=>{fetches++;return new Promise(r=>{release=()=>{exists=true;r('/fixture/bin/uv')}})}})
  const one=resolveUv(),two=resolveUv();await new Promise(r=>setImmediate(r));assert.equal(fetches,1);release();assert.equal(await one,'/fixture/bin/uv');assert.equal(await two,'/fixture/bin/uv')
  healthy=false;assert.equal(await resolveUv(),null);assert.equal(fetches,1);assert.ok(logs.some(x=>x.includes('无法运行')))
  healthy=true;assert.equal(await resolveUv(),'/fixture/bin/uv');system=true;assert.equal(await resolveUv(),'uv')

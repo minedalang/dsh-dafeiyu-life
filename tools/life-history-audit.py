@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from itertools import groupby
 import json
+import re
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -117,6 +118,9 @@ def audit(paths):
                             runs[r['at'], r.get('domain')] = r
                         sample['reflectionRetryPaused'] = sum(
                             r.get('status') == 'pending' and r.get('retryPaused') is True for r in d['candidates'])
+                        paused=[r for r in d['candidates'] if r.get('status')=='pending' and r.get('retryPaused') is True]
+                        sample['reflectionPausedByDispatch']=sum(r.get('lastError')=='大肥鱼已暂停，不生成互动回复' for r in paused)
+                        sample['reflectionPausedOther']=len(paused)-sample['reflectionPausedByDispatch']
                         sample['candidates'] = counts(d['candidates'], 'status', ['reviewed','reflected','pending'])
                     elif category == 'local-workbench' and name.endswith('/index.json'):
                         sample['skillLearningHeads'] += len(json.loads(z.read(name)).get('study', {}).get('projects', []))
@@ -130,6 +134,12 @@ def audit(paths):
                                 ('availableRows','observedTraceRefs','matchedTraceRefs') if type(d.get(k)) is int}
                             if d.get('sourceState') in ('present','missing','unsafe-or-unreadable','python-helper-unavailable'):
                                 sample['instantThoughtTextCoverage']['sourceState'] = d['sourceState']
+                    elif name == '_diagnostics/live-status-snapshot.json':
+                        d=json.loads(z.read(name))
+                        if isinstance(d,dict):
+                            v=d.get('pluginVersion')
+                            if isinstance(v,str) and len(v)<=76 and re.fullmatch(r'\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?',v):sample['runtimeVersion']=v
+                            if isinstance(d.get('isLive'),bool):sample['runtimeIsLive']=d['isLive']
                     elif name == '_diagnostics/life-continuity-diagnostics.json':
                         d = json.loads(z.read(name))
                         for field in ('traceFiles', 'retainedThoughtRows'):
@@ -145,7 +155,13 @@ def audit(paths):
                             sample['projectCoverage'] = {k:work[k] for k in
                                 ('listed','readable','unreadable','unreadableScopes','sessionSuggestions',
                                  'pendingReview','textReferences','storedOwnerImages',
-                                 'missingOwnerImages','accepted','deferred','declined') if type(work.get(k)) is int}
+                                 'missingOwnerImages','accepted','deferred','declined','awaitingDecision','adjusted',
+                                 'practiced','withWork','withDrawing','withPictureObservation','pendingImageRequests','transferred','withMethod','withReview') if type(work.get(k)) is int}
+                        recorded={'studyEvidence':('privateEvidenceOccurrences',('study-window/invitation-expanded','study-window/offered','study-window/unavailable','local-practice/no-draft','local-practice/saved','local-practice/not-saved','local-practice/interrupted')),
+                                  'drawingClaimCoverage':('drawingClaimCoverage',('prepared/reserved','prepared/queued','prepared/confirmed','prepared/unknown','prepared/blocked','prepared/partial','prepared/skipped','prepared/unknown-status','no-drawing','unclassified'))}
+                        for key,(field,allowed) in recorded.items():
+                            source=d.get(field)
+                            if isinstance(source,dict):sample[key]={k:source[k] for k in allowed if type(source.get(k)) is int}
                     elif name == 'main-session-memory.json':
                         d = json.loads(z.read(name))
                         sample['history'] = len(d['history'])

@@ -1781,7 +1781,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code practiceLocal | lib/study-image-crop.mjs | export async function cropStudyInput
   localPlannerLane286 --> practiceLocal
 %% @code practiceLocal | index.js | const localSkillLearning=createLifeSkillLearning
-  platformPracticeNow["同账号自选独处 · 专心学习与认识修订分开 · 只读认知按域核验"]
+  platformPracticeNow["同账号自选独处 · 学习与认识修订分开 · 原图序号随当前哈希，视觉回读复核"]
   platformPracticeNow --> practiceLocal
 %% @code platformPracticeNow | index.js | const platformSkillLearningScope=
 %% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=getPlatformPractice(
@@ -1798,11 +1798,11 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   practiceLocal --> catalogPages20
 %% @code catalogPages20 | lib/management-console.js | const searchCognitionText=async
 
-  ownerStudyProgress["原主会话联动与草图 · 自选现稿，无单独展示开关"]
+  ownerStudyProgress["原主会话联动与草图 · 自选现稿；仅记画稿准备，未知不重投"]
   practiceLocal --> ownerStudyProgress
 %% @code ownerStudyProgress | lib/life-skill-learning.mjs | function ownerProgress(scope,current)
 
-  hostBiliRuntime4["DSHM 原生 Python / 隔离链接环境 · SDK、MCP、SQLite、TLS 与 QR 实测"]
+  hostBiliRuntime4["DSHM Python / 链接环境 · 模块与 SQLite/TLS/QR + MCP 双向工具目录校验"]
   hostBiliRuntime4 --> childMode24
   hostBiliRuntime4 --> hostNativeModel4["原生 llama-server 可选 · B站接入独立核验"]
 %% @code hostBiliRuntime4 | lib/dshm-runtime.mjs | export async function prepareDshmMainPython
@@ -3135,7 +3135,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code practiceOffer | lib/long-term-memory.mjs | dafeiyu_study_suggest
   localOwnerDecision286 --> practiceOffer
 %% @code practiceOffer | lib/autonomous-planner.mjs | practice=getLocalPractice(
-  platformPracticeNow["同账号自选独处 · 专心学习与认识修订分开 · 只读认知按域核验"]
+  platformPracticeNow["同账号自选独处 · 学习与认识修订分开 · 原图序号随当前哈希，视觉回读复核"]
   platformPracticeNow --> practiceOffer
 %% @code platformPracticeNow | index.js | const platformSkillLearningScope=
 %% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=getPlatformPractice(
@@ -4654,7 +4654,7 @@ scopedWatch134 --> outbox
 %% @code practiceLedger | lib/study-recognition.mjs | export function validRecognition
   localOwnerDecisionReceipt286 --> practiceLedger
 %% @code practiceLedger | lib/life-skill-learning.mjs | function commit(current,kind,entry)
-  platformPracticeNow["同账号自选独处 · 专心学习与认识修订分开 · 只读认知按域核验"]
+  platformPracticeNow["同账号自选独处 · 学习与认识修订分开 · 原图序号随当前哈希，视觉回读复核"]
   platformPracticeNow --> practiceLedger
 %% @code platformPracticeNow | index.js | const platformSkillLearningScope=
 %% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=getPlatformPractice(
@@ -6019,7 +6019,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code practiceScope | lib/study-image-crop.py | def crop(raw, loc):
   localOwnerChoiceEpisode286 --> practiceScope
 %% @code practiceScope | lib/life-skill-learning.mjs | export function createLifeSkillLearning
-  platformPracticeNow["同账号自选独处 · 专心学习与认识修订分开 · 只读认知按域核验"]
+  platformPracticeNow["同账号自选独处 · 学习与认识修订分开 · 原图序号随当前哈希，视觉回读复核"]
   platformPracticeNow --> practiceScope
 %% @code platformPracticeNow | index.js | const platformSkillLearningScope=
 %% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=getPlatformPractice(

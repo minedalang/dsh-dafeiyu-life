@@ -1495,6 +1495,7 @@ dump('natural-chat-diagnostics.json',{
 bridge_ledger=read_json(root/'main-session-memory.json',2*1024*1024)
 host_claims=collections.Counter()
 host_expression=collections.Counter()
+drawing_claims=collections.Counter()
 if isinstance(bridge_ledger,dict) and bridge_ledger.get('version')==1:
     for field,lane in (('ownerChatAttempts','owner-contact'),('shortPauseAttempts','short-pause')):
         rows=bridge_ledger.get(field,[])
@@ -1507,6 +1508,9 @@ if isinstance(bridge_ledger,dict) and bridge_ledger.get('version')==1:
             evidence=expression.get('status') if isinstance(expression,dict) else None
             coverage=evidence if evidence in ('text-observed','no-text-observed') else 'notification-bound-no-observation' if item.get('notificationId') and item.get('observationScope') else 'legacy-or-no-bound-notification'
             host_expression[lane+'/'+coverage]+=1
+            if lane=='owner-contact':
+                prepared=item.get('drawingPrepared')
+                drawing_claims[('prepared/'+(status if status in ('reserved','queued','confirmed','unknown','blocked','partial','skipped') else 'unknown-status')) if prepared is True else 'no-drawing' if prepared is False else 'unclassified']+=1
 thought_coverage=collections.Counter()
 thought_count=0
 thought_root=root/'life-opportunities'
@@ -1538,7 +1542,7 @@ def study_coverage():
                   sessionSuggestions=0, pendingReview=0, textReferences=0,
                   storedOwnerImages=0, missingOwnerImages=0, accepted=0, deferred=0, declined=0,
                   pendingImageRequests=0, imageIssues={}, pendingProjectCleanup=0, practiced=0, transferred=0,
-                  awaitingDecision=0, adjusted=0, latestLookup={}, withFrames=0, withRecognition=0, withSightings=0, withReview=0, withMethod=0, withWork=0)
+                  awaitingDecision=0, adjusted=0, latestLookup={}, withFrames=0, withRecognition=0, withSightings=0, withReview=0, withMethod=0, withWork=0, withPictureObservation=0, withDrawing=0)
     image_issues = {'disabled','multiple-images','unsupported-format','oversize','unsupported-or-oversize',
                     'attachment-only','attachment-changed','attachment-service-missing','attachment-unavailable',
                     'attachment-mismatch','missing-data','missing-or-invalid'}
@@ -1622,6 +1626,10 @@ def study_coverage():
             pictures = [row['ownerPicture']] if row.get('ownerPicture') else []
             if pictures and isinstance(row.get('otherPictures'), list):
                 pictures.extend(row['otherPictures'][:7])
+            artifact=row.get('artifact')
+            totals['withDrawing']+=int(isinstance(artifact,dict) and isinstance(artifact.get('lines'),list) and bool(artifact['lines']))
+            note=row.get('pictureNote')
+            observation=False
             for meta in pictures:
                 try:
                     fmt, key = meta['type'], meta['hash']
@@ -1631,8 +1639,11 @@ def study_coverage():
                     if len(checked_body(path,key,600000)) != meta['size']:
                         raise ValueError()
                     totals['storedOwnerImages'] += 1
+                    if isinstance(note,dict) and note.get('hash')==key and all(isinstance(note.get(k),str) and note[k].strip() for k in ('features','doubt')):
+                        observation=True
                 except (OSError, ValueError, TypeError, KeyError):
                     totals['missingOwnerImages'] += 1
+            totals['withPictureObservation']+=int(observation)
     return dict(totals, present=True)
 
 dump('life-continuity-diagnostics.json',{
@@ -1644,9 +1655,9 @@ dump('life-continuity-diagnostics.json',{
     'contextRowCoverage':{kind:dict(counts) for kind,counts in context_row_coverage.items()},
     'privateEvidenceOccurrences':dict(inner_evidence),'ownerContactGateOccurrences':dict(owner_contact_gates),'retainedThoughtLedgerCoverage':dict(thought_coverage),
     'retainedThoughtRows':thought_count,'hostClaimLedgerAvailable':isinstance(bridge_ledger,dict) and bridge_ledger.get('version')==1,
-    'hostClaims':dict(host_claims),'hostExpressionCoverage':dict(host_expression),
+    'hostClaims':dict(host_claims),'hostExpressionCoverage':dict(host_expression),'drawingClaimCoverage':dict(drawing_claims),
     'ownerExpressionHistoryOccurrences':dict(owner_expression_history),'ownerExpressionRecoveredObservations':owner_expression_recovered,'ownerNotificationProcessedObservations':owner_notification_processed,
-    'note':'Bounded recorded occurrences, not decision rates or lifetime totals. Inner/owner menu and choice totals include valid long-run summaries; other step counts may be prefix-only. Older capped traces may be incomplete. Queued is host acceptance, not delivery. No text observed is not evidence of voluntary silence. Older or unbound rows remain unproven. Context row coverage counts complete rows in actual recorded input; clipped and omitted rows are both not complete. Missing historical counts are unknown, not zero. Thought links describe voluntary model declarations, not causation; only matched-input-reference proves the recorded input alias. Attention evidence includes the bounded tail; unknown spans and pending endings are not negative results. Unproven receipts are not failed actions. Exact repetition is identical re-proposed immediate text, not semantic similarity. Same-action receipts within a choice boundary must also match the recorded action reference when present; historical choices without references have only same-action boundary evidence. Recorded receipts are not necessarily successful execution. Trigger statistics are visible details only; reselection matched via exact same-account source trace reference, not time.'})
+    'note':'Bounded recorded occurrences, not decision rates or lifetime totals. Inner/owner menu and choice totals include valid long-run summaries; other step counts may be prefix-only. Older capped traces may be incomplete. Drawing prepared is not an attachment delivery receipt. Queued is host acceptance, not delivery. No text observed is not evidence of voluntary silence. Older or unbound rows remain unproven. Context row coverage counts complete rows in actual recorded input; clipped and omitted rows are both not complete. Missing historical counts are unknown, not zero. Thought links describe voluntary model declarations, not causation; only matched-input-reference proves the recorded input alias. Attention evidence includes the bounded tail; unknown spans and pending endings are not negative results. Unproven receipts are not failed actions. Exact repetition is identical re-proposed immediate text, not semantic similarity. Same-action receipts within a choice boundary must also match the recorded action reference when present; historical choices without references have only same-action boundary evidence. Recorded receipts are not necessarily successful execution. Trigger statistics are visible details only; reselection matched via exact same-account source trace reference, not time.'})
 
 # Model usage counts and polling can be influenced by rest, budgets, network and backoff.
 model_files=list((root/'model-invocations').glob('*.jsonl')) if (root/'model-invocations').is_dir() else []
@@ -1785,6 +1796,16 @@ if status_url or snapshot_file or local_exists:
             observed=number(d.get('observedAt'))
             live['sampleAgeSeconds']=max(0,round(time.time()-observed/1000,1)) if observed and observed<=time.time()*1000 else None
             live['observationNote']='Last local aggregate sample, not a live observation; age may include process downtime.'
+        runtime=d.get('dshmRuntime')
+        if isinstance(runtime,dict):
+            safe_runtime={}
+            for k,allowed in {'arch':('arm64','x64','arm','ia32'),'transport':('unchecked','verified','stdio-failed','tools-missing','integrity-failed'),'lastAttempt':('unchecked','verified','stdio-failed','tools-missing','integrity-failed'),'probe':('unchecked','healthy','dshm-import-failed','dshm-exec-denied','dshm-probe-timeout','python-executable-missing','python-runtime-probe-failed','python-runtime-or-dependency-check-failed','python-process-start-failed','python-version-unsupported','python-modules-missing','python-probe-timeout','python-path-missing','base-interpreter-missing','venv-config-unreadable')}.items():
+                if runtime.get(k) in allowed:safe_runtime[k]=runtime[k]
+            for k in ('wasm','nativeServer'):
+                if isinstance(runtime.get(k),bool):safe_runtime[k]=runtime[k]
+            for k,pattern in [('python',r'3\.\d{1,2}(?:\.\d{1,3})?'),('module',r'(?:sqlite3|ssl|bilibili_api(?:\.login_v2|\.utils\.picture|\.video_uploader)?|mcp\.server\.fastmcp|mcp\.types|qrcode|PIL\.Image|aiohttp|runtime-smoke)')]:
+                if isinstance(runtime.get(k),str) and re.fullmatch(pattern,runtime[k]):safe_runtime[k]=runtime[k]
+            live['dshmRuntime']=safe_runtime
         # Retain only aggregate transport health in every export profile.
         # No private message IDs, content, contact data or per-contact timestamps.
         receive=interaction.get('notificationReceive')

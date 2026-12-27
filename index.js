@@ -1,4 +1,4 @@
-import {isDshmRuntime,prepareDshmMainPython,probeDshmModules,dshmLlamaServer} from './lib/dshm-runtime.mjs'
+import {isDshmRuntime,verifyDshmTransport,prepareDshmMainPython,probeDshmModules,dshmLlamaServer} from './lib/dshm-runtime.mjs'
 import {EPISODIC_MAX_EPISODES} from './lib/episodic-limits.mjs'
 import {createHostModelVerification,createHostSourceFingerprint,createHostSourceIdentity} from './lib/host-model-verification.mjs'
 import {registerGoNativeManagement} from './lib/go-native-management.mjs'
@@ -921,14 +921,19 @@ export function apply(ctx, config) {
   // Probe the actual executable (including sqlite3 and imports) with a short TTL.
   const mainPythonRuntimeProbe=createCachedPythonRuntimeProbe({requiredModules:VENV_DEPS,ttlMs:15000})
   const asrPythonRuntimeProbe=createCachedPythonRuntimeProbe({requiredModules:['faster_whisper','ctranslate2','av','yt_dlp'],ttlMs:15000})
-  let importedRuntime
+  let dshmTransport='unchecked',lastDshmTransport='unchecked',dshmTransportPath='',importedRuntime
   const venvRuntimeHealth=()=>{
-    const health=mainPythonRuntimeProbe(venvPython(),{cwd:stateDir,...(dshm?{env:storagePyEnv(),timeoutMs:8000}:{})})
-    if(!dshm||!health.ok)return health
+    const health=mainPythonRuntimeProbe(venvPython(),{cwd:stateDir,...(dshm?{env:storagePyEnv(),requiredModules:[],timeoutMs:8000}:{})})
+    if(!dshm)return health
+    if(dshmTransportPath!==venvPython())dshmTransport='unchecked'
+    if(!health.ok){importedRuntime={probe:health,result:health};dshmTransport='unchecked';return health}
     if(importedRuntime?.probe!==health){
       const result=probeDshmModules(venvPython(),{cwd:stateDir,env:storagePyEnv()})
-      importedRuntime={probe:health,result:result.ok?health:{...result,missingModules:result.module?[result.module]:[]}}
+      if(!result.ok)dshmTransport='unchecked'
+      importedRuntime={probe:health,result:result.ok?health:{...result,version:health.version,missingModules:result.module?[result.module]:[]}}
     }
+    if(importedRuntime.result.ok&&['stdio-failed','tools-missing','integrity-failed'].includes(dshmTransport))
+      return {ok:false,reason:'dshm-'+dshmTransport,missingModules:[]}
     return importedRuntime.result
   }
   const asrRuntimeHealth=()=>asrPythonRuntimeProbe(asrPython(),{cwd:stateDir})
@@ -10151,6 +10156,7 @@ logger:{warn:m=>log('社交意图：'+m)}
   /** 找 uv：系统里的 → 插件家里下好的 → 自己下一份；主/转写/修复共用同一次准备。 */
   let uvResolveFlight=null
   const resolveUv = () => {
+    if(dshm)return Promise.resolve(null)
     if(uvResolveFlight)return uvResolveFlight
     uvResolveFlight=(async()=>{
       const bundled = join(stateDir, 'bin', process.platform === 'win32' ? 'uv.exe' : 'uv')
@@ -10219,6 +10225,7 @@ logger:{warn:m=>log('社交意图：'+m)}
   const runAsrInstall = () => {
     if(instanceWork.isClosed())return {ok:false,error:'大肥鱼正在安全停止'}
     if (installingAsr) return { ok: true, busy: true, log: asrLogFile, hint: '正在装转写依赖，别重复起' }
+    if(dshm&&!asrReadyNow())return {ok:false,error:'鸿蒙转写需要可运行的签名转写环境（faster-whisper、PyAV、CTranslate2、yt-dlp）。请由宿主提供，未下载桌面工具。'}
     installingAsr = true
     asrLoadReceipt=null
     const model=String(cfg.asrModel||'small'),modelPath=String(cfg.asrModelPath||'')
@@ -10232,6 +10239,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         const py = asrPython()
         let code=0
         if(!asrReadyNow()){
+        if(dshm)throw Error("鸿蒙签名转写环境已不可用，请检查宿主工具链")
         const uvCmd = await resolveUv()
         if (!existsSync(py)) {
           // --seed：把 pip 也装进去（uv 默认不给）—— 不然出现问题时连 pip 都没有，没法补救 ✗
@@ -10406,16 +10414,34 @@ logger:{warn:m=>log('社交意图：'+m)}
           if(!prepared.ok){installOutcome='failed';installFailureHint=prepared.reason;appendInstall(prepared.reason+'\n');return}
           const previous=cfg.pythonPath
           rollbackRepair=()=>prepared.finish(false)
+          // Confirm a real two-way session before publishing the new path.
+          const transport=assertSecureMcp()?await verifyDshmTransport({python:prepared.path,cwd:stateDir,
+            env:mobileEnv,script:join(stateDir,'mcp_server.py')}):'integrity-failed'
+          lastDshmTransport=transport
+          if(transport!=='verified'){
+            prepared.finish(false)
+            if(prepared.path===cfg.pythonPath&&prepared.source==='host'){dshmTransport=transport;dshmTransportPath=prepared.path}
+            installOutcome='failed'
+            installFailureHint=transport==='integrity-failed'?'MCP 脚本与安装包不一致，请先核对运行诊断。':
+              transport==='tools-missing'?'MCP 工具目录缺少身份、搜索或视频读取能力。':
+              'Python 可导入模块，但 MCP 双向通信未通过。请核对宿主是否仅提供单次命令桥接，以及脚本启动日志。'
+            appendInstall(installFailureHint+'\n')
+            return
+          }
+          const previousTransport=dshmTransport,previousTransportPath=dshmTransportPath
+          dshmTransport='verified';dshmTransportPath=prepared.path
           try{
             const saved=await persistCfg({pythonPath:prepared.path})
             mainPythonRuntimeProbe.clear()
             if(!saved.localVerified||cfg.pythonPath!==prepared.path||!venvReadyNow())throw Error('DSHM 解释器回读或运行验证失败')
           }catch(error){
+            dshmTransport=previousTransport;dshmTransportPath=previousTransportPath
             prepared.finish(false)
             if(cfg.pythonPath!==previous)try{await persistCfg({pythonPath:previous})}catch{appendInstall('旧解释器路径未能恢复，请停机核对。\n')}
             throw error
           }
           prepared.finish(true);installOutcome='ready'
+          if(mcp)retireMcp()
           appendInstall('DSHM 主依赖已就绪（'+prepared.source+'）；继续完成 B站扫码、身份与读取核验。\n')
           return
         }
@@ -10627,7 +10653,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       onboarding:firstStart.status(),
       activityFeed:activityFeed.list({limit:8}),
       dshm,venvReady: venvReadyNow(),
-      ...(dshm?{dshmMainRuntime:venvReadyNow()?(venvPython()===managedVenvPython()?'linked-venv':'host-python'):'not-ready',dshmNativeModels:Boolean(dshmLlama)}:{}),
+      ...(dshm?{dshmTransport,dshmMainRuntime:venvReadyNow()?(venvPython()===managedVenvPython()?'linked-venv':'host-python'):'not-ready',dshmNativeModels:Boolean(dshmLlama)}:{}),
       mainDependencyUpdate:mainDependencyUpdateStatus(),
       venvRuntimeHealth:(()=>{const r=venvRuntimeHealth();return {ok:r.ok===true,reason:r.reason||'unknown',missingModules:r.missingModules||[],...(dshm&&r.module?{module:r.module,exception:r.type||''}:{})}})(),
       visionPythonRuntime:(()=>{const r=visionPythonCache?.result;return {status:r?.ok?'healthy':r?'unhealthy':'unchecked',
@@ -10840,6 +10866,11 @@ logger:{warn:m=>log('社交意图：'+m)}
         const loadedVersion=myVersion()
         return {ok:true,schemaVersion:1,observedAt,
           pluginVersion:/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(loadedVersion)?loadedVersion:null,
+          ...(dshm?{dshmRuntime:{arch:process.arch,wasm:typeof WebAssembly!=='undefined',
+            nativeServer:Boolean(dshmLlama),transport:dshmTransport,lastAttempt:lastDshmTransport,
+            python:importedRuntime?.result?.version?.join('.')||null,
+            module:importedRuntime?.result?.module||null,
+            probe:importedRuntime?.result?.reason||'unchecked'}}:{}),
           processUptimeSeconds:Math.floor(process.uptime()),
           planner:{running:planner.running===true,busy:planner.busy===true,
             masterEnabled:planner.masterEnabled===true,enabled:planner.plannerEnabled===true,
@@ -13067,6 +13098,11 @@ logger:{warn:m=>log('社交意图：'+m)}
         !['127.0.0.1','::1','::ffff:127.0.0.1'].includes(ip))
         return sendJson(res,403,{ok:false,error:'仅允许从本机 DSH 管理中心安装或验证 FFmpeg'})
       if(path.endsWith('/install')){
+        if(dshm){
+          const decoded=testFFmpegDecode({binary:cfg.ffmpegPath||''})
+          return sendJson(res,decoded.ok?200:409,decoded.ok?{ok:true,alreadyInstalled:true,message:'宿主 FFmpeg 解码自测通过。'}:
+            {ok:false,error:'请通过宿主提供签名 FFmpeg，选择可执行文件后重新验证解码。'})
+        }
         const launched=await openFFmpegInstaller({binary:cfg.ffmpegPath||''})
         return sendJson(res,launched.ok?200:409,launched)
       }
