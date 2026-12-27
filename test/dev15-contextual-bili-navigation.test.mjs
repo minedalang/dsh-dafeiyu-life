@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
 const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
-const section=(name)=>html.split(`<section id="panel-${name}" hidden>`)[1]?.split(/<section id="panel-[a-z-]+" hidden>/)[0]||''
+const section=(name)=>html.split(`<section id="panel-${name}"`)[1]?.split(/<section id="panel-[a-z-]+"/)[0]||''
 
 test('B站生活是导航分组，视频探索、好友、评论、私信和动态创作在同一组',()=>{
  const group=html.match(/<div class="tab-cluster"><span class="tab-cluster-label">📺 B站生活<\/span>(.*?)<\/div>/s)?.[1]||''
@@ -13,11 +13,11 @@ test('B站生活是导航分组，视频探索、好友、评论、私信和动�
  assert.doesNotMatch(html,/data-tab="settings"/)
 })
 
-test('人生记忆、主 Session 同步、自主待办在合并的鱼鱼此刻页就地折叠，配置键不复制',()=>{
- const life=section('life'),home=section('home'),todos=section('life-agent')
+test('人生记忆、主 Session 同步、回访设置分别归属记忆、接入和想法页，配置键不复制',()=>{
+ const life=section('life'),home=section('home'),todos=section('plans')
  for(const id of ['life-memory-settings','main-memory-save'])assert.ok(life.includes(`id="${id}"`),id)
  assert.ok(section('models').includes('id="main-memory-semantic"'));assert.ok(!life.includes('id="main-memory-semantic"'));
- for(const id of ['settings-todo','owner-todo-settings-save']){assert.ok(todos.includes(`id="${id}"`),id);assert.ok(!life.includes(`id="${id}"`),id)}
+ for(const id of ['settings-todo','owner-todo-settings-save']){assert.ok(todos.includes(`id="${id}"`),id);assert.ok(!life.includes(`id="${id}"`),id);assert.ok(!section('life-agent').includes(`id="${id}"`),id)}
  for(const id of ['home-sync-settings','settings-sync','main-session-sync-save','main-session-id'])assert.ok(home.includes(`id="${id}"`),id)
  assert.ok(life.indexOf('id="life-memory-settings"')<life.indexOf('一段经历，怎样变成鱼鱼的记忆？'))
  assert.match(js,/if\(saved==='settings'\)/,'旧版设置页书签应可兼容跳转');assert.match(js,/if\(tab==='todos'\)tab='plans'/)

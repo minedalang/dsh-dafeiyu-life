@@ -1790,7 +1790,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code practiceLocal | lib/study-image-crop.mjs | export async function cropStudyInput
   localPlannerLane286 --> practiceLocal
 %% @code practiceLocal | index.js | const localSkillLearning=createLifeSkillLearning
-  platformPracticeNow["同账号新分镜入原题 · 主会话与独处自愿练习 · 表情共用现有图库"]
+  platformPracticeNow["同账号分镜或本机参考图核验 · 自愿练习 · 表情共用原图库"]
 %% @code platformPracticeNow | index.js | function beginVideoStudy(
 %% @code platformPracticeNow | lib/life-skill-learning.mjs | function offerVideoStudy(
 %% @code platformPracticeNow | lib/life-skill-learning.mjs | async function practiceFromSession(
@@ -3160,7 +3160,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code practiceOffer | lib/long-term-memory.mjs | dafeiyu_study_suggest
   localOwnerDecision286 --> practiceOffer
 %% @code practiceOffer | lib/autonomous-planner.mjs | practice=getLocalPractice(
-  platformPracticeNow["新分镜课题数进入动机 · 原题与外形候选私下核对 · 按语境选表情"]
+  platformPracticeNow["分镜数进入动机 · 主人私下回忆唯一原题 · 本机图仅核验原件 · 按语境选表情"]
 %% @code platformPracticeNow | index.js | function beginVideoStudy(
 %% @code platformPracticeNow | lib/life-skill-learning.mjs | function offerVideoStudy(
 %% @code platformPracticeNow | lib/life-skill-learning.mjs | async function practiceFromSession(
@@ -4695,7 +4695,7 @@ scopedWatch134 --> outbox
 %% @code practiceLedger | lib/study-recognition.mjs | export function validRecognition
   localOwnerDecisionReceipt286 --> practiceLedger
 %% @code practiceLedger | lib/life-skill-learning.mjs | function commit(current,kind,entry)
-  platformPracticeNow["候选分镜和尝试分记 · 原件与版本复查 · 表情准备和交付分记"]
+  platformPracticeNow["留图、观察与尝试分记 · 同一来源和版本复查 · 表情准备和交付分记"]
 %% @code platformPracticeNow | index.js | function beginVideoStudy(
 %% @code platformPracticeNow | lib/life-skill-learning.mjs | function offerVideoStudy(
 %% @code platformPracticeNow | lib/life-skill-learning.mjs | async function practiceFromSession(
@@ -6078,7 +6078,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code practiceScope | lib/study-image-crop.py | def crop(raw, loc):
   localOwnerChoiceEpisode286 --> practiceScope
 %% @code practiceScope | lib/life-skill-learning.mjs | export function createLifeSkillLearning
-  platformPracticeNow["自选观看与主人主会话按同次回放归题 · 接受可同轮复看或交首稿"]
+  platformPracticeNow["观看归原题 · 主人图可单独支持自愿试练 · 视觉观察需独立授权"]
 %% @code platformPracticeNow | index.js | function beginVideoStudy(
 %% @code platformPracticeNow | lib/life-skill-learning.mjs | function offerVideoStudy(
 %% @code platformPracticeNow | lib/life-skill-learning.mjs | async function practiceFromSession(

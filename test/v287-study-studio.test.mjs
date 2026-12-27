@@ -1542,3 +1542,85 @@ test('按课题查最新分镜，外形联想只取原观察，撤图使回忆�
  assert.equal(recall.validateRecall(),false)
  assert.equal((await x.book.practiceFromSession(scope,recall[0].practice,{practice_note:'试着对照',practice_next:'继续',accept_reason:'好奇'},live)).ok,false)
 })
+
+function pictureTopic(x,title='学习绘制奶蛙'){
+ x.enable()
+ const saved=x.book.fromSession(scope,{...proposal,title,...reference},ask,live,{key:'d'.repeat(64),data:tiny})
+ assert.equal(saved.imageState,'stored')
+ return saved.id
+}
+test('本机参考图原题可自愿接题并留首稿，不依赖视频或调用视觉，重开后可见',async t=>{
+ const x=setup(t),id=pictureTopic(x)
+ x.grant('bili',false);x.grant('archive',false);x.grant('ownerVision',false)
+ const main=session(t,x,null,null,{
+   getStudyRecognition:(q,current)=>x.book.skillRecall(scope,q,current,{owner:true}),
+   practiceStudy:(target,args,current)=>x.book.practiceFromSession(scope,target,args,current)
+ })
+ main.insert('我们试试画奶蛙的圆脸吧')
+ const card=(await main.recall()).privateRecognitions[0]
+ assert.ok(card?.practiceRef&&card.needsAcceptance&&card.canSketch)
+ assert.match(card.summary,/本机参考图/)
+ assert.doesNotMatch(JSON.stringify(card),/黄橙色|iVBOR|\.png|hash|已看过/)
+ assert.equal(x.row().decision.choice,'pending')
+ const args={practice_ref:card.practiceRef,accept_reason:'想试画圆脸',practice_note:'从记忆试画折线轮廓',
+   practice_next:'下次比较比例',practice_review:'转角偏尖',sketch_json:JSON.stringify(attempt.sketch)}
+ const receipt=await main.submit(args)
+ assert.equal(receipt.status,'practiced',JSON.stringify(receipt))
+ assert.equal(receipt.sketchSaved,true)
+ assert.equal((await main.submit(args)).ok,false)
+ const [row]=createLifeSkillLearning({stateDir:x.stateDir}).inspect(scope).study.projects
+ assert.equal(row.id,id);assert.equal(row.decision.choice,'accept')
+ assert.equal(row.progress.attempts,1);assert.equal(row.step.review,args.practice_review)
+ assert.deepEqual(row.artifact.lines,attempt.sketch)
+ assert.equal(row.pictureNote,undefined);assert.equal(row.frames?.length||0,0);assert.deepEqual(x.calls,[])
+})
+test('本机参考图原题仅限主人私下回忆，撤权、缺理由、过期与原图损坏均不落笔',async t=>{
+ const x=setup(t),id=pictureTopic(x)
+ const recall=()=>x.book.skillRecall(scope,'奶蛙',live,{owner:true})
+ assert.equal(x.book.skillRecall(scope,'奶蛙',live).length,0)
+ assert.equal(x.book.skillRecall(scope,'奶蛙',live,{owner:true,publicOnly:true}).length,0)
+ assert.equal(x.book.skillRecall(scope,'海鸥',live,{owner:true}).length,0)
+ const args={practice_note:'试画轮廓',practice_next:'再看',accept_reason:'愿意'}
+ for(const key of ['sessionImages','visualRecognition','inbox']){
+   const cards=recall();assert.ok(cards[0]?.practice)
+   x.grant(key,false)
+   assert.equal(cards.validateRecall(),false);assert.equal(recall().length,0)
+   assert.equal((await x.book.practiceFromSession(scope,cards[0].practice,args,live)).ok,false)
+   x.grant(key)
+   assert.equal(cards.validateRecall(),false)
+ }
+ const cards=recall(),target=cards[0].practice
+ assert.equal((await x.book.practiceFromSession(other,target,args,live)).ok,false)
+ assert.equal((await x.book.practiceFromSession(scope,target,{...args,accept_reason:undefined},live)).ok,false)
+ const file=join(x.stateDir,'local-workbench',scope,'projects',String(id),'owner-'+x.row().ownerPicture.hash+'.png')
+ writeFileSync(file,Buffer.alloc(x.row().ownerPicture.size))
+ assert.equal(cards.validateRecall(),false);assert.equal(recall().length,0)
+ assert.equal((await x.book.practiceFromSession(scope,target,args,live)).ok,false)
+ assert.equal(x.row().decision.choice,'pending');assert.equal(x.row().step,undefined)
+})
+
+test('并列课题不按目录顺序发放练习引用，完整题名可定位，暂停后失效',async t=>{
+ const x=setup(t),id=pictureTopic(x)
+ const other=x.book.fromSession(scope,{title:'奶蛙的服装',goal:'练习衣纹',save_image:true},ask,live,{key:'e'.repeat(64),data:tiny})
+ assert.equal(other.imageState,'stored')
+ assert.notEqual(other.id,id)
+ const read=q=>x.book.skillRecall(scope,q,live,{owner:true})
+ assert.equal(read('奶蛙').length,0)
+ const cards=read('学习绘制奶蛙')
+ assert.equal(cards[0].practice.id,id)
+ assert.ok(x.manage({op:'pause',id}).ok)
+ assert.equal(cards.validateRecall(),false)
+ assert.equal((await x.book.practiceFromSession(scope,cards[0].practice,{practice_note:'初稿',practice_next:'再试',accept_reason:'感兴趣'},live)).ok,false)
+})
+test('同题有视频时保持原分镜路径，撤图后不能用旧引用改取本机图',async t=>{
+ const x=setup(t),id=pictureTopic(x)
+ assert.ok(x.book.offerVideoStudy(scope,account,'session',live)(sampled(x.gallery()),bv).ok)
+ const recall=()=>x.book.skillRecall(scope,'奶蛙',live,{owner:true})
+ const cards=recall()
+ assert.equal(cards[0].practice.source,'frame')
+ assert.ok(x.manage({op:'removeFrame',id,frame:1}).ok)
+ assert.equal(cards.validateRecall(),false)
+ assert.equal(recall()[0].practice.source,'picture')
+ assert.equal((await x.book.practiceFromSession(scope,cards[0].practice,{practice_note:'试画',practice_next:'再试',accept_reason:'好奇'},live)).ok,false)
+ assert.equal(x.row().decision.choice,'pending')
+})

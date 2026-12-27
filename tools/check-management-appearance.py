@@ -39,8 +39,10 @@ window.fetch=async(url,opts={})=>{
      window.changes.push(b);
      task.unidentified=task.unidentified.filter(x=>x.subject!==b.subject);
    }else if(b.op)return error();
+   const project=window.mode==='picture'?{...task,fromSession:true,step:undefined,decision:{choice:'pending'},
+     methodShareable:false,ownerPicture:{},unidentified:[]}:task;
    return json({ok:true,revision:10+window.changes.length,localLifePlansRevision:'offline',active:true,works:[],
-     study:{enabled:true,inbox:true,bili:true,archive:true,visualRecognition:true,subjects:true,projects:window.mode==='empty'?[]:[task]}});
+     study:{enabled:true,inbox:true,sessionImages:true,bili:true,archive:true,visualRecognition:true,subjects:true,projects:window.mode==='empty'?[]:[project]}});
  }
  if(opts.method&&opts.method!=='GET')return error();
  if(path==='/onboarding/status')return json(sample);
@@ -94,6 +96,17 @@ async def main(args):
         assert await page.evaluate('getComputedStyle(document.documentElement).colorScheme')=='light'
         await choose('left')
         await choose('journal')
+        async def check_sections(side):
+            labels = find('nav.tabs .tab-cluster-label:visible')
+            if side:
+                assert await labels.count() >= 2
+            assert await labels.evaluate_all('''(labels,side)=>labels.every(label=>{
+                const rule=getComputedStyle(label,'::after').borderTopStyle;
+                const tab=label.parentElement.querySelector('button[data-tab]:not([hidden])');
+                return side ? rule==='dashed'&&(!tab||parseFloat(getComputedStyle(tab).paddingLeft)>
+                    parseFloat(getComputedStyle(label).paddingLeft)) : rule!=='dashed';
+            })''',side)
+        await check_sections(True)
         await find('.studio-release button').last.click()
         await page.keyboard.press('Escape')
         assert await page.evaluate('changes.length')==0
@@ -106,13 +119,19 @@ async def main(args):
         await page.get_by_role('button',name='移除此主体',exact=True).click()
         await page.wait_for_function('changes.length===3')
         assert await page.evaluate('changes.at(-1).subject')==1
-        for mode in ['empty','error','normal']:
+        for mode in ['empty','error','picture','normal']:
             await page.evaluate('(m)=>window.mode=m',mode)
             await find('#skill-learning-refresh').click()
             if mode=='empty':
                 await page.get_by_text('还没有学习课题',exact=True).first.wait_for()
             elif mode=='error':
                 await find('#skill-learning-status').filter(has_text='离线检查').wait_for()
+            elif mode=='picture':
+                await find('.studio-tabs [data-section=progress]').click()
+                await page.get_by_text('本机参考图 1 张，已有观察记录 0 张 · 暂无练习记录',exact=True).wait_for()
+                await page.get_by_role('button',name='查看学习资料',exact=True).click()
+                await find('.studio-content[data-page=sources]').wait_for()
+                assert await page.evaluate('changes.length')==3
             else:
                 await find('.studio-detail').wait_for()
 
@@ -135,6 +154,7 @@ async def main(args):
                 await target.click()
                 await find('#panel-'+tab).wait_for(state='visible')
                 await page.wait_for_timeout(75)
+                await check_sections(width>=1040 and placement=='left')
                 sizes=await page.evaluate("""()=>[document.documentElement.scrollWidth,innerWidth,
                  document.querySelector('nav.tabs').scrollWidth,document.querySelector('nav.tabs').clientWidth]""")
                 if sizes[0]>sizes[1]+1 or width>=1040 and sizes[2]>sizes[3]+1:

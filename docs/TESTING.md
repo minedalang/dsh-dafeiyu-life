@@ -1,5 +1,7 @@
 # 当前测试入口（2.8.7）
 
+**2.8.8-dev.13**　[定向验证和首次失败](release/2.8.8-dev13-audit.md#定向验证)。用 `node --test test/v287-study-studio.test.mjs test/v288-instance-lease-recovery.test.mjs` 核对参考图原题与实例交接。用 `python tools/check-management-appearance.py --browser <Chromium路径>` 复验分组线、缩进、材料记录与资料切换。
+
 **2.8.8-dev.12**　[锁交接专项与失败记录](release/2.8.8-dev12-audit.md#定向验证)。真实双进程竞争、隔离内核回执、旧格式、遗留回收保护和受限状态接口；日常全量仍由 CI/维护者承担。
 
 **2.8.8-dev.11**　[定向验证和失败记录](release/2.8.8-dev11-audit.md#定向验证)。先用 `python tools/life-history-audit.py tools` 统计现有日志。开发侧负责在临时目录重放标题匹配、主会话原题练习、撤权与表情附件。禁止将真实私人材料放进测试库。

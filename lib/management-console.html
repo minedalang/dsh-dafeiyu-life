@@ -5799,9 +5799,18 @@ html[data-theme] #management-shell #skill-learning-content .studio-art{max-heigh
   display:flex;flex-flow:column nowrap;flex:0 0 auto;position:static;align-items:stretch;width:100%!important;min-width:0;
   padding:0;gap:1px;background:none;border:0;min-width:0
  }
- html[data-placement=left] #management-shell nav.tabs .tab-cluster-label{width:auto!important;flex-basis:auto!important;letter-spacing:.07em;margin:4px 0;padding-inline:9px;font-size:12px}
- html[data-placement=left] #management-shell nav.tabs .tab-cluster button:not(.favorite-remove){flex:0 1 auto;display:flex;align-items:center;justify-content:flex-start;width:100%;min-height:34px;padding:6px 10px;text-align:left;font-size:13px;white-space:normal;line-height:1.5;margin:0}
- html[data-placement=left] #management-shell nav.tabs .tab-cluster button:is([aria-selected=true],[aria-current=page]){border-left:3px solid var(--action)}
+ html[data-placement=left] #management-shell:not([data-setup-wizard=true]) nav.tabs .tab-cluster-label{
+  display:flex;align-items:center;gap:10px;width:auto!important;flex-basis:auto!important;
+  margin:2px 0 4px;padding:5px 9px;color:var(--action);background:color-mix(in srgb,var(--action) 8%,transparent);
+  border-radius:6px;font-size:13px;line-height:1.5;font-weight:750;letter-spacing:.04em
+ }
+ html[data-placement=left] #management-shell nav.tabs .tab-cluster-label::after{
+  content:"";flex:1;min-width:0;border-top:1px dashed currentColor;opacity:.46
+ }
+ html[data-placement=left] #management-shell:not([data-setup-wizard=true]) nav.tabs .tab-cluster button:not(.favorite-remove){flex:0 1 auto;display:flex;align-items:center;justify-content:flex-start;width:100%;min-height:34px;padding:6px 7px 6px 18px;text-align:left;font-size:13px;white-space:normal;line-height:1.5;margin:0}
+ html[data-placement=left] #management-shell:not([data-setup-wizard=true]) nav.tabs .tab-cluster button:is([aria-selected=true],[aria-current=page]):not(.favorite-remove){
+  border-left:3px solid var(--action);padding-left:16px;background:var(--tint);color:var(--action)
+ }
  html[data-placement=left] #management-shell nav.tabs #management-nav-favorites{display:grid;gap:2px;min-width:0}
  html[data-placement=left] #management-shell nav.tabs .favorite-shortcut{width:100%}
  html[data-placement=top] #management-shell:not([data-setup-wizard=true]) nav.tabs:not([data-favorite-edit=true]){

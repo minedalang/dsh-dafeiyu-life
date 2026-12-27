@@ -8,7 +8,7 @@ import {spawn,spawnSync} from 'node:child_process'
 import {once} from 'node:events'
 import {claimSharedInstance,registerSharedInstanceBlocked} from '../lib/shared-instance.mjs'
 import {reserveDurableInstanceLease,withDurableFileLock} from '../lib/durable-file-lock.mjs'
-import {instanceEnvironment,instanceIdentity} from '../lib/instance-lease-evidence.mjs'
+import {inspectInstanceLease,instanceEnvironment,instanceIdentity} from '../lib/instance-lease-evidence.mjs'
 
 const fakePid=2147483000,bootA='11111111-1111-4111-8111-111111111111',bootB='22222222-2222-2222-2222-222222222222'
 function fixture(t){
@@ -176,4 +176,56 @@ test('production apply moves from restricted old lease to normal DSHM routes aft
     assert.ok((await stop()).some(row=>row.status==='fulfilled'&&row.value?.released===true))
     assert.equal(fs.existsSync(file),false)
   }finally{await stop();globalThis.fetch=originalFetch}
+})
+
+test('legacy observation upgrades to a readable boot ID without inferring a reboot on transition',async t=>{
+  const k=kernel(t,{boot:null,hideProc:true}),{root,file,put}=fixture(t);put()
+  fs.writeFileSync(file+'.reclaim','')
+  const before=fs.readFileSync(file)
+  assert.equal(claimSharedInstance(root).diagnostic.lock.observation,'recorded')
+  k.boot(bootA);k.uptime(60)
+  const blocked=claimSharedInstance(root)
+  assert.equal(blocked.ok,false)
+  assert.deepEqual(fs.readFileSync(file),before)
+  for(const suffix of ['.observed','.reclaim.observed'])
+    assert.equal(JSON.parse(fs.readFileSync(file+suffix)).boot,bootA)
+  k.boot(null);k.uptime(20)
+  const hidden=claimSharedInstance(root)
+  assert.equal(hidden.ok,false)
+  assert.equal(hidden.diagnostic.lock.observation,'boot-unavailable')
+  assert.doesNotMatch(hidden.error,/完整重启设备一次/)
+  k.boot(bootA);assert.equal(claimSharedInstance(root).ok,false)
+  k.boot(bootB)
+  const next=claimSharedInstance(root,{managed:true})
+  assert.equal(next.ok,true)
+  assert.deepEqual(next.recovery.map(x=>x.kind),['reclaim','lock'])
+  next.shutdown.seal();assert.equal((await next.shutdown.stop()).released,true)
+})
+test('same owner boot overrides inconsistent observation, including when PID birth is visible',t=>{
+  kernel(t)
+  const {root,file,put}=fixture(t)
+  put({pid:process.pid,identity:instanceIdentity(instanceEnvironment())})
+  const before=fs.readFileSync(file)
+  assert.equal(claimSharedInstance(root).ok,false)
+  const observed=file+'.observed',data=JSON.parse(fs.readFileSync(observed))
+  fs.writeFileSync(observed,JSON.stringify({...data,boot:bootB}))
+  const blocked=claimSharedInstance(root)
+  assert.equal(blocked.ok,false)
+  assert.equal(blocked.diagnostic.lock.reason,'owner-identity-live')
+  assert.equal(blocked.diagnostic.lock.observation,'conflict')
+  assert.match(blocked.error,/不一致/)
+  assert.deepEqual(fs.readFileSync(file),before)
+})
+
+test('upgrade reports failed storage without losing prior evidence or advising a false recovery',t=>{
+  const k=kernel(t,{boot:null,hideProc:true}),{root,file,put}=fixture(t);put()
+  assert.equal(claimSharedInstance(root).ok,false)
+  const before=fs.readFileSync(file+'.observed')
+  k.boot(bootA)
+  const inspect=record=>inspectInstanceLease(file,{record})
+  const denied=inspect(()=>{throw Error('read-only')})
+  assert.equal(denied.dead,false);assert.equal(denied.diagnostic.observation,'unavailable')
+  assert.deepEqual(fs.readFileSync(file+'.observed'),before)
+  const flushed=inspect((p,value)=>{fs.writeFileSync(p,value);throw Error('directory flush')})
+  assert.equal(flushed.dead,false);assert.equal(flushed.diagnostic.observation,'recorded')
 })
