@@ -162,3 +162,36 @@ test('未确认的主会话参考可搜索、不可冒充已确认角色，缺�
  assert.match(text(),/待核对/);assert.doesNotMatch(text(),/小蛙/)
  $('cognition-filter').value='confirmed';ui.render();assert.doesNotMatch(text(),/圆耳兔/)
 })
+
+test('文字角色只带名称，已关联图可按图上特征检索并定位到原课题资料',async()=>{
+ const r=rig(true),root=r.$('cognition-cards')
+ const all=n=>[n,...n.children.flatMap(all)]
+ Object.assign(r.data.study,{enabled:true,sessionImages:true,visualRecognition:true,inbox:true})
+ r.data.study.projects[0].localViews=[{features:'银杏发卡'}]
+ await r.ui.load()
+ all(root).find(b=>b.textContent==='沿用名称建立形象档案').listeners.click()
+ assert.deepEqual({...r.context.skillLearningView.draft},{name:'另一角色',kind:'role'})
+ r.$('cognition-search').value='银杏发卡';r.ui.render()
+ assert.equal(root.children.length,1)
+ all(root).find(b=>b.textContent==='补图与核对外形').listeners.click()
+ assert.equal(r.context.skillLearningView.id,1)
+ assert.equal(r.context.skillLearningView.section,'sources')
+})
+
+test('试读只选本机声音，不提供时不调用远程，未确认原版本不回放',async()=>{
+ const r=rig(false),ctx=r.context,voices=[],played=[],calls=[]
+ Object.assign(ctx,{mobileViewOnly:false,identity:'v1',revision:4,visible:()=>true,
+   study:{enabled:true,sketch:true},caption:ctx.info,button:(label,click)=>Object.assign(ctx.node('button',label),{click}),
+   window:{speechSynthesis:{getVoices:()=>voices,speak:u=>played.push(u)}},
+   SpeechSynthesisUtterance:class {constructor(text){this.text=text}},
+   request:async(p,b)=>{calls.push(b);return {revision:3,localLifePlansRevision:'v1',data:'stale'}}})
+ const show=vm.runInNewContext(src.slice(src.indexOf('    const showTimeline='),src.indexOf('    const showStep='))+'\nshowTimeline',ctx)
+ const box=ctx.node('div'),timeline={totalMs:900,fast:[],repeated:[],limits:{},spans:[{start:0,end:900,chars:2}],cues:[{text:'小桥',ms:900,lines:[[[1,1],[2,2]]]}]}
+ show(box,timeline,{id:9,stepEntry:2})
+ const all=n=>[n,...n.children.flatMap(all)]
+ const say=all(box).find(b=>b.textContent.includes('本机试读')).click
+ voices.push({lang:'zh-CN',localService:false});await say();assert.equal(played.length,0)
+ voices.push({lang:'zh-CN',localService:true});await say();assert.equal(played[0].voice,voices[1]);assert.equal(played[0].text,'小桥')
+ await all(box).find(b=>b.textContent==='回放逐帧动图').click()
+ assert.equal(calls[0].entry,2);assert.equal(all(box).some(n=>n.tag==='img'),false)
+})

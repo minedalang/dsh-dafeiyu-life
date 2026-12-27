@@ -1690,7 +1690,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   ownerVisualCueNow --> ownerVisualDeepNow
   panoramaPreloadNow["原 7 天回看窗口｜真实行为 actionRef 优先；独立技术选片不再投影"]
   selectionProjection9["原选片及去重账本保留｜仅入选不进入新经历、反思或兴趣投影"]
-  compactPanorama9["30 分 / 2 小时 / 24 小时｜密集事件有限轨道；按需打开精确正文"]
+  compactPanorama9["30 分与 2 小时展示原话和关系 · 密集时分组取样 · 24 小时按需读"]
   paceDev9["自然 20 分钟 / 活跃 15 分钟｜旧显式配置保留"]
   panoramaPreloadNow --> selectionProjection9 --> compactPanorama9 --> liveInstantOwnerViewNow
 %% @code selectionProjection9 | lib/life-memory-coordinator.mjs | const events=row.events.filter(e=>!isSelectionOnlyWatch(e))
@@ -1808,3 +1808,6 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   hostBiliRuntime4 --> hostNativeModel4["原生 llama-server 可选 · B站接入独立核验"]
 %% @code hostBiliRuntime4 | lib/dshm-runtime.mjs | export async function prepareDshmMainPython
 %% @code hostNativeModel4 | lib/dshm-runtime.mjs | export function dshmLlamaServer
+
+  practiceLocal --> sceneAssociation["已交付的画面与旧记录逐条查外形 · 只给候选"]
+%% @code sceneAssociation | lib/life-cognition-bridge.mjs | export function sceneCandidates

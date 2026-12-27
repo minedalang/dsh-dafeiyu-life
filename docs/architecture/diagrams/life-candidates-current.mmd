@@ -1239,7 +1239,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   ownerVisualCueNow --> ownerVisualDeepNow
   panoramaPreloadNow["原 7 天回看窗口｜真实行为 actionRef 优先；独立技术选片不再投影"]
   selectionProjection9["原选片及去重账本保留｜仅入选不进入新经历、反思或兴趣投影"]
-  compactPanorama9["30 分 / 2 小时 / 24 小时｜密集事件有限轨道；按需打开精确正文"]
+  compactPanorama9["30 分与 2 小时展示原话和关系 · 密集时分组取样 · 24 小时按需读"]
   paceDev9["自然 20 分钟 / 活跃 15 分钟｜旧显式配置保留"]
   panoramaPreloadNow --> selectionProjection9 --> compactPanorama9 --> liveInstantOwnerViewNow
 %% @code selectionProjection9 | lib/life-memory-coordinator.mjs | const events=row.events.filter(e=>!isSelectionOnlyWatch(e))
@@ -1342,10 +1342,13 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   practiceOffer --> expressionChoice19
 %% @code expressionChoice19 | lib/life-study-studio.mjs | export function studioOffer
 
-  firstFrame20["自选近期公开分镜立题 · 无有效画面不建空题"]
+  firstFrame20["原题收录近期公开分镜 · 无有效画面不建空题"]
   practiceOffer --> firstFrame20
 %% @code firstFrame20 | lib/life-study.mjs | if(!result.capture)return {notCaptured:true,lookup:result.lookup}
 
   firstStudyAttempt["缺省原图观察且可撤权 · 自选接续原题与首次尝试"]
   practiceOffer --> firstStudyAttempt
 %% @code firstStudyAttempt | lib/life-study.mjs | if(Object.hasOwn(p,'firstAttempt'))
+
+  practiceOffer --> previousInterest["引用此前想法或留念 · 当前新念头可先留下"]
+%% @code previousInterest | lib/autonomous-planner.mjs | if(source)result=curious?startOffer.interest

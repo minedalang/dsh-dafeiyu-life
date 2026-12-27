@@ -47,7 +47,7 @@ function setup(t,extra={}){
  return {parent,stateDir,book,read,row,manage,grant,offer,save,image,gallery,calls,start,enable,
    expire:()=>{clock+=13*3600000;pruneLifeVideoGallery(stateDir,account,{now:clock})}}
 }
-function session(t,x,writeSelfExperience,getAttachmentService){
+function session(t,x,writeSelfExperience,getAttachmentService,recallOptions={}){
  const handlers={},tools={}
  const agent={session:{id:'main',snapshotEvents:()=>[],requestHeader:()=>({config:{provider:'mock',model:'image'}})},ctx:{
    on:(key,fn)=>{handlers[key]=fn;return ()=>{}},systemPrompt:{section(){},context(){}},
@@ -57,7 +57,7 @@ function session(t,x,writeSelfExperience,getAttachmentService){
    captureRecallObservation:()=>({accountTag:account,epoch:1}),getOwnerPrivateRecognitionRecall:()=>[],
    getStudyRecognition:(query,current)=>query==='展示表情'?x.book.skillRecall(scope,query,current,{owner:true,stickers:true}):x.book.characterRecall(scope,query,current),
    getStudySticker:(asset,current)=>x.book.stickerFrame(scope,asset,current),
-   writeSelfExperience,getAttachmentService,sessionImagesEnabled:()=>x.book.sessionImagesEnabled(scope),submitStudy:(args,request,current,source)=>x.book.fromSession(scope,args,request,current,source),logger:{warn(){}}})
+   writeSelfExperience,getAttachmentService,...recallOptions,sessionImagesEnabled:()=>x.book.sessionImagesEnabled(scope),submitStudy:(args,request,current,source)=>x.book.fromSession(scope,args,request,current,source),logger:{warn(){}}})
  mem.start();t.after(()=>mem.stop())
  let i=0
  const insert=(text,kind='user',parts=[],claimedParts=parts)=>{
@@ -68,6 +68,7 @@ function session(t,x,writeSelfExperience,getAttachmentService){
   end:()=>handlers['session/event'](agent.session,{type:'turn/end',data:{turn:i}}),
   share:stickerRef=>tools.dafeiyu_share_sticker.execute({stickerRef},{agent}),
   render:r=>tools.dafeiyu_share_sticker.output.render({},r),
+  read:args=>tools.dafeiyu_life_recall.execute(args,{agent}),
   recall:(query='奶蛙')=>tools.dafeiyu_life_recall.execute({query,include_private_recognition:true},{agent})}
 }
 test('bound human suggestion through review, query, verified capture, recall, drawing, revision, cold copy and subsequent encounter',async t=>{
@@ -1361,4 +1362,31 @@ test('接受同时看图时撤权，决定和首次观察都不发布',async t=>
  const result=await x.save({decision:{choice:'accept',why:'好奇'},inspectReference:1})
  assert.equal(result.ok,false);assert.equal(x.row().decision.choice,'pending')
  assert.equal(x.row().pictureNote,undefined)
+})
+
+test('主人显式视觉回忆才关联当前角色，深层只取画面，不拿字幕认角色',async t=>{
+ const x=setup(t),calls=[]
+ const source=readFileSync(new URL('../index.js',import.meta.url),'utf8').split('getStudyRecognition:async')[1].split('getRecentObservations:currentRecentObservations')[0].trim().replace(/,$/,'')
+ const recognize=new Function('localSkillLearning','refreshCfg','cfg','localOwnerThoughtReadScope','platformSkillLearningScope','platformReady','lifeOpportunityAccountReady','interactionMemeLookup','return (async'+source+')')(
+   x.book,()=>{},{masterEnabled:true},()=>null,()=>scope,live,live,{recallCognition:async q=>{calls.push(q);return []}})
+ const main=session(t,x,null,null,{
+   getStudyRecognition:recognize,
+   getVideoAssociationRecall:()=>[{untrustedSceneNotes:['桥边的蓝发少女']}],
+   getVideoDetailRecall:()=>({ok:true,fragments:[{type:'observed-scene',content:'街上的蓝发少女'},{type:'source-transcript',content:'珊瑚发饰'}]})
+ })
+ x.enable()
+ assert.ok(x.manage({op:'suggest',title:'头像',goal:'核对外形',reference:{label:'潮汐',features:'蓝发少女'}}).ok)
+ assert.ok(x.manage({op:'suggest',title:'徽标',goal:'查看细节',reference:{label:'落日',features:'珊瑚发饰'}}).ok)
+ const q={query:'桥边',visual_query:'旧桥'}
+ main.insert('那次看到了什么')
+ assert.equal((await main.read(q)).privateRecognitions,undefined)
+ assert.equal(calls.length,0)
+ for(const args of [q,{query:'街道',detail_bvid:bv}]){
+   main.insert('想对照角色档案')
+   const r=await main.read({...args,include_private_recognition:true})
+   assert.equal(r.ok,true,JSON.stringify(r))
+   const projected=JSON.stringify(r.privateRecognitions||[])
+   assert.match(projected,/潮汐/);assert.doesNotMatch(projected,/落日|珊瑚发饰/)
+ }
+ assert.deepEqual(calls,['桥边','街道'])
 })

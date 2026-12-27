@@ -4807,6 +4807,7 @@ test('fresh verified public discussion reaches voluntarily chosen solitude witho
  assert.equal(result.continuation.reason,'inner-life-considered')
 }))
 
+const priorConcern=p=>JSON.parse(p.split('本轮已经提供的长期想法引用：')[1].split('\n')[0])[0].ref
 for(const variant of ['saved','conflict','invalid','unchanged'])test('private motivation can start a project and settle its own mood with one call: '+variant,()=>temp(async dir=>{
  const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
  const {createEmotionalState}=await import('../lib/emotional-state.mjs')
@@ -4817,14 +4818,14 @@ for(const variant of ['saved','conflict','invalid','unchanged'])test('private mo
  const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
  const note={title:'观察水波',goal:'怎样画反光',note:'改用短折线表达亮面',next:'换个光源试试'}
  let calls=0
- const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
+ const r=rig(dir,{seedThoughts:['水里的亮光该怎样画'],native:true,thoughtSupport:true,searchMemory:{
    getStudyStart:s=>book.offerStudyStart(s),beginDecisionTrace:o=>trace.begin(o),
    recordLifePrivateFeeling:({feeling,eventKey,isCurrent})=>{assert.ok(isCurrent());return emotions.update({...feeling,source:'life-reflection',eventKey})},
    invokeMotivation:async prompt=>{
      calls++;assert.match(prompt,/study_start/);assert.match(prompt,/无变化填 null/)
      assert.match(prompt,/组合这些能力：作品与复盘、公开资料/);assert.doesNotMatch(prompt,/workbench.copy|expression.draft|表达素材库/)
      if(variant==='conflict')assert.ok(grant(false,1).ok)
-     return JSON.stringify({next:'rest',study_start:variant==='invalid'?{...note,id:99}:note,
+     return JSON.stringify({next:'rest',study_start:{...note,from:priorConcern(prompt),...(variant==='invalid'?{id:99}:{})},
        mood_update:variant==='unchanged'?null:{mood:'curious',intensity:2,additional_feelings:[{mood:'calm',intensity:1}]}})
    }
  },hostReply:()=>assert.fail('no extra menu')})
@@ -4846,9 +4847,9 @@ test('a private first note survives choose_life but never enters the following a
  const book=createLifeSkillLearning({stateDir:dir,now:()=>T})
  assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',enabled:true,revision:0},()=>true).ok)
  const start={title:'山水速写',goal:'练习阴影',note:'沿着山脊先画暗面',next:'观察光线的走向'}
- const r=rig(dir,{native:true,primary:'skip',thoughtSupport:true,searchMemory:{
+ const r=rig(dir,{seedThoughts:['怎么画山脊的暗面'],native:true,primary:'skip',thoughtSupport:true,searchMemory:{
    getStudyStart:s=>book.offerStudyStart(s),
-   invokeMotivation:async()=>JSON.stringify({next:'choose_life',study_start:start})
+   invokeMotivation:async p=>JSON.stringify({next:'choose_life',study_start:{...start,from:priorConcern(p)}})
  },hostReply:p=>{assert.doesNotMatch(p,/山水速写|山脊先画|study_start/);return JSON.stringify({action:'skip'})}})
  const result=await r.planner.tick()
  assert.equal(r.modelCalls,1);assert.equal(result.result,'voluntary-rest')
@@ -4885,18 +4886,14 @@ for(const from of ['new','unseen'])test('curiosity can survive rest without a fa
  assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),[thought])
  const start=book.offerStudyStart(scope)
  assert.equal(start.overview.attempts,0)
- assert.equal(start.overview.untried,from==='new'?1:0)
- if(from==='new'){
-   assert.match(book.offer(scope).prompt,/只改眼睛/)
-   assert.equal(start.interest(q,()=>true).ok,false)
-   const [row]=book.inspect(scope).study.projects
-   assert.equal(row.origin,'self')
-   assert.ok((await book.offer(scope).study({kind:'study',id:row.id,note:'眼角往下弯一点',next:'试试加两道线'},()=>true)).ok)
-   assert.equal(book.offerStudyStart(scope).overview.attempts,1)
- }
+ assert.equal(start.overview.untried,0)
+ assert.equal(book.inspect(scope).study.projects.length,0)
+ const practice=book.offer(scope,{existingOnly:true})
+ assert.equal((await practice.study({kind:'study',...q,note:'偷笑',next:'改稿'},()=>true)).ok,false)
+ assert.equal((await practice.study({kind:'study',...q,interestOnly:true},()=>true)).ok,false)
 }))
 
-test('fresh verified metadata supports a literal culture hint and a first question in the same rest',()=>temp(async dir=>{
+test('fresh verified metadata supports a literal culture hint without creating a project on first contact',()=>temp(async dir=>{
  const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
  const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),hints=[]
  assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',enabled:true,revision:0},()=>true).ok)
@@ -4909,7 +4906,7 @@ test('fresh verified metadata supports a literal culture hint and a first questi
  }})
  const result=await r.planner.tick({force:true})
  assert.deepEqual(hints,[{videos:[{bvid:BV,title:'实际核验标题',hint:'核验'}]}],JSON.stringify(result))
- assert.equal(book.offerStudyStart(scope).overview.untried,1)
+ assert.equal(book.offerStudyStart(scope).overview.untried,0)
 }))
 
 test('fresh visual can recall other scenes without a named profile or another model request',()=>temp(async dir=>{
@@ -5019,13 +5016,13 @@ test('自选课题从疑问到实测、检出遗漏、换法复练，独处结�
  const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
  const q={title:'短句留白',goal:'怎样保留两个意象又写得短？'}
  const prompts=[]
- const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
+ const r=rig(dir,{seedThoughts:['怎样用短句保留风和月亮'],native:true,thoughtSupport:true,searchMemory:{
    beginDecisionTrace:o=>trace.begin(o),getStudyStart:s=>book.offerStudyStart(s),
    getPlatformPractice:(s,o)=>book.offer(s,{...o,platform:true}),
    getLifeQuietOwnerExperiences:()=>({rows:[{summary:'不得带入的私域经历'}],isCurrent:live}),
    invokeMotivation:async p=>{
      assert.match(p,/next:"study"/)
-     return JSON.stringify({current_thought:'我想试试压缩一句话',study_interest:{...q,from:'new'},next:'study'})
+     return JSON.stringify({current_thought:'我想试试压缩一句话',study_interest:{...q,from:priorConcern(p)},next:'study'})
    }
  },hostReply:p=>{
    prompts.push(p)
@@ -5060,10 +5057,10 @@ test('自选课题使用独立选词，首次查空后选择另一来源，只�
    return Response.json(calls.length===1?{batchcomplete:true}:{query:{pages:[{ns:0,pageid:42,title:'投影练习',extract:'分别描出两个时刻的影子。'}]}})
  }})
  assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',revision:0,enabled:true},()=>true).ok)
- const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
+ const r=rig(dir,{seedThoughts:['树影为什么会变化'],native:true,thoughtSupport:true,searchMemory:{
    getStudyStart:s=>book.offerStudyStart(s),
    getPlatformPractice:(s,o)=>book.offer(s,{...o,platform:true}),
-   invokeMotivation:async()=>JSON.stringify({next:'study',study_focus:true,study_interest:{title:'影子笔记',goal:'想弄清树影移动的规律'}})
+   invokeMotivation:async p=>JSON.stringify({next:'study',study_focus:true,study_interest:{from:priorConcern(p),title:'影子笔记',goal:'想弄清树影移动的规律'}})
  },hostReply:p=>{
    if(p.includes('独立公开选词')){plans.push(p);return JSON.stringify({terms:['日晷原理']})}
    const id=book.inspect(scope).study.projects[0].id
@@ -5085,4 +5082,29 @@ test('自选课题使用独立选词，首次查空后选择另一来源，只�
  assert.deepEqual(row.trials.map(t=>t.received),[true,false,true])
  assert.equal(row.progress.attempts,1);assert.equal(row.step.citation.page,42)
  assert.deepEqual(row.routine.route,['sources.plan','sources.search'])
+}))
+
+test('私域动机在新画面与旧视觉印象上提供匿名描述对应的角色候选，不改写视觉输入',()=>temp(async dir=>{
+ const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
+ const book=createLifeSkillLearning({stateDir:dir,now:()=>T})
+ const manage=body=>book.manage(scope,{...body,revision:book.inspect(scope).revision},()=>true)
+ assert.ok(manage({op:'studyPermission',key:'enabled',enabled:true}).ok)
+ for(const edition of ['春','秋'])assert.ok(manage({op:'suggest',title:'潮汐'+edition,goal:'核对轮廓',reference:{label:'潮汐',edition,features:'蓝发少女，鱼形发卡'}}).ok)
+ const memorized=[{bvid:OTHER,source:'low-resolution-preview',frameCount:2,at:T-4000,sceneNotes:['蓝发少女站在河边']}]
+ const visual=structuredClone(validVisual)
+ visual.perceptionHandoff.video.modelDescription=visual.visual.description='蓝发少女举起雨伞'
+ const seen=[]
+ const r=rig(dir,{native:true,thoughtSupport:true,visual,searchMemory:{
+  getRecentLifeVideoMemory:async()=>memorized,validateLifeVideoMemory:({rows})=>rows.every(r=>memorized.includes(r)),
+  getSceneCognition:({scope:s,scenes,isCurrent})=>book.sceneRecall(s,scenes,isCurrent),
+  invokeMotivation:async p=>{
+   if(p.includes('【私下的外形联想】'))seen.push(p)
+   return p.includes('earlierScenes')?JSON.stringify({next:'rest'}):'{}'
+  }
+ }})
+ await r.planner.tick({force:true})
+ const prompt=seen.find(p=>p.includes('earlierScenes'))||''
+ assert.match(prompt,/私下的外形联想.*本轮画面.*潮汐.*同名多版.*过往画面.*潮汐/)
+ assert.doesNotMatch(JSON.stringify(memorized)+JSON.stringify(visual),/潮汐/)
+ assert.ok(r.prompts.every(p=>!p.includes('私下的外形联想')))
 }))

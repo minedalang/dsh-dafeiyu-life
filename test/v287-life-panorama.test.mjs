@@ -104,7 +104,7 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  const blur=()=>{hovered=null;chart.listeners.pointerleave()}
  assert.equal(tip.hidden,true);assert.equal(tip.textContent,'')
  assert.match(ids['life-panorama-instant-status'].textContent,/当前有效 · 真实经历之后/)
- assert.doesNotMatch(chart.textContent,/当前版本/,'retained version remains tooltip-only');assert.match(chart.textContent,/真实经历之后的即时念头/,'live instant thought has a chart caption');assert.equal(ids['life-panorama-action-overview'],undefined,'removed duplicate action overview')
+ assert.doesNotMatch(find('created-r').textContent,/当前版本/);assert.match(find('revised-r').textContent,/当前版本/);assert.match(chart.textContent,/真实经历之后的即时念头/,'live instant thought has a chart caption');assert.equal(ids['life-panorama-action-overview'],undefined,'removed duplicate action overview')
  const allNodes=e=>[e,...e.children.flatMap(allNodes)]
  assert.ok(allNodes(chart).every(e=>e.tagName!=='title'&&!Object.hasOwn(e.attrs,'title')),'no native chart tooltips')
  const instantMarker=hover('instant-current');assert.equal(tip.hidden,false);assert.match(tip.textContent,/<img onerror=alert\(2\)>真实经历之后的即时念头/);assert.match(tip.textContent,/形成于/);assert.equal(instantMarker.attrs['aria-describedby'],tip.id);assert.ok(parseFloat(tip.style.left)+tip.offsetWidth<=392);assert.ok(parseFloat(tip.style.top)+tip.offsetHeight<=392)
@@ -593,6 +593,27 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  assert.equal(modal.open,false,'ledger invalidation closes the cluster detail');assert.doesNotMatch(content.textContent,/密集正文/);
  // 24-hour view holds hundreds of exact events in bounded lanes, without
  // speculative local-body reads. One chosen detail is loaded on demand.
+ buttons[1].listeners.click();nowButton.listeners.click();ui.setThoughts([],{state:'none'});
+ const linked=Array.from({length:40},(_,i)=>{
+   const ref=n=>String(1100+n).padStart(16,'0'),stamp=at(110-i*2);
+   historyFixtures.set(ref(i),{at:stamp,expiresAt:NOW+10000,text:'短窗正文'+i});
+   return {type:'context-evidence',kind:'instant-thought',code:'accepted',instantRef:ref(i),at:stamp,
+     ...(i?{previousInstantRef:ref(i-1),semanticInstantRef:ref(i-1)}:{})};
+ });
+ ui.setFlow([{steps:linked.slice(0,9)}]);await new Promise(setImmediate);
+ assert.equal((chart.textContent.match(/短窗正文/g)||[]).length,9);
+ assert.equal(find('transition-'+linked[2].instantRef+'-'+linked[3].instantRef).attrs.visibility,'visible');
+ const reads=historyCalls.length;
+ ui.setFlow([{steps:linked}]);await new Promise(setImmediate);
+ assert.ok(historyCalls.length-reads<=8);
+ assert.equal((chart.textContent.match(/短窗正文/g)||[]).length,8);
+ const groups=chart.querySelectorAll('[data-pan-key]').filter(e=>e.attrs['data-instant-event-count']);
+ assert.equal(groups.reduce((n,e)=>n+Number(e.attrs['data-instant-event-count']),0),40);
+ assert.equal(find('transition-'+linked[4].instantRef+'-'+linked[5].instantRef).attrs.visibility,'visible');
+ assert.ok(Number(chart.attrs.viewBox.split(' ').at(-1))<720);
+ chart.listeners.click({target:{closest:()=>groups[0]}});
+ assert.match(content.textContent,/短窗正文4/);assert.match(content.textContent,/接续/);modal.close();
+ ui.setFlow([]);
  buttons[2].listeners.click();nowButton.listeners.click();
  await new Promise(setImmediate);
  const historyBefore=historyCalls.length,instantEvents=Array.from({length:200},(_,i)=>{

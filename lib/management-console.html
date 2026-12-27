@@ -3464,7 +3464,7 @@ dialog[open]::backdrop{opacity:1}
 </section>
 <section class="life-panorama-flow" aria-labelledby="life-panorama-flow-title">
   <div class="life-panorama-flow-head"><div><h3 id="life-panorama-flow-title">生活流</h3><p class="muted">左右拖动图表，或聚焦后按 ← / →</p></div><div class="life-panorama-range" role="group" aria-label="生活全景时间范围"><button type="button" data-panorama-span="30" aria-pressed="false">30 分钟</button><button type="button" data-panorama-span="120" aria-pressed="true">2 小时</button><button type="button" data-panorama-span="1440" aria-pressed="false">24 小时</button></div></div>
-  <div class="life-panorama-chart-meta"><div class="life-panorama-window"><strong id="life-panorama-range-label" aria-live="polite">等待真实时间记录</strong><button type="button" id="life-panorama-now">回到现在</button><button type="button" id="life-panorama-outside" aria-pressed="false" aria-controls="life-panorama-chart">显示跨时段关联</button><button type="button" id="life-panorama-context" aria-pressed="false" aria-controls="life-panorama-chart">显示全部关系</button></div><div class="life-panorama-legend"><span style="--track-color:#338f83">探索与观察</span><span style="--track-color:#c67a9e">交流与关系</span><span style="--track-color:#967bbd">自主反思</span><span style="--track-color:#8197a7">生活安排</span></div></div>
+  <div class="life-panorama-chart-meta"><div class="life-panorama-window"><strong id="life-panorama-range-label" aria-live="polite">等待真实时间记录</strong><button type="button" id="life-panorama-now">回到现在</button><button type="button" id="life-panorama-outside" aria-pressed="false" aria-controls="life-panorama-chart">显示跨时段关联</button><button type="button" id="life-panorama-context" aria-pressed="false" aria-controls="life-panorama-chart" title="短时段默认显示明确接续与行为关联。开启后也显示仅提供过的上下文。">显示全部关系</button></div><div class="life-panorama-legend"><span style="--track-color:#338f83">探索与观察</span><span style="--track-color:#c67a9e">交流与关系</span><span style="--track-color:#967bbd">自主反思</span><span style="--track-color:#8197a7">生活安排</span></div></div>
   <div class="life-panorama-viewport" tabindex="0" role="group" aria-label="生活流时间轴，左右拖动或按方向键移动"><svg id="life-panorama-chart" viewBox="0 0 1040 340" role="group" aria-label="生活记录时间轴，悬浮或键盘聚焦查看气泡，点击节点查看详情并定位"></svg></div>
   <div class="life-panorama-scrub"><output id="life-panorama-cursor-label" for="life-panorama-cursor">此刻</output><input id="life-panorama-cursor" type="range" min="0" max="120" step="1" value="120" data-view-only aria-label="选择当前时段内的生活时间"></div>
   <p id="life-panorama-feeling-status" class="muted" hidden></p>
@@ -5219,7 +5219,7 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 #panel-life-agent #life-panorama-chart text{fill:var(--muted);font:11px system-ui,sans-serif;pointer-events:none}
 #panel-life-agent #life-panorama-chart .pan-axis{fill:var(--ink);font-size:12px;font-weight:700}
 #panel-life-agent #life-panorama-chart .pan-label{fill:var(--ink);font-size:10px}
-#panel-life-agent #life-panorama-chart .pan-instant-caption{font-weight:500;fill:var(--ink)}
+#panel-life-agent #life-panorama-chart .pan-instant-caption{font-size:11px;font-weight:500;fill:var(--ink);paint-order:stroke;stroke:var(--pan-soft);stroke-width:3px;stroke-linejoin:round}
 #panel-life-agent #life-panorama-chart [data-at]{cursor:pointer}
 #panel-life-agent #life-panorama-chart [data-at]:focus-visible{outline:2px solid var(--pan-accent);outline-offset:2px}
 #panel-life-agent .life-panorama-scrub{display:flex;align-items:center;gap:10px;margin-top:12px}

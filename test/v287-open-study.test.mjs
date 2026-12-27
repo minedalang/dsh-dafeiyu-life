@@ -538,3 +538,90 @@ test('自检只算真实文字，复练不换标准，介入取材不改变来�
    assert.equal((await save({...seed,title:'新课题',method:'读一遍',check:bad})).ok,false)
  assert.equal(read().study.projects.length,1)
 })
+
+test('本机图与特征逐图绑定，旧记忆按现有授权临时联想，切换账号、撤销和换版不串用',async t=>{
+ const {book,grant,manage,read,offer}=setup(t)
+ grant()
+ const reference={label:'大肥鱼',features:'海洋主题的虚构角色',edition:'春'}
+ const {id}=manage({...suggestion,reference})
+ const {sketchPng}=await import('../lib/study-sketch.mjs')
+ const data=sketchPng([[[10,10],[82,29]]]).toString('base64')
+ const bind={op:'bindView',id,position:1,features:'蓝发少女，星形发夹，白色短外套'}
+ const scenes=[{source:'过往画面',note:'蓝发少女在桥上回头'}]
+ const recall=()=>book.sceneRecall(scope,scenes,live)
+ assert.equal(manage(bind).ok,false)
+ assert.ok(manage({op:'ownerImage',id,data}).ok)
+ assert.deepEqual(recall().rows,[])
+ assert.ok(manage(bind).ok)
+ const before=recall(),owner=book.characterRecall(scope,'蓝发少女',live)
+ assert.equal(before.rows[0].candidates[0].label,'大肥鱼')
+ assert.equal(read().cognition.profiles[0].visualArchive.status,'local')
+ assert.match(owner[0].summary,/大肥鱼.*星形发夹/)
+ assert.match(offer().prompt,/星形发夹/)
+ assert.doesNotMatch(JSON.stringify(before.rows),/local-workbench|[a-f0-9]{64}|iVBOR/)
+ assert.deepEqual(book.sceneRecall('e'.repeat(16),scenes,live).rows,[])
+ assert.ok(grant('sessionImages',false).ok)
+ assert.equal(before.isCurrent(),false);assert.equal(owner.validateRecall(),false)
+ assert.deepEqual(recall().rows,[]);assert.doesNotMatch(offer().prompt,/星形发夹/)
+ grant('sessionImages')
+ assert.ok(manage({...bind,features:null}).ok);assert.deepEqual(recall().rows,[])
+ assert.ok(manage(bind).ok)
+ assert.ok(manage({op:'guide',id,reference:{...reference,edition:'冬'},guidance:'核对冬装',term:''}).ok)
+ assert.deepEqual(recall().rows,[])
+ assert.ok(manage(bind).ok)
+ assert.ok(manage({op:'removeOwnerImage',id,position:1}).ok)
+ assert.ok(manage({op:'ownerImage',id,data}).ok)
+ assert.deepEqual(recall().rows,[])
+})
+
+test('检查针对小说稿件实际内容，不能用笔记或换掉条件复测',async t=>{
+ const {grant,save,read,offer}=setup(t);grant()
+ const work={name:'月台',body:'夜车远去，站台空了。'}
+ const {id}=await save({...seed,note:'我写了钟声',method:'从远景开始',work,check:{required:['钟声']}})
+ const prior=read().study.projects[0]
+ assert.deepEqual(prior.step.textCheck.missing,['钟声'])
+ assert.equal(prior.step.workSample.version,1)
+ assert.match(offer().prompt,/"missing":\["钟声"\]/)
+ const retry={id,note:'改成声响',next:'试试对白',method:'从近处声音开始',review:'第一次少了钟声',revise:true}
+ assert.equal((await save(retry)).ok,false)
+ const draft={...retry,work:{...work,base:1,body:'钟声响过，夜车才出站。'}}
+ assert.equal((await save({...draft,check:{required:['车']}})).ok,false)
+ assert.ok((await save(draft)).ok)
+ assert.equal((await save(draft)).ok,false)
+ const row=read().study.projects[0]
+ assert.equal(row.artifact.version,2);assert.ok(row.step.textCheck.passed)
+ assert.equal(row.step.workSample.body,row.artifact.body)
+ assert.equal(row.progress.attempts,2)
+})
+
+test('分段练习实际计算节奏与停留，复练保留约束，动图按当前版本读取',async t=>{
+ const {grant,save,read,offer,book}=setup(t);grant()
+ const lines=[[[10,10],[30,30]]],limits={maxMs:2000,maxCps:4}
+ const cues=[{text:'桥下有一阵风',ms:500,lines},{text:'月亮',ms:2000,lines}]
+ const {id}=await save({...seed,method:'同一画面',cues,limits})
+ const first=read().study.projects[0]
+ assert.deepEqual(first.step.timeline.fast,[1]);assert.equal(first.step.timeline.over,500)
+ assert.deepEqual(first.step.timeline.repeated,[2])
+ assert.match(offer().prompt,/"fast":\[1\]/)
+ const args={revision:read().revision,id,entry:first.stepEntry}
+ const png=Buffer.from(book.sequence(scope,args,live).data,'base64')
+ assert.equal(png.readUInt32BE(png.indexOf('acTL')+4),2)
+ assert.equal(png.readUInt16BE(png.indexOf('fcTL')+24),500)
+ assert.ok(png.includes('fdAT'))
+ const retry={id,revise:true,note:'压缩文字',review:'第一段太短',method:'两个镜头',next:'拉长停顿',
+   cues:[{text:'风吹',ms:800,lines},{text:'月亮',ms:1100,lines:[[[20,20],[40,50]]]}]}
+ for(const bad of [{limits:{}},{cues:[{text:'空',ms:0}]},{cues:[{text:'假',ms:2,file:'x'}]},{cues},{timeline:{passed:true}}])
+    assert.equal((await save({...retry,...bad})).ok,false)
+ assert.ok((await save(retry)).ok)
+ assert.throws(()=>book.sequence(scope,args,live))
+ const row=read().study.projects[0]
+ assert.equal(row.step.timeline.totalMs,1900);assert.ok(row.step.timeline.passed)
+ assert.deepEqual(row.step.timeline.limits,limits)
+ assert.deepEqual(row.step.timeline.repeated,[])
+ grant('sketch',false)
+ assert.throws(()=>book.sequence(scope,{id,revision:read().revision,entry:row.stepEntry},live))
+ assert.doesNotMatch(offer().prompt,/"lines":/)
+ assert.equal((await save({...retry,revise:false})).ok,false)
+ assert.ok((await save({id,method:'停连练习',note:'读一句',cues:[{text:'清风',ms:1500}],next:'加停顿'})).ok)
+ assert.equal(read().study.projects[0].step.timeline.spans[0].chars,2)
+})

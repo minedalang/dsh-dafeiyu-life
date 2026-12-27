@@ -1253,7 +1253,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   ownerVisualCueNow --> ownerVisualDeepNow
   panoramaPreloadNow["原 7 天回看窗口｜真实行为 actionRef 优先；独立技术选片不再投影"]
   selectionProjection9["原选片及去重账本保留｜仅入选不进入新经历、反思或兴趣投影"]
-  compactPanorama9["30 分 / 2 小时 / 24 小时｜密集事件有限轨道；按需打开精确正文"]
+  compactPanorama9["30 分与 2 小时展示原话和关系 · 密集时分组取样 · 24 小时按需读"]
   paceDev9["自然 20 分钟 / 活跃 15 分钟｜旧显式配置保留"]
   panoramaPreloadNow --> selectionProjection9 --> compactPanorama9 --> liveInstantOwnerViewNow
 %% @code selectionProjection9 | lib/life-memory-coordinator.mjs | const events=row.events.filter(e=>!isSelectionOnlyWatch(e))
@@ -1365,3 +1365,6 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   privateReferenceScope["原图观察默认开启、可撤权 · 仅内置视觉 · 关闭后停止提供观察"]
   practiceScope --> privateReferenceScope
 %% @code privateReferenceScope | lib/life-study-vision.mjs | if(input.task==='privateReference'&&mode!=='independent_native')return null
+
+  practiceScope --> ownerSceneRecall["主人主会话显式请求 · 对本次返回的画面查候选"]
+%% @code ownerSceneRecall | lib/long-term-memory.mjs | const readPrivateRecognitions=

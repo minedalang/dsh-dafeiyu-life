@@ -1037,7 +1037,7 @@ test('daily restart continues one voluntary practice and retains real method evi
  assert.equal(rest.x.ownerCalls,0)
 })
 
-test('local Planner autonomously starts a subject, separates query preparation, chooses a slot and cites a later read',async t=>{
+test('local Planner continues its own subject, separates query preparation, chooses a slot and cites a later read',async t=>{
  const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
  const dir=temp();t.after(()=>rmSync(dir,{force:true,recursive:true}))
  const calls=[]
@@ -1046,8 +1046,10 @@ test('local Planner autonomously starts a subject, separates query preparation, 
   return Response.json({query:{pages:[{pageid:7,ns:0,title:'毛细作用',extract:'液面在狭管内上升或下降。'}]}})
  }})
  for(const [i,key] of ['enabled','web'].entries())assert.ok(book.manage(SCOPE,{op:'studyPermission',key,enabled:true,revision:i},()=>true).ok)
+ const q={title:'窗边纸巾',goal:'想弄懂水怎么自己爬上去'}
+ assert.ok(book.offerStudyStart(SCOPE).interest(q,()=>true).ok)
  const answers=[
-  {title:'窗边纸巾',goal:'想弄懂水怎么自己爬上去',note:'今天纸巾下端沾了水',next:'找个解释'},
+  {id:3,note:'今天纸巾下端沾了水',next:'找个解释'},
   {id:3,hint:'润湿现象'},
   {id:3,search:{provider:'web',index:1}},
   {id:3,note:'我想比较纸和塑料上的水',review:'还需要对照',next:'考虑材料的影响',cite:1}

@@ -1697,7 +1697,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   ownerVisualCueNow --> ownerVisualDeepNow
   panoramaPreloadNow["原 7 天回看窗口｜真实行为 actionRef 优先；独立技术选片不再投影"]
   selectionProjection9["原选片及去重账本保留｜仅入选不进入新经历、反思或兴趣投影"]
-  compactPanorama9["30 分 / 2 小时 / 24 小时｜密集事件有限轨道；按需打开精确正文"]
+  compactPanorama9["30 分与 2 小时展示原话和关系 · 密集时分组取样 · 24 小时按需读"]
   paceDev9["自然 20 分钟 / 活跃 15 分钟｜旧显式配置保留"]
   panoramaPreloadNow --> selectionProjection9 --> compactPanorama9 --> liveInstantOwnerViewNow
 %% @code selectionProjection9 | lib/life-memory-coordinator.mjs | const events=row.events.filter(e=>!isSelectionOnlyWatch(e))
@@ -1815,6 +1815,9 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   hostBiliRuntime4 --> hostNativeModel4["原生 llama-server 可选 · B站接入独立核验"]
 %% @code hostBiliRuntime4 | lib/dshm-runtime.mjs | export async function prepareDshmMainPython
 %% @code hostNativeModel4 | lib/dshm-runtime.mjs | export function dshmLlamaServer
+
+  practiceLocal --> sceneAssociation["已交付的画面与旧记录逐条查外形 · 只给候选"]
+%% @code sceneAssociation | lib/life-cognition-bridge.mjs | export function sceneCandidates
 ```
 
 ## 二、八类候选细目
@@ -3061,7 +3064,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   ownerVisualCueNow --> ownerVisualDeepNow
   panoramaPreloadNow["原 7 天回看窗口｜真实行为 actionRef 优先；独立技术选片不再投影"]
   selectionProjection9["原选片及去重账本保留｜仅入选不进入新经历、反思或兴趣投影"]
-  compactPanorama9["30 分 / 2 小时 / 24 小时｜密集事件有限轨道；按需打开精确正文"]
+  compactPanorama9["30 分与 2 小时展示原话和关系 · 密集时分组取样 · 24 小时按需读"]
   paceDev9["自然 20 分钟 / 活跃 15 分钟｜旧显式配置保留"]
   panoramaPreloadNow --> selectionProjection9 --> compactPanorama9 --> liveInstantOwnerViewNow
 %% @code selectionProjection9 | lib/life-memory-coordinator.mjs | const events=row.events.filter(e=>!isSelectionOnlyWatch(e))
@@ -3164,13 +3167,16 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   practiceOffer --> expressionChoice19
 %% @code expressionChoice19 | lib/life-study-studio.mjs | export function studioOffer
 
-  firstFrame20["自选近期公开分镜立题 · 无有效画面不建空题"]
+  firstFrame20["原题收录近期公开分镜 · 无有效画面不建空题"]
   practiceOffer --> firstFrame20
 %% @code firstFrame20 | lib/life-study.mjs | if(!result.capture)return {notCaptured:true,lookup:result.lookup}
 
   firstStudyAttempt["缺省原图观察且可撤权 · 自选接续原题与首次尝试"]
   practiceOffer --> firstStudyAttempt
 %% @code firstStudyAttempt | lib/life-study.mjs | if(Object.hasOwn(p,'firstAttempt'))
+
+  practiceOffer --> previousInterest["引用此前想法或留念 · 当前新念头可先留下"]
+%% @code previousInterest | lib/autonomous-planner.mjs | if(source)result=curious?startOffer.interest
 ```
 
 ## 三、可信回执与记忆闭环
@@ -4589,7 +4595,7 @@ scopedWatch134 --> outbox
   ownerVisualCueNow --> ownerVisualDeepNow
   panoramaPreloadNow["原 7 天回看窗口｜真实行为 actionRef 优先；独立技术选片不再投影"]
   selectionProjection9["原选片及去重账本保留｜仅入选不进入新经历、反思或兴趣投影"]
-  compactPanorama9["30 分 / 2 小时 / 24 小时｜密集事件有限轨道；按需打开精确正文"]
+  compactPanorama9["30 分与 2 小时展示原话和关系 · 密集时分组取样 · 24 小时按需读"]
   paceDev9["自然 20 分钟 / 活跃 15 分钟｜旧显式配置保留"]
   panoramaPreloadNow --> selectionProjection9 --> compactPanorama9 --> liveInstantOwnerViewNow
 %% @code selectionProjection9 | lib/life-memory-coordinator.mjs | const events=row.events.filter(e=>!isSelectionOnlyWatch(e))
@@ -4699,6 +4705,12 @@ scopedWatch134 --> outbox
   ownerDrawingReceipt["同会话现稿经宿主准备后入队 · 无主人已读证明"]
   practiceLedger --> ownerDrawingReceipt
 %% @code ownerDrawingReceipt | lib/main-session-bridge.mjs | const show=choice&&Object.hasOwn(choice,'showDrawing')
+
+  practiceLedger --> measuredCues["分段计时与笔画对照 · 按约束复测"]
+%% @code measuredCues | lib/life-study.mjs | export function measureTimeline
+
+  measuredCues --> drawnSequence["有逐帧笔画时渲染本地 APNG"]
+%% @code drawnSequence | lib/study-sketch.mjs | export function sketchSequence
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -5959,7 +5971,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   ownerVisualCueNow --> ownerVisualDeepNow
   panoramaPreloadNow["原 7 天回看窗口｜真实行为 actionRef 优先；独立技术选片不再投影"]
   selectionProjection9["原选片及去重账本保留｜仅入选不进入新经历、反思或兴趣投影"]
-  compactPanorama9["30 分 / 2 小时 / 24 小时｜密集事件有限轨道；按需打开精确正文"]
+  compactPanorama9["30 分与 2 小时展示原话和关系 · 密集时分组取样 · 24 小时按需读"]
   paceDev9["自然 20 分钟 / 活跃 15 分钟｜旧显式配置保留"]
   panoramaPreloadNow --> selectionProjection9 --> compactPanorama9 --> liveInstantOwnerViewNow
 %% @code selectionProjection9 | lib/life-memory-coordinator.mjs | const events=row.events.filter(e=>!isSelectionOnlyWatch(e))
@@ -6071,4 +6083,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   privateReferenceScope["原图观察默认开启、可撤权 · 仅内置视觉 · 关闭后停止提供观察"]
   practiceScope --> privateReferenceScope
 %% @code privateReferenceScope | lib/life-study-vision.mjs | if(input.task==='privateReference'&&mode!=='independent_native')return null
+
+  practiceScope --> ownerSceneRecall["主人主会话显式请求 · 对本次返回的画面查候选"]
+%% @code ownerSceneRecall | lib/long-term-memory.mjs | const readPrivateRecognitions=
 ```

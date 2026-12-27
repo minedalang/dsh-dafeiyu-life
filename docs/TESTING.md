@@ -1,5 +1,7 @@
 # 当前测试入口（2.8.7）
 
+**2.8.8-dev.10**　[角色联想、自主练习、时序回放与生活流的定向验证](release/2.8.8-dev10-audit.md#定向验证)。补测需使用未参与开发的画面，包含无名、换装、近似和撤图。浏览器需验证真实路由的桌面与窄屏，分别检查有、无本地中文声音。
+
 dev.35 见[测试清单与首轮失败](release/2.8.7-dev35-audit.md#验证)。安装 Python Playwright 与 Chromium 后可运行 `python tools/check-management-appearance.py`。使用离线样例，不接触真实账号。
 
 dev.23 参见[定向回归、失败记录与自然度用例](release/2.8.7-dev23-audit.md)。有本机诊断 ZIP 时可运行 `python tools/life-history-audit.py tools` 汇总重叠快照。请用同一安装的数据，勿公开原日志。
