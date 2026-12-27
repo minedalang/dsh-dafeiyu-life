@@ -27,6 +27,10 @@ PR 的原生全量 Node/Python、治理、架构、打包、自检和失败摘�
 
 ## 正式发布（独立 PR）
 
-汇总实际变更、用户向 README 与 Release Notes、CHANGELOG、升级指南和验收清单。明确签认真实实机验收；不能自动把 releaseReady 设为 true。执行 `npm version <目标正式版本> --no-git-tag-version --ignore-scripts`，检查 `node scripts/check-release.mjs v<目标正式版本>`，运行 Windows full、CI 和打包预检。正式 Tag 仅指向已合并 main 的提交，工作流仍执行原全量及打包门禁。npm 发布前也执行同一 release guard 并核对 Registry 不存在同版本。不要重打既有 Tag 或覆盖已发布版本。
+汇总实际变更、用户向 README 与 Release Notes、CHANGELOG、升级指南和验收清单，如实记录实机结果和未验事项。取消手工 releaseReady 状态开关，验收清单只作记录，无须修改状态行即可启动发行流水线。执行 `npm version <目标正式版本> --no-git-tag-version --ignore-scripts`（当前版本已正确则跳过），检查 `node scripts/check-release.mjs v<目标正式版本>`，核对 Windows full、CI 和打包预检。正式 Tag 仅指向已合并 main 的提交，工作流自动检查版本、发行材料、主线来源、原全量及打包。npm 发布前执行相同检查并核对 Registry 不存在同版本。不得覆盖已发行版本或其 Tag。
+
+### 尚未发行的失败 Tag 恢复
+
+若 Tag 流水线在发行前失败，重跑旧任务仍使用旧提交。修复先通过 PR 合入 main 并通过 CI。检查 GitHub Release、npm 和 DSHMarket 等渠道，确认此版本未实际对外发行，且远端失败 Tag 仍指向预期旧提交。保留该失败提交的归档引用（例如 `archive/failed-v2.8.7`），经维护者明确执行可删除未发行的失败 Tag，再在新的 main 提交上创建并推送同名 Tag。若已有任何渠道正式发行、公开可用产物或无法确认，保留原 Tag，另启新版。不得强推或自动删除 Tag。
 
 版本号是发行标识，不是补丁编号。已发布的历史版本不重发；本流程重构归入后续开发。
