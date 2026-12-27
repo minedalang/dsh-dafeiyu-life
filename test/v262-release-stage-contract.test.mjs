@@ -35,19 +35,35 @@ test('Tag 发行流水线强制全量测试并将开发版和稳定版严格分�
 })
 
 
-test('release checks are deliberate, version-specific and reject unaccepted stable releases',()=>{
+test('release checks validate release material and identity without a manual acceptance switch',()=>{
  const version='2.9.0',base='docs/release/';
  const p={...pkg,version,files:['docs/release']},l={version,packages:{'':{version}}};
- const notes=base+'RELEASE_NOTES_v2.9.0.md',gate=base+'2.9.0-release-checklist.md';
- const files={'README.md':'最近正式版：2.9.0','CHANGELOG.md':'## [2.9.0]',[notes]:'# New release',[gate]:'**状态：releaseReady:true。**',[base+'2.9.0-user-upgrade-guide.md']:'Upgrade',[base+'2.9.0-publish-commands.md']:'Publish'};
+ const notes=base+'RELEASE_NOTES_v2.9.0.md',checklist=base+'2.9.0-release-checklist.md';
+ const files={'README.md':'最近正式版：2.9.0','CHANGELOG.md':'## [2.9.0]',[notes]:'# New release',[checklist]:'- [ ] Record real-machine results',[base+'2.9.0-user-upgrade-guide.md']:'Upgrade',[base+'2.9.0-publish-commands.md']:'Publish'};
  const readFixture=name=>{if(!(name in files))throw Error('missing '+name);return files[name]};
  assert.doesNotThrow(()=>validateRelease(p,l,'v2.9.0',readFixture));
  assert.throws(()=>validateRelease(p,l,'v2.8.3',readFixture),/tag must equal/);
- files[gate]='**状态：releaseReady:false。**';
- assert.throws(()=>validateRelease(p,l,'v2.9.0',readFixture),/maintainer acceptance/);
- files[gate]='**状态：releaseReady:true。**';files['README.md']='最近正式版：2.8.3';
+ assert.throws(()=>validateRelease(p,{...l,version:'2.8.3'},'v2.9.0',readFixture),/versions differ/);
+ assert.throws(()=>validateRelease({...p,files:[]},l,'v2.9.0',readFixture),/not packaged/);
+ for(const state of ['**状态：releaseReady:false。**','**状态：releaseReady:true。**']){
+  files[checklist]=state;
+  assert.doesNotThrow(()=>validateRelease(p,l,'v2.9.0',readFixture));
+ }
+ files[checklist]='  ';
+ assert.throws(()=>validateRelease(p,l,'v2.9.0',readFixture),/Empty release material/);
+ delete files[checklist];
+ assert.throws(()=>validateRelease(p,l,'v2.9.0',readFixture),/missing/);
+ files[checklist]='- [ ] Record real-machine results';
+ files['README.md']='最近正式版：2.8.3';
  assert.throws(()=>validateRelease(p,l,'v2.9.0',readFixture),/latest stable/);
- files['README.md']='最近正式版：2.9.0';delete files[notes];
+ files['README.md']='最近正式版：2.9.0；当前开发版本：2.9.0-dev.1';
+ assert.throws(()=>validateRelease(p,l,'v2.9.0',readFixture),/README still identifies a preview/);
+ files['README.md']='最近正式版：2.9.0';
+ files[notes]='开发预览提醒';
+ assert.throws(()=>validateRelease(p,l,'v2.9.0',readFixture),/notes still identify a preview/);
+ files[notes]='# New release';files['CHANGELOG.md']='## [2.8.3]';
+ assert.throws(()=>validateRelease(p,l,'v2.9.0',readFixture),/changelog entry missing/);
+ files['CHANGELOG.md']='## [2.9.0]';delete files[notes];
  assert.throws(()=>validateRelease(p,l,'v2.9.0',readFixture),/missing/);
  const dev='2.9.0-dev.1';assert.doesNotThrow(()=>validateRelease({...p,version:dev},{version:dev,packages:{'':{version:dev}}},'v'+dev,()=>{throw Error('no release docs yet')}));
 });

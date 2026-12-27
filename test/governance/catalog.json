@@ -4035,6 +4035,27 @@
       "newCheck": "包含私信正文、私人记忆、尚存的即时想法正文、关系、业务记录、实时调度诊断及开发版模型原始输入输出",
       "date": "2026-12-26",
       "reason": "完整私人导出的确认说明包含现有即时想法正文投影，权限不扩大。"
+    },
+    {
+      "file": "v280-release-package-integrity.test.mjs",
+      "oldCheck": "assert.equal(states.length,1,'exactly one authoritative release acceptance state');",
+      "newCheck": "assert.equal(states.length,1,'retain the historical 2.8.6 acceptance record');",
+      "date": "2026-12-26",
+      "reason": "维护者明确取消手工发行状态开关。保留包、Tag、发行材料、预览标识、主线来源及全量 CI 自动校验；历史验收证据继续保留。"
+    },
+    {
+      "file": "v280-release-package-integrity.test.mjs",
+      "oldCheck": "assert.match(guard,/releaseReady:true/);",
+      "newCheck": "assert.doesNotMatch(guard,/releaseReady:|maintainer acceptance/);",
+      "date": "2026-12-26",
+      "reason": "维护者明确取消手工发行状态开关。保留包、Tag、发行材料、预览标识、主线来源及全量 CI 自动校验；历史验收证据继续保留。"
+    },
+    {
+      "file": "v262-release-stage-contract.test.mjs",
+      "oldCheck": "assert.throws(()=>validateRelease(p,l,'v2.9.0',readFixture),/maintainer acceptance/);",
+      "newCheck": "assert.doesNotThrow(()=>validateRelease(p,l,'v2.9.0',readFixture));",
+      "date": "2026-12-26",
+      "reason": "维护者明确取消手工发行状态开关。保留包、Tag、发行材料、预览标识、主线来源及全量 CI 自动校验；历史验收证据继续保留。"
     }
   ]
 }

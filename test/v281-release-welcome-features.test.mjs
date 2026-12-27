@@ -69,7 +69,7 @@ test('target-version homepage explains the strategic shift, existing skills and 
  for(const term of ['只使用 DSH 本地生活','鱼鱼的技能','生活流','鱼鱼的认知','表达素材库','独立程序','普通生活预约'])assert.ok(readme.includes(term),term)
  assert.match(notes,/## 本版剩余工作/);assert.match(notes,/多项目作品管理、主人学习材料和反馈、专业工具实操/)
  const checklist=read('docs/release/2.8.7-release-checklist.md')
- if(checklist.includes('releaseReady:false'))assert.match(readme,/目标正式版：2\.8\.7（开发中，尚未发行签认）/)
+ if(JSON.parse(read('package.json')).version.includes('-'))assert.match(readme,/目标正式版：2\.8\.7（开发中，尚未发行签认）/)
 })
 
 
