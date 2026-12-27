@@ -351,8 +351,9 @@ flowchart TB
   storageModelPath["Whisper / Embedding / Python / 影音缓存路径经过分区身份核验"]
   %% @code storageModelPath | lib/storage-layout.mjs | export function storageDataPath
   video -.->|取帧/转写资源的生效路径| storageModelPath
-  sharedInstance284["共享资料启动独占：同一原始 DSH_HOME 仅一个新版宿主进程"]
+  sharedInstance284["共享资料启动独占：内核身份/跨重启证据，仍只准一个实例"]
 %% @code sharedInstance284 | lib/shared-instance.mjs | export function claimSharedInstance
+%% dev.12: lib/instance-lease-evidence.mjs 只影响原实例租约回收；不改业务流程及短事务锁。
   sharedInstance284 -.->|通过后仍须原停机检查| coldRestoreFence
   instanceShutdown285["插件停机协调：主要清理成功后原所有者释放"]
 %% @code instanceShutdown285 | lib/instance-shutdown.mjs | export function createInstanceShutdown
@@ -2007,7 +2008,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% 2.8.5 Hotfix dev.4：互动批、通知轮询、主 Session 桥接和视频授权 HTTP 服务终止等待；历史阶段未 seal。
 %% 2.8.5 Hotfix dev.2：在途工作与安装回执加入共享实例停止等待；历史阶段未 seal，热交接仍未开放。
 %% 2.8.5 Hotfix dev.3：自动 Session 作用域终止等待、周期工作及已审计上游后的 outbox 快照；原业务归属、权限不变，历史阶段未 seal。
-%% 2.8.4：本图业务接线只在共享资料进程独占及原启动门禁通过后运行；候选、回执、意愿与权限不变。
+%% 2.8.8-dev.12：本图业务接线仍只在共享资料进程独占及原启动门禁通过后运行；仅完善原实例租约的真实交接证据，候选、回执、意愿与权限不变。
 %% dev.190：原账本读写容量闭环、合法旧 JSON 恢复；现有意愿、回执、账号、权限与生命周期接线不变。时间线诊断独立降级。
 %% dev.186：bili-life 公开互动按当前账号、清晰公开事件与相关性跨联系人回忆；区分当前对象与其他观众，私密、遗忘、权限及外发门禁不变。
 %% dev.185：普通来信不按词语设置隐私 guard，公开回忆仅交付公开证据与熟悉线索；移除公开短语/六字重合拒发。可信显式保护场景保留语义审查，缺审查器拒发；账号、读取授权、外发与回执不变。
@@ -3371,7 +3372,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% 2.8.5 Hotfix dev.4：互动批、通知轮询、主 Session 桥接和视频授权 HTTP 服务终止等待；历史阶段未 seal。
 %% 2.8.5 Hotfix dev.2：在途工作与安装回执加入共享实例停止等待；历史阶段未 seal，热交接仍未开放。
 %% 2.8.5 Hotfix dev.3：自动 Session 作用域终止等待、周期工作及已审计上游后的 outbox 快照；原业务归属、权限不变，历史阶段未 seal。
-%% 2.8.4：本图业务接线只在共享资料进程独占及原启动门禁通过后运行；候选、回执、意愿与权限不变。
+%% 2.8.8-dev.12：本图业务接线仍只在共享资料进程独占及原启动门禁通过后运行；仅完善原实例租约的真实交接证据，候选、回执、意愿与权限不变。
 %% dev.190：原账本读写容量闭环、合法旧 JSON 恢复；现有意愿、回执、账号、权限与生命周期接线不变。时间线诊断独立降级。
 %% dev.186：bili-life 公开互动按当前账号、清晰公开事件与相关性跨联系人回忆；区分当前对象与其他观众，私密、遗忘、权限及外发门禁不变。
 %% dev.185：普通来信不按词语设置隐私 guard，公开回忆仅交付公开证据与熟悉线索；移除公开短语/六字重合拒发。可信显式保护场景保留语义审查，缺审查器拒发；账号、读取授权、外发与回执不变。
@@ -4910,7 +4911,7 @@ scopedWatch134 --> outbox
 %% 2.8.5 Hotfix dev.4：互动批、通知轮询、主 Session 桥接和视频授权 HTTP 服务终止等待；历史阶段未 seal。
 %% 2.8.5 Hotfix dev.2：在途工作与安装回执加入共享实例停止等待；历史阶段未 seal，热交接仍未开放。
 %% 2.8.5 Hotfix dev.3：自动 Session 作用域终止等待、周期工作及已审计上游后的 outbox 快照；原业务归属、权限不变，历史阶段未 seal。
-%% 2.8.4：本图业务接线只在共享资料进程独占及原启动门禁通过后运行；候选、回执、意愿与权限不变。
+%% 2.8.8-dev.12：本图业务接线仍只在共享资料进程独占及原启动门禁通过后运行；仅完善原实例租约的真实交接证据，候选、回执、意愿与权限不变。
 %% dev.190：原账本读写容量闭环、合法旧 JSON 恢复；现有意愿、回执、账号、权限与生命周期接线不变。时间线诊断独立降级。
 %% dev.186：bili-life 公开互动按当前账号、清晰公开事件与相关性跨联系人回忆；区分当前对象与其他观众，私密、遗忘、权限及外发门禁不变。
 %% dev.185：普通来信不按词语设置隐私 guard，公开回忆仅交付公开证据与熟悉线索；移除公开短语/六字重合拒发。可信显式保护场景保留语义审查，缺审查器拒发；账号、读取授权、外发与回执不变。

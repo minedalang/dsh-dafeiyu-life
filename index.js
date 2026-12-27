@@ -712,6 +712,7 @@ export function apply(ctx, config) {
     ctx.effect(()=>()=>announcements.stop(),'bili-duty: 开发者公告请求清理')
     return
   }
+  if(sharedInstance.recovery?.length)try{ctx.logger?.info?.('共享资料运行权已恢复 [shared-instance] '+JSON.stringify(sharedInstance.recovery))}catch{}
   const instanceShutdown=sharedInstance.shutdown
   instanceShutdown.register('developer-announcements',()=>announcements.stop())
   const instanceWork=createInstanceWork()
