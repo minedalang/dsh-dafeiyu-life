@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "notices": [
+    {
+      "id": "backup-main-session-286",
+      "severity": "urgent",
+      "title": "2.8.6 用户请检查最近的业务备份",
+      "body": "若主会话近期产生过情绪记录，手动和每日业务备份可能提示“情绪历史不合法”。请核对最近一次成功时间。请勿清空情绪或删除旧备份。升级或迁移前请完全退出所有共用资料的 DSH 实例，另存核心及分盘资料完整副本。修复版可用后将更新这条公告。",
+      "affectedVersions": {
+        "eq": "2.8.6"
+      },
+      "detailUrl": "https://github.com/minedalang/dsh-dafeiyu-life/issues/34"
+    }
+  ]
+}

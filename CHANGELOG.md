@@ -1,3 +1,8 @@
+## 2.8.7 · 修复主会话情绪导致的业务备份失败
+
+- 允许情绪历史中的合法来源 `main-session`，修复手动及每日业务备份可能无法创建的问题。保留原有完整性校验和未知来源拒绝。
+- 感谢 [@zynowhere](https://github.com/zynowhere) 定位 [#34](https://github.com/minedalang/dsh-dafeiyu-life/issues/34) 并提交 [PR #35](https://github.com/minedalang/dsh-dafeiyu-life/pull/35)。
+
 ## 2.8.6 · 记忆换芯，生活接续，运行减负
 
 相对 2.8.5 的正式版变更汇总；渠道发布时间以实际发行结果为准。完整用户特性见 [2.8.6 版本说明](docs/release/RELEASE_NOTES_v2.8.6.md)。
