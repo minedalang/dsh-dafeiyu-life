@@ -173,3 +173,7 @@ DSH 第三方模型的 `input` / `reasoningEfforts` 语法参考 [DeepSeek Harne
 ### 2.8.1-dev.3a.2 时间窗复查实现的开源归属
 
 这一批在项目自身的官方 B站 `videoshot` 低清预览采样器与 Life 决策协议基础上新增时间窗查询、缓存隔离及 DSH/Ollama 共用回执。仍然只参考已列明的 `SAOS-3624/dsh-video-storyboard`（按时间定位/分镜复查的设计方向）与 `SAOS-3624/dsh-see-now`（变化驱动选帧的设计方向），**没有复制、改编、捆绑或再分发上述项目源码**。若将来实际集成代码，应再次核对上游仓库对应版本的 LICENSE/NOTICE 并保留版权与改动说明。
+
+### DSHM QR 编码器
+
+`lib/dshm-qr.mjs` 取自本次提供的 DSHM `hostcore/app/remote-host/qr.mjs` 的编码部分。Copyright (c) 2026 sol，MIT。文件头保留授权全文。移除终端渲染，增加本机灰度 PNG 输出。验证使用独立解码器，不将宿主或测试工具打包为运行依赖。

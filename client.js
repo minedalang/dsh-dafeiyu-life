@@ -1454,13 +1454,13 @@ window.__ModuleLoader__.load({
             a.pendingUid?h('button',{'data-bd-btn':'',disabled:!!busy||!!login,onClick:()=>recoverAccount('confirm')},(a.restoreReview?'继续使用此账号 · UID ':'核验并确认 UID ')+a.pendingUid):null,
             a.pendingUid?h('button',{'data-bd-btn':'',disabled:!!busy||!!login,onClick:()=>recoverAccount('cancel')},'取消待确认扫码'):null,
             canResume?h('button',{'data-bd-btn':'',disabled:!!busy,onClick:()=>recoverAccount('resume')},'已复核权限，恢复账号'):null,
-            a.blocked&&(!a.pendingUid||a.restoreReview)&&!a.restartRequired&&(!canResume||a.restoreReview)&&st.venvReady?h('button',{'data-bd-btn':'',disabled:!!busy||!!login,onClick:onLoginStart},'重新扫码登录'):null,
+            a.blocked&&(!a.pendingUid||a.restoreReview)&&!a.restartRequired&&(!canResume||a.restoreReview)&&(st.venvReady||st.biliLoginReady)?h('button',{'data-bd-btn':'',disabled:!!busy||!!login,onClick:onLoginStart},'重新扫码登录'):null,
             !a.blocked&&st?.onboarding?.biliVerified!==true?h('button',{'data-bd-btn':'',disabled:!!busy,onClick:()=>recoverAccount('verify')},'验证 B站登录'):null,
             h('button',{'data-bd-btn':'',disabled:!!busy,onClick:()=>recoverAccount('refresh')},'刷新账号状态')),
           login?.qr?h('img',{src:login.qr,alt:'B站登录二维码',style:{width:'180px',maxWidth:'100%'}}):null,
           loginState?h('div',{'data-bd-note':'',role:'status',style:{color:loginTone==='warn'?'#c74351':undefined}},loginState):null,
           a.restartRequired?h('div',{'data-bd-note':''},'请完全退出并重新启动 DSH，再返回本页。重启不会自动解除授权冻结。'):null,
-          a.blocked&&!st.venvReady?h('div',{'data-bd-note':''},'扫码需要主依赖就绪；已暂存的账号仍可尝试在线核验。'):null)
+          a.blocked&&!st.venvReady&&!st.biliLoginReady?h('div',{'data-bd-note':''},'扫码需要主依赖就绪；已暂存的账号仍可尝试在线核验。'):null)
       }
 
       const onFavToday = async () => {
@@ -1535,7 +1535,7 @@ window.__ModuleLoader__.load({
       // management console still enforce account/model readiness and permission gates.
       const needsSetup=!!st?.onboarding&&!(st.onboarding.welcomeCompleted??st.onboarding.completed)
       const setupTab=needsSetup?'firststart':''
-      const setupAnchor=needsSetup&&!st.venvReady?'fs-deps-card':''
+      const setupAnchor=needsSetup&&!st.venvReady&&!st.biliLoginReady?'fs-deps-card':''
       const sw = (k) => Boolean(cfg[k])
 
       return h('div', { 'data-bd-page': '',ref:announcementPageRef },
@@ -1631,7 +1631,7 @@ window.__ModuleLoader__.load({
 
         /* ── 今天 ── */
         h('div', { 'data-bd-row': '' },
-          h('span', { 'data-bd-badge': '' }, '环境' + (st.installing ? '正在装' : st.mainDependencyUpdate?.recommended===true ? (st.venvReady?'已就绪 · 建议更新':'待更新／修复') : st.venvReady ? '已就绪' : '未装')),
+          h('span', { 'data-bd-badge': '' }, '环境' + (st.dshmBasic?' · 鸿蒙基础模式':st.installing ? '正在装' : st.mainDependencyUpdate?.recommended===true ? (st.venvReady?'已就绪 · 建议更新':'待更新／修复') : st.venvReady ? '已就绪' : '未装')),
           h('span', { 'data-bd-badge': '' }, st.loggedIn ? 'B站已登录' : 'B站未登录'),
             h('span', { 'data-bd-badge': '' }, 'v' + (st.version || '?')),
           h('span',{'data-bd-note':'',title:st.pluginBuild?.fingerprint||''},'启动时接收核心指纹：'+(st.pluginBuild?.fingerprint?.slice(0,16)||'未提供')),
@@ -1829,15 +1829,15 @@ window.__ModuleLoader__.load({
             h('button', { 'data-bd-btn': '', disabled: busy === 'update', onClick: onCheckUpdate }, '检查更新'),
             newVer ? h('button', { 'data-bd-btn': '', 'data-primary': '', disabled: upgradeLocked, onClick: onUpgrade }, (npmUpdateState.requiresConfirmation?'升级到正式版 v':'一键升级到 v') + newVer) : null,
             h('div', { 'data-bd-note': '' },
-              !st.venvReady ? (st.installFailed ? '上次安装失败 → 到首次设置修复' : '主依赖未就绪 → 前往首次设置安装')
+              st.dshmBasic?'可直接扫码、搜索与读取视频资料。完整 Python MCP 暂不可用。':!st.venvReady ? (st.installFailed ? '上次安装失败 → 到首次设置修复' : '主依赖未就绪 → 前往首次设置安装')
                 : (st.loggedIn ? '已有 B站凭据，可在管理中心重新验证' : '环境好了 → 去管理中心登录 B站'))),
           h('div', { 'data-bd-note': '' }, '常规安装与登录在管理中心 → 快速设置；账号被冻结时可在本页安全恢复。'),
           h('div', { 'data-bd-note': '' }, '安装进度和主依赖日志集中在管理中心 → 首次设置，避免设置页重复显示。'),
           h('div', { 'data-bd-note': '' }, '如需重新登录，请前往大肥鱼管理中心 → 首次设置。')),
-          (Array.isArray(st.missingDeps) && st.missingDeps.length)
+          (!st.dshmBasic && Array.isArray(st.missingDeps) && st.missingDeps.length)
             ? h('div', { 'data-bd-note': '' }, '还缺这几项：' + st.missingDeps.join(' / ') + '（qrcode = 画登录二维码用的）—— 前往管理中心 → 快速设置修复')
             : null,
-          st.venvRuntimeHealth?.ok===false ? h('div', { 'data-bd-note': '' },
+          !st.dshmBasic&&st.venvRuntimeHealth?.ok===false ? h('div', { 'data-bd-note': '' },
             (st.venvRuntimeHealth.reason==='base-interpreter-missing'?'Python 虚拟环境引用的基础解释器（uv-python）不存在。':
              st.venvRuntimeHealth.reason==='python-process-start-failed'?'Python 子进程无法启动。':
              'Python 实际运行检查未通过。')+'请在管理中心修复主依赖；灾难恢复不会自动修改或重装本机模型。') : null,

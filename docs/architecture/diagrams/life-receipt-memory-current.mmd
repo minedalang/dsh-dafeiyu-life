@@ -1559,3 +1559,9 @@ scopedWatch134 --> outbox
 %% @code stepProof22 | lib/study-transform.mjs | function verifiedStep(before,step,after)
   stepProof22 --> previewMemory22["预览和取消均不写成已完成经历"]
 %% @code previewMemory22 | index.js | ['suggest','cancelProcessing'].includes(entry?.event)
+
+  mobileEvidence23["鸿蒙只读回执 · 字幕不证明听过或完整观看"]
+%% @code mobileEvidence23 | lib/dshm-bili-read.mjs | can_claim_full_video_watched:false
+  mobileEvidence23 -.->|原只读边界| mobileRead23["鸿蒙 Node 限定 HTTPS 读取 · 共用预约与预算"]
+%% @code mobileRead23 | lib/dshm-bili-read.mjs | export function createMobileReads(
+  mobileRead23 -.->|不新增已看或写入凭证| selectionProjection9

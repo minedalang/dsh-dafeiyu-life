@@ -1,3 +1,6 @@
+import {mobileQrPng} from './lib/dshm-qr.mjs'
+import {mobileRuntimeReady,createMobileReads,mobileTools} from './lib/dshm-bili-read.mjs'
+import {mobileGet} from './lib/dshm-https.mjs'
 import {dshmPythonEnv,isDshmRuntime,verifyDshmTransport,confirmDshmPython,prepareDshmMainPython,probeDshmModules,dshmLlamaServer} from './lib/dshm-runtime.mjs'
 import {EPISODIC_MAX_EPISODES} from './lib/episodic-limits.mjs'
 import {createHostModelVerification,createHostSourceFingerprint,createHostSourceIdentity} from './lib/host-model-verification.mjs'
@@ -966,6 +969,11 @@ export function apply(ctx, config) {
   const asrRuntimeHealth=()=>asrPythonRuntimeProbe(asrPython(),{cwd:stateDir})
   const venvReadyNow = () => existsSync(venvPython()) && missingVenvDeps().length === 0 && venvRuntimeHealth().ok===true &&
     (!dshm||dshmTransport==='verified'&&dshmTransportPath===venvPython())
+  // QR and limited HTTPS reads are independent of Python. Never turn these
+  // into a successful install, an MCP receipt, or a new platform grant.
+  const mobileBasic=()=>dshm&&!installing&&sessionIntegration.getCapabilities()?.platform===true&&
+    !venvReadyNow()&&dshmTransport!=='integrity-failed'&&mobileRuntimeReady()&&assertSecureMcp()
+  const canLogin=()=>!installing&&(venvReadyNow()||mobileBasic())
   // The upgrade recommendation is informational only; do not change runtime readiness.
   const mainDependencyReceipt=createMainDependencyUpdateReceipt({
     requirements:join(pluginDir,'vendor','bilibili-mcp','requirements.txt'),
@@ -973,7 +981,7 @@ export function apply(ctx, config) {
   })
   const mainDependencyUpdateStatus=()=>mainDependencyReceipt.status({
     enabled:sessionIntegration.getCapabilities()?.platform===true,
-    existing:legacyInstallAtEntry&&(existsSync(venvPython())||firstStart.status().welcomeCompleted===true),installing,
+    existing:legacyInstallAtEntry&&(existsSync(venvPython())||!dshm&&firstStart.status().welcomeCompleted===true),installing,
   })
   const asrReadyNow = () => existsSync(asrPython()) && hasPkg(asrDir, 'faster_whisper') && asrRuntimeHealth().ok===true
   const cfgFile = join(stateDir, 'config.json')
@@ -2304,11 +2312,22 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   const ensureMcp = async () => {
     if(instanceShutdown.isStopping())throw Error('大肥鱼正在安全停止')
     if (!assertSecureMcp()) throw new Error('Python MCP 不符合安全版本要求')
-    if (mcp?.running && mcpKey === mcpKeyNow()) return mcp
+    if(dshm)await refreshDshmTransport()
+    if(instanceShutdown.isStopping())throw Error('大肥鱼正在安全停止')
+    const basic=mobileBasic()
+    if(dshm&&(installing||(!basic&&!venvReadyNow())))throw Error('鸿蒙运行环境尚未就绪')
+    if (mcp?.running && mcpKey === mcpKeyNow() && Boolean(mcp.mobile)===basic) return mcp
     if (mcp) retireMcp()
     const script = join(stateDir, 'mcp_server.py')
     if (!existsSync(script)) throw new Error(`家里没有 mcp_server.py（应有 ${script}）—— 装上插件后重启一次 dsh 会自动铺好`)
     mcpKey = mcpKeyNow()
+    if(basic){
+      const client=createMobileReads({binding:accountBinding,acquire:biliReadBudget.acquire,
+        active:()=>{refreshCfg();return mcp===client&&mcpKey===mcpKeyNow()&&!installing&&
+          !instanceShutdown.isStopping()&&cfg.masterEnabled===true&&platformReady()&&integrationAvailable()}})
+      mcp=client
+      return client
+    }
     mcp = new McpClient({
       command: dshm?venvPython():(cfg.pythonPath || 'python'),
       args: [script],
@@ -2392,6 +2411,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     if(!currentDispatch())throw sessionIntegrationPaused()
     const scopedNativeVision=toolName==='bili_preview_vision'&&cfg.visionEnabled===true&&resolvedVisionMode()==='independent_native'
     const client=scopedDshVision||scopedNativeVision?null:await ensureMcp()
+    if(client?.mobile&&!mobileTools.includes(toolName))throw Error('该操作需要完整 Python MCP，鸿蒙基础模式未提交请求')
     if((scopedDshVision||scopedNativeVision)&&!assertSecureMcp())throw new VideoReadFailure('vision-script-untrusted','DSH 视频识图 Python MCP 安全版本校验失败')
     if(toolName!=='bili_check_credential')accountBinding.assertReady()
     const {isCurrent:dispatchGuard,beforeDispatch,...forwardOptions}=opts||{}
@@ -2404,8 +2424,11 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     checkReplyDispatch()
     const requestGuard=callOptions?.beforeRequest
     const guardedCallOptions=(beforeDispatch||isReplyDispatch(toolName,args))?{...callOptions,beforeRequest:(name,payload)=>{checkReplyDispatch();return currentDispatch()&&client===mcp&&mcpKey===mcpKeyNow()&&(!requestGuard||requestGuard===beforeDispatch||requestGuard(name,payload)===true)&&(!beforeDispatch||beforeDispatch(name,payload)===true)}}:toolName==='bili_preview_vision'&&dispatchGuard?{...callOptions,beforeRequest:()=>{if(!currentDispatch()||dispatchGuard()!==true)throw new VideoReadFailure('vision-scope-changed','原视觉读取范围已失效');return true}}:callOptions
+    const dispatchClient=()=>client.mobile
+      ?client.call(toolName,args,{...guardedCallOptions,isCurrent:()=>currentDispatch()&&(!dispatchGuard||dispatchGuard()===true)})
+      :client.call(toolName,args,guardedCallOptions)
     const callCurrentClient=()=>{
-      const pending=client.call(toolName,args,guardedCallOptions)
+      const pending=dispatchClient()
       if(toolName!=='bili_preview_vision'||!dispatchGuard)return pending
       return pending.catch(error=>{throw videoWorkerFailure(error,'本地视觉 Python 未取得有效回执')})
     }
@@ -2413,8 +2436,8 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       ? (()=>{if(!currentDispatch())throw sessionIntegrationPaused();return callPluginScopedNativeVision(args,()=>currentDispatch()&&(!dispatchGuard||dispatchGuard()===true),forwardOptions.signal)})()
       : scopedDshVision
       ? (()=>{if(!currentDispatch())throw sessionIntegrationPaused();return callPluginScopedDshVision(args,opts)})()
-      : monitoredReadTools.has(toolName)
-      ? biliReadBudget.guard('mcp:'+toolName,()=>{if(!currentDispatch())throw sessionIntegrationPaused();if(isReplyDispatch(toolName,args)||dispatchGuard||beforeDispatch)checkReplyDispatch();return client.call(toolName,args,guardedCallOptions)})
+      : monitoredReadTools.has(toolName)||client?.mobile
+      ? biliReadBudget.guard('mcp:'+toolName,()=>{if(!currentDispatch())throw sessionIntegrationPaused();if(isReplyDispatch(toolName,args)||dispatchGuard||beforeDispatch)checkReplyDispatch();return dispatchClient()})
       : (()=>{if(!currentDispatch())throw sessionIntegrationPaused();checkReplyDispatch();return callCurrentClient()})()
     const freshDispatch=typeof onFreshRead==='function'?async()=>{const row=await originalDispatch();try{onFreshRead({tool:toolName,args,row})}catch{}return row}:originalDispatch
     const dispatch=()=>toolName==='bili_video_info'&&opts===undefined&&
@@ -4119,7 +4142,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         ok: true,
         today: dayKey(now),
         ranToday: st.day === dayKey(now) ? Number(st.count || 0) : 0,
-        pickedToday: countPickedToday(now),
+        ...(mobileBasic()?{pickedTodayAvailable:false}:{pickedToday:countPickedToday(now)}),
         canPickThisRound: true,
         // ⭐ 2026-10-19：这一轮会用哪个 dsh（空 = 没找到 ⇒ 那一轮根本跑不起来）
         dshCli: dshCliCached(),
@@ -10714,10 +10737,11 @@ logger:{warn:m=>log('社交意图：'+m)}
   const checkUp = async () => {
     if(dshm)await refreshDshmTransport()
     const out = { ok: false, steps: [] }
-    if (!venvReadyNow()) { out.error = '环境还没装好（可能上次装失败了）—— 点「重装主依赖」再试一次'; return out }
+    if (!canLogin()) { out.error = '环境还没装好（可能上次装失败了）—— 点「重装主依赖」再试一次'; return out }
     if (!hasCredential()) { out.error = '还没登录：点「扫码登录」，手机 B站 扫一下'; return out }
     try {
       const who = await call('bili_check_credential', {})
+      if(parseMaybeJson(who)?.logged_in!==true)throw Error('未取得有效登录回执')
       out.who = (typeof who==='object'&&who!==null?boundedJson(who,140):boundedText(who,140))
       out.steps.push('登录有效')
     } catch (e) { out.error = '登录检查失败：' + (e?.message ?? e); return out }
@@ -10725,8 +10749,8 @@ logger:{warn:m=>log('社交意图：'+m)}
       const s = await call('bili_search', { keyword: 'DeepSeek Harness', num: 3 })
       const t = typeof s === 'string' ? s : JSON.stringify(s)
       out.sample = t.slice(0, 160)
-      out.steps.push('能搜到东西')
-      out.ok = t.length > 2
+      out.ok = Array.isArray(parseMaybeJson(s)?.videos)&&parseMaybeJson(s).videos.some(v=>/^BV[0-9A-Za-z]{10}$/.test(v?.bvid)&&v?.title)
+      if(out.ok)out.steps.push('能搜到东西')
       if (!out.ok) out.error = '搜到了空结果'
     } catch (e) { out.error = '搜索失败：' + (e?.message ?? e) }
     return out
@@ -10749,7 +10773,8 @@ logger:{warn:m=>log('社交意图：'+m)}
     await refreshDshmTransport()
     const original=accountBinding.status(),epoch=accountBinding.generation()
     const uid=original?.blocked?'':String(original?.activeUid||'')
-    const owned=includePickedToday?await readOwnedVideoLedgerAsync({home:stateDir,uid,python:cfg.pythonPath||'python'}):null
+    const basic=mobileBasic()
+    const owned=includePickedToday&&!basic?await readOwnedVideoLedgerAsync({home:stateDir,uid,python:cfg.pythonPath||'python'}):null
     refreshCfg()
     const current=accountBinding.status()
     if(epoch!==accountBinding.generation()||Boolean(current?.blocked)!==Boolean(original?.blocked)||String(current?.activeUid||'')!==String(original?.activeUid||''))
@@ -10770,7 +10795,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       windows: readPeakWindows(cfg.peakWindows),
       today,
       ranToday: st.day === today ? Number(st.count || 0) : 0,   // 今天跑了几轮
-      ...(includePickedToday?{pickedToday:owned?.ok===true?owned.rows.filter(row=>row.picked===true&&row.day===today).length:0}:{}), // 只读显示；不改变选片门禁
+      ...(includePickedToday&&!basic?{pickedToday:owned?.ok===true?owned.rows.filter(row=>row.picked===true&&row.day===today).length:0}:{}), // 只读显示；不改变选片门禁
       canPickThisRound: true,
       dynamicSyncUsage: (() => {
         const folder = join(stateDir, 'dynamic-sync')
@@ -10784,7 +10809,8 @@ logger:{warn:m=>log('社交意图：'+m)}
       onboarding:firstStart.status(),
       activityFeed:activityFeed.list({limit:8}),
       dshm,venvReady: venvReadyNow(),
-      ...(dshm?{dshmTransport,dshmMainRuntime:venvReadyNow()?(venvPython()===managedVenvPython()?'linked-venv':'host-python'):'not-ready',dshmNativeModels:Boolean(dshmLlama)}:{}),
+      ...(dshm?{dshmTransport,biliLoginReady:canLogin(),dshmBasic:basic,dshmReadTools:basic?mobileTools:[],
+        dshmMainRuntime:basic?'node-readonly':venvReadyNow()?(venvPython()===managedVenvPython()?'linked-venv':'host-python'):'not-ready',dshmNativeModels:Boolean(dshmLlama)}:{}),
       mainDependencyUpdate:mainDependencyUpdateStatus(),
       venvRuntimeHealth:(()=>{const r=venvRuntimeHealth();return {ok:r.ok===true,reason:r.reason||'unknown',missingModules:r.missingModules||[],...(dshm&&r.module?{module:r.module,exception:r.type||''}:{})}})(),
       visionPythonRuntime:(()=>{const r=visionPythonCache?.result;return {status:r?.ok?'healthy':r?'unhealthy':'unchecked',
@@ -10998,7 +11024,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         return {ok:true,schemaVersion:1,observedAt,
           pluginVersion:/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(loadedVersion)?loadedVersion:null,
           ...(dshm?{dshmRuntime:{arch:process.arch,wasm:typeof WebAssembly!=='undefined',
-            nativeServer:Boolean(dshmLlama),transport:dshmTransport,lastAttempt:lastDshmTransport,
+            nativeServer:Boolean(dshmLlama),basic:mobileBasic(),transport:dshmTransport,lastAttempt:lastDshmTransport,
             python:importedRuntime?.result?.version?.join('.')||null,
             module:importedRuntime?.result?.module||null,
             probe:importedRuntime?.result?.reason||'unchecked'}}:{}),
@@ -14882,7 +14908,8 @@ logger:{warn:m=>log('社交意图：'+m)}
       // ③ Python
       if(dshm)await refreshDshmTransport()
       const pythonReady=venvReadyNow()
-      put('Python 主依赖装好了', pythonReady, missingVenvDeps().length ? '缺：' + missingVenvDeps().join(' / ') : pythonReady?'就绪':dshm?'鸿蒙通信：'+dshmTransport:'运行检查未通过', '点「重装主依赖」，等它跑完再看这里')
+      if(mobileBasic())put('鸿蒙基础模式',true,'本机二维码与只读组件可用，完整 Python MCP 未就绪','')
+      else put('Python 主依赖装好了', pythonReady, missingVenvDeps().length ? '缺：' + missingVenvDeps().join(' / ') : pythonReady?'就绪':dshm?'鸿蒙通信：'+dshmTransport:'运行检查未通过', '点「重装主依赖」，等它跑完再看这里')
       // ③ 凭证 —— ⭐ 2.0.4（第三方体检第 6 条）：以前只看"文件在不在"，登录过期了照样显示"已登录" ✗
       //    现在真带 cookie 问一次 nav，isLogin=false 就明确报不 OK
       if (!hasCredential()) {
@@ -14892,7 +14919,11 @@ logger:{warn:m=>log('社交意图：'+m)}
         let loginDetail = '家目录里有凭证文件，但没能验真（网络不通？）'
         try {
           const c = dmCred(stateDir)
-          if (c && (c.sessdata || c.SESSDATA)) {
+          if(dshm){
+            await accountBinding.verifyCurrent()
+            loggedIn=true
+            loginDetail='当前账号已通过在线核验'
+          }else if (c && (c.sessdata || c.SESSDATA)) {
             const r = await fetch('https://api.bilibili.com/x/web-interface/nav', {
               headers: { 'User-Agent': 'Mozilla/5.0', Cookie: 'SESSDATA=' + (c.sessdata || c.SESSDATA) },
               signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined,
@@ -14916,7 +14947,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       let reach = false
       let reachDetail = ''
       try {
-        const r = await fetch('https://api.bilibili.com/x/web-interface/nav', { headers: { 'User-Agent': 'Mozilla/5.0' } })
+        const r = await (dshm?mobileGet:fetch)('https://api.bilibili.com/x/web-interface/nav', { headers: { 'User-Agent': 'Mozilla/5.0' } })
         reach = r.ok
         reachDetail = 'HTTP ' + r.status
       } catch (e) { reachDetail = String(e?.message ?? e) }
@@ -14995,8 +15026,15 @@ logger:{warn:m=>log('社交意图：'+m)}
 
     if (req.method === 'POST' && path === '/api/bili-duty/login/start') {
       await refreshDshmTransport()
-      if (!venvReadyNow()) return sendJson(res,409,{ok:false,error:'B站主依赖尚未就绪，请先在「快速设置」安装，等待实际检测通过后再扫码。'})
+      if (!canLogin()) return sendJson(res,409,{ok:false,error:'B站主依赖尚未就绪，请先在「快速设置」安装，等待实际检测通过后再扫码。'})
       const { key, url } = await loginStart()
+      if(dshm){
+        // No shared QR filename: parallel views must receive their own challenge.
+        if(sessionIntegration.getCapabilities()?.platform!==true||!canLogin())return sendJson(res,409,{ok:false,error:'扫码环境已变化，请刷新'})
+        res.setHeader?.('Cache-Control','no-store')
+        try{return sendJson(res,200,{ok:true,key,qr:'data:image/png;base64,'+mobileQrPng(url).toString('base64')})}
+        catch{return sendJson(res,503,{ok:false,error:'鸿蒙二维码生成失败，请刷新登录挑战'})}
+      }
       // The QR dependency is in the plugin venv, regardless of a saved
       // pythonPath from an older DSH profile. Never expose signed QR URL in logs.
       const png = await renderQrPng(venvPython(), stateDir, url)
@@ -15011,7 +15049,9 @@ logger:{warn:m=>log('社交意图：'+m)}
       const body = await readBody(req)
       const r = await loginPoll(String(body.key || ''))
       if (r.state === 'ok') {
+        if(sessionIntegration.getCapabilities()?.platform!==true)return sendJson(res,423,{ok:false,error:'平台接入已暂停'})
         await stopReceiveSources()
+        if(sessionIntegration.getCapabilities()?.platform!==true)return sendJson(res,423,{ok:false,error:'平台接入已暂停'})
         const staged=accountBinding.stage(r.credential)
         cancelActiveDuty()
         log('扫码身份已暂存，等待在线核验与显式确认')

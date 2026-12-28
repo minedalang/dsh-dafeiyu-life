@@ -1855,6 +1855,13 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code ownerToolCounts | lib/study-host.mjs | export function inspectStudyHost(
   scopedProcessing --> privatePreview22["预览独立于现稿 · 仅当前题头可核验保存或取消"]
 %% @code privatePreview22 | lib/life-study.mjs | function resolvePreview(id,action)
+
+  hostBiliRuntime4 -.->|完整运行时不可用| basicRuntime23
+  basicRuntime23["管理端本机出码 · 原账号核验 / 不授予 MCP 权限"]
+%% @code basicRuntime23 | index.js | const mobileBasic=
+  basicRuntime23 -.->|原只读边界| mobileRead23["鸿蒙 Node 限定 HTTPS 读取 · 共用预约与预算"]
+%% @code mobileRead23 | lib/dshm-bili-read.mjs | export function createMobileReads(
+  mobileRead23 -.->|不新增已看或写入凭证| selectionProjection9
 ```
 
 ## 二、八类候选细目
@@ -3239,6 +3246,12 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code privateProcess | lib/study-capabilities.mjs | case 'processWork':return processing?.available
   workTicket --> previewTicket22["预览引用仅限当前展开题与当轮 · 保存或取消"]
 %% @code previewTicket22 | lib/study-transform.mjs | const preview=previews.has(row.id)
+
+  mobileCandidates23["鸿蒙搜索与首页 · 仅候选 / 仍须原门禁和筛选"]
+%% @code mobileCandidates23 | lib/dshm-bili-read.mjs | function candidates(
+  mobileCandidates23 -.->|原只读边界| mobileRead23["鸿蒙 Node 限定 HTTPS 读取 · 共用预约与预算"]
+%% @code mobileRead23 | lib/dshm-bili-read.mjs | export function createMobileReads(
+  mobileRead23 -.->|不新增已看或写入凭证| selectionProjection9
 ```
 
 ## 三、可信回执与记忆闭环
@@ -4805,6 +4818,12 @@ scopedWatch134 --> outbox
 %% @code stepProof22 | lib/study-transform.mjs | function verifiedStep(before,step,after)
   stepProof22 --> previewMemory22["预览和取消均不写成已完成经历"]
 %% @code previewMemory22 | index.js | ['suggest','cancelProcessing'].includes(entry?.event)
+
+  mobileEvidence23["鸿蒙只读回执 · 字幕不证明听过或完整观看"]
+%% @code mobileEvidence23 | lib/dshm-bili-read.mjs | can_claim_full_video_watched:false
+  mobileEvidence23 -.->|原只读边界| mobileRead23["鸿蒙 Node 限定 HTTPS 读取 · 共用预约与预算"]
+%% @code mobileRead23 | lib/dshm-bili-read.mjs | export function createMobileReads(
+  mobileRead23 -.->|不新增已看或写入凭证| selectionProjection9
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6203,4 +6222,10 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code inputRecheck | lib/life-study.mjs | return processing.current(live.sourceWork)
   inputRecheck --> previewLock22["原锁内读回预览 · 核对来源与借用方法 · 迟到不提交"]
 %% @code previewLock22 | lib/life-skill-learning.mjs | book.study.resolvePreview(proposal.id,update.resolveProcessing)
+
+  mobileScope23["延续原账号与调度 · 逐段复核 / 失效不交付"]
+%% @code mobileScope23 | lib/account-binding.mjs | const mobileReadScope=
+  mobileScope23 -.->|原只读边界| mobileRead23["鸿蒙 Node 限定 HTTPS 读取 · 共用预约与预算"]
+%% @code mobileRead23 | lib/dshm-bili-read.mjs | export function createMobileReads(
+  mobileRead23 -.->|不新增已看或写入凭证| selectionProjection9
 ```

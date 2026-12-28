@@ -1391,3 +1391,9 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code inputRecheck | lib/life-study.mjs | return processing.current(live.sourceWork)
   inputRecheck --> previewLock22["原锁内读回预览 · 核对来源与借用方法 · 迟到不提交"]
 %% @code previewLock22 | lib/life-skill-learning.mjs | book.study.resolvePreview(proposal.id,update.resolveProcessing)
+
+  mobileScope23["延续原账号与调度 · 逐段复核 / 失效不交付"]
+%% @code mobileScope23 | lib/account-binding.mjs | const mobileReadScope=
+  mobileScope23 -.->|原只读边界| mobileRead23["鸿蒙 Node 限定 HTTPS 读取 · 共用预约与预算"]
+%% @code mobileRead23 | lib/dshm-bili-read.mjs | export function createMobileReads(
+  mobileRead23 -.->|不新增已看或写入凭证| selectionProjection9

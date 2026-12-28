@@ -17,7 +17,7 @@ test('new-user onboarding exposes the main dependency installer and real status,
   assert.match(js,/request\('\/install',\{\}\)/)
   assert.match(js,/installing/)
   assert.match(backend,/installOutcome = installedHealthy && venvReadyNow\(\) \? 'ready' : 'failed'/)
-  assert.match(backend,/if \(!venvReadyNow\(\)\) return sendJson\(res,409,\{ok:false,error:'B站主依赖尚未就绪/)
+  assert.match(backend,/if \(!canLogin\(\)\) return sendJson\(res,409,\{ok:false,error:'B站主依赖尚未就绪/)
 })
 
 test('fresh install: status remains unready and QR start is blocked before dependencies exist',async()=>{

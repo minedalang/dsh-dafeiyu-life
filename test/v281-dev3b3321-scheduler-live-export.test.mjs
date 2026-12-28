@@ -60,7 +60,7 @@ test('live exporter requests only the fixed read-only loopback endpoint and limi
    res.writeHead(200,{'content-type':'application/json'})
    res.end(JSON.stringify({ok:true,schemaVersion:1,observedAt:1800000000000,processUptimeSeconds:123,pluginVersion:"2.8.3-dev.35",
      secret:'SHOULD_NOT_EXPORT',config:{cookie:'SHOULD_NOT_EXPORT'},
-     dshmRuntime:{arch:'arm64',wasm:false,nativeServer:false,transport:'unchecked',lastAttempt:'stdio-failed',probe:'healthy',python:'3.12',module:'SHOULD_NOT_EXPORT',path:'SHOULD_NOT_EXPORT'},
+     dshmRuntime:{arch:'arm64',wasm:false,nativeServer:false,basic:true,transport:'unchecked',lastAttempt:'stdio-failed',probe:'healthy',python:'3.12',module:'SHOULD_NOT_EXPORT',path:'SHOULD_NOT_EXPORT'},
      planner:{running:false,busy:true,masterEnabled:true,enabled:true,expected:true,mode:'active',nextDecisionAt:1800000060000,
        schedulerPulse:{checks:42,lastCheckAt:1800000000000,lastModelTurnAt:1799999900000,stale:true,lastSkipReason:'outside-hours',secret:'SHOULD_NOT_EXPORT'}},
      interaction:{repliesEnabled:false,notificationReceive:{phase:'push',identity:'verified',connection:'receiving',productionConnected:true,observerAttached:true,receivedFrames:12,lastFrameAt:1800000000000,officialHints:1,lastOfficialHintAt:1799999999000,lastDmCounterIncreaseAt:1799999999000,dmBaseline:false,dmBaselineSource:'http-verified-connection',dmBaselineWait:null,socialBaseline:false,socialBaselineSource:null,socialBaselineWait:'waiting-http-baseline',readProtection:{blocked:false,retryAt:0,dmIntervalMinutes:5,private:'SHOULD_NOT_EXPORT'},restrictionKind:'SHOULD_NOT_EXPORT',retryAt:1800003600000,retryState:'hourly-wait',retryTrigger:'hourly',retryReason:'SHOULD_NOT_EXPORT',secret:'SHOULD_NOT_EXPORT'},notificationTransport:{dm:'push',social:'http',observedAt:1800000000000,adapterConfigured:true,recoveryPending:true,secret:'SHOULD_NOT_EXPORT'},checks:{dm:{polling:false,lastStartedAt:1800000000000,lastResult:'ok',uid:'SHOULD_NOT_EXPORT'},dmOwner:{enabled:true,polling:false,intervalSeconds:30,nextAt:1800000030000,uid:'SHOULD_NOT_EXPORT'}}}}))
@@ -76,7 +76,7 @@ test('live exporter requests only the fixed read-only loopback endpoint and limi
  assert.equal(availability.schedulerStale,true)
  const live=read('live-status-snapshot.json')
  assert.equal(live.pluginVersion,"2.8.3-dev.35")
- assert.deepEqual(live.dshmRuntime,{arch:'arm64',wasm:false,nativeServer:false,transport:'unchecked',lastAttempt:'stdio-failed',probe:'healthy',python:'3.12'})
+ assert.deepEqual(live.dshmRuntime,{arch:'arm64',wasm:false,nativeServer:false,basic:true,transport:'unchecked',lastAttempt:'stdio-failed',probe:'healthy',python:'3.12'})
  assert.equal(availability.pluginVersion,live.pluginVersion)
  assert.equal(live.pollChecks.dmOwner.intervalSeconds,30)
  assert.equal(live.pollChecks.dmOwner.nextAt,1800000030000)

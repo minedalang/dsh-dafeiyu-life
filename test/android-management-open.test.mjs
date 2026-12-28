@@ -498,7 +498,7 @@ test('fresh and established Desktop users render the same full native settings, 
     if(st){const master=nodes.findIndex(n=>n.props?.label==='🐳 大肥鱼总开关');assert.ok(master>auth);assert.match(text,/账号与运行环境/);if(!st.onboarding.welcomeCompleted)assert.match(text,/首次使用：点击打开管理中心/)}
   }
   assert.match(source,/onOpenManage\(setupTab,setupAnchor\)/)
-  assert.match(source,/setupAnchor=needsSetup&&!st\.venvReady\?'fs-deps-card'/)
+  assert.match(source,/setupAnchor=needsSetup&&!st\.venvReady&&!st\.biliLoginReady\?'fs-deps-card'/)
 })
 
 

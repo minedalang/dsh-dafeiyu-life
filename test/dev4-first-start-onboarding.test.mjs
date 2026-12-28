@@ -699,6 +699,9 @@ test('first guide owns a direct platform choice; normal capability card remains 
  assert.ok(html.indexOf('id="fs-session-integration"')<html.indexOf('id="fs-guided-setup"'));assert.match(html,/data-progressive="true"\] > :not\(#fs-guided-setup\)/);assert.match(js,/guidePlatformChoice:enabled/);
  const start=js.indexOf('  const wizardStages='),end=js.indexOf('  const wizardCopy=',start),flowStart=js.indexOf('  const wizardFlow='),flowEnd=js.indexOf('  const renderPlatformChoices=',flowStart);
  const flow=runInNewContext(js.slice(start,end)+js.slice(flowStart,flowEnd)+'\nwizardFlow',{platformEnabled:s=>s.capabilities.active.platform===true,overallWizard:s=>s.platformChoiceAvailable===true,overallDraftCurrent:()=>false,overallEdit:false});
+ const phone={guideRequired:true,platformChoiceAvailable:true,capabilities:{active:{platform:true}}}
+ assert.ok(flow(phone).includes('runtime'))
+ assert.deepEqual([...flow(phone,true)].slice(0,4),['platform','profile','account','model'])
  assert.deepEqual([...flow({guideRequired:true,capabilities:{active:{platform:false}}})],['session','embedding','finish']);assert.ok(flow({guideRequired:true,capabilities:{active:{platform:true}}}).includes('account'));assert.deepEqual([...flow({guideRequired:true,platformChoiceAvailable:true,capabilities:{active:{platform:false}}})],['platform','profile','session','embedding','review','finish']);assert.equal(flow({guideRequired:true,platformChoiceAvailable:true,capabilities:{active:{platform:true}}})[0],'platform');
 })
 
