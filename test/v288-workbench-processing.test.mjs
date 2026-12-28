@@ -5,7 +5,7 @@ import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {createLifeSkillLearning} from '../lib/life-skill-learning.mjs'
 import {inspectStudyHost} from '../lib/study-host.mjs'
-import {validProcessing} from '../lib/study-transform.mjs'
+import {validProcessing,verifiedStep,verifyPreview} from '../lib/study-transform.mjs'
 import {checkStudyText} from '../lib/life-study.mjs'
 
 const scope='a'.repeat(16),live=()=>true
@@ -330,5 +330,215 @@ test('untrusted dynamic names and rejected async inventories never become availa
     assert.deepEqual(inspectStudyHost({agent:()=>agent,entries}),{status:'unknown'})
   }
   await new Promise(setImmediate)
+  assert.equal(calls,0)
+})
+
+function previewCommand(w,id,action='save'){
+  const offer=w.offer(),{workRef,preview}=windowRows(offer).find(r=>r.id===id)
+  const data={workRef,previewRef:preview.previewRef,action}
+  return {offer,data,run:()=>offer.study(draft(id,data),live)}
+}
+async function stage(w,id,options={}){
+  const offer=w.offer(),target=windowRows(offer).find(r=>r.id===id)
+  const result=await offer.study(draft(id,{...input(target.workRef),preview:true,...options}),live)
+  assert.equal(result.processingOutcome,'preview',JSON.stringify(result))
+  assert.equal(result.research,'deferred')
+  return w.row(id)
+}
+const resolve=(w,id,action='save',extra={})=>w.manage({op:'resolvePreview',id,action,entry:w.row(id).number,...extra})
+
+test('preview is durable, not a work or recipe, and owner acceptance rechecks the pinned input',async t=>{
+  const w=setup(t),id=await w.start('湖边','东\t2\n西\t3\n东\t4')
+  w.allow(id);pin(w,id)
+  assert.ok((await w.save({id,note:'准备汇总',review:'留底',next:'计算',work:{name:'汇总',body:'空表',base:1}})).ok)
+  const x=proposal(w,id),before=w.row(id)
+  Object.assign(x.p.use.input,{preview:true,steps:[{op:'sum',columns:[1,2]}],check:{required:['东\t6','西\t3']}})
+  assert.equal((await x.run()).processingOutcome,'preview')
+  const r=w.row(id),p=r.processingPreview
+  assert.deepEqual(r.artifact,before.artifact)
+  assert.deepEqual(p,{body:'东\t6\n西\t3',bytes:11})
+  assert.equal(r.processingRun.usage.outputBytes,0)
+  assert.equal(r.processingMethod,undefined)
+  assert.equal(r.trials.at(-1).received,false)
+  assert.equal(r.learningStage.code,'preview')
+  assert.equal(r.processingRun.source.version,1)
+  assert.equal(validProcessing({...r,processingPreview:{...p,bytes:10}},checkStudyText),false)
+  assert.equal(validProcessing({...r,processingPreview:undefined},checkStudyText),false)
+  assert.throws(()=>verifyPreview({...r,processingPreview:{...p,body:p.body+'!'}},before.artifact,Date.now,live,checkStudyText))
+  for(const bad of [{entry:1},{body:'替换'},{action:'run_code'},{entry:null},{steps:['trim']}]){
+    assert.equal(resolve(w,id,'save',bad).ok,false)
+  }
+  const held=previewCommand(w,id)
+  assert.ok(resolve(w,id).ok)
+  assert.equal((await held.run()).ok,false)
+  const saved=w.row(id)
+  assert.deepEqual([saved.artifact.version,saved.artifact.parent,saved.artifact.body],[3,before.artifact.entry,p.body])
+  assert.equal(saved.processingRun.usage.outputBytes,11)
+  assert.equal(saved.processingPreview,undefined)
+  assert.equal(saved.trials.at(-1).received,true)
+  assert.equal(resolve(w,id).ok,false)
+  assert.ok(w.manage({op:'restoreWork',id,entry:before.artifact.entry}).ok)
+  assert.equal(w.row(id).artifact.body,'空表')
+})
+
+test('fresh scoped preview reference is one use only and cannot authorize a different plan or project',async t=>{
+  const w=setup(t);w.grant('processSelf')
+  const a=await w.start('去重'),b=await w.start('另一个题')
+  await stage(w,a);await stage(w,b)
+  const {offer,data}=previewCommand(w,a),rows=windowRows(offer)
+  const other=rows.find(x=>x.id===b)
+  for(const bad of [{previewRef:other.preview.previewRef},{previewRef:previewCommand(w,a).data.previewRef},
+    {steps:['sort']},{check:{}},{workRef:other.workRef},{path:'file'},{action:'publish'},{action:'cancel',body:'替换'}]){
+    assert.equal((await offer.study(draft(a,{...data,...bad}),live)).ok,false)
+  }
+  assert.equal((await w.run(a,['reverse'])).ok,false)
+  const results=await Promise.all([1,2].map(()=>offer.study(draft(a,data),live)))
+  assert.equal(results.filter(x=>x.ok).length,1)
+  assert.equal(w.row(a).artifact.version,2)
+  assert.equal(w.row(a).artifact.body,'甲\n乙')
+  assert.equal(w.row(b).artifact.version,1)
+  assert.equal((await previewCommand(w,b,'cancel').run()).processingOutcome,'cancelled')
+  assert.equal(w.row(b).processingPreview,undefined)
+  assert.equal(w.row(b).processingMethod,undefined)
+  assert.ok(!JSON.stringify(w.inspect()).includes(data.previewRef))
+})
+
+test('cancellation wins against a prepared acceptance, unchanged and rejected previews never become pending',async t=>{
+  const w=setup(t),id=await w.start('并发取消')
+  w.allow(id)
+  const original=await stage(w,id)
+  const late=previewCommand(w,id).run()
+  assert.ok(resolve(w,id,'cancel').ok)
+  assert.equal((await late).ok,false)
+  assert.deepEqual(w.row(id).artifact,original.artifact)
+  assert.equal(w.row(id).processingPreview,undefined)
+  assert.equal(w.row(id).event,'cancelProcessing')
+  for(const [steps,check,code] of [[['trim'],{maxChars:50},'unchanged'],[['unique'],{required:['不存在']},'mismatch']]){
+    const o=w.offer(),[r]=windowRows(o)
+    const res=await o.study(draft(id,{...input(r.workRef,steps,check),preview:true}),live)
+    assert.equal(res.processingOutcome,code)
+    assert.equal(w.row(id).processingPreview,undefined)
+    assert.deepEqual(w.row(id).artifact,original.artifact)
+  }
+})
+
+for(const op of ['pause','processingPermission','processingSource','clear','guide']){
+  test('new project event invalidates preview and late acceptance: '+op,async t=>{
+    const w=setup(t),id=await w.start('历史版本')
+    w.allow(id);pin(w,id)
+    const x=proposal(w,id);x.p.use.input.preview=true
+    assert.equal((await x.run()).processingOutcome,'preview')
+    const cmd=previewCommand(w,id),pending=cmd.run()
+    const changed=w.manage({op,id,...(op==='processingPermission'?{enabled:false}:op==='processingSource'?{entry:null}:op==='guide'?{guidance:'换一种做法',term:''}:{})})
+    assert.ok(changed.ok,JSON.stringify(changed))
+    assert.equal((await pending).ok,false)
+    if(op==='clear')return assert.equal(w.row(id),undefined)
+    assert.equal(w.row(id).processingPreview,undefined)
+    assert.equal(w.row(id).artifact.version,1)
+    assert.equal(resolve(w,id).ok,false)
+  })
+}
+
+test('cross-project recipe change blocks publication even when a fresh offer observes both new heads',async t=>{
+  const w=setup(t);w.grant('processSelf')
+  const a=await w.start('甲'),b=await w.start('乙')
+  await w.run(a,['unique'])
+  const o=w.offer(),[source,target]=windowRows(o)
+  const x={workRef:target.workRef,recipeRef:source.recipeRef,check:{maxChars:10},preview:true}
+  assert.equal((await o.study(draft(b,x),live)).processingOutcome,'preview')
+  assert.equal(w.row(b).previewBlocked,false)
+  w.allow(a,false);w.allow(a,true)
+  assert.equal(w.row(b).previewBlocked,true)
+  assert.equal(resolve(w,b).ok,false)
+  assert.equal((await previewCommand(w,b).run()).ok,false)
+  assert.ok(resolve(w,b,'cancel').ok)
+  assert.equal(w.row(b).artifact.version,1)
+})
+
+test('damaged source cannot be replaced with the current work and never prevents owner cancellation',async t=>{
+  const w=setup(t),id=await w.start('缺失的资料')
+  w.allow(id);pin(w,id)
+  const x=proposal(w,id);x.p.use.input.preview=true
+  assert.equal((await x.run()).processingOutcome,'preview')
+  const folder=join(w.stateDir,'local-workbench',scope)
+  const held=previewCommand(w,id)
+  const file=readdirSync(folder,{recursive:true}).find(f=>f.endsWith(w.row(id).processingSource.head+'.json'))
+  rmSync(join(folder,file))
+  assert.equal((await held.run()).ok,false)
+  assert.equal(resolve(w,id).ok,false)
+  w.grant('enabled',false)
+  assert.ok(resolve(w,id,'cancel').ok)
+  assert.ok(pin(w,id,null).ok)
+  assert.equal(w.row(id).artifact.version,1)
+})
+
+test('abrupt process exit before publication leaves a resumable preview without replay on open',async t=>{
+  const {spawnSync}=await import('node:child_process')
+  const w=setup(t),id=await w.start('重启核验')
+  w.allow(id)
+  const row=await stage(w,id)
+  const script=`
+    import {createLifeSkillLearning} from '${new URL('../lib/life-skill-learning.mjs',import.meta.url).href}'
+    const o=createLifeSkillLearning({stateDir:process.env.WORK_DIR}).offer('${scope}',{studyOnly:true})
+    const row=(${windowRows.toString()})(o)[0]
+    const input={workRef:row.workRef,previewRef:row.preview.previewRef,action:'save'}
+    void o.study({kind:'study',id:row.id,use:{tool:'workbench.process',input}},()=>true)
+    process.exit(23)
+  `
+  const result=spawnSync(process.execPath,['--input-type=module','-e',script],{env:{...process.env,WORK_DIR:w.stateDir},timeout:12000})
+  assert.equal(result.status,23,result.stderr?.toString())
+  assert.deepEqual(w.row(id),row)
+  const held=previewCommand(w,id)
+  assert.ok(w.grant('enabled',false).ok)
+  assert.equal(resolve(w,id).ok,false)
+  assert.ok(w.grant('enabled').ok)
+  assert.equal((await held.run()).ok,false)
+  assert.equal((await previewCommand(w,id).run()).processingOutcome,'saved')
+  assert.equal(w.row(id).artifact.version,2)
+})
+
+test('per-step verification rejects plausible but wrong output independent of the requested self check',()=>{
+  for(const [step,rows,good,bad] of [
+    ['sort',['b','a','a'],['a','a','b'],['a','b','b']],
+    ['unique',['a','b','a'],['a','b'],['b','a']],
+    ['reverse',['甲','乙'],['乙','甲'],['乙','乙']],
+    ['trim',['  甲\t  '],['甲\t'],['甲']],
+    ['compact',['a','  ','b'],['a','b'],['a',' ','b']],
+    ['transpose',['甲\t乙','丙\t丁'],['甲\t丙','乙\t丁'],['甲\t乙','丙\t丁']],
+    [{op:'select',columns:[2,1]},['a\tb'],['b\ta'],['a\tb']],
+    [{op:'count',columns:[1]},['a','a','b'],['a\t2','b\t1'],['a\t1','b\t2']],
+    [{op:'sum',columns:[1,2]},['甲\t04','甲\t-1'],['甲\t3'],['甲\t5']]
+  ]){
+    assert.ok(verifiedStep(rows,step,good))
+    assert.equal(verifiedStep(rows,step,bad),false)
+  }
+})
+
+test('extension array accessors, proxy traps and extension iterators never execute during inspection',()=>{
+  const agent={},access=[],custom=[{name:'skill'}]
+  let calls=0
+  const touch=()=>{calls++;throw Error('dynamic')}
+  Object.defineProperty(access,0,{get:touch})
+  custom[Symbol.iterator]=touch
+  for(const entries of [access,new Proxy([],{get:touch}),[new Proxy({},{getOwnPropertyDescriptor:touch})]]){
+    assert.equal(inspectStudyHost({agent:()=>agent,entries:()=>entries}).status,'unknown')
+  }
+  assert.equal(inspectStudyHost({agent:()=>agent,entries:()=>custom}).count,1)
+  assert.equal(calls,0)
+})
+
+test('processing never delegates host files, network or child jobs, even when those tools are visible',async t=>{
+  let calls=0
+  const trap=()=>{calls++;throw Error('unexpected host call')}
+  const agent={},entries=['read_file','write_file','fetch','run_code','spawn_agent','skill'].map(name=>({name,execute:trap}))
+  const w=setup(t,{request:trap,watch:trap,readBili:trap,vision:trap,studyHost:{agent:()=>agent,entries:()=>entries}})
+  const id=await w.start('隔离检查');w.allow(id)
+  const o=w.offer(),[r]=windowRows(o)
+  for(const {name} of entries){
+    assert.equal((await o.study(draft(id,{...input(r.workRef),preview:true,[name]:true}),live)).ok,false)
+    assert.equal((await o.study({kind:'study',id,use:{tool:name,input:{}}},live)).ok,false)
+  }
+  await stage(w,id)
+  assert.ok(resolve(w,id).ok)
   assert.equal(calls,0)
 })

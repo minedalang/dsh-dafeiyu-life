@@ -1375,3 +1375,5 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code materialTicket | lib/study-transform.mjs | const readOnly=source?
   workTicket --> privateProcess["自行选步骤或借用最后通过的步骤 · 另订本题条件"]
 %% @code privateProcess | lib/study-capabilities.mjs | case 'processWork':return processing?.available
+  workTicket --> previewTicket22["预览引用仅限当前展开题与当轮 · 保存或取消"]
+%% @code previewTicket22 | lib/study-transform.mjs | const preview=previews.has(row.id)

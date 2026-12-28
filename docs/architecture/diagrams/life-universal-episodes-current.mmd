@@ -1389,3 +1389,5 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code snapshotStudy | lib/life-skill-learning.mjs | proposal=studyDecisionDraft(structuredClone(proposal))
   snapshotStudy --> inputRecheck["原工作台再次校验授权与只读输入 · 失效不提交"]
 %% @code inputRecheck | lib/life-study.mjs | return processing.current(live.sourceWork)
+  inputRecheck --> previewLock22["原锁内读回预览 · 核对来源与借用方法 · 迟到不提交"]
+%% @code previewLock22 | lib/life-skill-learning.mjs | book.study.resolvePreview(proposal.id,update.resolveProcessing)

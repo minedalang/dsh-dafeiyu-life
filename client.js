@@ -1882,9 +1882,7 @@ window.__ModuleLoader__.load({
               ...[['微信支付',WECHAT_IMAGE,1304,1777],['支付宝',ALIPAY_IMAGE,1260,1890]].map(([name,src,width,height])=>
                 h('details',{key:name,'data-bd-payment':''},
                   h('summary',null,'查看'+name+'收款码'),
-                  h('img',{'data-bd-support-poster':'',src,width,height,loading:'lazy',alt:name+'收款码'}))),
-              h('p',null,'付款前请核对收款人。'),
-              h('p',null,'赞助完全自愿，不影响任何功能与使用权限。'))),
+                  h('img',{'data-bd-support-poster':'',src,width,height,loading:'lazy',alt:name+'收款码'}))))),
           h('div', {'data-bd-about-block':''},
             h('h3', null, '开源来源与致谢'),
             h('p', null, '下面这些开源项目提供了直接的代码基础、第三方能力或重要的架构启发；本项目保留相应许可证和署名，并明确区分“直接衍生 / 内置代码 / 架构启发”。'),

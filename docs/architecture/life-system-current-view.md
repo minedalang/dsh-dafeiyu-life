@@ -1853,6 +1853,8 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   sessionToolView["已绑定在线主会话 · 只看工具入口"] --> ownerToolCounts["本机技能设置 · 数量与可见性不授予调用权"]
 %% @code sessionToolView | index.js | entries:agent=>ctx.tools.getAll(agent)
 %% @code ownerToolCounts | lib/study-host.mjs | export function inspectStudyHost(
+  scopedProcessing --> privatePreview22["预览独立于现稿 · 仅当前题头可核验保存或取消"]
+%% @code privatePreview22 | lib/life-study.mjs | function resolvePreview(id,action)
 ```
 
 ## 二、八类候选细目
@@ -3235,6 +3237,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code materialTicket | lib/study-transform.mjs | const readOnly=source?
   workTicket --> privateProcess["自行选步骤或借用最后通过的步骤 · 另订本题条件"]
 %% @code privateProcess | lib/study-capabilities.mjs | case 'processWork':return processing?.available
+  workTicket --> previewTicket22["预览引用仅限当前展开题与当轮 · 保存或取消"]
+%% @code previewTicket22 | lib/study-transform.mjs | const preview=previews.has(row.id)
 ```
 
 ## 三、可信回执与记忆闭环
@@ -4797,6 +4801,10 @@ scopedWatch134 --> outbox
 %% @code privateStudyUsage | lib/study-transform.mjs | processingRun.usage=usage
   processReceipt --> processTrace["诊断仅列举结果 · 步骤与条件留在私域"]
 %% @code processTrace | lib/autonomous-planner.mjs | kind:'study-processing',code:receipt.processingOutcome
+  processReceipt --> stepProof22["逐步复核 · 分组用大整数对账 · 预览不记成品"]
+%% @code stepProof22 | lib/study-transform.mjs | function verifiedStep(before,step,after)
+  stepProof22 --> previewMemory22["预览和取消均不写成已完成经历"]
+%% @code previewMemory22 | index.js | ['suggest','cancelProcessing'].includes(entry?.event)
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6193,4 +6201,6 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code snapshotStudy | lib/life-skill-learning.mjs | proposal=studyDecisionDraft(structuredClone(proposal))
   snapshotStudy --> inputRecheck["原工作台再次校验授权与只读输入 · 失效不提交"]
 %% @code inputRecheck | lib/life-study.mjs | return processing.current(live.sourceWork)
+  inputRecheck --> previewLock22["原锁内读回预览 · 核对来源与借用方法 · 迟到不提交"]
+%% @code previewLock22 | lib/life-skill-learning.mjs | book.study.resolvePreview(proposal.id,update.resolveProcessing)
 ```

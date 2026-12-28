@@ -29,7 +29,7 @@ STUDY_CODES += tuple('study-progress/'+origin+'/'+step for origin in ('self','ow
                     for step in ('suggest','first','practice','revision','research','recall','prepare','shelve','resume','decision'))
 STUDY_CODES += tuple('study-'+kind+'/'+code for kind,codes in (
     ('direction','focused proposed other'),('thought','settled pending invalidated unavailable recovered'),
-    ('processing','saved unchanged mismatch shape integer capacity empty private'),
+    ('processing','saved unchanged preview cancelled unverified mismatch shape integer capacity empty private'),
     ('lookup','busy full duplicate received empty unavailable deferred declined private')) for code in codes.split())
 
 

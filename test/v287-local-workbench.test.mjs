@@ -145,6 +145,24 @@ test('management route requires explicit loopback intent, same identity after bo
  rmSync(file)
  assert.equal((await post(retry)).body.study.cleanupPending,0)
  assert.equal((await post(retry)).status,409)
+ const answer=await w.offer(scope).study({kind:'study',title:'逐行记录',goal:'保留不同记录',note:'准备',next:'去重',
+   work:{name:'时段',body:'清晨\n傍晚\n清晨'}},live)
+ const allowed=await post({op:'processingPermission',id:answer.id,enabled:true,revision:answer.revision})
+ assert.equal(allowed.status,200)
+ const offer=w.offer(scope),workRef=offer.prompt.match(/"workRef":"([^"]+)"/)[1]
+ const staged=await offer.study({kind:'study',id:answer.id,use:{tool:'workbench.process',input:{
+   workRef,preview:true,steps:['unique'],check:{required:['清晨','傍晚']}}}},live)
+ assert.equal(staged.processingOutcome,'preview')
+ const save={op:'resolvePreview',id:answer.id,entry:staged.number,revision:staged.revision,action:'save'}
+ assert.equal((await api(()=>save,{socket:{remoteAddress:'10.0.0.1'}})).status,403)
+ assert.equal((await post({...save,body:'替换'})).status,409)
+ assert.equal((await post({...save,localLifePlansRevision:'old'})).status,409)
+ assert.equal((await api(()=>{generation++;return {...save,localLifePlansRevision:scope+'-rev'}})).status,409)
+ assert.equal((await api()).body.study.projects[0].artifact.version,1)
+ const accepted=await post(save)
+ assert.equal(accepted.status,200)
+ assert.equal(accepted.body.study.projects[0].artifact.body,'清晨\n傍晚')
+ assert.equal((await post(save)).status,409)
 })
 test('clearing a study project removes the project from the indexed workspace',t=>{
  const {w,read,stateDir}=setup(t)

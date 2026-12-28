@@ -1555,3 +1555,7 @@ scopedWatch134 --> outbox
 %% @code privateStudyUsage | lib/study-transform.mjs | processingRun.usage=usage
   processReceipt --> processTrace["诊断仅列举结果 · 步骤与条件留在私域"]
 %% @code processTrace | lib/autonomous-planner.mjs | kind:'study-processing',code:receipt.processingOutcome
+  processReceipt --> stepProof22["逐步复核 · 分组用大整数对账 · 预览不记成品"]
+%% @code stepProof22 | lib/study-transform.mjs | function verifiedStep(before,step,after)
+  stepProof22 --> previewMemory22["预览和取消均不写成已完成经历"]
+%% @code previewMemory22 | index.js | ['suggest','cancelProcessing'].includes(entry?.event)

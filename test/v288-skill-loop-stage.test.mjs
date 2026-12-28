@@ -29,6 +29,8 @@ test('真实活动投影区分检索失败、私人看图和练习，不投影�
    {longTermMemory:{recordAutonomousActivity:e=>entries.push(e)}}).onStudyActivity
  const apply=entry=>record({scope:'fixture',proposal:{},entry,result:{ok:true,revision:1,number:1}})
  for(const status of ['private','unavailable','empty','deferred','busy','duplicate','declined'])apply({event:'research',lookup:{provider:'web',status}})
+ apply({event:'cancelProcessing'})
+ apply({event:'research',lookup:{provider:'processWork',status:'deferred'},processingPreview:{body:'尚未保存'}})
  assert.equal(entries.length,0)
  apply({event:'prepare',pictureNote:{features:'不应泄露'}})
  apply({event:'research',lookup:{status:'received',provider:'web'}})

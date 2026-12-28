@@ -1846,3 +1846,5 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   sessionToolView["已绑定在线主会话 · 只看工具入口"] --> ownerToolCounts["本机技能设置 · 数量与可见性不授予调用权"]
 %% @code sessionToolView | index.js | entries:agent=>ctx.tools.getAll(agent)
 %% @code ownerToolCounts | lib/study-host.mjs | export function inspectStudyHost(
+  scopedProcessing --> privatePreview22["预览独立于现稿 · 仅当前题头可核验保存或取消"]
+%% @code privatePreview22 | lib/life-study.mjs | function resolvePreview(id,action)

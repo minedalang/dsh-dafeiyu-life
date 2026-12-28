@@ -9066,7 +9066,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(result?.ok!==true||typeof longTermMemory?.recordAutonomousActivity!=='function')return 'unavailable'
       // A journal can successfully persist an empty, deferred or failed attempt.
       // Do not turn such receipts into completed activities in Life memory.
-      if((entry?.lookup&&entry.lookup.status!=='received')||entry?.event==='suggest')return 'not-attempted'
+      if((entry?.lookup&&entry.lookup.status!=='received')||['suggest','cancelProcessing'].includes(entry?.event))return 'not-attempted'
       const provider=entry?.lookup?.provider||(
         proposal?.collectExpression!==undefined?'collectExpression':
         proposal?.expression!==undefined?'expression':entry?.pictureNote?'privateReference':entry?.event||'study')
@@ -11161,6 +11161,8 @@ logger:{warn:m=>log('社交意图：'+m)}
           const result=localSkillLearning.manage(scope,body,current,source)
           if(result.reason==='replay-expired')return sendJson(res,409,{ok:false,error:'这次回放已过期、不可核验或授权已变化。请取消附图或重新观看。'},headers)
           if(result.cleanupPending&&!['clear','retryCleanup'].includes(body.op))return sendJson(res,409,{ok:false,error:'已移出课题，原图清理未完成。请刷新并检查本机目录权限。'},headers)
+          if(!result.ok&&body.op==='resolvePreview')return sendJson(res,409,{ok:false,error:result.reason==='conflict'?
+            '预览或课题已更新，请刷新后核对':'未确认操作结果，请刷新并检查现稿、只读资料及方法授权。'},headers)
           if(!result.ok)return sendJson(res,409,{ok:false,error:result.reason==='study-showcase-retired'?'画稿展示已并入主会话联动。可关闭主会话联动或草图能力停止后续展示。':result.reason==='study-permission-invalid'||(body.op==='studyPermission'&&result.reason==='invalid')?'学习设置未被当前运行版本接受，请刷新管理中心并核对插件版本；原记录已保留':result.reason==='conflict'?'学习记录或授权已有变更，请刷新核对':result.reason==='capacity'?'技能学习容量已满，原记录保留':result.reason==='invalid'?'请检查长度、隐私内容和公开检索词格式':'操作未确认，请刷新核对授权和原稿'},headers)
         }
         const snapshot=localSkillLearning.inspect(scope)

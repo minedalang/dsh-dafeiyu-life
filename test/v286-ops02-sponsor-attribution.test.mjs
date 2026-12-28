@@ -1,12 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
+import {existsSync,readFileSync} from 'node:fs'
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
 const client=read('client.js')
 const asset='assets/sponsor/afdian.webp'
 const url='https://afdian.com/u/b1012432ea5011f1961252540025c377'
 
-test('自愿支持入口仅在原生设置页致谢之前，默认折叠，保留所有开源署名和外链',()=>{
+test('支持入口仅在原生设置页致谢之前，默认折叠，保留所有开源署名和外链',()=>{
   const about=client.slice(client.indexOf("h('section', { 'data-bd-sec': '', 'data-bd-group': 'daily', 'data-bd-about'"))
   assert.match(about,/aria-label':'开源信息'/)
   assert.equal((about.match(/data-bd-credit-tone/g)||[]).length,4)
@@ -19,7 +19,7 @@ test('自愿支持入口仅在原生设置页致谢之前，默认折叠，保�
   assert.match(support,/扫码不清晰？放大二维码/)
   assert.match(support,/data-bd-scan-window/)
   assert.match(support,/href:SPONSOR_URL,target:'_blank',rel:'noopener noreferrer'/)
-  assert.match(support,/赞助完全自愿，不影响任何功能与使用权限/)
+  assert.doesNotMatch(support,/自愿|付款前请核对收款人/)
   assert.doesNotMatch(support,/\b(fetch|jget|jpost|onClick)\s*[(=:]/)
   for(const repo of ['c1overzz/dsh-bili-scroll','adoresever/bilibili-mcp','Yuuyuko-uu/dsh-fish-memory','Yuuyuko-uu/dsh-bili-subagent']){
     assert.ok(about.slice(end).includes('https://github.com/'+repo))
@@ -53,18 +53,15 @@ test('README 底部分享图与原生设置内嵌素材逐字节一致，npm 包
 })
 
 
-test('同行者独立于技术贡献者，保留自愿支持及匿名选择',()=>{
- const readme=read('README.md'),support=read('SUPPORTERS.md'),contributors=read('CONTRIBUTORS.md')
- assert.ok(readme.includes('[同行者致谢](SUPPORTERS.md)'))
- assert.ok(support.split(/\r?\n/).includes('- 爱发电用户_eb57f'))
- assert.deepEqual(support.split(/\r?\n/).filter(line=>line.includes('爱发电用户_eb57f')),['- 爱发电用户_eb57f'])
- assert.doesNotMatch(support,/经同意公开的用户名可附主页链接|不分金额、不设等级或排名/)
- assert.doesNotMatch(readme,/不展示金额、不设等级或排名/)
- assert.match(read('docs/development-workflow.md'),/仅按支持时间先后顺序记录/)
- assert.ok(!contributors.includes('爱发电用户_eb57f'))
- assert.match(support,/没有留下名字的朋友，也同样感谢/)
- assert.doesNotMatch(support,/第一位|首位|[￥¥$]\s*\d|\d+元/)
- assert.ok(JSON.parse(read('package.json')).files.includes('SUPPORTERS.md'))
+test('支持区只保留邀请和三种入口，技术贡献与第三方声明独立保留',()=>{
+ const readme=read('README.md'),section=readme.split('### 💜 陪伴与支持')[1]
+ assert.doesNotMatch(section,/自愿|核对收款人|致谢|名单|感谢|贡献者/)
+ assert.equal(existsSync(new URL('../SUPPORTERS.md',import.meta.url)),false)
+ assert.ok(!JSON.parse(read('package.json')).files.includes('SUPPORTERS.md'))
+ for(const file of ['README.md','docs/development-workflow.md','CONTRIBUTORS.md']){
+   assert.doesNotMatch(read(file),/SUPPORTERS\.md|爱发电用户_|同行者致谢|仅按支持时间先后顺序记录/)
+ }
+ assert.match(readme,/\[贡献者\]\(CONTRIBUTORS\.md\)/)
  assert.ok(read('THIRD_PARTY_NOTICES.md').startsWith('# Third-Party Notices'))
  assert.match(read('THIRD_PARTY_NOTICES.md'),/## 历史第三方声明补充[\s\S]*### 2\.8\.1-dev\.3b\.4/)
 })

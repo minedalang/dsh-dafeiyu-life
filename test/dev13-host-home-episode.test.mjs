@@ -5423,7 +5423,7 @@ for(const scene of ['quiet','unrelated','counterexample','interrupted','focus'])
  }))
 }
 
-for(const mode of ['save','mismatch','revoked','pin'])test('voluntary private processing through the planner and redacted trace: '+mode,()=>temp(async dir=>{
+for(const mode of ['save','mismatch','revoked','pin','preview'])test('voluntary private processing through the planner and redacted trace: '+mode,()=>temp(async dir=>{
  const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),live=()=>true
  const configure=(key,enabled)=>book.manage(scope,{op:'studyPermission',key,enabled,revision:book.inspect(scope).revision},live)
  assert.ok(configure('enabled',true).ok)
@@ -5451,6 +5451,7 @@ for(const mode of ['save','mismatch','revoked','pin'])test('voluntary private pr
    ref=p.match(/"workRef":"([^"]+)"/)[1]
    if(mode==='revoked')assert.ok(configure('processSelf',false).ok)
    const input={workRef:ref,steps:[{op:'sum',columns:[1,2]}],check:{required:[mode==='mismatch'?'青雀\t9':'青雀\t7']}}
+   if(mode==='preview')input.preview=true
    if(mode==='pin')input.sourceRef=p.match(/"sourceRef":"([^"]+)"/)[1]
    return JSON.stringify({action:'consider_inner_life',practice:{kind:'study',id,use:{tool:'workbench.process',input}},next:'rest'})
  }})
@@ -5460,10 +5461,11 @@ for(const mode of ['save','mismatch','revoked','pin'])test('voluntary private pr
  const row=createLifeSkillLearning({stateDir:dir}).inspect(scope).study.projects[0]
  assert.equal(row.artifact.body,['save','pin'].includes(mode)?'青雀\t7':original)
  if(mode==='pin')assert.deepEqual(row.processingRun.source,{entry:1,version:1})
- assert.equal(row.processingRun?.outcome,['save','pin'].includes(mode)?'saved':mode==='mismatch'?'mismatch':undefined)
+ if(mode==='preview')assert.equal(row.processingPreview.body,'青雀\t7')
+ assert.equal(row.processingRun?.outcome,mode==='preview'?'preview':['save','pin'].includes(mode)?'saved':mode==='mismatch'?'mismatch':undefined)
  const steps=trace.list().runs[0].steps
  assert.equal(steps.find(x=>x.kind==='study-processing')?.code,row.processingRun?.outcome)
- assert.equal(steps.find(x=>x.kind==='study-lookup')?.code,['save','pin'].includes(mode)?'received':mode==='mismatch'?'empty':undefined)
+ assert.equal(steps.find(x=>x.kind==='study-lookup')?.code,mode==='preview'?'deferred':['save','pin'].includes(mode)?'received':mode==='mismatch'?'empty':undefined)
  assert.doesNotMatch(JSON.stringify(steps),/青雀|山间观察簿|workRef|sourceRef|inputBytes/)
  assert.ok(!JSON.stringify(steps).includes(ref))
 }))
