@@ -1,4 +1,4 @@
-import {isDshmRuntime,verifyDshmTransport,confirmDshmPython,prepareDshmMainPython,probeDshmModules,dshmLlamaServer} from './lib/dshm-runtime.mjs'
+import {dshmPythonEnv,isDshmRuntime,verifyDshmTransport,confirmDshmPython,prepareDshmMainPython,probeDshmModules,dshmLlamaServer} from './lib/dshm-runtime.mjs'
 import {EPISODIC_MAX_EPISODES} from './lib/episodic-limits.mjs'
 import {createHostModelVerification,createHostSourceFingerprint,createHostSourceIdentity} from './lib/host-model-verification.mjs'
 import {registerGoNativeManagement} from './lib/go-native-management.mjs'
@@ -2313,7 +2313,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       cwd: stateDir,                     // 凭证落在家里 ✓
       // ⭐ 这个内置的 Python MCP 会往 stdout 打中文（ensure_ascii=False）；
       //    Windows 默认 GBK 的话，中文/emoji 一进管道就可能炸 ⇒ 钉死 UTF-8
-      env: uvEnv({ BILI_DUTY_HOME: stateDir, BILI_SHARED_READ_MINUTE_LIMIT:String(cfg.biliReadMinuteLimit), BILI_SHARED_READ_HOUR_LIMIT:String(cfg.biliReadHourLimit), BILI_JS_MCP_ADAPTER: '1', BILI_OBSERVATION_OWNER_UID:String(cfg.dmOwnerUid||''), BILI_JS_READ_GATE_TOKEN: readAdapterToken, BILI_MCP_TOOLS: '', BILI_DYNAMIC_INBOX_REPLY_ENABLED:'1', BILI_DYNAMIC_AT_REPLY_ENABLED:'1', BILI_COMMENT_DAILY_LIMIT: String(cfg.commentDailyLimit), BILI_COMMENT_TOP_COOLDOWN_MINUTES:String(cfg.commentTopCooldownMinutes), BILI_COMMENT_REPLY_COOLDOWN_MINUTES:String(cfg.commentReplyCooldownMinutes),
+      env: dshmPythonEnv(dshm?venvPython():'',uvEnv({ BILI_DUTY_HOME: stateDir, BILI_SHARED_READ_MINUTE_LIMIT:String(cfg.biliReadMinuteLimit), BILI_SHARED_READ_HOUR_LIMIT:String(cfg.biliReadHourLimit), BILI_JS_MCP_ADAPTER: '1', BILI_OBSERVATION_OWNER_UID:String(cfg.dmOwnerUid||''), BILI_JS_READ_GATE_TOKEN: readAdapterToken, BILI_MCP_TOOLS: '', BILI_DYNAMIC_INBOX_REPLY_ENABLED:'1', BILI_DYNAMIC_AT_REPLY_ENABLED:'1', BILI_COMMENT_DAILY_LIMIT: String(cfg.commentDailyLimit), BILI_COMMENT_TOP_COOLDOWN_MINUTES:String(cfg.commentTopCooldownMinutes), BILI_COMMENT_REPLY_COOLDOWN_MINUTES:String(cfg.commentReplyCooldownMinutes),
         BILI_MENTION_DIAG_ENABLED: cfg.diagMentionEnabled?'1':'0', BILI_DYNAMIC_DIAG_ENABLED: cfg.diagDynamicEnabled?'1':'0',
         BILI_VISION_DIAG_ENABLED: cfg.diagVisionEnabled?'1':'0', BILI_MEME_DIAG_ENABLED: cfg.diagMemeEnabled?'1':'0',
         BILI_SESSION_MANUAL_LIKE_ENABLED: '1', BILI_SESSION_MANUAL_ACTIONS_ENABLED: '1', BILI_SESSION_MANUAL_RELATIONS_ENABLED: '1',
@@ -2333,7 +2333,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         BILI_VISION_PROVIDER: resolvedVisionMode()==='independent_local'?'ollama':cfg.visionModelProvider || '', BILI_VISION_MODEL: resolvedVisionMode()==='independent_local'?(getLocalVisionModel(cfg.visionLocalModel)?.ollama||''):cfg.visionModelId || '',
         BILI_VISION_PROMPT_B64: Buffer.from(visionObservationFocus(cfg.visionPrompt),'utf8').toString('base64'),
         BILI_ASR_ENABLED: cfg.transcribe?'1':'0', BILI_ASR_MODEL: cfg.asrModel||'small', BILI_ASR_LANGUAGE:cfg.asrLanguage||'auto',
-        BILI_FFMPEG_PATH: cfg.ffmpegPath||'', BILI_ASR_MODEL_PATH: cfg.asrModelPath||'' }),
+        BILI_FFMPEG_PATH: cfg.ffmpegPath||'', BILI_ASR_MODEL_PATH: cfg.asrModelPath||'' })),
       log,
     })
     return mcp
@@ -10213,7 +10213,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     read:()=>memeLearningScript('list'),
     commit:data=>memeLearningScript('commit',data),
     invokeModel:(prompt,maxChars)=>invokeInteractionPrompt(prompt,maxChars),
-    logger:{warn:m=>log('⚠️ '+m)},
+    logger:{info:log,warn:m=>log('⚠️ '+m)},
   })
   memeLearning.start()
   instanceShutdown.register('meme-learning-periodic',()=>memeLearning.closeAndWait())

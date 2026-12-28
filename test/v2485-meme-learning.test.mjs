@@ -73,6 +73,7 @@ test('native selected titles reach the original SQLite reflection, never stale o
   const engine=createMemeLearning({getConfig,read:()=>call('list'),invokeModel:async()=>{modelCalls++;const ids=call('list').rows.map(r=>r.id);return JSON.stringify({entries:[{name:'奶蛙',kind:'角色',meaning:'三个真实视频标题均出现此名称，具体含义待核实。',observation_ids:ids}]})},commit:p=>call('commit',p)})
   assert.deepEqual(await engine.reflect({force:true}),{ok:true,created:1,reviewed:3})
   assert.equal(modelCalls,1);assert.equal(call('list').pending,0)
+  assert.deepEqual((await engine.status()).lastReview,{offered:3,proposed:1,validated:1,reviewed:3,created:1})
   const lookup=createInteractionMemeLookup({dataDir:home,readEntries:()=>readReplyMemeSnapshot({python:process.env.PYTHON||'python',script:fileURLToPath(new URL('../lib/meme-memory-admin.py',import.meta.url)),dataDir:home})})
   const [context]=await lookup.forBatch([{kind:'comment',text:'奶蛙 奶蛙'}]);assert.match(context,/奶蛙/);assert.match(context,/待核实/)
  }finally{rmSync(home,{recursive:true,force:true})}
@@ -146,6 +147,7 @@ test('network culture keeps sources and refresh receipts without a separate swit
 test('整理先保证跨视频证据，热门词不挤掉后续候选；进度与实际提示一致',async()=>{
  const rows=Array.from({length:41},(_,i)=>({...row(i+1,'BV'+String(i).padStart(10,'0'),i<36?'重复标题':i<39?'爷青回':'新词'),evidence_type:'标题'}))
  rows[40].evidence_type='字幕'
+ for(const x of rows.slice(0,36))x.existingKind='系列'
  let sent
  const engine=createMemeLearning({getConfig:()=>({masterEnabled:true,memeMemoryEnabled:true}),read:async()=>({ok:true,rows}),
    invokeModel:async prompt=>{sent=JSON.parse(prompt.split('\n').at(-1));return '{"entries":[]}'},commit:async()=>({ok:true})})
@@ -154,6 +156,8 @@ test('整理先保证跨视频证据，热门词不挤掉后续候选；进度�
  assert.deepEqual(stats.pendingTitleHints.map(x=>x.needed),[3,3,2])
  await engine.reflect({force:true})
  assert.equal(sent.length,35)
+ assert.equal(sent[0].name,'爷青回')
+ assert.equal(sent.find(x=>x.name==='重复标题').existingKind,'系列')
  assert.equal(sent.filter(x=>x.name==='爷青回').length,3)
  assert.equal(sent.filter(x=>x.name==='新词').length,2)
 })
@@ -165,4 +169,21 @@ test('discussion hints are literal, bounded and contain no original comment or u
  for(const hint of [{name:'新梗',source:1},{name:'爷青回',source:2},{name:'奶蛙',source:2},{source:1,name:'爷青回',bvid}]){
    assert.equal(cultureObservation(hint,bvid,ctx),undefined)
  }
+})
+
+test('跨视频提交按完整请求解析，超限拒绝，旧观察回执不能重复结算',t=>{
+ const home=mkdtempSync(join(tmpdir(),'fish-commit-'))
+ t.after(()=>rmSync(home,{recursive:true,force:true}))
+ const script=fileURLToPath(new URL('../lib/meme-learning-admin.py',import.meta.url))
+ const call=(mode,payload)=>{
+   const r=spawnSync(process.env.PYTHON||'python',[script,home,mode],{input:JSON.stringify(payload),encoding:'utf8',timeout:10000})
+   assert.equal(r.status,0,r.stderr);return JSON.parse(r.stdout)
+ }
+ const videos=Array.from({length:3},(_,i)=>({bvid:'BV123456789'+i,title:'【测试课题】原始标题'}))
+ assert.equal(call('observe',{videos}).added,3)
+ const observations=call('list',{}).rows
+ const entries=[{name:'测试课题',kind:'系列',meaning:'多个视频都使用了同一个标题标记，含义待核实。',observation_ids:observations.map(r=>r.id)}]
+ const send=n=>call('commit',{entries,observations,padding:'x'.repeat(n)})
+ assert.equal(send(66000).ok,false);assert.equal(call('list',{}).pending,3)
+ assert.equal(send(16500).reviewed,3);assert.equal(send(16500).reviewed,0)
 })

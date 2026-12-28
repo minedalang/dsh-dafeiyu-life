@@ -5108,3 +5108,29 @@ test('私域动机在新画面与旧视觉印象上提供匿名描述对应的�
  assert.doesNotMatch(JSON.stringify(memorized)+JSON.stringify(visual),/潮汐/)
  assert.ok(r.prompts.every(p=>!p.includes('私下的外形联想')))
 }))
+
+test('study invalid decision is explained only on voluntary continuation, then accepted atomically',()=>temp(async dir=>{
+ const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
+ const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),live=()=>true
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',enabled:true,revision:0},live).ok)
+ const {id}=book.fromSession(scope,{title:'听雨辨材质',goal:'分辨四种落点的音色'},'有空想不想学听雨辨材质？',live)
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ let calls=0
+ const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
+   beginDecisionTrace:o=>trace.begin(o),getStudyStart:s=>book.offerStudyStart(s),
+   getPlatformPractice:(s,o)=>book.offer(s,{...o,platform:true}),
+   invokeMotivation:async()=>JSON.stringify({current_thought:'想听一听不同的声音',next:'study'})
+ },hostReply:p=>{
+   const practice={id:String(id),kind:'study'}
+   if(++calls===1)return JSON.stringify({action:'consider_inner_life',practice:{...practice,decision:{choice:'accept',unexpected:'不应回显'}},next:'think'})
+   assert.equal(book.inspect(scope).study.projects[0].decision.choice,'pending')
+   assert.match(p,/上次学习决定未保存/);assert.doesNotMatch(p,/不应回显/)
+   return JSON.stringify({action:'consider_inner_life',practice:{...practice,decision:'accept',why:'想分辨音色',note:'尝试比较两种落点',next:'再听另一种'},next:'rest'})
+ }})
+ await r.planner.tick()
+ const row=createLifeSkillLearning({stateDir:dir}).inspect(scope).study.projects[0]
+ assert.equal(calls,2);assert.equal(row.decision.choice,'accept');assert.equal(row.progress.attempts,1)
+ const steps=trace.list().runs[0].steps
+ assert.deepEqual(steps.filter(s=>s.kind==='study-decision').map(s=>s.code),['decision-format','accept'])
+ assert.doesNotMatch(JSON.stringify(steps),/不应回显/)
+}))

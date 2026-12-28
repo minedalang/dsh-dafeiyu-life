@@ -983,6 +983,8 @@ if trace_root.is_dir():
                 inner_evidence['study-entry/'+s['code']]+=1
             if s.get('type')=='context-evidence' and s.get('kind')=='study-memory' and s.get('code') in ('created','duplicate','unavailable','not-saved','not-attempted'):
                 inner_evidence['study-memory/'+s['code']]+=1
+            if s.get('type')=='context-evidence' and s.get('kind')=='study-decision' and s.get('code') in ('decision-id','decision-fields','decision-format','decision-attempt','decision-material','decision-state'):
+                inner_evidence['study-decision/'+s['code']]+=1
             if s.get('type')=='context-evidence' and s.get('kind') in ('study-window','study-decision','study-cognition'):
                 label=s.get('code')
                 if label in ('invitation-expanded','recognition-only','offered','not-delivered','unavailable','accept','adjust','decline','defer','interrupted','not-saved'):

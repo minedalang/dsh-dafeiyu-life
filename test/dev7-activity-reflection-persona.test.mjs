@@ -84,3 +84,29 @@ test('dev.7 管理页面与工具入口保留沙盒隔离、安全权限和第�
   assert.match(py,/if automatic:/)
   assert.match(server,/socialPolicyGate/)
 })
+
+for(const mode of ['clear','changed','withdrawn','fuzzy'])test('reflection source comparison '+mode,()=>temp(async dir=>{
+  const account='a'.repeat(16),getConfig=()=>({mainSessionMemoryEnabled:true,mainSessionMemoryAutoBili:true,mainSessionReflectionAuto:true})
+  const events=[1,2,3,4].map(n=>({kind:'watch',accountTag:account,key:'watch:comparison:'+n,bvid:'BV111111111'+(n===4?'2':'1'),day:'2026-10-21',title:'原始标题不交付',tier:'可以看'}))
+  let changed=false,writes=0,prompt=''
+  const memoryGateway={
+    reflectionEvidence:keys=>events.filter((e,i)=>keys.includes(e.key)&&!(changed&&mode==='withdrawn'&&i===0)).map((e,i)=>({
+      id:'source-'+e.key,key:e.key,at:date,kind:'watch',visibility:'public-event',
+      bvid:changed&&i===0&&mode==='changed'?'BV2222222222':e.bvid,
+      text:'我观察过这段画面的一处细节'+i,stage:mode==='fuzzy'?'fuzzy':'clear'})),
+    recordAssociations:()=>assert.fail(),memoryDetailInfo:()=>({available:true})}
+  const engine=createLifeReflection({dataDir:dir,getConfig,memoryGateway,now:()=>date,getAccountTag:()=>account,
+    readPublicDetail:()=>assert.fail(),invokeModel:async p=>{
+      prompt=p;changed=true
+      const ids=JSON.parse(p.split('<candidate_data>').at(-1).split('</candidate_data>')[0]).map(r=>r.id)
+      return JSON.stringify({memories:mode==='fuzzy'?[]:[{kind:'experience',candidate_ids:ids.slice(0,2),
+        insight:'我发现比较两次观察时关注点会发生变化',behavior:'下次我会先核对原有的观察',importance:0.6,tags:[]}]})
+    },commitMemories:rows=>{writes+=rows.length;return {ok:true,added:rows.length,rows:rows.map((r,i)=>({...r,id:'m'+i}))}}})
+  engine.addEvents(events)
+  const result=await engine.reflect({force:true})
+  assert.equal(prompt.includes('本批可对照的同一公开视频经历'),mode!=='fuzzy')
+  assert.doesNotMatch(prompt,/BV111111111|原始标题不交付/)
+  assert.equal(writes,mode==='clear'?1:0)
+  if(mode==='clear'){assert.equal(result.comparisonGroups,1);assert.equal(result.detailRecallOffered,3);assert.equal(result.created,1)}
+  if(['withdrawn','changed'].includes(mode))assert.equal(result.ok,false)
+}))

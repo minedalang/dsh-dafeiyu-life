@@ -86,9 +86,14 @@ class V2499MemeEvidence(unittest.TestCase):
             db=pathlib.Path(home)/'meme-memory.sqlite3'
             with sqlite3.connect(db) as con:
                 con.execute("INSERT INTO memes(key,name,aliases,kind,meaning,created_at,updated_at,review_status) VALUES('旧称','旧称','别称、MOO','角色','原始意思','a','b','rejected')")
+            self.assertNotIn('existingKind',call(home,'list')['rows'][0])
             self.assertEqual(apply(e)['reviewed'],0)
             with sqlite3.connect(db) as con:
                 con.execute("UPDATE memes SET review_status='approved'")
+            visible=call(home,'list')['rows']
+            self.assertEqual([r['existingKind'] for r in visible],['角色']*3)
+            self.assertNotIn('原始意思',str(visible))
+            self.assertNotIn('旧称',str(visible))
             self.assertEqual(apply(dict(e,kind='梗'))['reviewed'],0)
             self.assertEqual(apply(e)['reviewed'],3)
             with sqlite3.connect(db) as con:

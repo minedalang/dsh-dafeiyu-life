@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from itertools import groupby
 import json
+import sqlite3
 import re
 from pathlib import Path
 from zipfile import ZipFile
@@ -57,6 +58,37 @@ def focus_steps(traces):
                                         for r in accepted)}
 
 
+def culture_counts(z, since):
+    # Query a bounded in-memory copy. No DB paths, expressions, BVs or titles
+    # from the snapshot are interpolated into SQL or returned to the report.
+    name = 'meme-memory.sqlite3'
+    if name not in z.namelist() or not hasattr(sqlite3.Connection, 'deserialize'):
+        return None
+    if z.getinfo(name).file_size > 32 * 1024 * 1024:
+        return {'readable': False}
+    db = sqlite3.connect(':memory:')
+    try:
+        db.deserialize(z.read(name))
+        db.execute('PRAGMA trusted_schema=OFF')
+        db.execute('PRAGMA query_only=ON')
+        budget = iter(range(2000))
+        db.set_progress_handler(lambda: next(budget, None) is None, 1000)
+        out = {'readable': True, 'pending': db.execute(
+            "SELECT count(*) FROM meme_observations WHERE status='pending'").fetchone()[0]}
+        if since:
+            for field, table, stamp in [('observationsSinceStart','meme_observations','created_at'),
+                                         ('entriesSinceStart','memes','created_at'),
+                                         ('sourceDatesSinceStart','meme_sources','noted_at')]:
+                # noted_at is the source's original date, not necessarily its commit date.
+                out[field] = db.execute(f'SELECT count(*) FROM {table} WHERE julianday({stamp}) >= julianday(?)',
+                                        (since.isoformat(),)).fetchone()[0]
+        return out
+    except (sqlite3.Error, ValueError):
+        return {'readable': False}
+    finally:
+        db.close()
+
+
 def audit(paths):
     events, timeline, runs, traces, sessions, calls, transactions = ({} for _ in range(7))
     episodes, intentions = {}, {}
@@ -64,6 +96,7 @@ def audit(paths):
     integrity, coverage = set(), []
     for path in sorted(paths, key=lambda p: p.name):
         sample = {'skillLearningHeads': 0, 'skillLearningIndexes': 0}
+        starts, snapshot_runs = [], []
         with ZipFile(path) as z:
             for name in z.namelist():
                 category = name.partition('/')[0]
@@ -84,6 +117,16 @@ def audit(paths):
                     with z.open(name) as stream:
                         for line in stream:
                             hit = re.search(rb'(session|life) (linked|unverified|no-replay|duplicate|full|ambiguous|unrelated|revoked|conflict|invalid|damaged|storage|replay-expired)\s*$',line) if '视频课题关联 '.encode() in line else None
+                            if '统一互动后台已启动'.encode() in line:
+                                match = re.match(r'^(\S+)\s+大肥鱼 (\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?) 统一互动后台已启动',
+                                                 line[:200].decode('utf-8','ignore'))
+                                if match:
+                                    try:
+                                        stamp = datetime.fromisoformat(match[1])
+                                        if stamp.tzinfo:
+                                            starts.append((stamp, match[2]))
+                                    except ValueError:
+                                        pass
                             if hit:
                                 key = '/'.join(v.decode() for v in hit.groups())
                                 totals = sample.setdefault('videoStudyOutcomes', {})
@@ -119,7 +162,8 @@ def audit(paths):
                         transactions[name, r['id']] = r
                     elif name == 'life-memory/candidates.json':
                         d = json.loads(z.read(name))
-                        for r in d['runs']:
+                        snapshot_runs = d['runs']
+                        for r in snapshot_runs:
                             runs[r['at'], r.get('domain')] = r
                         sample['reflectionRetryPaused'] = sum(
                             r.get('status') == 'pending' and r.get('retryPaused') is True for r in d['candidates'])
@@ -164,7 +208,9 @@ def audit(paths):
                                  'practiced','selfProjects','attempts','revisions','missingProgress','checkedText','failedTextCheck','withWork','withDrawing','withPictureObservation','withFrames','withRecognition','withSightings','linkedSessionFrames','linkedLifeFrames','pendingImageRequests','transferred','withMethod','withReview') if type(work.get(k)) is int}
                         recorded={'studyEvidence':('privateEvidenceOccurrences',('study-window/invitation-expanded','study-window/offered','study-window/unavailable','study-window/recognition-only',
                                       'study-decision/accept','study-decision/adjust','study-decision/defer','study-decision/decline',
-                                      'study-decision/interrupted','study-decision/not-saved','study-entry/prepare','study-entry/research',
+                                      'study-decision/interrupted','study-decision/not-saved',
+                                      'study-decision/decision-id','study-decision/decision-fields','study-decision/decision-format','study-decision/decision-attempt','study-decision/decision-material','study-decision/decision-state',
+                                      'local-practice/invalid','local-practice/conflict','local-practice/capacity','study-entry/prepare','study-entry/research',
                                       'study-memory/created','study-memory/duplicate','study-memory/unavailable','study-memory/not-saved','study-memory/not-attempted',
                                       'study-entry/learn','study-entry/suggest','study-entry/recall','study-entry/shelve','study-entry/resume',
                                       'local-practice/no-draft','local-practice/saved','local-practice/not-saved','local-practice/interrupted')),
@@ -178,6 +224,23 @@ def audit(paths):
                         sample['queue'] = len(d['queue'])
                         sample['stickerAttempts'] = counts([r for r in d.get('ownerChatAttempts', []) if r.get('stickerPrepared') is True], 'status', ['queued','confirmed','unknown'])
                         sample['ownerAttempts'] = counts(d.get('ownerChatAttempts', []), 'status', ['queued','confirmed','unknown'])
+            since, version = max(starts, default=(None,None))
+            if since and sample.get('runtimeVersion') == version:
+                sample['lastObservedStart'] = since.isoformat()
+                recent = [r for r in snapshot_runs if type(r.get('at')) in (int,float)
+                          and r['at'] >= since.timestamp()*1000 and not r.get('associationOnly')]
+                sample['reflectionSinceStart'] = {
+                    'runs': len(recent), 'noProposal': sum(r.get('diagnosis')=='model-no-insight' for r in recent),
+                    'technicalFailures': sum(r.get('diagnosis')=='technical-failure' for r in recent)}
+                for field in ('modelInput','memoryProposed','qualityAccepted','created','detailRecallOffered',
+                              'detailRecallCalls','detailRecallDelivered','comparisonGroups'):
+                    if recent and all(type(r.get(field)) is int for r in recent):
+                        sample['reflectionSinceStart'][field] = sum(r[field] for r in recent)
+            else:
+                since = None
+            culture = culture_counts(z, since)
+            if culture is not None:
+                sample['culture'] = culture
             coverage.append(sample)
 
     longest = defaultdict(int)

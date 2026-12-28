@@ -1624,3 +1624,25 @@ test('同题有视频时保持原分镜路径，撤图后不能用旧引用改�
  assert.equal((await x.book.practiceFromSession(scope,cards[0].practice,{practice_note:'试画',practice_next:'再试',accept_reason:'好奇'},live)).ok,false)
  assert.equal(x.row().decision.choice,'pending')
 })
+
+test('决定的等价写法仍拒绝歧义、额外字段、无效首练及撤权',async t=>{
+ const x=setup(t),main=session(t,x,recorded)
+ x.enable();main.insert('画一只奶蛙','user',[picture]);await main.remember({...learning,...reference})
+ const id=x.row().id,decision={choice:'accept',why:'试一下'}
+ for(const [draft,issue] of [
+  [{id:'0'+id,decision},'decision-id'],[{decision,why:'其他理由'},'decision-fields'],
+  [{decision:'adjust',why:'重排'},'decision-format'],
+  [{decision,firstAttempt:{note:'未写下一步'}},'decision-attempt'],
+  [{decision,inspectReference:88},'decision-material'],
+  [{decision,note:'观察',next:'明天',sketch:[]},'decision-attempt'],
+  [{decision,firstAttempt:{note:'观察',next:'明天'},note:'重复',next:'冲突'},'decision-fields']
+ ]){
+   const receipt=await x.save(draft)
+   assert.equal(receipt.reason,'invalid');assert.equal(receipt.issue,issue)
+   assert.equal(x.row().decision.choice,'pending')
+ }
+ const prior=x.offer()
+ x.grant('inbox',false)
+ assert.equal((await prior.study({kind:'study',id:String(id),decision:'accept',why:'再试一次'},live)).reason,'revoked')
+ assert.equal(x.row().decision.choice,'pending')
+})

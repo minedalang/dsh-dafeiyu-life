@@ -9,6 +9,23 @@ audit = runpy.run_path(str(Path(__file__).parents[1]/'tools'/'life-history-audit
 
 
 class LifeHistoryTest(unittest.TestCase):
+    def test_batch_window_and_bad_db(self):
+        with TemporaryDirectory() as root:
+            path = Path(root)/'logs.zip'
+            with ZipFile(path,'w') as z:
+                z.writestr('duty.log','2026-12-27T22:58:48+08:00  大肥鱼 2.8.8-dev.10 统一互动后台已启动')
+                z.writestr('_diagnostics/live-status-snapshot.json',json.dumps({'pluginVersion':'2.8.8-dev.10'}))
+                z.writestr('life-memory/candidates.json',json.dumps({'runs':[
+                    {'at':1,'diagnosis':'technical-failure'}, {'at':1798416583778,'diagnosis':'model-no-insight','modelInput':8}],
+                    'candidates':[]}))
+                z.writestr('meme-memory.sqlite3',b'bad database')
+                z.writestr('_diagnostics/life-continuity-diagnostics.json',json.dumps({
+                    'privateEvidenceOccurrences':{'study-decision/decision-format':1,'local-practice/invalid':2,'private':9}}))
+            sample=audit([path])['snapshots'][0]
+            self.assertEqual(sample['reflectionSinceStart'],{'runs':1,'noProposal':1,'technicalFailures':0,'modelInput':8})
+            self.assertEqual(sample['studyEvidence'],{'study-decision/decision-format':1,'local-practice/invalid':2})
+            self.assertNotIn('private',json.dumps(sample))
+
     def test_overlap_rotation_and_partial_evidence(self):
         with TemporaryDirectory() as root:
             files = [Path(root)/name for name in ('a.zip','b.zip')]

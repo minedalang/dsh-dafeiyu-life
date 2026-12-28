@@ -237,3 +237,63 @@ test('鸿蒙就绪绑定已核验解释器，原地替换后正负回执均须�
  epoch++;assert.equal(api.check().ok,true);assert.equal(api.ready(),false)
  api.bind('verified');assert.equal(api.ready(),true)
 })
+
+test('宿主包装器缺少解释器时定位版本化 Python，失败只输出启动类别',async t=>{
+ const root=mkdtempSync(join(tmpdir(),'phone-')),bin=join(root,'bin'),dir=join(root,'toolchain','python','bin')
+ t.after(()=>rmSync(root,{recursive:true,force:true}))
+ for(const p of [bin,dir])mkdirSync(p,{recursive:true})
+ const native=join(dir,'python3.12'),wrapper=join(bin,'python3'),env={DSHM_SANDBOX_HOME:root,PYTHONPATH:'unrelated'}
+ const options={env,cwd:root,venvRoot:join(root,'.venv'),log(){},stage(){},spawn:()=>assert.fail('no pip')}
+ const {dshmPythonEnv,confirmDshmPython}=await import('../lib/dshm-runtime.mjs')
+ assert.equal(dshmPythonEnv(native,env).PYTHONPATH,join(root,'py-site'))
+ assert.equal(dshmPythonEnv(join(dir,'python3'),env).PYTHONPATH,join(root,'py-site'))
+ assert.equal(dshmLlamaServer({env,cwd:root,exists:p=>p===join(dir,'llama-server'),run:()=>assert.fail()}),'')
+ assert.equal(dshmPythonEnv(join(root,'other','python3.12'),env),env)
+ const probe=path=>path===native?{ok:true,version:[3,12]}:{ok:false,reason:'python-process-start-failed',startCode:'ENOENT'}
+ assert.equal(dshmPython({...options,probe}).path,native)
+ const denied=await prepareDshmMainPython({...options,probe:path=>path===native?{ok:false,reason:'python-process-start-failed',startCode:'EACCES'}:probe(path)})
+ assert.match(denied.reason,/loader-missing.*exec-denied/);assert.ok(!denied.reason.includes(root))
+ if(process.platform!=='win32'){
+   writeFileSync(wrapper,'#!/missing/phone/sh\n',{mode:0o700})
+   writeFileSync(native,'denied',{mode:0o600})
+   const blocked=await prepareDshmMainPython(options)
+   assert.match(blocked.reason,/loader-missing.*exec-denied/)
+ }
+ writeFileSync(native,'fixture')
+ const calls=[]
+ const result=await confirmDshmPython({...options,prepared:{path:wrapper,source:'host'},probe,
+   inspect:()=>({ok:true}),stamp:p=>p,integrity:()=>true,verify:async({python})=>{
+     calls.push(python);return python===native?'verified':'stdio-failed'
+   }})
+ assert.deepEqual(calls,[wrapper,native]);assert.equal(result.path,native)
+})
+
+test('无 WebAssembly 的鸿蒙扫码只访问固定 HTTPS 接口，保留多条 Cookie 并拒绝重定向',async t=>{
+ const https=(await import('node:https')).default
+ const {syncBuiltinESMExports}=await import('node:module')
+ const {Readable}=await import('node:stream')
+ const {EventEmitter}=await import('node:events')
+ const platform=Object.getOwnPropertyDescriptor(process,'platform'),wasm=Object.getOwnPropertyDescriptor(globalThis,'WebAssembly')
+ const get=https.get
+ t.after(()=>{https.get=get;syncBuiltinESMExports();Object.defineProperty(process,'platform',platform);if(wasm)Object.defineProperty(globalThis,'WebAssembly',wasm)})
+ const {loginStart,loginPoll}=await import('../lib/login.mjs')
+ Object.defineProperty(process,'platform',{value:'ohos',configurable:true})
+ delete globalThis.WebAssembly
+ const calls=[]
+ https.get=(url,opts,cb)=>{
+   assert.ok(opts.signal);calls.push(new URL(url))
+   const data=[{qrcode_key:'one',url:'opaque'},{code:86101},{code:0},{b_3:'fake'}][calls.length-1]
+   const response=Readable.from([Buffer.from(JSON.stringify({data}))])
+   response.complete=true;response.statusCode=data?200:302
+   response.headers={'set-cookie':['SESSDATA=a; Secure','bili_jct=b; Secure','DedeUserID=7']}
+   queueMicrotask(()=>cb(response))
+   return new EventEmitter()
+ }
+ syncBuiltinESMExports()
+ assert.equal((await loginStart()).key,'one')
+ assert.equal((await loginPoll('one&other=1')).state,'waiting')
+ assert.equal(calls[1].searchParams.get('qrcode_key'),'one&other=1')
+ assert.deepEqual((await loginPoll('one')).credential,{sessdata:'a',bili_jct:'b',dedeuserid:'7',buvid3:'fake'})
+ await assert.rejects(loginStart(),/响应异常/)
+ assert.deepEqual(calls.map(u=>u.origin),[0,1,2,3,4].map(i=>i===3?'https://api.bilibili.com':'https://passport.bilibili.com'))
+})

@@ -47,6 +47,12 @@ def init_db(con):
             evidence TEXT NOT NULL,evidence_type TEXT NOT NULL,created_at TEXT NOT NULL,
             status TEXT NOT NULL DEFAULT 'pending',UNIQUE(name,bvid))''')
 
+def known_names(con):
+    index={}
+    for row in con.execute('SELECT id,key,name,aliases,kind,review_status FROM memes'):
+        for k in names_of(row):index.setdefault(k,[]).append(row)
+    return index
+
 def pending_rows(con):
     # Project old databases without changing a single row on a status read.
     rows=[]
@@ -120,6 +126,14 @@ def operate(home,mode,payload=None):
         if mode=='observe':return observe(con,payload)
         if mode=='list':
             rows=pending_rows(con)
+            # A unique approved name can be supplemented but is not a new
+            # concept. Never project old text, aliases or rejected entries.
+            if 'review_status' in {r[1] for r in con.execute('PRAGMA table_info(memes)')}:
+                index=known_names(con)
+                for row in rows:
+                    matches=index.get(term_key(row['name']),[])
+                    if len(matches)==1 and matches[0]['review_status']=='approved' and matches[0]['kind'] in ('梗','角色','人物','系列','其他'):
+                        row['existingKind']=matches[0]['kind']
             return {'ok':True,'rows':rows,'pending':len(rows)}
         if mode!='commit':return {'ok':False,'error':'unsupported'}
         if not isinstance(payload,dict):return {'ok':False,'error':'invalid payload'}
@@ -135,9 +149,7 @@ def operate(home,mode,payload=None):
         with con:
             con.execute('BEGIN IMMEDIATE')
             byid={r["id"]:r for r in pending_rows(con)}
-            index={}
-            for row in con.execute('SELECT id,key,name,aliases,kind,review_status FROM memes'):
-                for k in names_of(row):index.setdefault(k,[]).append(row)
+            index=known_names(con)
             proposed={}
             for e in entries:
                 if isinstance(e,dict):proposed.setdefault(term_key(e.get('name')),set()).add((str(e.get('kind')),term_key(e.get('meaning'))))
@@ -180,6 +192,13 @@ def operate(home,mode,payload=None):
 if __name__=='__main__':
     try:
         home,mode=sys.argv[1:3]
-        payload=json.loads(sys.stdin.read(16000)) if mode in ('commit','observe') else None
+        # A commit carries up to 35 original snapshots as well as 3 entries.
+        # Reject overflow explicitly, never parse a clipped JSON prefix.
+        payload=None
+        if mode in ('commit','observe'):
+            limit=65536 if mode=='commit' else 16000
+            raw=sys.stdin.read(limit+1)
+            if len(raw)>limit:raise ValueError('payload too large')
+            payload=json.loads(raw)
         print(json.dumps(operate(home,mode,payload),ensure_ascii=True))
     except Exception as exc:print(json.dumps({'ok':False,'error':str(exc)[:180]},ensure_ascii=True))
