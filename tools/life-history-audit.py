@@ -91,6 +91,9 @@ def culture_counts(z, since, version_since=None):
         out['rawPendingGroups']=len(grouped)
         out['rawSingleVideoGroups']=sum(len(v)==1 for v in grouped.values())
         out['rawDuplicateNameVideoRows']=out['pending']-sum(len(v) for v in grouped.values())
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='meme_learning_history'").fetchone():
+            out['retainedRevisions']=db.execute("SELECT count(*) FROM meme_learning_history WHERE action='revise'").fetchone()[0]
+            out['retainedMerges']=db.execute("SELECT count(*) FROM meme_learning_history WHERE action='merge'").fetchone()[0]
         for start,suffix in ((since,'SinceStart'),(version_since,'SinceVersionStart')):
             if not start:continue
             for field, table, stamp in [('observations','meme_observations','created_at'),
@@ -179,6 +182,18 @@ def audit(paths):
                     if category == 'life-agent-events':
                         for r in json.loads(z.read(name))['timeline']:
                             timeline[name, r['at']] = r
+                    elif category == 'life-shared-bili-links':
+                        # Raw per-export counts, never presented as the current
+                        # account's eligible or recently displayed records.
+                        rows=json.loads(z.read(name)).get('items',[])
+                        if isinstance(rows,list):
+                            totals=sample.setdefault('storedVideoMaterials',{'public':0,'ownerOrFriend':0})
+                            for row in rows:
+                                if not isinstance(row,dict) or row.get('parentId'):continue
+                                ref=row.get('ref')
+                                if (row.get('resolvedKind') or (ref.get('kind') if isinstance(ref,dict) else None))!='video':continue
+                                if row.get('senderRole')=='public':totals['public']+=1
+                                elif row.get('senderRole') in ('owner','friend'):totals['ownerOrFriend']+=1
                     elif category == 'life-decision-traces':
                         r = json.loads(z.read(name))
                         traces[name, r['id']] = r

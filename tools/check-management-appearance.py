@@ -30,6 +30,17 @@ window.fetch=async(url,opts={})=>{
  const path=String(url).split('?')[0].split('/api/bili-duty').pop();
  const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{'content-type':'application/json'}});
  const error=()=>json({ok:false,error:'离线检查，接口不可用'},503);
+ if(path==='/owner-todos'||path==='/owner-todos/page')return json({ok:true,items:[]});
+ if(path==='/life-opportunities'){
+   const row={id:'demo',text:'雨刚停，我想听听屋檐和树叶上的水滴有什么不同。',createdAt:now-500000,updatedAt:now-250000,
+     outcomes:[{at:now-150000,action:'inspect_exploration',receipts:[{type:'action-result',result:'verified-metadata',at:now-140000}]},
+       {at:now-400000,action:'search_public_topic',receipts:[{type:'execution-result',result:'verified-search-results',at:now-398000}]}]};
+   if(window.planMode==='error')return error();
+   const empty=window.planMode==='empty';
+   return json({ok:true,accountReady:true,outcomeCoverage:'partial',retainedThoughts:empty?[]:[row],intentions:[],opportunities:[],
+     sharedBiliLinksHistory:empty?[]:[{kind:'video',source:'public-discovery-content',id:'abc',publicOrigin:'home-discovery',at:now-200000,status:'pending',title:'山林里的雨声'}],
+     recentReadMetadata:empty?[]:[{scope:'video-metadata-only',bvid:'BV1234567890',title:'屋檐下的水滴',at:now-110000}]});
+ }
  if(path==='/local-skill-learning'){
    if(window.mode==='error')return error();
    const b=opts.body?JSON.parse(opts.body):{};
@@ -219,6 +230,25 @@ async def main(args):
         assert '300' not in await find('#culture-progress').text_content()
         await page.evaluate("window.cultureMode='full'")
 
+        await find('nav.tabs [data-tab=plans]').click()
+        await find('#life-flow-materials').filter(has_text='2 条').wait_for()
+        cards=find('#life-plan-hub-grid')
+        await cards.locator('summary').first.press('Enter')
+        for label in ['修订前','动作记录','执行回执','核实了视频资料']:
+            assert label in await cards.inner_text(),label
+        await find('#plans-search').fill('取得了搜索结果')
+        assert await cards.locator('details[open]').count()==1
+        await find('#plans-search').fill('')
+        await find('[data-life-plan-overview=materials]').click()
+        for label in ['已读视频资料','发现候选']:
+            assert label in await cards.inner_text(),label
+        for mode,expected in [('empty','0 条'),('error','暂不可用')]:
+            await page.evaluate('v=>window.planMode=v',mode)
+            await find('nav.tabs [data-tab=skills]').click()
+            await find('nav.tabs [data-tab=plans]').click()
+            await find('#life-flow-materials').filter(has_text=expected).wait_for()
+            assert '雨刚停' not in await cards.text_content()
+        await page.evaluate("window.planMode='normal'")
         tabs = await find('nav.tabs [data-tab]:not([hidden])').evaluate_all('els=>els.map(b=>b.dataset.tab)')
         assert len(tabs)>0
         for width,theme,placement in [(1440,'journal','left'),(1280,'club','top'),(1040,'system','left'),(390,'system','left'),(390,'journal','top'),(1340,'grove','top'),(1200,'sakura','left'),(390,'sakura','top')]:

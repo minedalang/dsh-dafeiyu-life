@@ -625,3 +625,34 @@ test('分段练习实际计算节奏与停留，复练保留约束，动图按�
  assert.ok((await save({id,method:'停连练习',note:'读一句',cues:[{text:'清风',ms:1500}],next:'加停顿'})).ok)
  assert.equal(read().study.projects[0].step.timeline.spans[0].chars,2)
 })
+
+test('跨题实作沿用展开原题的自定条件，比较真实新稿，失败后可复练',async t=>{
+ const {grant,save,read,offer}=setup(t);grant()
+ const original={...seed,work:{name:'节奏',body:'雨声轻，停，鸟鸣起'},method:'按停顿分段',check:{required:['停'],avoid:['连读']}}
+ const {id}=await save(original)
+ assert.match(offer().prompt,/reuseCheck/)
+ const attempt={title:'主持开场',goal:'设计停顿',transferFrom:id,reuseCheck:true,method:'用停顿抛出问题',
+   note:'打算在问句后停一下',next:'试验停顿位置',review:'从拟声换成问句',work:{name:'开场',body:'欢迎大家，准备好了吗？'}}
+ for(const patch of [{check:{required:['欢迎']}},{transferFrom:999},{work:original.work},{work:undefined},{review:''},{reuseCheck:false}]){
+   assert.equal((await save({...attempt,...patch})).ok,false)
+ }
+ const target=await save(attempt)
+ assert.ok(target.ok)
+ const row=read().study.projects[0]
+ assert.equal(row.step.transfer.reusedCheck,true)
+ assert.deepEqual(row.step.textCheck.missing,['停'])
+ assert.equal(row.step.workSample.body,attempt.work.body)
+ const redo={id:target.id,revise:true,method:'改为问句前停顿',note:'调整位置',next:'再试',review:'补回停顿',
+   work:{name:'开场',body:'欢迎大家，停，准备好了吗？',base:1}}
+ assert.ok((await save(redo)).ok)
+ assert.ok(read().study.projects[0].step.textCheck.passed)
+ const stale=offer();grant('enabled',false)
+ assert.equal((await stale.study({kind:'study',...attempt},live)).reason,'revoked')
+})
+
+test('抽背隐藏的检查条件不能跨课题借用',async t=>{
+ const {grant,save,offer}=setup(t);grant()
+ const {id}=await save({...seed,method:'听声',quiz:{question:'有什么？',answer:'私密答案'},check:{required:['私密答案']}})
+ assert.doesNotMatch(offer().prompt,/私密答案/)
+ assert.equal((await save({...seed,title:'新题',note:'新的尝试',method:'试写',work:{name:'稿',body:'内容'},review:'新方法',transferFrom:id,reuseCheck:true})).ok,false)
+})

@@ -1162,6 +1162,10 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   privateInner101 -.->|think：原私域下一步| freeThoughtLoopNow
   postExperienceMotivationNow["核验新经历 / 主选择进入 Episode / 非 Episode / 完整组合 / 真实结束：原执行回执独立于记忆入队，新证据优先；自然关联或另起想法、保留或省略，不强制下一步"]
   liveInstantOwnerViewNow["授权主人本机只读生活流：长期来源/明确子想法/主动放下；槽位替换不连线，原执行编号定位独立手账"]
+  liveInstantOwnerViewNow --> thoughtFollowUp["保留想法主动引用 · 同轮动作与执行分列 · 材料按发现和读取展示"]
+%% @code thoughtFollowUp | lib/life-decision-trace.mjs | export function thoughtOutcomes
+%% @code thoughtFollowUp | lib/management-console.js | const thoughtJourney=
+%% @code thoughtFollowUp | index.js | thoughtView==='plans'
   voluntaryMotivationNow --> instantThought171
   voluntaryMotivationNow -->|同一原账本自愿更新，非任务| thoughtRetention182
   instantThought171 -.->|当轮已提供即时或先前 ref，模型自报保留或修订来源| thoughtRetention182
@@ -1315,7 +1319,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   practiceOffer --> skillDirectory34
 %% @code skillDirectory34 | lib/skill-directory.mjs | export function relatedSkills
 %% @code skillDirectory34 | lib/life-skill-learning.mjs | function skillRecall
-  lifeSkills33["可先立题再练习 · 已发布作品按语境进入原评论菜单"]
+  lifeSkills33["自选立题或接题同交作品 · 已发布作品按语境进入原评论菜单"]
   practiceOffer --> lifeSkills33
 %% @code lifeSkills33 | lib/life-study.mjs | function interest(draft,current)
 %% @code lifeSkills33 | lib/life-extended-write.mjs | function relatedStickers

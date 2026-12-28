@@ -47,6 +47,11 @@ class LifeHistoryTest(unittest.TestCase):
                     {'at':ts('13'),'kind':'local-practice','code':'hidden-private'}]}))
                 db=sqlite3.connect(':memory:')
                 db.execute('CREATE TABLE meme_observations (name,bvid,status,created_at)')
+                z.writestr('life-shared-bili-links/hidden.json',json.dumps({'items':[
+                    {'senderRole':'public','ref':{'kind':'video'},'title':'private'},
+                    {'senderRole':'owner','ref':{'kind':'video'},'parentId':'hidden'}]}))
+                db.execute('CREATE TABLE meme_learning_history (action,previous)')
+                db.execute("INSERT INTO meme_learning_history VALUES('revise','private')")
                 db.execute('CREATE TABLE memes (created_at)')
                 db.execute('CREATE TABLE meme_sources (noted_at)')
                 db.executemany('INSERT INTO meme_observations VALUES(?,?,?,?)',[
@@ -59,6 +64,8 @@ class LifeHistoryTest(unittest.TestCase):
             self.assertEqual(result['reflectionSinceStart']['runs'],1)
             self.assertEqual(result['reflectionSinceVersionStart'],{'runs':2,'noProposal':2,'technicalFailures':0,'modelInput':19})
             self.assertEqual(result['retainedStudyEvidenceSinceVersionStart'],{'study-decision/accept':1,'local-practice/saved':1})
+            self.assertEqual(result['storedVideoMaterials'],{'public':1,'ownerOrFriend':0})
+            self.assertEqual(result['culture']['retainedRevisions'],1)
             self.assertEqual(result['culture']['rawDuplicateNameVideoRows'],1)
             self.assertEqual(result['culture']['rawSingleVideoGroups'],1)
             self.assertEqual(result['culture']['observationsSinceVersionStart'],2)

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync,mkdirSync,writeFileSync,readFileSync,symlinkSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {createLifeDecisionTrace} from '../lib/life-decision-trace.mjs'
+import {createLifeDecisionTrace,thoughtOutcomes,projectLifeContinuity} from '../lib/life-decision-trace.mjs'
 import {classifyReadFailure} from '../lib/read-action-diagnostics.mjs'
 import {createReadActionExecutionGate,readToolAction} from '../lib/read-action-execution-gate.mjs'
 import {createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
@@ -149,4 +149,20 @@ test('production console shows one debugger entry and removes retired Dev3 butto
   assert.match(index,/path==='\/api\/bili-duty\/life-agent\/decision-traces'/)
   assert.doesNotMatch(html,/dev3-offline-test/)
   assert.doesNotMatch(index,/path==='\/api\/bili-duty\/dev3\/acceptance\/local'/)
+})
+
+test('保留想法按有效引用区分选择、动作和执行，重放不泄露原始标识',()=>{
+ const rows=[{id:1,ref:A,createdAt:T,updatedAt:T+100},{id:2,ref:B,createdAt:T,updatedAt:T}]
+ const c={type:'model-choice',at:T+1,code:'valid',action:'search_public_topic',retainedRef:A,thoughtLink:'retained',actionRef:B}
+ const result={type:'action-result',at:T+2,action:c.action,actionRef:B,result:'verified-search-results',targetRef:A}
+ const run=(steps,partial=false)=>({thoughtFlow:projectLifeContinuity({steps,flowVersion:1,continuityTailTruncated:partial})})
+ const projected=thoughtOutcomes(rows,[run([c,result,{...result,type:'execution-result'}]),run([c,result],true),
+   run([{...c,code:'invalid'},result]),run([c,c,result]),run([{...c,thoughtLink:'instant'},result]),
+   run([{...c,retainedRef:B},{...result,actionRef:A},{...result,at:T},{...result,action:'talk_to_owner'}]),
+   run([result]),run([{...c,at:T+5},{...result,at:T+6}])])
+ assert.ok(projected.incomplete)
+ const [first,second]=projected.rows
+ assert.deepEqual(first.outcomes.map(x=>x.receipts.map(y=>y.type)),[['action-result'],['execution-result']])
+ assert.equal(second.outcomes.length,1);assert.deepEqual(second.outcomes[0].receipts,[])
+ assert.doesNotMatch(JSON.stringify(projected),/actionRef|targetRef|retainedRef|1111111111111111|2222222222222222/)
 })

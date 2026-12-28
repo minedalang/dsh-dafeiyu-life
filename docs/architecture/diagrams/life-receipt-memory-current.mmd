@@ -1334,6 +1334,10 @@ scopedWatch134 --> outbox
   privateInner101 -.->|think：原私域下一步| freeThoughtLoopNow
   postExperienceMotivationNow["核验新经历 / 主选择进入 Episode / 非 Episode / 完整组合 / 真实结束：原执行回执独立于记忆入队，新证据优先；自然关联或另起想法、保留或省略，不强制下一步"]
   liveInstantOwnerViewNow["授权主人本机只读生活流：长期来源/明确子想法/主动放下；槽位替换不连线，原执行编号定位独立手账"]
+  liveInstantOwnerViewNow --> thoughtFollowUp["保留想法主动引用 · 同轮动作与执行分列 · 材料按发现和读取展示"]
+%% @code thoughtFollowUp | lib/life-decision-trace.mjs | export function thoughtOutcomes
+%% @code thoughtFollowUp | lib/management-console.js | const thoughtJourney=
+%% @code thoughtFollowUp | index.js | thoughtView==='plans'
   voluntaryMotivationNow --> instantThought171
   voluntaryMotivationNow -->|同一原账本自愿更新，非任务| thoughtRetention182
   instantThought171 -.->|当轮已提供即时或先前 ref，模型自报保留或修订来源| thoughtRetention182
@@ -1481,7 +1485,7 @@ scopedWatch134 --> outbox
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceLedger["先提交练习、复测或误认更正 · 另记身份记忆写入结果"]
+  practiceLedger["先提交首稿、跨题实测、复练或误认更正 · 另记身份记忆写入结果"]
 %% @code practiceLedger | lib/life-skill-learning.mjs | function notifyActivity
   skillImages34["无名证据保留原序号 · 方法回执绑定渠道与版本"]
   practiceLedger --> skillImages34

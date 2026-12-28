@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {spawnSync} from 'node:child_process'
-import {createMemeLearning,recordSelectedMemeTitle} from '../lib/meme-learning.mjs'
+import {createMemeLearning,recordSelectedMemeTitle,verifiedDescriptionObservation} from '../lib/meme-learning.mjs'
 import {readReplyMemeSnapshot,createInteractionMemeLookup} from '../lib/interaction-meme-memory.mjs'
 const row=(id,bvid,name='奶蛙')=>({id,bvid,name,evidence:'真实评论文字',evidence_type:'评论'})
 test('跨视频反思至少两个真实 BV，使用已有 observation ID 才能提交',async()=>{
@@ -71,7 +71,7 @@ test('native selected titles reach the original SQLite reflection, never stale o
   for(const bv of ['BV1234567890','BV1234567891','BV1234567892'])assert.equal((await select(bv)).added,1)
   assert.equal((await select('BV1234567892')).added,0)
   const engine=createMemeLearning({getConfig,read:()=>call('list'),invokeModel:async()=>{modelCalls++;const ids=call('list').rows.map(r=>r.id);return JSON.stringify({entries:[{name:'奶蛙',kind:'角色',meaning:'三个真实视频标题均出现此名称，具体含义待核实。',observation_ids:ids}]})},commit:p=>call('commit',p)})
-  assert.deepEqual(await engine.reflect({force:true}),{ok:true,created:1,reviewed:3})
+  assert.deepEqual(await engine.reflect({force:true}),{ok:true,created:1,reviewed:3,revised:0,supplemented:0})
   assert.equal(modelCalls,1);assert.equal(call('list').pending,0)
   assert.deepEqual((await engine.status()).lastReview,{offered:3,proposed:1,validated:1,reviewed:3,created:1})
   const lookup=createInteractionMemeLookup({dataDir:home,readEntries:()=>readReplyMemeSnapshot({python:process.env.PYTHON||'python',script:fileURLToPath(new URL('../lib/meme-memory-admin.py',import.meta.url)),dataDir:home})})
@@ -201,4 +201,56 @@ test('capacity status reports stored occupancy separately from eligible evidence
  assert.equal(status.pending,3);assert.equal(status.groupCount,2);assert.equal(status.eligibleCount,1)
  assert.equal(status.eligibleObservationCount,2);assert.deepEqual(status.capacity,capacity)
  capacity=null;status=await engine.status();assert.equal(status.capacity,undefined)
+})
+
+test('核验简介补证跨轮修订可回看，弱证据与手动编辑不可覆盖',async t=>{
+ const home=mkdtempSync(join(tmpdir(),'meme-revise-'))
+ t.after(()=>rmSync(home,{recursive:true,force:true}))
+ const invoke=(script,args,input)=>JSON.parse(spawnSync(process.env.PYTHON||'python',
+   [fileURLToPath(new URL('../lib/'+script,import.meta.url)),home,...args],{input:JSON.stringify(input||{}),encoding:'utf8',timeout:10000}).stdout)
+ const call=(mode,payload)=>invoke('meme-learning-admin.py',[mode],payload)
+ const owner=(mode,body)=>invoke('meme-memory-admin.py',[mode,JSON.stringify(body)])
+ const read=()=>call('list'),rows=()=>read().rows
+ const receipt=n=>({ok:true,bvid:'BV'+String(n).padStart(10,'0'),title:'【云鸟】创作手记'})
+ const supplement=(n,desc)=>call('observe',verifiedDescriptionObservation(receipt(n),desc))
+ assert.equal(verifiedDescriptionObservation({...receipt(1),ok:false},'云鸟'),null)
+ assert.equal(verifiedDescriptionObservation(receipt(1),'云鸟 联系电话 13900000000'),null)
+ call('observe',{videos:[1,2,3].map(receipt)})
+ const original='标题反复提到云鸟，具体用途仍待进一步了解。'
+ const entry={name:'云鸟',kind:'系列',meaning:original,observation_ids:rows().map(r=>r.id)}
+ assert.equal(call('commit',{entries:[entry]}).created,1)
+ assert.equal(supplement(1,'云鸟是之前的观察').added,0)
+ call('observe',{videos:[4,5,6].map(receipt)})
+ const proposal={...entry,revise:true,meaning:'这些资料把云鸟称作一组独立制作的短片。',observation_ids:rows().map(r=>r.id)}
+ const submit=observations=>call('commit',{entries:[proposal],observations})
+ assert.equal(submit(rows()).reviewed,0)
+ assert.equal(supplement(4,'云鸟是一组独立短片').upgraded,1)
+ assert.equal(submit(rows()).reviewed,0)
+ assert.equal(supplement(5,'云鸟系列短片制作笔记').upgraded,1)
+ const stale=rows();assert.equal(stale[0].priorMeaning,original)
+ const engine=createMemeLearning({getConfig:()=>({masterEnabled:true,memeMemoryEnabled:true}),read,
+   invokeModel:async prompt=>{assert.ok(prompt.includes(original));assert.ok(!prompt.includes(stale[0].priorVersion));return JSON.stringify({entries:[proposal]})},
+   commit:payload=>call('commit',payload)})
+ const res=await engine.reflect({force:true})
+ assert.equal(res.revised,1);assert.equal(res.reviewed,3);assert.equal(res.created,0)
+ const updated=owner('catalog',{}).entries[0]
+ assert.equal(updated.meaning,proposal.meaning);assert.equal(updated.maintenance.previous,original)
+ assert.equal(updated.confidence,'待核实')
+ assert.equal(submit(stale).reviewed,0)
+ for(const n of [7,8])assert.equal(supplement(n,'云鸟系列的后续说明'+n).added,1)
+ const later=rows();assert.equal(later[0].priorMeaning,proposal.meaning)
+ const follow={...proposal,observation_ids:later.map(r=>r.id),meaning:'第二轮核实后，补充独立制作的系列短片信息。'}
+ const forged=later.map(r=>({...r,priorVersion:'stale'}))
+ assert.equal(call('commit',{entries:[follow],observations:forged}).reviewed,0)
+ assert.equal(call('commit',{entries:[follow],observations:later}).revised,1)
+ assert.equal(owner('catalog',{}).entries[0].maintenance.previous,proposal.meaning)
+ for(const n of [9,10])assert.equal(supplement(n,'云鸟短片系列制作幕后'+n).added,1)
+ const pending=rows()
+ const again={...proposal,observation_ids:pending.map(r=>r.id),meaning:'云鸟系列短片也包含了后续的作品。'}
+ const manual='手工补充的版本应当有优先权。'
+ assert.ok(owner('edit',{...updated,meaning:manual}).ok)
+ assert.equal(call('commit',{entries:[again],observations:pending}).revised,0)
+ assert.ok(!JSON.stringify(read()).includes(manual))
+ assert.equal(owner('catalog',{}).entries[0].meaning,manual)
+ assert.equal(read().pending,2)
 })

@@ -1176,6 +1176,10 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   privateInner101 -.->|think：原私域下一步| freeThoughtLoopNow
   postExperienceMotivationNow["核验新经历 / 主选择进入 Episode / 非 Episode / 完整组合 / 真实结束：原执行回执独立于记忆入队，新证据优先；自然关联或另起想法、保留或省略，不强制下一步"]
   liveInstantOwnerViewNow["授权主人本机只读生活流：长期来源/明确子想法/主动放下；槽位替换不连线，原执行编号定位独立手账"]
+  liveInstantOwnerViewNow --> thoughtFollowUp["保留想法主动引用 · 同轮动作与执行分列 · 材料按发现和读取展示"]
+%% @code thoughtFollowUp | lib/life-decision-trace.mjs | export function thoughtOutcomes
+%% @code thoughtFollowUp | lib/management-console.js | const thoughtJourney=
+%% @code thoughtFollowUp | index.js | thoughtView==='plans'
   voluntaryMotivationNow --> instantThought171
   voluntaryMotivationNow -->|同一原账本自愿更新，非任务| thoughtRetention182
   instantThought171 -.->|当轮已提供即时或先前 ref，模型自报保留或修订来源| thoughtRetention182
@@ -1335,7 +1339,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   practiceScope --> lifeReuse33
 %% @code lifeReuse33 | lib/autonomous-planner.mjs | const comparisons=actualExperience
 %% @code lifeReuse33 | lib/life-skill-learning.mjs | function publishedStickers
-  ownerStudyInput["主会话交接 · 留图、文字核对与真实练习经历分开"]
+  ownerStudyInput["主会话交接 · 自愿接题与首练原子提交 · 留图和练习分开"]
 %% @code ownerStudyInput | lib/long-term-memory.mjs | async function readStudyImage(service,ref,signal)
   ownerStudyInput --> practiceScope
 %% @code ownerStudyInput | lib/long-term-memory.mjs | function sendStudy(args,exec,automatic=false)

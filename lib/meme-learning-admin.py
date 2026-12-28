@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fixed-path cross-video meme evidence review. No network or AI access."""
-import json,sqlite3,sys,re,datetime,os,unicodedata
+import hashlib,json,sqlite3,sys,re,datetime,os,unicodedata
 from pathlib import Path
 
 def term_key(value):
@@ -16,7 +16,7 @@ def names_of(row):
 STOP={'最新','完整版','合集','原创','搞笑','视频','推荐','剪辑','高能','必看','日常','体验','官方','直播','测试','介绍','挑战','投稿','翻唱','音乐','游戏','更新','教程','番剧'}
 BV=re.compile(r'^BV[0-9A-Za-z]{10}$')
 GENERIC_MARKER=re.compile(r'^(?:day\s*\d{1,4}(?:[.\-]\d{1,4})?|第[0-9零〇一二三四五六七八九十百]+天|第[0-9零〇一二三四五六七八九十百]+期|经验开源|经验分享|教程合集|资源分享|作品展示)$',re.I)
-STRONG_BODY_EVIDENCE={'字幕','评论','弹幕','简介','其他文字'}
+STRONG_BODY_EVIDENCE={'字幕','评论','弹幕','简介','其他文字','核验简介'}
 def generic_marker(name):return bool(GENERIC_MARKER.fullmatch(str(name or '').strip()))
 
 
@@ -49,7 +49,7 @@ def init_db(con):
 
 def known_names(con):
     index={}
-    for row in con.execute('SELECT id,key,name,aliases,kind,review_status FROM memes'):
+    for row in con.execute('SELECT * FROM memes'):
         for k in names_of(row):index.setdefault(k,[]).append(row)
     return index
 
@@ -79,23 +79,120 @@ def archive_markers(con):
     con.executemany("UPDATE meme_observations SET status='ignored-title' WHERE id=?",[(r['id'],) for r in markers])
     return markers
 
+def history_available(con):
+    return con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='meme_learning_history'").fetchone() is not None
+
+
+def record_change(con,row,action,now,*,target=None,meaning=None,ids=()):
+    # In the existing SQLite transaction. Never read history as live knowledge.
+    con.execute("""CREATE TABLE IF NOT EXISTS meme_learning_history(
+        seq INTEGER PRIMARY KEY, meme_id INTEGER NOT NULL, action TEXT NOT NULL,
+        previous TEXT, current TEXT, changed_at TEXT, target INTEGER, evidence_ids TEXT)""")
+    con.execute("""INSERT INTO meme_learning_history(meme_id,action,previous,current,changed_at,target,evidence_ids)
+        VALUES(?,?,?,?,?,?,?)""",(row['id'],action,row['meaning'],meaning,now,target,json.dumps(ids)))
+
+
+def maintenance_state(con):
+    if not history_available(con):return {}
+    return {r['meme_id']:r for r in con.execute("""SELECT h.* FROM meme_learning_history h JOIN
+        (SELECT meme_id,MAX(seq) seq FROM meme_learning_history GROUP BY meme_id) latest ON h.seq=latest.seq""")}
+
+
+def autonomous_version(con,row,state):
+    # Legacy rows require a complete trail back to reflected observations.
+    # No bare name match, alias, manual approval, or unsourced text qualifies.
+    if (row['review_status']!='approved' or row['confidence']!='待核实' or row['aliases'] or
+            term_key(row['name'])!=term_key(row['key']) or not 10<=len(row['meaning'])<=220):return None
+    last=state.get(row['id'])
+    if last:
+        if last['action']!='revise' or last['current']!=row['meaning'] or last['changed_at']!=row['updated_at']:return None
+    elif row['created_at']!=row['updated_at']:return None
+    sources=list(con.execute('SELECT * FROM meme_sources WHERE meme_id=? ORDER BY bvid',(row['id'],)))
+    if len(sources)<2:return None
+    for src in sources:
+        evidence=con.execute("""SELECT name FROM meme_observations WHERE bvid=? AND evidence_type=? AND evidence=?
+            AND created_at=? AND status='reflected'""",(src['bvid'],src['evidence_type'],src['evidence'],src['noted_at']))
+        if not any(term_key(o['name'])==term_key(row['name']) for o in evidence):return None
+    snapshot=[dict(row),[dict(s) for s in sources],last['seq'] if last else None]
+    return hashlib.sha256(json.dumps(snapshot,sort_keys=True).encode()).hexdigest()
+
+
+def active_matches(index,key,state):
+    return [r for r in index.get(key,[]) if not (r['review_status']=='rejected' and
+            r['id'] in state and state[r['id']]['action']=='merge')]
+
+
+def merge_duplicates(con):
+    if 'review_status' not in {r[1] for r in con.execute('PRAGMA table_info(memes)')}:return 0
+    state=maintenance_state(con)
+    index=known_names(con)
+    merged=0
+    for key,group in index.items():
+        if len(group)<2:continue
+        matches=active_matches(index,key,state)
+        if len(matches)<2 or len({(r['kind'],r['meaning']) for r in matches})!=1:continue
+        if not all(autonomous_version(con,r,state) for r in matches):continue
+        keep,*others=sorted(matches,key=lambda r:r['id'])
+        for row in others:
+            if con.execute("""SELECT 1 FROM meme_sources a JOIN meme_sources b USING(bvid)
+                    WHERE a.meme_id=? AND b.meme_id=? AND (a.evidence!=b.evidence OR a.evidence_type!=b.evidence_type)""",
+                    (keep['id'],row['id'])).fetchone():continue
+            now=datetime.datetime.now().astimezone().isoformat()
+            con.execute("""INSERT OR IGNORE INTO meme_sources SELECT ?,bvid,evidence_type,evidence,noted_at
+                FROM meme_sources WHERE meme_id=?""",(keep['id'],row['id']))
+            record_change(con,row,'merge',now,target=keep['id'])
+            con.execute("UPDATE memes SET review_status='rejected',updated_at=? WHERE id=?",(now,row['id']))
+            merged+=1
+    return merged
+
+
+def corroborated(con,mid,name,src):
+    # Only independent new body excerpts mentioning the term itself.
+    known={r[0] for r in con.execute('SELECT bvid FROM meme_sources WHERE meme_id=?',(mid,))}
+    bodies={r['bvid']:term_key(r['evidence']) for r in src if r['evidence_type']=='核验简介' and BV.fullmatch(r['bvid'])
+            and r['bvid'] not in known and name in term_key(r['evidence']) and term_key(r['evidence'])!=name}
+    return len(set(bodies.values()))>=2
+
+
 def observe(con,payload):
     videos=payload.get('videos') if isinstance(payload,dict) else None
     if not isinstance(videos,list):return {'ok':False,'error':'invalid videos'}
     added=0;duplicates=0;capacity_blocked=0
     with con:
         con.execute('BEGIN IMMEDIATE')
+        merged=merge_duplicates(con)
         markers=archive_markers(con)
         count=con.execute("SELECT COUNT(*) FROM meme_observations WHERE status='pending'").fetchone()[0]
         # Only the submitted BVs are relevant, including already reflected terms.
         seen={}
+        upgraded=0
+        index=None
         for item in videos[:15]:
             bv=str(item.get('bvid') or '') if isinstance(item,dict) else ''
             title=item.get('title') if isinstance(item,dict) else None
             if not BV.fullmatch(bv) or not isinstance(title,str) or len(title)>250:continue
             evidence=re.sub(r'[\x00-\x1f\x7f-\x9f]',' ',title)[:160]
             kind='标题'
-            if 'hint' in item:
+            if 'verifiedDescription' in item:
+                desc=item['verifiedDescription']
+                if ('hint' in item or not isinstance(desc,str) or not 1<=len(desc)<=160 or
+                        re.search(r'[@＠]|https?://|(?:cookie|token|password|sessdata|secret)',desc,re.I)):continue
+                if 'review_status' not in {r[1] for r in con.execute('PRAGMA table_info(memes)')}:continue
+                if index is None:
+                    state=maintenance_state(con)
+                    index=known_names(con)
+                names=[]
+                for key in index:
+                    if not key or key not in term_key(title) or key not in term_key(desc):continue
+                    current=active_matches(index,key,state)
+                    if len(current)!=1:continue
+                    prior=current[0]
+                    if (prior['name'] in title and prior['name'] in desc and autonomous_version(con,prior,state)
+                        and not con.execute('SELECT 1 FROM meme_sources WHERE meme_id=? AND bvid=?',(prior['id'],bv)).fetchone()):
+                        names.append(prior['name'])
+                kind='核验简介'
+                evidence=desc
+            elif 'hint' in item:
                 hint=item['hint']
                 if not isinstance(hint,str) or hint not in evidence or not re.fullmatch(r'[\w ]{2,24}',hint) or title_candidates('【'+hint+'】')!=[hint]:continue
                 if item.get('discussionTerm') is True:
@@ -109,6 +206,13 @@ def observe(con,payload):
                     seen[bv]={term_key(r['name']) for r in con.execute('SELECT name FROM meme_observations WHERE bvid=?',(bv,))}
                 key=term_key(name)
                 if key in seen[bv]:
+                    if kind=='核验简介':
+                        updated=con.execute('''UPDATE meme_observations SET evidence=?,evidence_type=?
+                            WHERE bvid=? AND name=? AND status='pending' AND evidence_type IN ('标题','讨论词')''',
+                            (evidence,kind,bv,name)).rowcount
+                        if updated:
+                            upgraded+=updated
+                            continue
                     duplicates+=1
                     continue
                 seen[bv].add(key)
@@ -128,7 +232,7 @@ def observe(con,payload):
                 recovered+=con.execute("INSERT OR IGNORE INTO meme_observations(name,bvid,evidence,evidence_type,created_at) VALUES(?,?,?,'标题',?)",
                     (name,r['bvid'],r['evidence'],r['created_at'])).rowcount
     return {'ok':True,'added':added,'recovered':recovered,'pending':count+added+recovered,
-            'duplicates':duplicates,'capacityBlocked':capacity_blocked,
+            'duplicates':duplicates,'merged':merged,'upgraded':upgraded,'capacityBlocked':capacity_blocked,
             'capacity':pending_capacity(count+added+recovered)}
 
 def operate(home,mode,payload=None):
@@ -147,19 +251,29 @@ def operate(home,mode,payload=None):
             used=con.execute("SELECT COUNT(*) FROM meme_observations WHERE status='pending'").fetchone()[0]
             rows=pending_rows(con)
             # A unique approved name can be supplemented but is not a new
-            # concept. Never project old text, aliases or rejected entries.
+            # concept. Expose old meaning only for independently reviewable machine entries.
             if 'review_status' in {r[1] for r in con.execute('PRAGMA table_info(memes)')}:
                 index=known_names(con)
+                state=maintenance_state(con)
+                versions={}
                 for row in rows:
-                    matches=index.get(term_key(row['name']),[])
+                    key=term_key(row['name'])
+                    matches=active_matches(index,key,state)
                     if len(matches)==1 and matches[0]['review_status']=='approved' and matches[0]['kind'] in ('梗','角色','人物','系列','其他'):
-                        row['existingKind']=matches[0]['kind']
+                        prior=matches[0]
+                        row['existingKind']=prior['kind']
+                        if key not in versions:
+                            group=[r for r in rows if term_key(r['name'])==key]
+                            versions[key]=autonomous_version(con,prior,state) if corroborated(con,prior['id'],key,group) else None
+                        if versions[key]:
+                            row['priorVersion']=versions[key]
+                            row['priorMeaning']=prior['meaning']
             return {'ok':True,'rows':rows,'pending':len(rows),'capacity':pending_capacity(used)}
         if mode!='commit':return {'ok':False,'error':'unsupported'}
         if not isinstance(payload,dict):return {'ok':False,'error':'invalid payload'}
         entries=payload.get('entries') or []
         if not isinstance(entries,list) or len(entries)>3:return {'ok':False,'error':'too many entries'}
-        created=0;reviewed=0
+        created=0;reviewed=0;revised=0;supplemented=0
         snapshots=payload.get('observations')
         if snapshots is not None and (not isinstance(snapshots,list) or any(not isinstance(r,dict) for r in snapshots)):return {'ok':False,'error':'invalid observations'}
         expected={r.get('id'):r for r in snapshots if type(r.get('id')) is int} if snapshots is not None else None
@@ -170,9 +284,10 @@ def operate(home,mode,payload=None):
             con.execute('BEGIN IMMEDIATE')
             byid={r["id"]:r for r in pending_rows(con)}
             index=known_names(con)
+            state=maintenance_state(con)
             proposed={}
             for e in entries:
-                if isinstance(e,dict):proposed.setdefault(term_key(e.get('name')),set()).add((str(e.get('kind')),term_key(e.get('meaning'))))
+                if isinstance(e,dict):proposed.setdefault(term_key(e.get('name')),set()).add((str(e.get('kind')),term_key(e.get('meaning')),str(e.get('revise',False))))
             for entry in entries:
                 if not isinstance(entry,dict):continue
                 ids=entry.get('observation_ids') or []
@@ -190,23 +305,37 @@ def operate(home,mode,payload=None):
                 now=datetime.datetime.now().astimezone().isoformat(timespec='seconds')
                 key=term_key(name)
                 if not key or key not in proposed:continue
-                old=index.get(key,[])
+                old=active_matches(index,key,state)
+                if 'revise' in entry and entry['revise'] is not True:continue
+                if entry.get('revise') and not old:continue
                 if len(old)>1 or len(proposed[key])!=1:continue
                 if old:
                     if old[0]['review_status']!='approved' or old[0]['kind']!=kind:continue
-                    mid=old[0]['id']
+                    prior=old[0]
+                    mid=prior['id']
+                    if entry.get('revise'):
+                        if (not expected or meaning==prior['meaning'] or meaning!=entry.get('meaning') or
+                                not corroborated(con,mid,key,src)):continue
+                        version=autonomous_version(con,prior,state)
+                        if not version or any(expected[i].get('priorVersion')!=version for i in ids):continue
+                        record_change(con,prior,'revise',now,meaning=meaning,ids=ids)
+                        con.execute('UPDATE memes SET meaning=?,updated_at=? WHERE id=?',(meaning,now,mid))
+                        revised+=1
+                    else:supplemented+=1
                 else:
                     if con.execute('SELECT COUNT(*) FROM memes').fetchone()[0]>=cap:continue
                     cur=con.execute('''INSERT INTO memes(key,name,aliases,kind,meaning,confidence,created_at,updated_at,review_status)
                         VALUES(?,?,?,?,?,?,?,?,?)''',(key,name,'',kind,meaning,'待核实',now,now,'approved'))
                     mid=cur.lastrowid;created+=1
-                    index[key]=[dict(id=mid,kind=kind,review_status='approved')]
+                    index[key]=[con.execute('SELECT * FROM memes WHERE id=?',(mid,)).fetchone()]
                 for r in src:
                     con.execute('''INSERT OR IGNORE INTO meme_sources(meme_id,bvid,evidence_type,evidence,noted_at)
                         VALUES(?,?,?,?,?)''',(mid,r['bvid'],r['evidence_type'],r['evidence'],r['created_at']))
                     reviewed+=con.execute("UPDATE meme_observations SET status='reflected' WHERE id=? AND status='pending'",(r['id'],)).rowcount
                     byid.pop(r['id'],None)
-        return {'ok':True,'created':created,'reviewed':reviewed}
+                # One proposal per concept per transaction.
+                proposed.pop(key,None)
+        return {'ok':True,'created':created,'reviewed':reviewed,'revised':revised,'supplemented':supplemented}
     finally:con.close()
 
 if __name__=='__main__':

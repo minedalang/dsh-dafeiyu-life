@@ -137,4 +137,28 @@ class V2499MemeEvidence(unittest.TestCase):
             with sqlite3.connect(db) as con:
                 self.assertEqual(con.execute('SELECT meaning FROM memes').fetchall(),[('原始意思',)])
                 self.assertEqual(con.execute('SELECT count(*) FROM meme_sources').fetchone()[0],3)
+    def test_duplicate_archive_is_reversible_and_ambiguous_senses_survive(self):
+        with tempfile.TemporaryDirectory() as home:
+            call(home,'observe',{'videos':[]})
+            db=pathlib.Path(home)/'meme-memory.sqlite3'
+            with sqlite3.connect(db) as c:
+                for i,name in enumerate(['Ｍoon','Moon','星星Ａ','星星A'],1):
+                    meaning='早期标题反复出现的系列名称，仍待核实。'+('另一个版本' if i==4 else '')
+                    c.execute("INSERT INTO memes(id,key,name,kind,meaning,created_at,updated_at) VALUES(?,?,?,'系列',?,'t','t')",(i,name.lower(),name,meaning))
+                    for n in range(3):
+                        bv=f'BV{i:09d}{n}'
+                        c.execute("INSERT INTO meme_sources VALUES(?,?,'标题',?,'t')",(i,bv,name))
+                        c.execute("INSERT INTO meme_observations(name,bvid,evidence,evidence_type,created_at,status) VALUES(?,?,?,'标题','t','reflected')",(name,bv,name))
+            self.assertEqual(call(home,'observe',{'videos':[]})['merged'],1)
+            self.assertEqual(call(home,'observe',{'videos':[]})['merged'],0)
+            with sqlite3.connect(db) as c:
+                self.assertEqual(c.execute("SELECT id FROM memes WHERE review_status='approved' ORDER BY id").fetchall(),[(1,),(3,),(4,)])
+                self.assertEqual(c.execute('SELECT count(*) FROM meme_sources WHERE meme_id=1').fetchone()[0],6)
+                self.assertEqual(c.execute('SELECT count(*) FROM meme_sources WHERE meme_id=2').fetchone()[0],3)
+            result=subprocess.check_output([sys.executable,str(SCRIPT.with_name('meme-memory-admin.py')),home,'review',json.dumps({'id':2,'status':'approved'})])
+            self.assertTrue(json.loads(result)['ok'])
+            self.assertEqual(call(home,'observe',{'videos':[]})['merged'],0)
+            with sqlite3.connect(db) as c:
+                self.assertEqual(c.execute("SELECT count(*) FROM memes WHERE review_status='approved'").fetchone()[0],4)
+
 if __name__=='__main__':unittest.main()

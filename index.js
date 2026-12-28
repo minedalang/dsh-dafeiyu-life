@@ -123,7 +123,7 @@ import {effectiveVideoCharter} from './lib/video-charter.mjs'
 import { loginStart, loginPoll, renderQrPng } from './lib/login.mjs'
 import { createAccountBinding } from './lib/account-binding.mjs'
 import { createReadActionExecutionGate,readToolAction } from './lib/read-action-execution-gate.mjs'
-import {createLifeDecisionTrace} from './lib/life-decision-trace.mjs'
+import {thoughtOutcomes,createLifeDecisionTrace} from './lib/life-decision-trace.mjs'
 import {createLifeWillingness,prepareLifeCommentReply} from './lib/life-willingness.mjs'
 import {resolveLifeWillingnessScope,isLocalLifeWillingnessScope as isLocalWillingnessScope} from './lib/life-willingness-scope.mjs'
 import {resolveLocalOwnerContactScope,resolveLocalLifeScope} from './lib/local-owner-contact-scope.mjs'
@@ -314,7 +314,7 @@ import {modelTestFailure} from './lib/model-failure-diagnostics.mjs'
 import {readHostModelCatalog,mergeObservedModel} from './lib/model-catalog.mjs'
 import {contentRef, validDynamicId, validCommentId} from './lib/bili-content-ref.mjs'
 import { createDailyDynamic } from './lib/daily-dynamic.mjs'
-import { createMemeLearning, recordSelectedMemeTitle } from './lib/meme-learning.mjs'
+import { createMemeLearning, recordSelectedMemeTitle, verifiedDescriptionObservation } from './lib/meme-learning.mjs'
 import { interestMemoryRows, selectionInterests, scopedSelectionMemories, normalizeCoreInterestTopics, scopedInterestOpportunityEvidence, listCuriosityReview, curiosityReview } from './lib/life-interests.mjs'
 import { readModelTaskUsage, recordModelTask, MODEL_TASKS } from './lib/model-task-usage.mjs'
 
@@ -8567,6 +8567,15 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(checkedUid&&current()&&lifeOpportunityAccountReady()&&/^[1-9]\d{0,18}$/.test(accountUid))
         try{lifeSharedBiliLinks.offerVerifiedPublicVideos({accountUid,origin:'video-metadata',
           videos:[{bvid,title:result.title,description,authorUid:checkedUid}],inspected:true})}catch{}
+      // Only a scoped autonomous read can supply new evidence. The
+      // unscoped diagnostic path stays read-only for cognition.
+      if(typeof isCurrent==='function'&&description&&current()&&lifeOpportunityAccountReady()){
+        try{
+          const observation=verifiedDescriptionObservation(result,description)
+          if(observation)await memeLearningScript('observe',observation,current)
+        }catch{if(current()&&cfg.masterEnabled&&cfg.memeMemoryEnabled)log('认知补证未保存，保留原视频资料读取结果。')}
+        if(!current())return {ok:false,code:'life-read-scope-changed'}
+      }
       return {...result,authorUid:checkedUid,description}
     }catch(error){
       if(!current())return {ok:false,code:'life-read-scope-changed'}
@@ -10203,6 +10212,9 @@ logger:{warn:m=>log('社交意图：'+m)}
       if(overflow)return done(Error('梗库返回结果超过 1 MiB，请缩小范围后重试'))
       if(code!==0)return done(Error(err||'梗反思脚本退出 '+code))
       try{const result=JSON.parse(Buffer.concat(chunks).toString('utf8').trim());if(!result.ok)throw Error(result.error||'梗反思操作失败');
+        // Invalidate in-flight recall when active knowledge actually changes.
+        if(result.merged||result.revised||result.created)interactionMemeLookup.beginMutation()()
+        if(mode==='observe'&&result.merged)log('认知整理：已合并 '+result.merged+' 条重复认识，原记录可在全部文字资料中恢复。')
         if(mode==='observe'&&result.capacityBlocked>0)log('认知线索池容量不足：本批未录入 '+result.capacityBlocked+' 条新线索，已占用 '+result.capacity?.used+'/'+result.capacity?.limit+'；原证据保留。')
         done(null,result)}
       catch(e){done(Error('梗反思返回数据不完整或无法解析：'+String(e?.message||e).slice(0,120)))}
@@ -12657,10 +12669,24 @@ logger:{warn:m=>log('社交意图：'+m)}
           return sendJson(res,200,{...data,...localOwnerThoughtReadiness(scope)},{'cache-control':'no-store'})}
         catch{return sendJson(res,500,{ok:false,error:'本地自主想法读取失败'})}
       }
-      try{const data=lifeOpportunities.status(),privateEvidence=privateLifeAffinity.inspect(lifeOpportunities.explorationCues({limit:4}));return sendJson(res,200,{...data,
+      try{
+        const scope=trustedLifeAccountTag(),generation=accountBinding.generation(),data=lifeOpportunities.status()
+        const privateEvidence=privateLifeAffinity.inspect(lifeOpportunities.explorationCues({limit:4}))
+        if(thoughtView==='plans'&&data.accountReady&&scope&&explicitManagementIntent(req)&&
+            ['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||''))){
+          try{
+            const rows=data.retainedThoughts.map(row=>({...row,ref:retainedThoughtReference(scope,row.id)}))
+            const projection=thoughtOutcomes(rows,rows.length?lifeDecisionTrace.list({limit:60}).runs:[])
+            data.retainedThoughts=projection.rows
+            data.outcomeCoverage=projection.incomplete?'partial':'recent'
+          }catch{data.outcomeCoverage='unavailable'}
+          if(!platformReady()||scope!==trustedLifeAccountTag()||generation!==accountBinding.generation()||accountBinding.status().blocked)
+            return sendJson(res,409,{ok:false,error:'想法作用域已变化，请刷新'},{'cache-control':'no-store'})
+        }
+        return sendJson(res,200,{...data,
         sharedBiliLinks:lifeSharedBiliLinks.list({limit:10}),sharedBiliLinksHistory:lifeSharedBiliLinks.history({limit:16}),sharedBiliLinksStatus:lifeSharedBiliLinks.status(),
         publicInteractionPermission:{enabled:cfg.lifePublicInteractionEnabled===true,commentDailyLimit:Number(cfg.commentDailyLimit)||0},
-        privateLifeAffinity:privateEvidence.signals,privateLifeAffinityDiagnostics:{checkedFriends:privateEvidence.checkedFriends,unavailable:privateEvidence.unavailable,reason:privateEvidence.reason}})}
+        privateLifeAffinity:privateEvidence.signals,privateLifeAffinityDiagnostics:{checkedFriends:privateEvidence.checkedFriends,unavailable:privateEvidence.unavailable,reason:privateEvidence.reason}},{'cache-control':'no-store'})}
       catch(e){return sendJson(res,500,{ok:false,error:'读取生活契机失败：'+String(e?.message||e).slice(0,120)})}
     }
     if(req.method==='POST'&&path==='/api/bili-duty/life-opportunities/reconsider'){

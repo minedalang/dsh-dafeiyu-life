@@ -23,6 +23,15 @@ def clean(v, maxlen, *, required=True):
         raise ValueError('字段过长、为空或包含私密/网址内容')
     return value
 
+def protect_manual(conn,ident):
+    # An explicit owner edit or review always takes precedence, including
+    # approvals made within the same wall-clock second as an automatic write.
+    conn.execute("""CREATE TABLE IF NOT EXISTS meme_learning_history(
+        seq INTEGER PRIMARY KEY, meme_id INTEGER NOT NULL, action TEXT NOT NULL,
+        previous TEXT, current TEXT, changed_at TEXT, target INTEGER, evidence_ids TEXT)""")
+    conn.execute("INSERT INTO meme_learning_history(meme_id,action) VALUES(?,'owner')",(ident,))
+
+
 def migrate(conn):
     if not conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='memes'").fetchone():return False
     cols={x['name'] for x in conn.execute('PRAGMA table_info(memes)')}
@@ -109,9 +118,13 @@ def main():
                 rows=conn.execute('''SELECT id,name,aliases,meaning,kind,confidence,updated_at,review_status FROM memes
                     WHERE '''+where+''' ORDER BY CASE WHEN review_status='pending' THEN 0 ELSE 1 END,
                     updated_at DESC,id DESC LIMIT 50 OFFSET ?''',params+(offset,)).fetchall()
+                history=conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='meme_learning_history'").fetchone()
                 entries=[]
                 for row in rows:
                     item=dict(row)
+                    if history:
+                        change=conn.execute('SELECT action,previous,changed_at,target FROM meme_learning_history WHERE meme_id=? ORDER BY seq DESC LIMIT 1',(item['id'],)).fetchone()
+                        if change and change['action'] in ('merge','revise'):item['maintenance']=dict(change)
                     item['sources']=[dict(x) for x in conn.execute('''SELECT bvid,evidence_type,evidence,noted_at FROM meme_sources
                         WHERE meme_id=? ORDER BY noted_at DESC LIMIT 3''',(item['id'],)).fetchall()]
                     item['visual_status']='低清预览线索（待核实）' if any(s['evidence_type']=='低清预览' for s in item['sources']) else '外观未知（未识图）'
@@ -132,6 +145,7 @@ def main():
                 with conn:
                     cur=conn.execute('''INSERT INTO memes(key,name,aliases,kind,meaning,confidence,created_at,updated_at,review_status)
                         VALUES (?,?,?,?,?,?,?,?,?)''', (name.casefold(),name,aliases,kind,meaning,confidence,now,now,'approved'))
+                    protect_manual(conn,cur.lastrowid)
                 result({'ok':True,'id':cur.lastrowid,'status':'approved'})
                 return
             try:
@@ -145,6 +159,8 @@ def main():
                     old=conn.execute('SELECT id FROM memes WHERE id=?',(ident,)).fetchone()
                     conn.execute('DELETE FROM meme_sources WHERE meme_id=?',(ident,))
                     conn.execute('DELETE FROM memes WHERE id=?',(ident,))
+                    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='meme_learning_history'").fetchone():
+                        conn.execute('DELETE FROM meme_learning_history WHERE meme_id=?',(ident,))
                 result({'ok':True,'deleted':bool(old)})
                 return
             row=conn.execute('SELECT id FROM memes WHERE id=?',(ident,)).fetchone()
@@ -155,6 +171,7 @@ def main():
                 if status not in STATUSES:raise ValueError('审核状态错误')
                 with conn:
                     conn.execute('UPDATE memes SET review_status=?,updated_at=? WHERE id=?',(status,now,ident))
+                    protect_manual(conn,ident)
                 result({'ok':True,'status':status,'id':ident})
             else:
                 name=clean(payload.get('name'),48)
@@ -167,6 +184,7 @@ def main():
                 with conn:
                     conn.execute('''UPDATE memes SET key=?,name=?,aliases=?,meaning=?,kind=?,confidence=?,updated_at=? WHERE id=?''',
                         (name.casefold(),name,aliases,meaning,kind,confidence,now,ident))
+                    protect_manual(conn,ident)
                 result({'ok':True,'updated':True,'id':ident})
         finally:
             conn.close()

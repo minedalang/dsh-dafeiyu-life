@@ -147,3 +147,24 @@ test('typed visual rate limits without raw error prose reach the existing cooldo
     await assert.rejects(()=>guard.guard('mcp:bili_video_info',async()=>assert.fail('must not dispatch')),BiliReadDeferredError)
   }finally{rmSync(dir,{force:true,recursive:true})}
 })
+
+test('只有带活体作用域的同 BV 资料能补证，敏感简介和诊断读取不送入认知',async()=>{
+ const {runInNewContext}=await import('node:vm')
+ const {verifiedDescriptionObservation}=await import('../lib/meme-learning.mjs')
+ const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const part=source.slice(source.indexOf('  const readLifeVideoMetadata=async'),source.indexOf('  // dev.27: fresh public evidence'))
+ let valid=true,desc='云鸟短片系列制作札记',bv=BV
+ const saved=[]
+ const read=runInNewContext(part+'\nreadLifeVideoMetadata',{
+   readActionContext:{run:(_,fn)=>fn()},accountBinding:{generation:()=>1},dmCred:()=>({dedeuserid:'1234567'}),
+   stateDir:'fixture',parseMaybeJson:x=>x,verifyLifePublicMetadata,classifyLifeMetadataFailure,lifeOpportunityAccountReady:()=>true,
+   verifiedDescriptionObservation,call:async()=>({bvid:bv,title:'云鸟短片',desc}),
+   memeLearningScript:async(mode,payload,current)=>{assert.equal(mode,'observe');assert.ok(current());saved.push(payload)}
+ })
+ assert.ok((await read(BV)).ok);assert.equal(saved.length,0)
+ assert.ok((await read(BV,()=>valid)).ok);assert.equal(saved.length,1)
+ assert.equal(saved[0].videos[0].verifiedDescription,desc)
+ desc='云鸟 手机号 13900000000';assert.ok((await read(BV,()=>valid)).ok)
+ desc='另一个系列';bv='BV9abcde1234';assert.equal((await read(BV,()=>valid)).ok,false)
+ valid=false;assert.equal((await read(BV,()=>valid)).ok,false);assert.equal(saved.length,1)
+})

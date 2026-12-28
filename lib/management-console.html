@@ -3576,10 +3576,10 @@ dialog[open]::backdrop{opacity:1}
 </div>
 
 <div class="life-plan-hub" id="life-plan-hub" aria-label="统一生活意向面板">
-  <div class="life-plan-overview" role="group" aria-label="生活记录分类，可点击查看">
+  <div class="life-plan-overview" role="group" aria-label="生活记录分类彼此独立、可以并存，点击查看">
     <button type="button" class="life-plan-overview-card" data-life-plan-overview="thought" data-life-plan-filter="thought" aria-pressed="true" aria-controls="life-plan-hub-grid">
       <span class="life-plan-overview-head"><span class="life-plan-overview-symbol" aria-hidden="true">💭</span><span class="life-plan-overview-title">自主想法</span><span class="life-plan-overview-count" id="life-flow-thoughts">读取中</span></span>
-      <span class="life-plan-overview-lead">鱼鱼自己想保留的事，不必完成</span>
+      <span class="life-plan-overview-lead">展开看看鱼鱼后来做了什么</span>
     </button>
     <button type="button" class="life-plan-overview-card" data-life-plan-overview="intention" data-life-plan-filter="intention" aria-pressed="false" aria-controls="life-plan-hub-grid">
       <span class="life-plan-overview-head"><span class="life-plan-overview-symbol" aria-hidden="true">🧭</span><span class="life-plan-overview-title">自主探索</span><span class="life-plan-overview-count" id="life-flow-intentions">读取中</span></span>
@@ -3591,7 +3591,7 @@ dialog[open]::backdrop{opacity:1}
     </button>
     <button type="button" class="life-plan-overview-card" data-life-plan-overview="materials" data-life-plan-filter="materials" aria-pressed="false" aria-controls="life-plan-hub-grid">
       <span class="life-plan-overview-head"><span class="life-plan-overview-symbol" aria-hidden="true">💡</span><span class="life-plan-overview-title">生活材料</span><span class="life-plan-overview-count" id="life-flow-materials">读取中</span></span>
-      <span class="life-plan-overview-lead">从已有经历中留下的线索与契机，不等于想做</span>
+      <span class="life-plan-overview-lead">从已有经历中发现的视频、分享与读过的资料</span>
     </button>
   </div>
   <div id="life-plan-hub-filter" class="life-plan-hub-filters" role="group" aria-label="筛选生活记录">
@@ -3600,8 +3600,9 @@ dialog[open]::backdrop{opacity:1}
     <input id="plans-search" type="search" data-view-only autocomplete="off" placeholder="搜索内容、来源或状态" aria-label="在当前分类中搜索内容、来源或状态">
     <span id="plans-matches" role="status"></span>
   </div>
+  <p class="muted" id="plans-context-note">鱼鱼可以保留、修改或放下自己的想法。</p>
   <div id="life-plan-hub-grid" class="life-plan-hub-grid" aria-live="polite"><div class="life-plan-empty">正在读取当前账号的生活记录…</div></div>
-  <div class="life-plan-hub-foot"><span><span id="plans-context-note">鱼鱼可以保留、修改或放下自己的想法。</span></span>
+  <div class="life-plan-hub-foot">
     <button type="button" data-life-plan-open="todo" id="plans-open-deferred" hidden>管理以后处理的事</button>
     <button type="button" data-life-plan-open="source">核对来源</button>
   </div>
@@ -4276,7 +4277,7 @@ POST   /api/bili-duty/pet-bridge/v1/world/observations   # 面向未来 3D 世�
 <div class="cognition-finder"><input id="meme-search" type="search" maxlength="64" aria-label="搜索网络文化" data-view-only placeholder="搜索梗和候选词"><select id="culture-range" data-view-only aria-label="资料范围"><option value="culture">网络梗</option><option value="all">全部文字资料与审核</option></select><button id="meme-find" data-view-only>搜索</button></div>
 <details class="card" id="meme-transition-note"><summary>候选词与整理进度</summary>
 <div id="culture-progress" class="book-stats" role="status"></div>
-<p class="muted">旧知识、来源和待核实标题仍保留在本机。认知随基础系统启用，视频线索只在平台已接入且允许时收集。</p>
+<p class="muted">旧知识、来源和待核实标题仍保留在本机。鱼鱼可以用新的跨视频正文证据修订自己整理的待核释义。重复认识合并后，原条目可在全部文字资料中重新批准。手动编辑可固定你的版本。认知随基础系统启用，视频线索只在平台已接入且允许时收集。</p>
 <details id="meme-title-hints" hidden><summary>核对候选词 <span id="meme-title-hints-count" class="muted"></span></summary>
 <div id="meme-title-hints-list"></div><button id="hint-more" data-cognition-read data-view-only hidden>查看更多候选词</button></details>
 <details class="card" style="margin:13px 0"><summary>学习依据与手动整理</summary>
@@ -5412,6 +5413,13 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 #panel-plans .life-plan-item details{grid-column:1/-1;min-width:0}
 #panel-plans .life-plan-item summary{cursor:pointer;font-size:13px;color:var(--action);padding:4px 0}
 #panel-plans .life-plan-item .life-plan-next{margin:6px 0}
+#panel-plans #plans-context-note{margin:10px 16px 0;font-size:13px;line-height:1.65}
+#panel-plans .thought-journey{list-style:none;margin:14px 6px 0;padding:0;border-inline-start:2px solid var(--stroke)}
+#panel-plans .thought-journey li{position:relative;padding:0 0 16px 16px;overflow-wrap:anywhere}
+#panel-plans .thought-journey li:last-child{padding-bottom:0}
+#panel-plans .thought-journey li::before{content:"";position:absolute;inset-inline-start:-5px;top:.45em;width:8px;height:8px;background:var(--action);border-radius:50%}
+#panel-plans .thought-journey small{display:block;font-size:12px;opacity:.8}
+#panel-plans .thought-journey p{margin:5px 0 0;font-size:14px}
 #panel-plans .life-plan-hub-foot{align-items:center;padding:12px 16px}
 @media(max-width:960px){
  #management-shell #panel-plans #life-plan-hub .life-plan-overview{grid-template-columns:repeat(2,minmax(0,1fr))}
