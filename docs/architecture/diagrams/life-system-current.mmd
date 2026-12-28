@@ -1848,6 +1848,8 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code ownerToolCounts | lib/study-host.mjs | export function inspectStudyHost(
   scopedProcessing --> privatePreview22["预览独立于现稿 · 仅当前题头可核验保存或取消"]
 %% @code privatePreview22 | lib/life-study.mjs | function resolvePreview(id,action)
+  scopedProcessing --> columnBinding24["复用原操作与顺序 · 按步骤重绑定列号"]
+%% @code columnBinding24 | lib/study-table.mjs | export function bindColumns(steps,bindings)
 
   hostBiliRuntime4 -.->|完整运行时不可用| basicRuntime23
   basicRuntime23["管理端本机出码 · 原账号核验 / 不授予 MCP 权限"]

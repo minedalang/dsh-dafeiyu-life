@@ -5469,3 +5469,42 @@ for(const mode of ['save','mismatch','revoked','pin','preview'])test('voluntary 
  assert.doesNotMatch(JSON.stringify(steps),/青雀|山间观察簿|workRef|sourceRef|inputBytes/)
  assert.ok(!JSON.stringify(steps).includes(ref))
 }))
+
+for(const correct of [false,true])test('planner reuses a private column method and checks the new target total without trace disclosure '+correct,()=>temp(async dir=>{
+ const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),live=()=>true
+ for(const key of ['enabled','processSelf'])
+   assert.ok(book.manage(scope,{op:'studyPermission',key,enabled:true,revision:book.inspect(scope).revision},live).ok)
+ const start=async(title,body)=>(await book.offer(scope).study({kind:'study',title,goal:'同类求和',
+   note:'记录',next:'换题核算',work:{name:title,body}},live)).id
+ const source=await start('来源表','飞鸟\t2\n飞鸟\t3')
+ const offer=book.offer(scope)
+ const workRef=offer.prompt.match(/"workRef":"([^"]+)"/)[1]
+ assert.equal((await offer.study({kind:'study',id:source,use:{tool:'workbench.process',input:{
+   workRef,steps:[{op:'sum',columns:[1,2]}],check:{maxChars:30}}}},live)).processingOutcome,'saved')
+ const body='8\t浮萍\n-2\t浮萍',id=await start('样方表',body)
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ let calls=0
+ const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
+   beginDecisionTrace:o=>trace.begin(o),getStudyStart:s=>book.offerStudyStart(s),
+   getPlatformPractice:(s,o)=>book.offer(s,{...o,platform:true}),
+   invokeMotivation:async p=>{
+     assert.doesNotMatch(p,/浮萍|飞鸟|workRef|recipeRef|processingProof/)
+     return JSON.stringify({current_thought:'想换一种材料验算',next:'study'})
+   }
+ },hostReply:p=>{
+   calls++
+   assert.match(p,/bindings/)
+   const input={workRef:p.match(/"workRef":"([^"]+)"/)[1],recipeRef:p.match(/"recipeRef":"([^"]+)"/)[1],
+     bindings:[{step:1,columns:[2,1]}],check:{maxChars:30},table:{uniqueBy:[1],totals:[{column:2,value:correct?6:7}]}}
+   return JSON.stringify({action:'consider_inner_life',practice:{kind:'study',id,use:{tool:'workbench.process',input}},next:'rest'})
+ }})
+ await r.planner.tick()
+ assert.equal(calls,1)
+ assert.deepEqual(r.calls,[])
+ const row=book.inspect(scope).study.projects.find(x=>x.id===id)
+ assert.equal(row.artifact.body,correct?'浮萍\t6':body)
+ assert.deepEqual(row.processingProof.failed,correct?undefined:['totals'])
+ const steps=trace.list().runs[0].steps
+ assert.equal(steps.find(x=>x.kind==='study-processing')?.code,correct?'saved':'unverified')
+ assert.doesNotMatch(JSON.stringify(steps),/浮萍|飞鸟|workRef|recipeRef|bindings|uniqueBy|totals|processingProof/)
+}))

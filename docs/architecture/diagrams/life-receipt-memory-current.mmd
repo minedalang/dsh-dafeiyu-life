@@ -1557,6 +1557,8 @@ scopedWatch134 --> outbox
 %% @code processTrace | lib/autonomous-planner.mjs | kind:'study-processing',code:receipt.processingOutcome
   processReceipt --> stepProof22["逐步复核 · 分组用大整数对账 · 预览不记成品"]
 %% @code stepProof22 | lib/study-transform.mjs | function verifiedStep(before,step,after)
+  stepProof22 --> outputProof24["可选终表核对 · 行列、联合键、整数与合计 · 失败保留原稿"]
+%% @code outputProof24 | lib/study-table.mjs | export function tableFailures(body,table)
   stepProof22 --> previewMemory22["预览和取消均不写成已完成经历"]
 %% @code previewMemory22 | index.js | ['suggest','cancelProcessing'].includes(entry?.event)
 

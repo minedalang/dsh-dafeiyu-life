@@ -1371,12 +1371,14 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 
   practiceOffer --> workTicket["前两道已展开且获准的题 · 本轮现稿和方法分别绑定"]
 %% @code workTicket | lib/study-transform.mjs | function describe(row)
-  workTicket --> materialTicket["独立的当轮资料引用 · 仅版本与行数"]
+  workTicket --> materialTicket["独立的当轮资料引用 · 版本与行列数"]
 %% @code materialTicket | lib/study-transform.mjs | const readOnly=source?
   workTicket --> privateProcess["自行选步骤或借用最后通过的步骤 · 另订本题条件"]
 %% @code privateProcess | lib/study-capabilities.mjs | case 'processWork':return processing?.available
-  workTicket --> previewTicket22["预览引用仅限当前展开题与当轮 · 保存或取消"]
+  workTicket --> previewTicket22["当轮预览 · 缺依赖时不投影候选正文"]
 %% @code previewTicket22 | lib/study-transform.mjs | const preview=previews.has(row.id)
+  workTicket --> inputShape24["现稿与只读资料各自的行列数 · 不猜列义"]
+%% @code inputShape24 | lib/study-table.mjs | export function tableShape(body)
 
   mobileCandidates23["鸿蒙搜索与首页 · 仅候选 / 仍须原门禁和筛选"]
 %% @code mobileCandidates23 | lib/dshm-bili-read.mjs | function candidates(

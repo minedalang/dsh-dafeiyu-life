@@ -300,6 +300,10 @@ def audit(paths):
         sample = {'skillLearningHeads': 0, 'skillLearningIndexes': 0}
         starts, snapshot_runs, snapshot_traces = [], [], []
         scoped_traces,scoped_calls,captured=[],defaultdict(list),None
+        # Rotation moves the current journal to .old. Keep multiplicity across
+        # both files in one export, then take the maximum across overlapping ZIPs.
+        seen = Counter()
+        completed = None
         with ZipFile(path) as z:
             for name in z.namelist():
                 category = name.partition('/')[0]
@@ -310,9 +314,14 @@ def audit(paths):
                             events[row['id']] = (row['recordedAt'], row['event']['kind'])
                 elif category == 'model-invocations' and name.endswith(('.jsonl', '.jsonl.old')):
                     with z.open(name) as stream:
-                        seen = Counter()
                         for line in stream:
-                            obj = json.loads(line)
+                            try:
+                                obj = json.loads(line)
+                                if not isinstance(obj,dict):
+                                    raise ValueError
+                            except (ValueError,RecursionError):
+                                sample['invalidModelRows']=sample.get('invalidModelRows',0)+1
+                                continue
                             key = (name.split('/')[-1].split('.')[0], line.strip())
                             seen[key] += 1
                             calls[key, seen[key]] = obj
@@ -361,7 +370,6 @@ def audit(paths):
                         snapshot_traces.append(r)
                         scoped_traces.append((name,r))
                     elif category == 'life-episode-sessions':
-                        seen = Counter()
                         for r in json.loads(z.read(name))['events']:
                             key = (name, r['at'], r['type'], r.get('action'))
                             seen[key] += 1
@@ -406,6 +414,13 @@ def audit(paths):
                                 ('availableRows','observedTraceRefs','matchedTraceRefs') if type(d.get(k)) is int}
                             if d.get('sourceState') in ('present','missing','unsafe-or-unreadable','python-helper-unavailable'):
                                 sample['instantThoughtTextCoverage']['sourceState'] = d['sourceState']
+                    elif name == '_diagnostics/export-health.json':
+                        try:
+                            health=json.loads(z.read(name))
+                            if isinstance(health,dict):
+                                completed=model_time({'at':health.get('completedAt')})
+                        except (ValueError,RecursionError):
+                            pass
                     elif name == '_diagnostics/live-status-snapshot.json':
                         d=json.loads(z.read(name))
                         if isinstance(d,dict):
@@ -441,9 +456,16 @@ def audit(paths):
                         sample['queue'] = len(d['queue'])
                         sample['stickerAttempts'] = counts([r for r in d.get('ownerChatAttempts', []) if r.get('stickerPrepared') is True], 'status', ['queued','confirmed','unknown'])
                         sample['ownerAttempts'] = counts(d.get('ownerChatAttempts', []), 'status', ['queued','confirmed','unknown'])
-            if captured is not None:
-                starts=[start for start in starts if start[0].timestamp()*1000<=captured]
+            # A journal timestamp alone never establishes a running version.
+            # In offline exports, the export end is merely an upper bound.
+            bound=captured if captured is not None else completed
+            if bound is not None:
+                starts=[pair for pair in starts if pair[0].timestamp()*1000<=bound]
             since, version = max(starts, default=(None,None))
+            ambiguous=any(at==since and v!=version for at,v in starts)
+            if ambiguous:
+                sample['startConflict']=True
+                since=None
             version_since=None
             if since and sample.get('runtimeVersion') == version:
                 sample['lastObservedStart'] = since.isoformat()
@@ -462,6 +484,12 @@ def audit(paths):
                 if snapshot_traces:
                     sample['retainedStudyEvidenceSinceVersionStart']=retained_study_since(snapshot_traces,version_since,captured)
             else:
+                if since and 'runtimeVersion' not in sample and bound is not None and len(version)<=76:
+                    observed=scoped_windows(starts,since,scoped_traces,scoped_calls,snapshot_runs,bound)[0]
+                    sample['observedLogWindow']={
+                        'logVersion':version,'runtimeVerified':False,
+                        'endSource':'capturedAt' if captured is not None else 'completedAt',
+                        'endMs':int(bound),**observed}
                 since = None
             culture = culture_counts(z, since, version_since,captured)
             if culture is not None:

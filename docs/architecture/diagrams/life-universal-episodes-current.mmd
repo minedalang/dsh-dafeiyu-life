@@ -1388,9 +1388,11 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   processScope --> snapshotStudy["固定请求和目标 · 本题文字变换 · 原提交前重验"]
 %% @code snapshotStudy | lib/life-skill-learning.mjs | proposal=studyDecisionDraft(structuredClone(proposal))
   snapshotStudy --> inputRecheck["原工作台再次校验授权与只读输入 · 失效不提交"]
-%% @code inputRecheck | lib/life-study.mjs | return processing.current(live.sourceWork)
+%% @code inputRecheck | lib/life-study.mjs | return processing.current(live.sourceWork,live.previewReady)
   inputRecheck --> previewLock22["原锁内读回预览 · 核对来源与借用方法 · 迟到不提交"]
 %% @code previewLock22 | lib/life-skill-learning.mjs | book.study.resolvePreview(proposal.id,update.resolveProcessing)
+  inputRecheck --> previewInputs24["重读前版与借用方法 · 依赖失效仅可取消"]
+%% @code previewInputs24 | lib/life-study.mjs | function previewInput(id)
 
   mobileScope23["延续原账号与调度 · 逐段复核 / 失效不交付"]
 %% @code mobileScope23 | lib/account-binding.mjs | const mobileReadScope=

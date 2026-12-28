@@ -542,3 +542,175 @@ test('processing never delegates host files, network or child jobs, even when th
   assert.ok(resolve(w,id).ok)
   assert.equal(calls,0)
 })
+
+test('unavailable dependencies suppress pending text and leave only cancellation in a fresh turn',async t=>{
+  for(const missing of ['source','method','previous']){
+    const w=setup(t)
+    w.grant('processSelf')
+    const a=await w.start('方法')
+    await w.run(a,['unique'])
+    const id=await w.start('待查','橙\n紫\n橙')
+    if(missing==='source')assert.ok(pin(w,id).ok)
+    const offer=w.offer(),[target,method]=windowRows(offer)
+    const data={workRef:target.workRef,recipeRef:method.recipeRef,check:{maxChars:32},preview:true}
+    if(missing==='source')data.sourceRef=target.readOnly.sourceRef
+    const previous=w.inspect().study.projects.find(p=>p.id===id).number
+    assert.equal((await offer.study(draft(id,data),live)).processingOutcome,'preview')
+    const held=w.offer()
+    assert.equal(held.current(),true)
+    if(missing==='method')w.allow(a,false)
+    else{
+      const folder=join(w.stateDir,'local-workbench',scope)
+      const file=readdirSync(folder,{recursive:true}).find(f=>{
+        if(!f.endsWith('.json'))return false
+        const item=JSON.parse(readFileSync(join(folder,f),'utf8'))
+        return item.id===id&&item.number===(missing==='source'?1:previous)
+      })
+      assert.ok(file)
+      rmSync(join(folder,file))
+    }
+    assert.equal(held.current(),false,missing)
+    const pending=windowRows(w.offer()).find(r=>r.id===id).preview
+    assert.equal(pending.body,undefined,missing)
+    assert.equal(pending.blocked,true)
+    assert.equal(w.row(id).previewBlocked,true)
+    assert.equal((await previewCommand(w,id).run()).ok,false)
+    assert.equal((await previewCommand(w,id,'cancel').run()).processingOutcome,'cancelled')
+    assert.equal(w.row(id).artifact.version,1)
+  }
+})
+
+const processNow=(w,id,extra)=>{
+  const o=w.offer(),rows=windowRows(o),target=rows.find(x=>x.id===id)
+  return o.study(draft(id,{workRef:target.workRef,check:{maxChars:1200},...extra(target,rows)}),live)
+}
+
+test('learn on one layout, rebind two stages on a pinned version, confirm after reopening and reuse only the effective recipe',async t=>{
+  const w=setup(t)
+  w.grant('processSelf')
+  const a=await w.start('树种','柏\t1\n松\t3\n柏\t4')
+  const steps=[{op:'select',columns:[1,2]},{op:'sum',columns:[1,2]},'sort']
+  assert.equal((await w.run(a,steps)).processingOutcome,'saved')
+  const source=w.row(a)
+  const b=await w.start('里程','-1\t日\t南\n3\t月\t北\n7\t星\t南')
+  assert.ok(pin(w,b).ok)
+  assert.ok((await w.save({id:b,work:{name:'另稿',body:'待核对',base:1},note:'另存',review:'保留原件',next:'核对'})).ok)
+  const bindings=[{step:1,columns:[1,3]},{step:2,columns:[2,1]}]
+  const table={rows:2,columns:2,integers:[2],uniqueBy:[1],totals:[{column:2,value:9}]}
+  const result=await processNow(w,b,(target,rows)=>{
+    assert.deepEqual(target.workShape,{rows:1,columns:1})
+    assert.equal(target.readOnly.columns,3)
+    assert.equal(target.readOnly.rows,3)
+    assert.equal(target.readOnly.body,undefined)
+    return {recipeRef:rows.find(r=>r.id===a).recipeRef,sourceRef:target.readOnly.sourceRef,bindings,table,preview:true}
+  })
+  assert.equal(result.processingOutcome,'preview')
+  const pending=w.row(b)
+  assert.equal(pending.processingPreview.body,'北\t3\n南\t6')
+  assert.equal(pending.processingMethod,undefined)
+  assert.equal(pending.previewBlocked,false)
+  assert.deepEqual(pending.processingProof,{bindings,table,entry:pending.number})
+  assert.equal((await previewCommand(w,b).run()).processingOutcome,'saved')
+  const saved=w.row(b)
+  assert.deepEqual(saved.processingProof,{bindings,table,entry:saved.number})
+  assert.equal(saved.artifact.version,3)
+  assert.equal(saved.artifact.body,pending.processingPreview.body)
+  assert.equal(saved.processingRun.source.version,1)
+  assert.equal(saved.processingRun.usage.steps,3)
+  assert.equal(saved.processingRun.from.entry,source.processingMethod.entry)
+  assert.deepEqual(w.row(a),source)
+  assert.doesNotMatch(JSON.stringify(saved),/树种|柏|松|recipeRef|sourceRef|workRef/)
+  const c=await w.start('另一题','2\t晨\t白\n9\t暮\t白')
+  assert.equal((await processNow(w,c,(_,rows)=>({recipeRef:rows.find(x=>x.id===b).recipeRef}))).processingOutcome,'saved')
+  assert.equal(w.row(c).artifact.body,'白\t11')
+  assert.equal(w.row(c).processingProof,undefined)
+  assert.deepEqual(w.row(c).processingMethod.steps,saved.processingMethod.steps)
+})
+
+test('a passing text substring does not mask a bad total, duplicate key or wrong result shape',async t=>{
+  const w=setup(t),id=await w.start('核算','北\t20\n南\t1\n北\t3')
+  w.allow(id)
+  await w.run(id,['trim'])
+  const prior=w.row(id)
+  const table={columns:2,rows:2,uniqueBy:[1],totals:[{column:2,value:3}]}
+  const attempt=await processNow(w,id,()=>({steps:['sort'],table,check:{required:['北\t2']},preview:true}))
+  assert.equal(attempt.processingOutcome,'unverified')
+  const row=w.row(id)
+  assert.deepEqual(row.processingProof.failed,['rows','uniqueBy','totals'])
+  assert.equal(row.processingRun.usage.outputBytes,0)
+  assert.equal(row.trials.at(-1).received,false)
+  assert.equal(row.processingPreview,undefined)
+  assert.deepEqual(row.artifact,prior.artifact)
+  assert.deepEqual(row.processingMethod,prior.processingMethod)
+  assert.deepEqual(windowRows(w.offer())[0].processingProof,row.processingProof)
+  assert.equal((await processNow(w,id,()=>({steps:[{op:'sum',columns:[1,2]}],table:{...table,totals:[{column:2,value:24}]}}))).processingOutcome,'saved')
+  assert.equal(w.row(id).artifact.body,'北\t23\n南\t1')
+  assert.equal(w.row(id).processingProof.failed,undefined)
+  await w.run(id,['reverse'])
+  assert.equal(w.row(id).processingProof,undefined)
+})
+
+test('rebind in place after changing a layout, reject forged inputs before starting, validate reopened evidence',async t=>{
+  const w=setup(t),id=await w.start('列次','雨\t1\n雨\t2')
+  w.allow(id)
+  await w.run(id,[{op:'sum',columns:[1,2]},'sort'])
+  assert.ok((await w.save({id,work:{name:'换列',body:'2\t河\n3\t河',base:2},note:'调换',review:'核对',next:'再算'})).ok)
+  const before=w.inspect().revision
+  const bind={step:1,columns:[2,1]}
+  for(const bindings of [null,[],[bind,bind],[{...bind,step:0}],[{...bind,step:2}],[{...bind,step:3}],
+    [{...bind,columns:[2,2]}],[{...bind,columns:[1]}],[{...bind,op:'count'}],[{...bind,columns:[-1,1]}]]){
+    assert.equal((await processNow(w,id,r=>({recipeRef:r.recipeRef,bindings}))).ok,false)
+  }
+  for(const table of [null,{},[],{rows:0},{columns:'2'},{integers:[]},{uniqueBy:[1,1]},{columns:1,integers:[2]},
+    {rows:1,path:'x'},{totals:[{column:1,value:1.5}]},{totals:[{column:1,value:0},{column:1,value:1}]}]){
+    assert.equal((await processNow(w,id,()=>({steps:['trim'],table}))).ok,false)
+  }
+  assert.equal((await processNow(w,id,()=>({steps:['trim'],bindings:[bind]}))).ok,false)
+  assert.equal(w.inspect().revision,before)
+  assert.equal((await processNow(w,id,r=>({recipeRef:r.recipeRef,bindings:[bind],preview:true,table:{rows:1}}))).processingOutcome,'preview')
+  const pending=w.row(id)
+  for(const fake of [{table:{rows:2}},{bindings:[{step:1,columns:[1,2]}]},{failed:['rows']},{entry:pending.number+1}]){
+    assert.equal(validProcessing({...pending,processingProof:{...pending.processingProof,...fake}},checkStudyText),false)
+  }
+  assert.ok(resolve(w,id).ok)
+  assert.equal(w.row(id).artifact.body,'河\t5')
+})
+
+test('revoking a borrowed parameterized recipe prevents a prepared acceptance and permits cancellation',async t=>{
+  const w=setup(t)
+  w.grant('processSelf')
+  const a=await w.start('来源','叶\n叶')
+  await w.run(a,[{op:'count',columns:[1]}])
+  const b=await w.start('新样','一\t夜\n二\t夜')
+  const trial=columns=>processNow(w,b,(_,rows)=>({recipeRef:rows.find(r=>r.id===a).recipeRef,
+    bindings:[{step:1,columns}],table:{rows:1},preview:true}))
+  assert.equal((await trial([3])).processingOutcome,'shape')
+  assert.equal(w.row(b).processingRun.usage.steps,1)
+  assert.equal((await trial([2])).processingOutcome,'preview')
+  const pending=previewCommand(w,b).run()
+  w.allow(a,false)
+  assert.equal((await pending).ok,false)
+  w.allow(a,true)
+  assert.equal(w.row(b).previewBlocked,true)
+  assert.ok(resolve(w,b,'cancel').ok)
+  assert.equal(w.row(b).artifact.version,1)
+})
+
+test('every permutation of a three-column unseen sample uses the same operation and preserves its source',async t=>{
+  const layouts=[[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]]
+  const observations=[['雁',-6,'晴'],['鸥',4,'雨'],['雁',9,'风'],['鸥',1,'雪']]
+  for(const layout of layouts){
+    const w=setup(t);w.grant('processSelf')
+    const a=await w.start('旧样','晨\t1\n晨\t2')
+    await w.run(a,[{op:'sum',columns:[1,2]}])
+    const original=w.row(a)
+    const body=observations.map(row=>layout.map(i=>row[i]).join('\t')).join('\n')
+    const id=await w.start('新样',body)
+    const input=(_,rows)=>({recipeRef:rows.find(r=>r.id===a).recipeRef,
+      bindings:[{step:1,columns:[layout.indexOf(0)+1,layout.indexOf(1)+1]}],
+      table:{columns:2,rows:2,uniqueBy:[1],integers:[2],totals:[{column:2,value:8}]}})
+    assert.equal((await processNow(w,id,input)).processingOutcome,'saved')
+    assert.equal(w.row(id).artifact.body,'雁\t3\n鸥\t5')
+    assert.deepEqual(w.row(a),original)
+  }
+})

@@ -1855,6 +1855,8 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code ownerToolCounts | lib/study-host.mjs | export function inspectStudyHost(
   scopedProcessing --> privatePreview22["预览独立于现稿 · 仅当前题头可核验保存或取消"]
 %% @code privatePreview22 | lib/life-study.mjs | function resolvePreview(id,action)
+  scopedProcessing --> columnBinding24["复用原操作与顺序 · 按步骤重绑定列号"]
+%% @code columnBinding24 | lib/study-table.mjs | export function bindColumns(steps,bindings)
 
   hostBiliRuntime4 -.->|完整运行时不可用| basicRuntime23
   basicRuntime23["管理端本机出码 · 原账号核验 / 不授予 MCP 权限"]
@@ -3240,12 +3242,14 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 
   practiceOffer --> workTicket["前两道已展开且获准的题 · 本轮现稿和方法分别绑定"]
 %% @code workTicket | lib/study-transform.mjs | function describe(row)
-  workTicket --> materialTicket["独立的当轮资料引用 · 仅版本与行数"]
+  workTicket --> materialTicket["独立的当轮资料引用 · 版本与行列数"]
 %% @code materialTicket | lib/study-transform.mjs | const readOnly=source?
   workTicket --> privateProcess["自行选步骤或借用最后通过的步骤 · 另订本题条件"]
 %% @code privateProcess | lib/study-capabilities.mjs | case 'processWork':return processing?.available
-  workTicket --> previewTicket22["预览引用仅限当前展开题与当轮 · 保存或取消"]
+  workTicket --> previewTicket22["当轮预览 · 缺依赖时不投影候选正文"]
 %% @code previewTicket22 | lib/study-transform.mjs | const preview=previews.has(row.id)
+  workTicket --> inputShape24["现稿与只读资料各自的行列数 · 不猜列义"]
+%% @code inputShape24 | lib/study-table.mjs | export function tableShape(body)
 
   mobileCandidates23["鸿蒙搜索与首页 · 仅候选 / 仍须原门禁和筛选"]
 %% @code mobileCandidates23 | lib/dshm-bili-read.mjs | function candidates(
@@ -4816,6 +4820,8 @@ scopedWatch134 --> outbox
 %% @code processTrace | lib/autonomous-planner.mjs | kind:'study-processing',code:receipt.processingOutcome
   processReceipt --> stepProof22["逐步复核 · 分组用大整数对账 · 预览不记成品"]
 %% @code stepProof22 | lib/study-transform.mjs | function verifiedStep(before,step,after)
+  stepProof22 --> outputProof24["可选终表核对 · 行列、联合键、整数与合计 · 失败保留原稿"]
+%% @code outputProof24 | lib/study-table.mjs | export function tableFailures(body,table)
   stepProof22 --> previewMemory22["预览和取消均不写成已完成经历"]
 %% @code previewMemory22 | index.js | ['suggest','cancelProcessing'].includes(entry?.event)
 
@@ -6219,9 +6225,11 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   processScope --> snapshotStudy["固定请求和目标 · 本题文字变换 · 原提交前重验"]
 %% @code snapshotStudy | lib/life-skill-learning.mjs | proposal=studyDecisionDraft(structuredClone(proposal))
   snapshotStudy --> inputRecheck["原工作台再次校验授权与只读输入 · 失效不提交"]
-%% @code inputRecheck | lib/life-study.mjs | return processing.current(live.sourceWork)
+%% @code inputRecheck | lib/life-study.mjs | return processing.current(live.sourceWork,live.previewReady)
   inputRecheck --> previewLock22["原锁内读回预览 · 核对来源与借用方法 · 迟到不提交"]
 %% @code previewLock22 | lib/life-skill-learning.mjs | book.study.resolvePreview(proposal.id,update.resolveProcessing)
+  inputRecheck --> previewInputs24["重读前版与借用方法 · 依赖失效仅可取消"]
+%% @code previewInputs24 | lib/life-study.mjs | function previewInput(id)
 
   mobileScope23["延续原账号与调度 · 逐段复核 / 失效不交付"]
 %% @code mobileScope23 | lib/account-binding.mjs | const mobileReadScope=

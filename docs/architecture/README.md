@@ -1,6 +1,8 @@
 # 技术架构索引
 
-**当前开发交付 2.8.8-dev.23** · [鸿蒙基础模式与验证记录](../release/2.8.8-dev23-audit.md) · [升级与恢复](../release/2.8.8-user-upgrade-guide.md)
+**当前开发交付 2.8.8-dev.24** · [跨题换列、终表核验和离线证据](../release/2.8.8-dev24-audit.md) · [升级与恢复](../release/2.8.8-user-upgrade-guide.md)
+
+**此前开发交付 2.8.8-dev.23** · [鸿蒙基础模式与验证记录](../release/2.8.8-dev23-audit.md) · [升级与恢复](../release/2.8.8-user-upgrade-guide.md)
 
 **此前开发交付 2.8.8-dev.22** · [处理预览、逐步核验与取消](../release/2.8.8-dev22-audit.md) · [安装与回退](../release/2.8.8-user-upgrade-guide.md)。尚未发行。
 

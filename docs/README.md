@@ -1,8 +1,10 @@
 # 大肥鱼 · 文档导航
 
-**当前开发入口（2.8.8-dev.23，尚未发行）
+**当前开发入口（2.8.8-dev.24，尚未发行）**
 
-- [鸿蒙基础模式](architecture/dshm-basic.md) · [验收边界和复现](release/2.8.8-dev23-audit.md)**
+- [跨题换列与终表核验](release/2.8.8-dev24-audit.md) · [操作与撤销](interaction-tools.md)
+
+- [鸿蒙基础模式](architecture/dshm-basic.md) · [验收边界和复现](release/2.8.8-dev23-audit.md)
 
 - [开放学习与有限操作](architecture/open-skill-learning.md) · 架构判断、已交付范围、宿主接入与验收。
 - [短期开发实施方案](development-plan.md) · 原扩展审计重整后的现行方案，包含下一轮具体任务、代码落点及验收。

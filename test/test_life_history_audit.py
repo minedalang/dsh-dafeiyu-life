@@ -11,6 +11,49 @@ audit = runpy.run_path(str(Path(__file__).parents[1]/'tools'/'life-history-audit
 
 
 class LifeHistoryTest(unittest.TestCase):
+    def test_rotated_identical_records_keep_multiplicity_but_overlapping_exports_do_not_double_count(self):
+        with TemporaryDirectory() as root:
+            path=Path(root)/'logs.zip'
+            row=json.dumps(dict(at='2026-12-28T11:00:00Z',coverage='host-model-call',admitted=True,
+                                tokenUsage='host-reported',totalTokens=5))
+            filename='model-invocations/'+'b'*16+'.jsonl'
+            with ZipFile(path,'w') as z:
+                z.writestr(filename+'.old',row)
+                z.writestr(filename,row+'\n'+row+'\n{"PRIVATE":')
+            result=audit([path,path])
+            self.assertEqual(result['usageCoverage']['reports'],3)
+            self.assertEqual(result['usageCoverage']['tokens'],15)
+            self.assertEqual(result['snapshots'][0]['invalidModelRows'],1)
+            self.assertNotIn('PRIVATE',json.dumps(result))
+
+    def test_log_only_window_is_bounded_anonymous_and_never_marks_a_runtime_version(self):
+        with TemporaryDirectory() as root:
+            path=Path(root)/'logs.zip'
+            starts=['2026-12-28T'+h+':00:00Z 大肥鱼 2.8.8-dev.'+v+' 统一互动后台已启动'
+                    for h,v in [('09','20'),('11','21'),('14','23')]]
+            def read(extra='',end='2026-12-28T12:00:00Z',runtime=None):
+                with ZipFile(path,'w') as z:
+                    z.writestr('duty.log','\n'.join(starts)+extra)
+                    z.writestr('_diagnostics/export-health.json',json.dumps({'completedAt':end}))
+                    if runtime:
+                        z.writestr('_diagnostics/live-status-snapshot.json',json.dumps({'pluginVersion':runtime}))
+                    z.writestr('model-invocations/'+'e'*16+'.jsonl','\n'.join(json.dumps({
+                        'at':'2026-12-28T'+h+':00:00Z','scene':'PRIVATE','coverage':'host-model-call',
+                        'admitted':True,'tokenUsage':'not-reported','usageGap':'absent'}) for h in ('10','11','12','13')))
+                return audit([path])['snapshots'][0]
+            sample=read()
+            window=sample['observedLogWindow']
+            self.assertFalse(window['runtimeVerified'])
+            self.assertEqual(window['logVersion'],'2.8.8-dev.21')
+            self.assertEqual(window['scopes'][0]['usage']['usageGaps'],{'absent':2})
+            self.assertNotRegex(json.dumps(sample),'eeeeeeee|PRIVATE|runtimeVersion|versionWindows|lastObservedStart')
+            self.assertNotIn('observedLogWindow',read(end=None))
+            self.assertNotIn('observedLogWindow',read(runtime='2.8.8-dev.22'))
+            conflict=read('\n'+starts[1].replace('dev.21','dev.19'),runtime='2.8.8-dev.21')
+            self.assertTrue(conflict['startConflict'])
+            self.assertNotIn('versionWindows',conflict)
+
+
     def test_gap_categories_require_an_admitted_host_record_and_never_echo_raw_fields(self):
         with TemporaryDirectory() as root:
             path=Path(root)/'logs.zip'
