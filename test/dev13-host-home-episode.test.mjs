@@ -5422,3 +5422,41 @@ for(const scene of ['quiet','unrelated','counterexample','interrupted','focus'])
   assert.ok(trace.list().runs.some(run=>run.steps.some(e=>e.kind==='study-thought'&&e.code==='recovered')))
  }))
 }
+
+for(const mode of ['save','mismatch','revoked'])test('voluntary private processing through the planner and redacted trace: '+mode,()=>temp(async dir=>{
+ const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),live=()=>true
+ const configure=(key,enabled)=>book.manage(scope,{op:'studyPermission',key,enabled,revision:book.inspect(scope).revision},live)
+ assert.ok(configure('enabled',true).ok)
+ assert.ok(configure('processSelf',true).ok)
+ const original='青雀\t3\n青雀\t4'
+ const {id}=await book.offer(scope).study({kind:'study',title:'山间观察簿',goal:'同类汇总',note:'分两次观察',next:'按种类求和',work:{name:'鸟类记录',body:original}},live)
+ assert.ok(id)
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ let ref,calls=0
+ const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
+   beginDecisionTrace:o=>trace.begin(o),getStudyStart:s=>book.offerStudyStart(s),
+   getPlatformPractice:(s,o)=>book.offer(s,{...o,platform:true}),
+   invokeMotivation:async p=>{
+     assert.doesNotMatch(p,/青雀|山间观察簿|workRef/)
+     return JSON.stringify({current_thought:'想算算看',next:'study'})
+   }
+ },hostReply:p=>{
+   calls++
+   assert.match(p,/workbench\.process/)
+   ref=p.match(/"workRef":"([^"]+)"/)[1]
+   if(mode==='revoked')assert.ok(configure('processSelf',false).ok)
+   const input={workRef:ref,steps:[{op:'sum',columns:[1,2]}],check:{required:[mode==='mismatch'?'青雀\t9':'青雀\t7']}}
+   return JSON.stringify({action:'consider_inner_life',practice:{kind:'study',id,use:{tool:'workbench.process',input}},next:'rest'})
+ }})
+ await r.planner.tick()
+ assert.equal(calls,1)
+ assert.deepEqual(r.calls,[])
+ const row=createLifeSkillLearning({stateDir:dir}).inspect(scope).study.projects[0]
+ assert.equal(row.artifact.body,mode==='save'?'青雀\t7':original)
+ assert.equal(row.processingRun?.outcome,mode==='save'?'saved':mode==='mismatch'?'mismatch':undefined)
+ const steps=trace.list().runs[0].steps
+ assert.equal(steps.find(x=>x.kind==='study-processing')?.code,row.processingRun?.outcome)
+ assert.equal(steps.find(x=>x.kind==='study-lookup')?.code,mode==='save'?'received':mode==='mismatch'?'empty':undefined)
+ assert.doesNotMatch(JSON.stringify(steps),/青雀|山间观察簿|workRef/)
+ assert.ok(!JSON.stringify(steps).includes(ref))
+}))

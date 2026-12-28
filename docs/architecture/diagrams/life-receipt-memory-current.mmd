@@ -1548,3 +1548,8 @@ scopedWatch134 --> outbox
   separateFacts19 --> reflectionScope19["反思前核实首个来源与账号 · 未匹配继续待核"]
 %% @code separateFacts19 | lib/life-skill-learning.mjs | function notifyActivity(
 %% @code reflectionScope19 | lib/life-memory-gateway.mjs | function reflectionSources(
+
+  practiceLedger --> processReceipt["符合自定条件且有变化才追加 · 未通过保留原件"]
+%% @code processReceipt | lib/study-transform.mjs | function finish(outcome,artifact)
+  processReceipt --> processTrace["诊断仅列举结果 · 步骤与条件留在私域"]
+%% @code processTrace | lib/autonomous-planner.mjs | kind:'study-processing',code:receipt.processingOutcome

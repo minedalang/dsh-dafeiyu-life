@@ -1368,3 +1368,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 
   previousInterest --> quietQuestion19["无平台安静独处 · 可只立题或明确深入"]
 %% @code quietQuestion19 | lib/autonomous-planner.mjs | function commitStudyQuestion(
+
+  practiceOffer --> workTicket["前两道已展开且获准的题 · 本轮现稿和方法分别绑定"]
+%% @code workTicket | lib/study-transform.mjs | function describe(row)
+  workTicket --> privateProcess["自行选步骤或借用最后通过的步骤 · 另订本题条件"]
+%% @code privateProcess | lib/study-capabilities.mjs | case 'processWork':return processing?.available

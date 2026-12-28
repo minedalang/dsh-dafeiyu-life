@@ -9061,6 +9061,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     }catch{/* Optional material cannot block the original read. */}
   }
   const localSkillLearning=createLifeSkillLearning({stateDir,
+    studyHost:{agent:()=>mainSessionBridge?.boundLiveAgent(),entries:agent=>ctx.tools.getAll(agent)},
     onStudyActivity:({scope,proposal,entry,result})=>{
       if(result?.ok!==true||typeof longTermMemory?.recordAutonomousActivity!=='function')return 'unavailable'
       // A journal can successfully persist an empty, deferred or failed attempt.
@@ -9069,7 +9070,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const provider=entry?.lookup?.provider||(
         proposal?.collectExpression!==undefined?'collectExpression':
         proposal?.expression!==undefined?'expression':entry?.pictureNote?'privateReference':entry?.event||'study')
-      const labels={privateReference:'观察了一张本机参考图，外形待核',decision:'记录学习决定',recall:entry?.recall?'记录回想结果':'放下这次回想',prepare:'准备检索词',copyDraft:'复制原稿',collectExpression:'收集表达素材',expression:'处理图像素材',observe:'观察素材',watch:'观看并留图',draw:'试画',critique:'视觉复盘',locate:'定位主体',recognize:'检索角色档案',verifyRecognition:'核对角色参考',validateDrawing:'复练检验',research:'查阅资料',learn:'完成练习',suggest:'建立课题'}
+      const labels={processWork:'处理并核对本题作品',privateReference:'观察了一张本机参考图，外形待核',decision:'记录学习决定',recall:entry?.recall?'记录回想结果':'放下这次回想',prepare:'准备检索词',copyDraft:'复制原稿',collectExpression:'收集表达素材',expression:'处理图像素材',observe:'观察素材',watch:'观看并留图',draw:'试画',critique:'视觉复盘',locate:'定位主体',recognize:'检索角色档案',verifyRecognition:'核对角色参考',validateDrawing:'复练检验',research:'查阅资料',learn:'完成练习',suggest:'建立课题'}
       const label=labels[provider]||labels[entry?.event]||'推进技能学习'
       const expression=result.expression?.label?`，成品为「${String(result.expression.label).slice(0,64)}」`:''
       // The identity store is shared. Never copy a private topic, check

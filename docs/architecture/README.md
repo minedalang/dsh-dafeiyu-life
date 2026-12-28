@@ -1,6 +1,8 @@
 # 技术架构索引
 
-**当前开发交付 2.8.8-dev.19** · [独处立题、留念恢复与反思预检](2.8.7-workbench.md) · [本轮验证](../release/2.8.8-dev19-audit.md)
+**当前开发交付 2.8.8-dev.20** · [开放学习与有限操作](open-skill-learning.md) · [本轮验证](../release/2.8.8-dev20-audit.md)
+
+**此前开发交付 2.8.8-dev.19** · [独处立题、留念恢复与反思预检](2.8.7-workbench.md) · [本轮验证](../release/2.8.8-dev19-audit.md)
 
 **此前开发交付 2.8.8-dev.18** · [生产复审](../release/2.8.8-dev18-audit.md) · [短期开发实施方案](../development-plan.md) · [版本台账](../version-ledger.md) · [版本概要](../ROADMAP.md)。架构索引保留实际生产接线与长期设计，未完成的工程以现行台账为准。尚未正式发行。
 

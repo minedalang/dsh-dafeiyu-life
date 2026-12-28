@@ -283,7 +283,7 @@ test('生产视觉适配器三条路线共用真实局部输入准备，不把�
   const {default:vm}=await import('node:vm'),{cropStudyInput}=await import('../lib/study-image-crop.mjs')
   const {localStudyVision}=await import('../lib/life-study-vision.mjs')
   const src=readFileSync(new URL('../index.js',import.meta.url),'utf8')
-  const block=src.slice(src.indexOf('  const studyVisualCurrent='),src.indexOf('  const autonomousPlanner=createAutonomousPlanner('))
+  const block=src.slice(src.indexOf('  const studyVisualCurrent='),src.indexOf('  const studyThoughtSettlement=createStudyThoughtSettlement('))
   const raw=Buffer.from([255,216,1,255,217]),local=Buffer.from([255,216,2,255,217])
   const answer={matches:[]},route={provider:'test',model:'demo'},cfg={visionEnabled:true,visionLocalModel:'demo',pythonPath:'main-runtime'}
   let mode='independent_dsh',count=0,cropCount=0,fail=false,revoke=false

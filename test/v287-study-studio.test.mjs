@@ -296,7 +296,7 @@ test('production watch adapter binds the receipt to the selected BV and sends on
  const {freshVideoReplayId}=await import('../lib/life-episode-video-visual.mjs')
  const {withLifeVideoVisualLease}=await import('../lib/life-planner-atomic.mjs')
  const x=setup(t);const src=readFileSync(new URL('../index.js',import.meta.url),'utf8')
- const block=src.slice(src.indexOf('  const studyVisualCurrent='),src.indexOf('  const autonomousPlanner=createAutonomousPlanner('))
+ const block=src.slice(src.indexOf('  const studyVisualCurrent='),src.indexOf('  const studyThoughtSettlement=createStudyThoughtSettlement('))
  const route={provider:'test',model:'demo'},cfg={visionEnabled:true}
  let reads=0,vision=0
  const {createModelInvocationJournal}=await import('../lib/model-invocation-journal.mjs')

@@ -1843,6 +1843,12 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   practiceLocal --> localRecovery19["原 Planner 租约内校验未结留念 · 不重放工具"]
 %% @code localRecovery19 | lib/study-thought-settlement.mjs | export function studyThoughtAuthority(
 %% @code localRecovery19 | index.js | const studyThoughtSettlement=createStudyThoughtSettlement(
+
+  practiceLocal --> scopedProcessing["原工作台按题核权 · 文字与表格只追加新版"]
+%% @code scopedProcessing | lib/study-transform.mjs | export function processingOffer(
+  sessionToolView["已绑定在线主会话 · 只看工具入口"] --> ownerToolCounts["本机技能设置 · 数量与可见性不授予调用权"]
+%% @code sessionToolView | index.js | entries:agent=>ctx.tools.getAll(agent)
+%% @code ownerToolCounts | lib/study-host.mjs | export function inspectStudyHost(
 ```
 
 ## 二、八类候选细目
@@ -3218,6 +3224,11 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 
   previousInterest --> quietQuestion19["无平台安静独处 · 可只立题或明确深入"]
 %% @code quietQuestion19 | lib/autonomous-planner.mjs | function commitStudyQuestion(
+
+  practiceOffer --> workTicket["前两道已展开且获准的题 · 本轮现稿和方法分别绑定"]
+%% @code workTicket | lib/study-transform.mjs | function describe(row)
+  workTicket --> privateProcess["自行选步骤或借用最后通过的步骤 · 另订本题条件"]
+%% @code privateProcess | lib/study-capabilities.mjs | case 'processWork':return processing?.available
 ```
 
 ## 三、可信回执与记忆闭环
@@ -4773,6 +4784,11 @@ scopedWatch134 --> outbox
   separateFacts19 --> reflectionScope19["反思前核实首个来源与账号 · 未匹配继续待核"]
 %% @code separateFacts19 | lib/life-skill-learning.mjs | function notifyActivity(
 %% @code reflectionScope19 | lib/life-memory-gateway.mjs | function reflectionSources(
+
+  practiceLedger --> processReceipt["符合自定条件且有变化才追加 · 未通过保留原件"]
+%% @code processReceipt | lib/study-transform.mjs | function finish(outcome,artifact)
+  processReceipt --> processTrace["诊断仅列举结果 · 步骤与条件留在私域"]
+%% @code processTrace | lib/autonomous-planner.mjs | kind:'study-processing',code:receipt.processingOutcome
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6162,4 +6178,9 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 
   practiceScope --> studyProgress19["按真实来源记录练习阶段 · 记忆与留念各有回执"]
 %% @code studyProgress19 | lib/autonomous-planner.mjs | function reportThoughtSettlement(
+
+  practiceScope --> processScope["自主学习总开关 · 自选题默认值与单题覆盖 · 暂停撤权作废"]
+%% @code processScope | lib/life-study.mjs | if(op==='processingPermission')
+  processScope --> snapshotStudy["固定请求和目标 · 本题现稿变换 · 原提交前重验"]
+%% @code snapshotStudy | lib/life-skill-learning.mjs | proposal=studyDecisionDraft(structuredClone(proposal))
 ```

@@ -1382,3 +1382,8 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 
   practiceScope --> studyProgress19["按真实来源记录练习阶段 · 记忆与留念各有回执"]
 %% @code studyProgress19 | lib/autonomous-planner.mjs | function reportThoughtSettlement(
+
+  practiceScope --> processScope["自主学习总开关 · 自选题默认值与单题覆盖 · 暂停撤权作废"]
+%% @code processScope | lib/life-study.mjs | if(op==='processingPermission')
+  processScope --> snapshotStudy["固定请求和目标 · 本题现稿变换 · 原提交前重验"]
+%% @code snapshotStudy | lib/life-skill-learning.mjs | proposal=studyDecisionDraft(structuredClone(proposal))
