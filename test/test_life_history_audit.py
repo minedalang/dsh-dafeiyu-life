@@ -38,12 +38,13 @@ class LifeHistoryTest(unittest.TestCase):
                 z.writestr('_diagnostics/live-status-snapshot.json',json.dumps({'pluginVersion':'2.8.8-dev.14','isLive':False}))
                 z.writestr('life-memory/candidates.json',json.dumps({'runs':[
                     {'at':ts('09'),'diagnosis':'technical-failure'},
-                    {'at':ts('11'),'diagnosis':'model-no-insight','modelInput':8},
-                    {'at':ts('13'),'diagnosis':'model-no-insight','modelInput':11}], 'candidates':[]}))
+                    {'at':ts('11'),'diagnosis':'model-no-insight','modelInput':8,'recoveryRearmed':1},
+                    {'at':ts('13'),'diagnosis':'model-no-insight','modelInput':11,'recoveryRearmed':2}], 'candidates':[]}))
                 z.writestr('life-decision-traces/hidden.json',json.dumps({'id':'private','at':ts('09'),'steps':[
                     {'at':ts('09'),'kind':'study-decision','code':'not-saved'},
                     {'at':ts('11'),'kind':'study-decision','code':'accept'},
                     {'at':ts('13'),'kind':'local-practice','code':'saved'},
+                    {'at':ts('13'),'kind':'local-practice','code':'unchanged'},
                     {'at':ts('13'),'kind':'local-practice','code':'hidden-private'}]}))
                 db=sqlite3.connect(':memory:')
                 db.execute('CREATE TABLE meme_observations (name,bvid,status,created_at)')
@@ -62,8 +63,8 @@ class LifeHistoryTest(unittest.TestCase):
             result=audit([path])['snapshots'][0]
             self.assertEqual(result['firstObservedStartOfCurrentVersionSequence'],'2026-12-28T10:00:00+08:00')
             self.assertEqual(result['reflectionSinceStart']['runs'],1)
-            self.assertEqual(result['reflectionSinceVersionStart'],{'runs':2,'noProposal':2,'technicalFailures':0,'modelInput':19})
-            self.assertEqual(result['retainedStudyEvidenceSinceVersionStart'],{'study-decision/accept':1,'local-practice/saved':1})
+            self.assertEqual(result['reflectionSinceVersionStart'],{'runs':2,'noProposal':2,'technicalFailures':0,'modelInput':19,'recoveryRearmed':3})
+            self.assertEqual(result['retainedStudyEvidenceSinceVersionStart'],{'study-decision/accept':1,'local-practice/saved':1,'local-practice/unchanged':1})
             self.assertEqual(result['storedVideoMaterials'],{'public':1,'ownerOrFriend':0})
             self.assertEqual(result['culture']['retainedRevisions'],1)
             self.assertEqual(result['culture']['rawDuplicateNameVideoRows'],1)
@@ -119,12 +120,14 @@ class LifeHistoryTest(unittest.TestCase):
                     'skillLearningHeadCoverage':{'selfProjects':1,'attempts':2,'revisions':1,
                         'checkedText':1,'failedTextCheck':0,'missingProgress':0,'private':1},
                     'privateEvidenceOccurrences':{'study-memory/created':1,'study-memory/private':1,'study-decision/accept':1,'study-entry/prepare':1,
-                        'study-entry/learn':True,'study-decision/private':2,'study-window/recognition-only':3}}))
+                        'study-entry/learn':True,'study-decision/private':2,'study-window/recognition-only':3,
+                        'local-practice/unchanged':2,'local-practice/considering':3}}))
             sample = audit([path])['snapshots'][0]
             self.assertEqual(sample['projectCoverage'],{'selfProjects':1,'attempts':2,'revisions':1,
                 'checkedText':1,'failedTextCheck':0,'missingProgress':0})
             self.assertEqual(sample['studyEvidence'],{'study-memory/created':1,'study-decision/accept':1,
-                'study-entry/prepare':1,'study-window/recognition-only':3})
+                'study-entry/prepare':1,'study-window/recognition-only':3,
+                'local-practice/unchanged':2,'local-practice/considering':3})
 
     def test_video_links_and_sticker_claims_do_not_print_content(self):
         with TemporaryDirectory() as root:

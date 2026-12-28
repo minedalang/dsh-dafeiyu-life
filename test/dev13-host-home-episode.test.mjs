@@ -5134,3 +5134,57 @@ test('study invalid decision is explained only on voluntary continuation, then a
  assert.deepEqual(steps.filter(s=>s.kind==='study-decision').map(s=>s.code),['decision-format','accept'])
  assert.doesNotMatch(JSON.stringify(steps),/不应回显/)
 }))
+
+
+for(const mode of ['no-recall','own-commit','generation-changed','integration-changed','revoked'])test('study receipt survives its own recall invalidation without reviving stale scope: '+mode,()=>temp(async dir=>{
+ const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
+ let generation=1,revision=1,reads=0,calls=0
+ const automaticSession=createAutomaticSessionScope(()=>({mode:'autonomous-life',revision}))
+ const book=createLifeSkillLearning({stateDir:dir,now:()=>T})
+ const live=()=>true
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',enabled:true,revision:0},live).ok)
+ const {id}=book.offerStudyStart(scope).interest({title:'短句练习',goal:'删掉修饰语'},live)
+ const first=await book.offer(scope,{platform:true,existingOnly:true}).study({kind:'study',id,note:'明亮的月色',method:'先写出形容词',review:'太长了',next:'缩短'},live)
+ assert.ok(first.ok)
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ let recalled
+ const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
+   automaticSession,getLifeAccountGeneration:()=>generation,beginDecisionTrace:o=>trace.begin(o),
+   getStudyStart:s=>book.offerStudyStart(s),
+   getPlatformPractice:(s,o)=>{
+    const offer=book.offer(s,{...o,platform:true})
+    if(!offer?.study)return offer
+    return {...offer,study:async(...args)=>{
+     if(mode==='revoked')assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',enabled:false,revision:book.inspect(scope).revision},live).ok)
+     const result=await offer.study(...args)
+     if(mode==='generation-changed')generation++
+     if(mode==='integration-changed')revision++
+     return result
+    }}
+   },
+   getLifeCognitionContext:async({query,isCurrent})=>{
+    if(mode==='no-recall')return null
+    recalled=book.skillRecall(scope,query,isCurrent)
+    assert.ok(recalled.length);assert.ok(recalled.validateRecall())
+    reads++
+    return {rows:recalled,isCurrent:recalled.validateRecall}
+   },
+   invokeMotivation:async()=>JSON.stringify({current_thought:'想试试写短句',next:'study'})
+ },hostReply:()=>{
+   calls++
+   return JSON.stringify({action:'consider_inner_life',practice:{kind:'study',id,note:'明月照水',method:'改用动词',review:'太长了',next:'换个意象'},next:'rest'})
+ }})
+ await r.planner.tick()
+ assert.equal(calls,1);assert.equal(reads,mode==='no-recall'?0:1)
+ const saved=mode!=='revoked'
+ assert.equal(book.inspect(scope).study.projects[0].progress.attempts,saved?2:1)
+ if(recalled)assert.equal(recalled.validateRecall(),false)
+ const steps=trace.list().runs[0].steps
+ assert.equal(steps.filter(e=>e.kind==='local-practice'&&e.code==='saved').length,saved?1:0)
+ assert.equal(steps.filter(e=>e.kind==='study-entry'&&e.code==='learn').length,saved?1:0)
+ if(['no-recall','own-commit'].includes(mode)){
+   assert.equal(r.planner.inspectLocalPractice(scope)?.state,'saved')
+ }else assert.equal(r.planner.inspectLocalPractice(scope),null)
+ assert.equal(r.planner.inspectLocalPractice('e'.repeat(16)),null)
+ assert.doesNotMatch(JSON.stringify(trace.list()),/明月照水|改用动词/)
+}))

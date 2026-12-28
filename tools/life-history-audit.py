@@ -21,7 +21,8 @@ STUDY_CODES = ('study-window/invitation-expanded','study-window/offered','study-
                                       'local-practice/invalid','local-practice/conflict','local-practice/capacity','study-entry/prepare','study-entry/research',
                                       'study-memory/created','study-memory/duplicate','study-memory/unavailable','study-memory/not-saved','study-memory/not-attempted',
                                       'study-entry/learn','study-entry/suggest','study-entry/recall','study-entry/shelve','study-entry/resume',
-                                      'local-practice/no-draft','local-practice/saved','local-practice/not-saved','local-practice/interrupted')
+                                      'local-practice/no-draft','local-practice/saved','local-practice/not-saved','local-practice/interrupted',
+                                      'local-practice/unchanged','local-practice/considering')
 
 def counts(rows, field, known):
     values = Counter(row.get(field) if isinstance(row.get(field), str) and row[field] in known
@@ -115,7 +116,7 @@ def reflection_since(runs, since):
     result={'runs':len(recent),'noProposal':sum(r.get('diagnosis')=='model-no-insight' for r in recent),
             'technicalFailures':sum(r.get('diagnosis')=='technical-failure' for r in recent)}
     for field in ('modelInput','memoryProposed','qualityAccepted','created','detailRecallOffered',
-                  'detailRecallCalls','detailRecallDelivered','comparisonGroups'):
+                  'detailRecallCalls','detailRecallDelivered','comparisonGroups','recoveryRearmed'):
         if recent and all(type(r.get(field)) is int for r in recent):
             result[field]=sum(r[field] for r in recent)
     return result
