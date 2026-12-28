@@ -7,6 +7,64 @@ def call(home,mode,data=None):
     return json.loads(cp.stdout)
 
 class V2499MemeEvidence(unittest.TestCase):
+    def test_full_pool_support_can_restore_an_older_singleton_without_losing_rows(self):
+        with tempfile.TemporaryDirectory() as home:
+            call(home,'observe',{'videos':[]})
+            db=pathlib.Path(home)/'meme-memory.sqlite3'
+            original=[(f'待核名称{i}',f'BV{i:010d}',f'【待核名称{i}】') for i in range(300)]
+            with sqlite3.connect(db) as c:
+                c.executemany("INSERT INTO meme_observations(name,bvid,evidence,evidence_type,created_at) VALUES(?,?,?,'标题','2026-01-01')",original)
+            add=lambda n,b:call(home,'observe',{'videos':[{'bvid':f'BV{b:010d}','title':f'【待核名称{n}】'}]})
+            self.assertEqual(add(0,0)['duplicates'],1)
+            self.assertEqual(add(301,301)['capacityBlocked'],1)
+            self.assertEqual(add(0,500)['added'],1)
+            self.assertEqual(call(home,'list')['parked'],1)
+            self.assertEqual(add(1,501)['added'],1)
+            snap=call(home,'list')
+            self.assertEqual((snap['pending'],snap['parked']),(300,2))
+            self.assertEqual([r['id'] for r in snap['rows'] if r['name']=='待核名称1'],[2,302])
+            self.assertEqual(add(0,502)['added'],1)
+            snap=call(home,'list')
+            ids=[r['id'] for r in snap['rows'] if r['name']=='待核名称0']
+            self.assertEqual(len(ids),3)
+            data={'entries':[{'name':'待核名称0','observation_ids':ids,'meaning':'三个不同标题提到的名称，具体背景仍需核验。'}]}
+            self.assertEqual(call(home,'commit',data)['reviewed'],3)
+            self.assertEqual(call(home,'list')['parked'],0)
+            with sqlite3.connect(db) as c:
+                self.assertEqual(c.execute("SELECT name,bvid,evidence FROM meme_observations WHERE id<=300 ORDER BY id").fetchall(),original)
+            self.assertEqual(add(0,500)['duplicates'],1)
+    def test_no_evictable_title_or_storage_fault_does_not_damage_pool(self):
+        with tempfile.TemporaryDirectory() as home:
+            call(home,'observe',{'videos':[]})
+            db=pathlib.Path(home)/'meme-memory.sqlite3'
+            with sqlite3.connect(db) as c:
+                c.executemany("INSERT INTO meme_observations(name,bvid,evidence,evidence_type,created_at) VALUES(?,?,?,'字幕','2026-01-01')",
+                              [(f'词名{i}',f'BV{i:010d}','字幕内容') for i in range(300)])
+            payload={'videos':[{'bvid':'BV9999999999','title':'【词名1】'}]}
+            self.assertEqual(call(home,'observe',payload)['capacityBlocked'],1)
+            with sqlite3.connect(db) as c:
+                c.execute("UPDATE meme_observations SET evidence_type='标题',evidence='【词名0】' WHERE id=1")
+                c.execute("CREATE TRIGGER fault BEFORE INSERT ON meme_observations BEGIN SELECT RAISE(ABORT,'test'); END")
+            self.assertFalse(call(home,'observe',payload)['ok'])
+            self.assertEqual(call(home,'list')['pending'],300)
+            self.assertEqual(call(home,'list')['parked'],0)
+    def test_full_pool_protects_known_aliases_and_bounds_parked_titles(self):
+        with tempfile.TemporaryDirectory() as home:
+            call(home,'observe',{'videos':[]})
+            db=pathlib.Path(home)/'meme-memory.sqlite3'
+            with sqlite3.connect(db) as c:
+                c.execute("INSERT INTO memes(key,name,aliases,meaning,created_at,updated_at) VALUES('原名','原名','线索0','手动资料','2026','2026')")
+                c.executemany("INSERT INTO meme_observations(name,bvid,evidence,evidence_type,created_at) VALUES(?,?,?,'标题','2026')",
+                              [(f'线索{i}',f'BV{i:010d}',f'【线索{i}】') for i in range(300)])
+            payload={'videos':[{'bvid':'BV9999999999','title':'【线索５】'}]}
+            self.assertEqual(call(home,'observe',payload)['parkedNow'],1)
+            with sqlite3.connect(db) as c:
+                self.assertEqual(c.execute('SELECT status FROM meme_observations WHERE id=1').fetchone()[0],'pending')
+                c.executemany("INSERT INTO meme_observations(name,bvid,evidence,evidence_type,created_at,status) VALUES(?,?,?,'标题','2026','parked-title')",
+                              [(f'候选{i}',f'BV{i:010d}','原文') for i in range(299)])
+            payload['videos'][0]['bvid']='BV8888888888'
+            self.assertEqual(call(home,'observe',payload)['capacityBlocked'],1)
+            self.assertEqual(call(home,'list')['parked'],300)
     def test_real_selected_title_observations_are_persisted_across_videos(self):
         with tempfile.TemporaryDirectory() as folder:
             home=pathlib.Path(folder)

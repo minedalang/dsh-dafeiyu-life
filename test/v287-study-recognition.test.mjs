@@ -288,7 +288,8 @@ test('生产视觉适配器三条路线共用真实局部输入准备，不把�
   const answer={matches:[]},route={provider:'test',model:'demo'},cfg={visionEnabled:true,visionLocalModel:'demo',pythonPath:'main-runtime'}
   let mode='independent_dsh',count=0,cropCount=0,fail=false,revoke=false
   const signal=new AbortController().signal
-  const ctx={cfg,studyVisionPrompt,localStudyVision,cropStudyInput,stateDir:'test-state',refreshCfg(){},createLifeSkillLearning:args=>args,
+  const ctx={cfg,studyVisionPrompt,localStudyVision,cropStudyInput,
+    modelInvocationJournal:{measureVision:({expectedScope},run)=>{assert.equal(expectedScope,account);return run({})}},stateDir:'test-state',refreshCfg(){},createLifeSkillLearning:args=>args,
     platformPracticeActive:live,platformReady:live,lifeOpportunityAccountReady:live,automaticSession:{current:live},
     accountBinding:{status:()=>({blocked:false})},trustedLifeAccountTag:()=>account,videoVisionState:{epoch:'one'},
     videoVisionCurrent:e=>cfg.visionEnabled&&e==='one',resolvedVisionMode:()=>mode,

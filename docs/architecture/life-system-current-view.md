@@ -1781,7 +1781,10 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   practiceLocal --> anonymousVisual34
 %% @code anonymousVisual34 | lib/study-encounters.mjs | export function encounterDirectory
 %% @code anonymousVisual34 | lib/life-study-studio.mjs | async function locate(frame,pick,bytes)
-  lifeCuriosity33["自选问题与留念分别结算 · 眼熟和词义受证据约束"]
+  lifeCuriosity33["自主选题与留念分别结算 · 旧引用或明确的新好奇"]
+  usageHint18["宿主最终用量 · 原账号今昨留存与未知项"] --> platformPracticeNow
+%% @code usageHint18 | lib/model-invocation-journal.mjs | function privateUsageHint()
+%% @code usageHint18 | index.js | modelInvocationJournal.privateUsageHint()
   practiceLocal --> lifeCuriosity33
 %% @code lifeCuriosity33 | lib/autonomous-planner.mjs | const interestOpen=
 %% @code lifeCuriosity33 | lib/life-cognition-bridge.mjs | export function visualFamiliarity
@@ -1815,6 +1818,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   cognitionMaintenanceNow --> cognitionPage19
 %% @code verifiedDescriptionNow | lib/meme-learning.mjs | export function verifiedDescriptionObservation
 %% @code cognitionMaintenanceNow | lib/meme-learning-admin.py | def autonomous_version(
+%% @code cognitionMaintenanceNow | lib/meme-learning-admin.py | def admit_support(
 %% @code cognitionMaintenanceNow | lib/meme-memory-admin.py | def protect_manual(
 %% @code practiceLocal | lib/life-study.mjs | p.reuseCheck===true
 %% @code cognitionPage19 | lib/management-console.js | async function loadCognition
@@ -3155,7 +3159,10 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceOffer["课题按授权提供方法和工具 · 自定文字条件与换法复练"]
+  practiceOffer["当前授权的练习目录 · 主体引用限当轮原题"]
+  regionInput18["定位结果绑定分镜与主体 · 观察、核对或制图"] --> practiceOffer
+%% @code regionInput18 | lib/study-capabilities.mjs | function bindRegion(
+%% @code regionInput18 | lib/life-study.mjs | tools.regionRefs(
 %% @code practiceOffer | lib/life-study.mjs | export function checkStudyText
   skillDirectory34["私下按问题找方法 · 对外仅匹配本渠道有效授权"]
   practiceOffer --> skillDirectory34
@@ -4696,7 +4703,10 @@ scopedWatch134 --> outbox
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceLedger["先提交首稿、跨题实测、复练或误认更正 · 另记身份记忆写入结果"]
+  practiceLedger["课题与身份记忆独立回执"] --> studySettlement18["重读本轮提交与其他依赖 · 自愿留念、修订或放下"]
+%% @code studySettlement18 | lib/life-skill-learning.mjs | function bindStudyCommit(
+%% @code studySettlement18 | lib/life-cognition-bridge.mjs | export function privateCognitionContext(
+%% @code studySettlement18 | lib/autonomous-planner.mjs | settleThoughts(scope,privateThoughts,retainedProposal,settlementLive
 %% @code practiceLedger | lib/life-skill-learning.mjs | function notifyActivity
   skillImages34["无名证据保留原序号 · 方法回执绑定渠道与版本"]
   practiceLedger --> skillImages34
@@ -5354,7 +5364,7 @@ contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| menu
 %% @code reflectionEpoch24 | lib/life-reflection.mjs | const reflect=async
 
   foundationEmotion24["旧情绪回忆仅暂停兼容诊断/预览：无延迟唤醒、生产模型/读取/外发接线"]
-  foundationMeme24["跨视频梗学习：真实入选标题线索；原证据提交复核；只读状态保留"]
+  foundationMeme24["跨视频补证 · 满池时单来源标题可逆暂存 · 仍核原证据"]
   foundationPolicy24 --> foundationEmotion24
   foundationPolicy24 --> foundationMeme24
 %% @code foundationEmotion24 | index.js | emotionRecall=createEmotionRecall({
@@ -6083,7 +6093,8 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
   practiceScope["独处按本轮能力自选组合 · 新材料重绑定，失效即停"]
-  skillReuse34["当版方法按评论或私信授权 · 主人回忆独立读取"]
+  skillReuse34["定向方法可无匹配 · 评论与私信按当版分别授权"]
+%% @code skillReuse34 | lib/skill-directory.mjs | relatedSkills(visible,query,r=>[technique(r)],true)
   practiceScope --> skillReuse34
 %% @code skillReuse34 | lib/skill-directory.mjs | export function approvedMethod
 %% @code skillReuse34 | lib/interaction-batch.mjs | const decisionEffect=

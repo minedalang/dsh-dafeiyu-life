@@ -5188,3 +5188,97 @@ for(const mode of ['no-recall','own-commit','generation-changed','integration-ch
  assert.equal(r.planner.inspectLocalPractice('e'.repeat(16)),null)
  assert.doesNotMatch(JSON.stringify(trace.list()),/明月照水|改用动词/)
 }))
+
+for(const mode of ['no-recall','method','unchanged','clock','unrelated','revise','release','concurrent','revoked','generation','integration','culture','prior-edited','failed','copy','scope','foreign-step'])test('practice and retained thought settle independently '+mode,()=>temp(async dir=>{
+ const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
+ let generation=1,revision=1,clock=T,valid=true,active=true,calls=0,matched
+ const automaticSession=createAutomaticSessionScope(()=>({mode:'autonomous-life',revision}))
+ const book=createLifeSkillLearning({stateDir:dir,now:()=>clock}),live=()=>true
+ const permission=(key,enabled)=>book.manage(scope,{op:'studyPermission',key,enabled,revision:book.inspect(scope).revision},live)
+ assert.ok(permission('enabled',true).ok)
+ const {id}=book.offerStudyStart(scope).interest({title:'短句练习',goal:'删掉修饰语'},live)
+ const method='短句里少用修饰语',idea='想留意月光的变化',old='我想写一行短句'
+ assert.ok((await book.offer(scope).study({kind:'study',id,note:'明亮的月色',method,review:'太长了',next:'缩短'},live)).ok)
+ const seeded=['revise','release','prior-edited'].includes(mode)
+ const {privateCognitionContext}=await import('../lib/life-cognition-bridge.mjs')
+ const {createModelInvocationJournal}=await import('../lib/model-invocation-journal.mjs')
+ const modelInvocationJournal=createModelInvocationJournal({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ modelInvocationJournal.record({admitted:true,tokens:257})
+ const {default:vm}=await import('node:vm')
+ const src=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const block=src.slice(src.indexOf('    getLifeCognitionContext:async'),src.indexOf('    getLocalPractice:(scope,options)'))
+ const adapter=vm.runInNewContext('({'+block+'})',{
+   privateCognitionContext,automaticSession,modelInvocationJournal,
+   isLocalLifeScope:()=>false,platformSkillLearningScope:()=>scope,trustedLifeAccountTag:()=>scope,
+   platformPracticeActive:()=>active,accountBinding:{generation:()=>generation},
+   platformSkillLearningRevision:()=>generation+'-'+revision,
+   localSkillLearning:{...book,skillRecall:(...args)=>{
+     const result=book.skillRecall(...args)
+     matched=result.length
+     return result
+   }},
+   interactionMemeLookup:{recallCognition:async()=>Object.assign([],{validateRecall:()=>valid})}
+ })
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ const r=rig(dir,{native:true,thoughtSupport:true,seedThoughts:seeded?[old]:[],searchMemory:{
+   automaticSession,getLifeAccountGeneration:()=>generation,beginDecisionTrace:o=>trace.begin(o),
+   getStudyStart:s=>book.offerStudyStart(s),
+   getPlatformPractice:(s,o)=>{
+    const offer=adapter.getPlatformPractice(s,o)
+    return {...offer,study:async(...args)=>{
+     const result=await offer.study(...args)
+     if(mode==='scope')active=false
+     if(mode==='foreign-step')assert.ok((await book.offer(scope).study({kind:'study',id,note:'另一个会话写的短句',next:'另试'},live)).ok)
+     if(mode==='concurrent')assert.ok(permission('inbox',false).ok)
+     if(mode==='revoked')assert.ok(permission('enabled',false).ok)
+     if(mode==='generation')generation++
+     if(mode==='integration')revision++
+     if(mode==='culture')valid=false
+     if(mode==='prior-edited')assert.ok(r.store.updateThoughts({accountTag:scope,offered:r.store.retainedThoughts(scope),updates:[{op:'release',id:r.store.retainedThoughts(scope)[0].id}],isCurrent:live}).ok)
+     return mode==='copy'?{...result}:result
+    }}
+   },
+   getLifeCognitionContext:mode==='no-recall'?async()=>null:adapter.getLifeCognitionContext,
+   invokeMotivation:async()=>JSON.stringify({current_thought:mode==='unrelated'?'冰川地质':'想试试写短句',next:'study'})
+ },hostReply:prompt=>{
+   assert.match(prompt,/257 Token/)
+   calls++
+   if(mode==='clock')clock+=1000
+   const update=seeded?{id:r.store.retainedThoughts(scope)[0].id,...(mode==='release'?{op:'release'}:{op:'revise',text:idea})}:{op:'retain',text:idea}
+   return JSON.stringify({action:'consider_inner_life',intention_updates:[update],practice:{kind:'study',id,note:mode==='failed'?'':'明月照水',method:['unchanged','clock'].includes(mode)?method:'短句改用动词',review:'太长了',next:'换个意象'},next:'rest'})
+ }})
+ await r.planner.tick()
+ assert.equal(calls,1)
+ const reopened=createLifeSkillLearning({stateDir:dir})
+ assert.equal(reopened.inspect(scope).study.projects[0].progress.attempts,mode==='failed'?1:mode==='foreign-step'?3:2)
+ const blocked=['concurrent','revoked','generation','integration','culture','prior-edited','copy','scope','foreign-step'].includes(mode)
+ assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),blocked||mode==='release'?[]:[idea])
+ if(mode!=='no-recall')assert.equal(matched,mode==='unrelated'?0:1)
+ const steps=trace.list().runs[0].steps
+ assert.equal(steps.filter(e=>e.kind==='local-practice'&&e.code==='saved').length,mode==='failed'?0:1)
+}))
+
+for(const mode of ['fresh','no-focus','bad-ref','rest'])test('first curiosity is optional and needs explicit study: '+mode,()=>temp(async dir=>{
+ const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
+ const book=createLifeSkillLearning({stateDir:dir,now:()=>T})
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',enabled:true,revision:0},()=>true).ok)
+ const q={title:'月下留白',goal:'怎样只用四个字留下画面'}
+ const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
+   getStudyStart:s=>book.offerStudyStart(s),getPlatformPractice:(s,o)=>book.offer(s,{...o,platform:true}),
+   invokeMotivation:async()=>JSON.stringify({next:mode==='rest'?'rest':'study',
+     ...(mode==='no-focus'?{}:{current_thought:'我想试着写月光'}),
+     study_interest:{...q,...(mode==='bad-ref'?{from:'forged'}:{})}})
+ },hostReply:()=>{
+   const [row]=book.inspect(scope).study.projects
+   return JSON.stringify({action:'consider_inner_life',next:'rest',...(row?{practice:{kind:'study',id:row.id,note:'月落无声',next:'再试另一句'}}:{})})
+ }})
+ await r.planner.tick()
+ const rows=createLifeSkillLearning({stateDir:dir}).inspect(scope).study.projects
+ assert.equal(rows.length,mode==='fresh'?1:0)
+ if(rows.length){
+   assert.equal(rows[0].progress.attempts,1)
+   assert.equal(rows[0].origin,'self')
+   assert.equal(book.offerStudyStart(scope).interest(q,()=>true).reason,'unchanged')
+ }
+ assert.deepEqual(r.calls,[])
+}))

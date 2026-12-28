@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from itertools import groupby
 import json
+import hashlib
 import sqlite3
 import re
 import unicodedata
@@ -89,6 +90,7 @@ def culture_counts(z, since, version_since=None):
         grouped=defaultdict(set)
         for name,bv in db.execute("SELECT name,bvid FROM meme_observations WHERE status='pending'"):
             grouped[unicodedata.normalize('NFKC',str(name)).strip().casefold()].add(bv)
+        out['parkedTitles']=db.execute("SELECT count(*) FROM meme_observations WHERE status='parked-title'").fetchone()[0]
         out['rawPendingGroups']=len(grouped)
         out['rawSingleVideoGroups']=sum(len(v)==1 for v in grouped.values())
         out['rawDuplicateNameVideoRows']=out['pending']-sum(len(v) for v in grouped.values())
@@ -133,6 +135,43 @@ def retained_study_since(traces, since):
             name=str(step.get('kind'))+'/'+str(step.get('code'))
             if name in STUDY_CODES:result[name]+=1
     return dict(sorted(result.items()))
+
+
+def paused_snapshot(z, paused):
+    """Physical coverage only. Never treat a retained row as current recall authority."""
+    name='life-memory/episodic-v1.sqlite3'
+    pointers=[r['key'] for r in paused if r.get('visibility')=='public-event'
+              and isinstance(r.get('key'),str) and r['key']]
+    out={'publicPointers':len(pointers),'readable':False}
+    if not pointers or not hasattr(sqlite3.Connection,'deserialize'):return out
+    db=sqlite3.connect(':memory:')
+    try:
+        if z.getinfo(name).file_size>32*1024*1024:return out
+        manifest=json.loads(z.read('life-memory/episodic.json'))
+        if manifest!={'format':'dafeiyu-episodic-sqlite','version':1,'database':'episodic-v1.sqlite3'}:return out
+        if any(name+suffix in z.namelist() for suffix in ('-wal','-journal')):return out
+        db.deserialize(z.read(name))
+        db.execute('PRAGMA trusted_schema=OFF')
+        db.execute('PRAGMA query_only=ON')
+        budget=iter(range(2000))
+        db.set_progress_handler(lambda:next(budget,None) is None,1000)
+        # Match the gateway's first-row precedence for direct and derived ids.
+        aliases=defaultdict(set)
+        for key in pointers:
+            aliases[key].add(key)
+            aliases['e-'+hashlib.sha256(key.encode()).hexdigest()[:18]].add(key)
+        hits={}
+        for (body,) in db.execute('SELECT body FROM episodic_rows ORDER BY position'):
+            row=json.loads(body)
+            for alias in (row.get('id'),row.get('key')):
+                for key in aliases.get(alias,()):
+                    clear=(row.get('visibility')=='public-event' and row.get('stage')=='clear'
+                           and row.get('kind')!='experience' and bool(row.get('text')))
+                    hits.setdefault(key,'clearPublic' if clear else 'otherMatch')
+        return {**out,'readable':True,**Counter(hits.get(k,'unmatched') for k in pointers)}
+    except (KeyError,ValueError,TypeError,AttributeError,sqlite3.Error,RecursionError):
+        return out
+    finally:db.close()
 
 
 def audit(paths):
@@ -229,6 +268,8 @@ def audit(paths):
                         paused=[r for r in d['candidates'] if r.get('status')=='pending' and r.get('retryPaused') is True]
                         sample['reflectionPausedByDispatch']=sum(r.get('lastError')=='大肥鱼已暂停，不生成互动回复' for r in paused)
                         sample['reflectionPausedOther']=len(paused)-sample['reflectionPausedByDispatch']
+                        sample['pausedAlreadyRearmed']=sum(r.get('recoveryRearmed') is True for r in paused)
+                        if paused:sample['pausedSnapshot']=paused_snapshot(z,paused)
                         sample['candidates'] = counts(d['candidates'], 'status', ['reviewed','reflected','pending'])
                     elif category == 'local-workbench' and name.endswith('/index.json'):
                         sample['skillLearningHeads'] += len(json.loads(z.read(name)).get('study', {}).get('projects', []))
@@ -309,6 +350,9 @@ def audit(paths):
                            'no-terminal-observed' if states == {'executing'} else 'other'
                            for states in writes.values())
     failed = [x for x in calls.values() if x.get('result') == 'failed']
+    usage=[r['totalTokens'] for r in calls.values() if r.get('coverage')=='host-model-call'
+           and r.get('admitted') is True and r.get('tokenUsage')=='host-reported'
+           and type(r.get('totalTokens')) is int and 0<=r['totalTokens']<2**53]
     return {
         'snapshots': coverage, 'archiveEvents': len(events),
         'archiveWindow': window(x[0] for x in events.values()),
@@ -330,6 +374,8 @@ def audit(paths):
         'traces': counts(traces.values(), 'state', ['finished','running']),
         'truncatedTraces': sum(r.get('detailTruncated') is True for r in traces.values()),
         'modelInvocations': len(calls), 'modelFailures': len(failed),
+        'retainedHostUsage': {'reported':len(usage),'unreported':len(calls)-len(usage),
+                              'reportedTokens':sum(usage) if usage else None},
         'modelFailureScenes': counts(failed, 'scene', ['behaviorDecision','reflection','interaction','video-summary']),
         'reflectionWindow': window(r['at'] for r in runs.values()),
         'reflection': counts(runs.values(), 'diagnosis', ['model-no-insight','technical-failure','master-paused',

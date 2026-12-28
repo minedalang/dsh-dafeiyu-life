@@ -108,3 +108,76 @@ test('request validation failure retains known route and safe failure kind',t=>{
   const d=journal.dailySummary();assert.equal(d.total,108);assert.equal(d.dm,105);assert.equal(d.socialDecision,105);assert.equal(d.comment,1);assert.equal(d.expressionReview,1);assert.equal(d.behaviorDecision,1);assert.equal(d.notAdmitted,1);assert.equal(d.professional,1);assert.equal(d.failed,1);
   setAccount('b'.repeat(16));assert.equal(journal.dailySummary().total,0);
  });
+
+test('finish usage is bounded to final numeric fields, including paid failures, without guessing missing costs',async t=>{
+ const {reportedTokens}=await import('../lib/model-invocation-journal.mjs')
+ const {dir,journal,setAccount,getAccount}=create(t)
+ assert.equal(journal.privateUsageHint(),'')
+ for(const [kind,usage] of [['stop',{inputTokens:11,outputTokens:2,secret:'never-keep'}],
+   ['max-tokens',{totalTokens:20,inputTokens:15,outputTokens:5}],['stop',{totalTokens:'30'}],['stop',undefined]]){
+   const llm={async *stream(){
+     yield {type:'text-delta',text:'回答',usage:{totalTokens:100}}
+     yield {type:'finish',reason:{kind},usage}
+   }}
+   let tokens,error
+   try{await runHostModelText({llm,custom:{provider:'fixture',model:'fixture'},prompt:'private-prompt',onUsage:u=>{tokens=reportedTokens(u)}})}
+   catch(e){error=e}
+   assert.equal(Boolean(error),kind==='max-tokens')
+   assert.ok(journal.record({tokens,admitted:true,error}))
+ }
+ journal.record({tokens:30,admitted:false})
+ journal.record({tokens:0,admitted:true,at:Date.parse('2026-11-09T08:00:00Z')})
+ const [a,b]=journal.usageHistory()
+ assert.deepEqual([a.records,a.reported,a.reportedTokens,b.records,b.reported,b.reportedTokens],[4,2,33,1,1,0])
+ assert.match(journal.privateUsageHint(),/33 Token/)
+ assert.doesNotMatch(readFileSync(join(dir,'model-invocations',getAccount()+'.jsonl'),'utf8'),/never-keep|回答|private-prompt/)
+ assert.equal(reportedTokens({totalTokens:-1}),null)
+ assert.equal(reportedTokens({inputTokens:3}),null)
+ assert.equal(reportedTokens({outputTokens:2,inputTokens:Number.MAX_SAFE_INTEGER}),null)
+ const reopened=createModelInvocationJournal({dataDir:dir,getAccountTag:getAccount,now:()=>Date.parse('2026-11-10T08:00:00Z')})
+ assert.deepEqual(reopened.usageHistory(),[a,b])
+ setAccount('b'.repeat(16))
+ assert.equal(journal.privateUsageHint(),'')
+ journal.record({admitted:true})
+ assert.match(journal.privateUsageHint(),/总量未知/)
+ assert.equal(journal.usageHistory()[0].reportedTokens,null)
+})
+
+test('vision metering never attributes a late result to another account and does not turn rejection into success',async t=>{
+ const {journal,setAccount,getAccount}=create(t)
+ const opts={expectedScope:getAccount(),route:{provider:'local',model:'fixture'},trigger:'study'}
+ await assert.rejects(journal.measureVision(opts,async meter=>{
+   meter.probePhase('stream')
+   meter.onUsage({totalTokens:41})
+   throw Error('timeout')
+ }),/timeout/)
+ assert.equal(journal.usageHistory()[0].reportedTokens,41)
+ await journal.measureVision(opts,async meter=>{
+   meter.probePhase('stream')
+   setAccount('c'.repeat(16))
+   meter.onUsage({totalTokens:111})
+ })
+ assert.deepEqual(journal.recent(),[])
+ setAccount(opts.expectedScope)
+ assert.equal(journal.recent().length,1)
+ assert.equal(journal.recent()[0].result,'failed')
+})
+
+test('management invocation detail displays partial coverage, missing reports and read failures separately',async()=>{
+ const src=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
+ const start=src.indexOf('  const loadModelInvocationDetails=')
+ const code=src.slice(start,src.indexOf('  const loadModelUsage=',start))
+ const target={}
+ let data={entries:[{admitted:true,tokenUsage:'host-reported',totalTokens:42,result:'failed'},
+   {admitted:false,totalTokens:88,tokenUsage:'host-reported'},{totalTokens:'bad-usage'}],
+   usageHistory:[{records:2,reported:1,reportedTokens:42}]}
+ const load=new Function('$','request',code+'\nreturn loadModelInvocationDetails')(()=>target,async()=>data)
+ await load()
+ assert.match(target.textContent,/1 条已报告，共 42 Token/)
+ assert.equal(target.textContent.match(/Token 未报告/g).length,2)
+ assert.doesNotMatch(target.textContent,/88 Token|bad-usage/)
+ data={entries:[]};await load()
+ assert.match(target.textContent,/暂无可核验/)
+ data=null;await load()
+ assert.match(target.textContent,/暂不可读/)
+})

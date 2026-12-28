@@ -11,6 +11,31 @@ audit = runpy.run_path(str(Path(__file__).parents[1]/'tools'/'life-history-audit
 
 
 class LifeHistoryTest(unittest.TestCase):
+    def test_paused_evidence_and_reported_usage_are_aggregate_only(self):
+        with TemporaryDirectory() as root:
+            path=Path(root)/'logs.zip'
+            with ZipFile(path,'w') as z:
+                z.writestr('life-memory/candidates.json',json.dumps({'runs':[],'candidates':[
+                    {'status':'pending','retryPaused':True,'recoveryRearmed':True,'visibility':'public-event','key':key}
+                    for key in ('secret1','secret2','secret3')]}))
+                z.writestr('life-memory/episodic.json',json.dumps({'format':'dafeiyu-episodic-sqlite','version':1,'database':'episodic-v1.sqlite3'}))
+                db=sqlite3.connect(':memory:')
+                db.execute('CREATE TABLE episodic_rows(position,body)')
+                for n,key in enumerate(('secret1','secret1','secret2')):
+                    db.execute('INSERT INTO episodic_rows VALUES(?,?)',(n,json.dumps({'key':key,'text':'private',
+                        'stage':'clear' if n else 'forgotten','visibility':'public-event','kind':'watch'})))
+                z.writestr('life-memory/episodic-v1.sqlite3',db.serialize())
+                db.close()
+                z.writestr('model-invocations/private.jsonl','\n'.join(json.dumps({'admitted':True,'coverage':'host-model-call',
+                    'tokenUsage':'host-reported','totalTokens':n,'result':'completed'}) for n in (10,-1,None,True)))
+            result=audit([path,path])
+            self.assertEqual(result['retainedHostUsage'],{'reported':1,'unreported':3,'reportedTokens':10})
+            sample=result['snapshots'][0]
+            self.assertEqual(sample['pausedAlreadyRearmed'],3)
+            self.assertEqual(sample['pausedSnapshot'],{'readable':True,'publicPointers':3,'clearPublic':1,'otherMatch':1,'unmatched':1})
+            self.assertNotIn('secret',json.dumps(result))
+            self.assertNotIn('"private"',json.dumps(result))
+
     def test_batch_window_and_bad_db(self):
         with TemporaryDirectory() as root:
             path = Path(root)/'logs.zip'

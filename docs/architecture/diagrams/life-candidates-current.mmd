@@ -1313,7 +1313,10 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceOffer["课题按授权提供方法和工具 · 自定文字条件与换法复练"]
+  practiceOffer["当前授权的练习目录 · 主体引用限当轮原题"]
+  regionInput18["定位结果绑定分镜与主体 · 观察、核对或制图"] --> practiceOffer
+%% @code regionInput18 | lib/study-capabilities.mjs | function bindRegion(
+%% @code regionInput18 | lib/life-study.mjs | tools.regionRefs(
 %% @code practiceOffer | lib/life-study.mjs | export function checkStudyText
   skillDirectory34["私下按问题找方法 · 对外仅匹配本渠道有效授权"]
   practiceOffer --> skillDirectory34

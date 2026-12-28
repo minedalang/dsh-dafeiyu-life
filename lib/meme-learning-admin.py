@@ -154,10 +154,45 @@ def corroborated(con,mid,name,src):
     return len(set(bodies.values()))>=2
 
 
+def parked_count(con):
+    return con.execute("SELECT count(*) FROM meme_observations WHERE status='parked-title'").fetchone()[0]
+
+
+def admit_support(con,key,bv,used):
+    # Called under BEGIN IMMEDIATE. Only move tentative one-video title
+    # hints. Never evict a concept, protected name, body or multi-source set.
+    if used<PENDING_CAPACITY and not parked_count(con):return (0,0)
+    rows=con.execute("""SELECT id,name,bvid,evidence_type,status FROM meme_observations
+                        WHERE status IN ('pending','parked-title') ORDER BY id""").fetchall()
+    groups={}
+    for row in rows:groups.setdefault(term_key(row['name']),[]).append(row)
+    group=groups.get(key,[])
+    sleeping=[r for r in group if r['status']=='parked-title']
+    needed=max(0,used+len(sleeping)+1-PENDING_CAPACITY)
+    if needed:
+        if not any(BV.fullmatch(r['bvid']) and r['bvid']!=bv for r in group):return None
+        if used>PENDING_CAPACITY or parked_count(con)-len(sleeping)+needed>PENDING_CAPACITY:return None
+        protected=known_names(con)
+        candidates=[g[0] for k,g in groups.items() if k!=key and k not in protected and len(g)==1
+                    and g[0]['status']=='pending' and g[0]['evidence_type']=='标题' and BV.fullmatch(g[0]['bvid'])]
+        if len(candidates)<needed:return None
+        con.executemany("UPDATE meme_observations SET status='parked-title' WHERE id=?",
+                        [(r['id'],) for r in candidates[:needed]])
+    con.executemany("UPDATE meme_observations SET status='pending' WHERE id=?",[(r['id'],) for r in sleeping])
+    return needed,len(sleeping)
+
+
+def restore_titles(con):
+    used=con.execute("SELECT COUNT(*) FROM meme_observations WHERE status='pending'").fetchone()[0]
+    return con.execute("""UPDATE meme_observations SET status='pending' WHERE id IN
+                        (SELECT id FROM meme_observations WHERE status='parked-title' ORDER BY id LIMIT ?)""",
+                       (max(0,PENDING_CAPACITY-used),)).rowcount
+
+
 def observe(con,payload):
     videos=payload.get('videos') if isinstance(payload,dict) else None
     if not isinstance(videos,list):return {'ok':False,'error':'invalid videos'}
-    added=0;duplicates=0;capacity_blocked=0
+    added=0;duplicates=0;capacity_blocked=0;parked=0;restored=0
     with con:
         con.execute('BEGIN IMMEDIATE')
         merged=merge_duplicates(con)
@@ -216,14 +251,20 @@ def observe(con,payload):
                     duplicates+=1
                     continue
                 seen[bv].add(key)
-                if count+added>=PENDING_CAPACITY:
+                shift=admit_support(con,key,bv,count+added)
+                if shift is None:
                     capacity_blocked+=1
                     continue
+                moved,woke=shift
+                parked+=moved
+                restored+=woke
+                count+=woke-moved
                 now=datetime.datetime.now().astimezone().isoformat(timespec='seconds')
                 before=con.total_changes
                 con.execute('INSERT OR IGNORE INTO meme_observations(name,bvid,evidence,evidence_type,created_at) VALUES(?,?,?,?,?)',
                     (name,bv,evidence,kind,now))
-                added+=con.total_changes-before
+                if con.total_changes==before:raise ValueError('observation not inserted')
+                added+=1
         recovered=0
         for r in markers:
             if not BV.fullmatch(r['bvid']):continue
@@ -232,7 +273,7 @@ def observe(con,payload):
                 recovered+=con.execute("INSERT OR IGNORE INTO meme_observations(name,bvid,evidence,evidence_type,created_at) VALUES(?,?,?,'标题',?)",
                     (name,r['bvid'],r['evidence'],r['created_at'])).rowcount
     return {'ok':True,'added':added,'recovered':recovered,'pending':count+added+recovered,
-            'duplicates':duplicates,'merged':merged,'upgraded':upgraded,'capacityBlocked':capacity_blocked,
+            'parkedNow':parked,'restored':restored,'duplicates':duplicates,'merged':merged,'upgraded':upgraded,'capacityBlocked':capacity_blocked,
             'capacity':pending_capacity(count+added+recovered)}
 
 def operate(home,mode,payload=None):
@@ -268,7 +309,7 @@ def operate(home,mode,payload=None):
                         if versions[key]:
                             row['priorVersion']=versions[key]
                             row['priorMeaning']=prior['meaning']
-            return {'ok':True,'rows':rows,'pending':len(rows),'capacity':pending_capacity(used)}
+            return {'ok':True,'rows':rows,'pending':len(rows),'parked':parked_count(con),'capacity':pending_capacity(used)}
         if mode!='commit':return {'ok':False,'error':'unsupported'}
         if not isinstance(payload,dict):return {'ok':False,'error':'invalid payload'}
         entries=payload.get('entries') or []
@@ -335,6 +376,7 @@ def operate(home,mode,payload=None):
                     byid.pop(r['id'],None)
                 # One proposal per concept per transaction.
                 proposed.pop(key,None)
+            if reviewed:restore_titles(con)
         return {'ok':True,'created':created,'reviewed':reviewed,'revised':revised,'supplemented':supplemented}
     finally:con.close()
 

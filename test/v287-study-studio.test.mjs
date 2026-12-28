@@ -299,7 +299,9 @@ test('production watch adapter binds the receipt to the selected BV and sends on
  const block=src.slice(src.indexOf('  const studyVisualCurrent='),src.indexOf('  const autonomousPlanner=createAutonomousPlanner('))
  const route={provider:'test',model:'demo'},cfg={visionEnabled:true}
  let reads=0,vision=0
- const ctx={cfg,live,studyVisionPrompt,createLifeSkillLearning,stateDir:x.stateDir,refreshCfg(){},
+ const {createModelInvocationJournal}=await import('../lib/model-invocation-journal.mjs')
+ const modelInvocationJournal=createModelInvocationJournal({dataDir:x.stateDir,getAccountTag:()=>account})
+ const ctx={cfg,live,studyVisionPrompt,createLifeSkillLearning,stateDir:x.stateDir,modelInvocationJournal,refreshCfg(){},
    platformPracticeActive:live,platformReady:live,lifeOpportunityAccountReady:live,automaticSession:{current:live},
    accountBinding:{status:()=>({blocked:false})},trustedLifeAccountTag:()=>account,videoVisionState:{epoch:'one'},
    videoVisionCurrent:e=>cfg.visionEnabled&&e==='one',withLifeVideoVisualLease,freshVideoReplayId,
@@ -312,6 +314,7 @@ test('production watch adapter binds the receipt to the selected BV and sends on
    },resolvedVisionMode:()=> 'independent_dsh',ctx:{},hostAttachmentStore:()=>null,hostModel:()=>({}),hostSelection:()=>route,
    resolveVisionModelRoute:()=>route,resolveHostModelRoute:()=>route,hostSourceIdentity:()=> 'one',
    recordModelTask(){},instanceWork:{run:fn=>fn()},pauseableHostModels:{run:fn=>fn()},runHostModelText:async packet=>{
+     packet.probePhase('stream');packet.onUsage({totalTokens:19})
      vision++;assert.equal(packet.images[0].data,x.image().jpeg);assert.equal(packet.images[0].mimeType,'image/jpeg')
      assert.doesNotMatch(packet.prompt,/local-workbench|\.jpg|主人原话/)
      return JSON.stringify({features:'测试图形',verdict:'candidate',doubt:'没有侧面'})
@@ -325,6 +328,8 @@ test('production watch adapter binds the receipt to the selected BV and sends on
  cfg.visionEnabled=false
  assert.equal((await save({observe:{frame:1,label:'奶蛙'}})).research,'unavailable')
  assert.equal(reads,1);assert.equal(vision,1)
+ assert.equal(modelInvocationJournal.usageHistory()[0].reportedTokens,19)
+ assert.equal(modelInvocationJournal.recent()[0].trigger,'study')
  cfg.visionEnabled=true;cfg.visionLocalModel='qwen3.5-4b'
  const {localStudyVision}=await import('../lib/life-study-vision.mjs')
  const answer=JSON.stringify({features:'本地模型测试',verdict:'candidate',doubt:'局部遮挡'})
@@ -1658,4 +1663,60 @@ test('主会话邀请可自愿调整后同次提交实作，格式不符不半�
  assert.ok(r.ok);assert.equal(r.studyChoice,'adjust');assert.equal(x.row().artifact.version,1)
  assert.deepEqual(x.row().step.textCheck.missing,['独白'])
  assert.equal(x.row().progress.attempts,1)
+})
+
+test('定向方法检索可以没有结果，浏览与公开渠道保持独立',async t=>{
+ const x=setup(t);x.start()
+ const method='短句里少用修饰语'
+ assert.ok((await x.save({note:'练一下',method,review:'字少了',next:'再试'})).ok)
+ assert.ok(x.manage({op:'shareMethod',id:x.row().id,channel:'comment',enabled:true}).ok)
+ const ask=(q,opts)=>x.book.skillRecall(scope,q,live,opts)
+ for(const q of ['','冰川地质']){
+   assert.deepEqual(ask(q),[])
+   assert.deepEqual(ask(q,{publicOnly:true,channel:'comment',browse:true}),[])
+   assert.deepEqual(ask(q,{owner:true}),[])
+   assert.deepEqual(ask(q,{owner:true,stickers:true,browse:true}),[])
+ }
+ assert.deepEqual(ask('写短句',{publicOnly:true,channel:'comment'}),[method])
+ assert.deepEqual(ask('写短句',{publicOnly:true,channel:'dm'}),[])
+})
+
+test('主体引用只在本次展开的课题有效，跨能力裁剪、复看、入库和重启',async t=>{
+ const {cropStudyImage}=await import('../lib/study-image-crop.mjs')
+ const box=[40,60,910,880],seen=[]
+ const x=setup(t,{vision:async input=>{
+   seen.push(input.task)
+   if(input.task==='locate')return {subjects:[{cell:2,box,features:'笑脸',doubt:'手势模糊'}]}
+   if(input.task==='expressionDraft'){
+     assert.deepEqual(input.focus,{cell:2,box})
+     return {usable:true,box,cell:2,label:'笑脸'}
+   }
+   assert.equal(input.task,'expressionReview')
+   return {usable:true,review:'表情清楚'}
+ },cropExpression:(image,loc)=>cropStudyImage(image,loc,{python:process.env.PYTHON||'python'})})
+ x.start();x.gallery(account,bv,expressionJpeg)
+ assert.equal((await x.save({collect:1})).research,'received')
+ assert.equal((await x.save({use:{tool:'vision.locate',input:{frame:1}}})).research,'received')
+ const ref=o=>JSON.parse(o.prompt.match(/"subjectRefs":(\[.*?\])/)[1])[0]
+ const id=x.row().id,draft=(o,subjectRef,extra={},project=id)=>o.study({kind:'study',id:project,
+   use:{tool:'expression.draft',input:{subjectRef,lettering:false,...extra}}},live,undefined,live)
+ const o=x.offer(),key=ref(o)
+ assert.equal((await draft(x.offer(),key)).ok,false)
+ assert.equal((await draft(o,key,{frame:1})).ok,false)
+ assert.equal((await draft(o,key,{},id+1)).ok,false)
+ assert.deepEqual(seen,['locate'])
+ assert.equal((await draft(o,key)).research,'received')
+ assert.equal((await draft(o,key)).ok,false)
+ for(const tool of ['expression.review','expression.save']){
+   const result=await x.save({use:{tool,input:{base:x.row().expression.version}}})
+   assert.equal(result.research,'received')
+ }
+ const reopened=createLifeSkillLearning({stateDir:x.stateDir})
+ assert.equal(reopened.publishedStickers(scope,live).length,1)
+ assert.equal(JSON.stringify(x.row()).includes(key),false)
+ const before=x.offer(),old=ref(before)
+ assert.ok(x.grant('visualRecognition',false).ok)
+ assert.doesNotMatch(x.offer().prompt,/subjectRefs/)
+ assert.equal((await draft(before,old)).ok,false)
+ assert.deepEqual(seen,['locate','expressionDraft','expressionReview'])
 })
