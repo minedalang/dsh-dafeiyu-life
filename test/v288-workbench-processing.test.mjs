@@ -236,3 +236,99 @@ test('a newly combined sensitive value is rejected even if each original row was
   assert.equal(w.row(id).artifact.version,1)
   assert.doesNotMatch(JSON.stringify(w.inspect()),/1100000/)
 })
+
+const pin=(w,id,entry=1)=>w.manage({op:'processingSource',id,entry})
+function proposal(w,id){
+  const offer=w.offer(),target=windowRows(offer).find(r=>r.id===id)
+  const p=draft(id,{...input(target.workRef,['unique','sort']),sourceRef:target.readOnly?.sourceRef})
+  return {offer,target,p,run:()=>offer.study(p,live)}
+}
+
+test('pinned ancestor is immutable, separately scoped and metered after reopening',async t=>{
+  const w=setup(t),id=await w.start('底稿','B\nA\nB')
+  assert.equal(pin(w,id).ok,false)
+  w.allow(id)
+  assert.equal(pin(w,id,2).ok,false)
+  assert.equal(w.manage({op:'processingSource',id,entry:1,path:'tmp'}).ok,false)
+  assert.ok(pin(w,id).ok)
+  const {head}=w.row(id).processingSource
+  assert.ok((await w.save({id,work:{name:'修改稿',body:'另一份内容',base:1},review:'重新写',note:'第二版',next:'比较'})).ok)
+  const r=proposal(w,id)
+  assert.equal(r.target.readOnly.rows,3)
+  assert.equal(r.target.readOnly.version,1)
+  assert.ok(!r.offer.prompt.includes(head))
+  assert.equal(r.target.readOnly.body,undefined)
+  assert.equal((await r.run()).research,'received')
+  const row=w.row(id)
+  assert.equal(row.artifact.version,3)
+  assert.equal(row.artifact.body,'A\nB')
+  assert.equal(row.processingRun.base,2)
+  assert.deepEqual(row.processingRun.usage,{inputBytes:5,steps:2,outputBytes:3})
+  assert.deepEqual(row.processingRun.source,{entry:1,version:1})
+  assert.equal(row.processingSource.head,head)
+  assert.equal(JSON.stringify(row).includes(r.p.use.input.sourceRef),false)
+  assert.equal((await proposal(w,id).run()).research,'received')
+  assert.equal(w.row(id).artifact.version,3)
+  assert.equal(w.row(id).processingRun.usage.outputBytes,0)
+  assert.equal(w.open().studyHistory(scope,{id,revision:w.inspect().revision},live).at(-1).artifact.body,'B\nA\nB')
+  for(const usage of [{...row.processingRun.usage,steps:1},{...row.processingRun.usage,outputBytes:9}]){
+    assert.equal(validProcessing({...row,processingRun:{...row.processingRun,usage}},checkStudyText),false)
+  }
+})
+
+test('material cannot be injected, transferred, cleared mid-commit or reactivated by stale offers',async t=>{
+  const w=setup(t),a=await w.start('甲'),b=await w.start('乙','西\n东')
+  for(const id of [a,b]){w.allow(id);assert.ok(pin(w,id).ok)}
+  const x=proposal(w,a)
+  const foreign=windowRows(x.offer).find(r=>r.id===b).readOnly.sourceRef
+  for(const ref of [foreign,1,w.row(a).processingSource.head,proposal(w,a).target.readOnly.sourceRef]){
+    x.p.use.input.sourceRef=ref
+    assert.equal((await x.run()).ok,false)
+  }
+  const held=proposal(w,a),pending=held.run()
+  assert.ok(pin(w,a,null).ok)
+  assert.equal((await pending).reason,'revoked')
+  assert.equal(w.row(a).artifact.version,1)
+  assert.equal(proposal(w,a).target.readOnly,undefined)
+  assert.ok(pin(w,a).ok)
+  const snap=proposal(w,a)
+  assert.ok(w.manage({op:'pause',id:a}).ok)
+  assert.equal((await snap.run()).reason,'revoked')
+  assert.ok(w.manage({op:'resume',id:a}).ok)
+  assert.ok(w.allow(a,false).ok)
+  assert.equal(w.row(a).processingSource,undefined)
+  assert.equal(w.row(b).sourceReadable,true)
+  w.grant('enabled',false)
+  assert.ok(pin(w,b,null).ok)
+})
+
+test('a removed input invalidates an open offer without selecting a fallback or blocking unpin',async t=>{
+  const w=setup(t),id=await w.start('损坏资料')
+  w.allow(id);pin(w,id)
+  const a=proposal(w,id),root=join(w.stateDir,'local-workbench',scope)
+  const file=readdirSync(root,{recursive:true}).find(f=>f.endsWith(w.row(id).processingSource.head+'.json'))
+  rmSync(join(root,file))
+  assert.equal(a.offer.current(),false)
+  assert.equal((await a.run()).ok,false)
+  assert.equal(w.row(id).sourceReadable,false)
+  assert.equal(proposal(w,id).target.readOnly,undefined)
+  assert.ok(pin(w,id,null).ok)
+  assert.equal(w.row(id).artifact.version,1)
+})
+
+test('failure metering includes only started steps and never claims output bytes',async t=>{
+  const w=setup(t),id=await w.start('格式错误','二\n三')
+  w.allow(id)
+  await w.run(id,['reverse',{op:'select',columns:[2]},'sort'])
+  assert.deepEqual(w.row(id).processingRun.usage,{inputBytes:7,steps:2,outputBytes:0})
+  assert.equal(w.row(id).processingRun.outcome,'shape')
+})
+
+test('untrusted dynamic names and rejected async inventories never become available tools',async()=>{
+  const agent={};let calls=0
+  for(const entries of [()=>[{get name(){calls++;return 'skill'}}],()=>[{name:' skill'}],async()=>{throw Error('unavailable')}]){
+    assert.deepEqual(inspectStudyHost({agent:()=>agent,entries}),{status:'unknown'})
+  }
+  await new Promise(setImmediate)
+  assert.equal(calls,0)
+})

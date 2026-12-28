@@ -5423,7 +5423,7 @@ for(const scene of ['quiet','unrelated','counterexample','interrupted','focus'])
  }))
 }
 
-for(const mode of ['save','mismatch','revoked'])test('voluntary private processing through the planner and redacted trace: '+mode,()=>temp(async dir=>{
+for(const mode of ['save','mismatch','revoked','pin'])test('voluntary private processing through the planner and redacted trace: '+mode,()=>temp(async dir=>{
  const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),live=()=>true
  const configure=(key,enabled)=>book.manage(scope,{op:'studyPermission',key,enabled,revision:book.inspect(scope).revision},live)
  assert.ok(configure('enabled',true).ok)
@@ -5431,13 +5431,18 @@ for(const mode of ['save','mismatch','revoked'])test('voluntary private processi
  const original='青雀\t3\n青雀\t4'
  const {id}=await book.offer(scope).study({kind:'study',title:'山间观察簿',goal:'同类汇总',note:'分两次观察',next:'按种类求和',work:{name:'鸟类记录',body:original}},live)
  assert.ok(id)
+ if(mode==='pin'){
+   assert.ok(book.manage(scope,{op:'processingSource',entry:1,id,revision:book.inspect(scope).revision},live).ok)
+   assert.ok((await book.offer(scope).study({kind:'study',id,note:'记录新数目',next:'复核',review:'换稿',
+     work:{name:'鸟类记录',body:'青雀\t8',base:1}},live)).ok)
+ }
  const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
  let ref,calls=0
  const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
    beginDecisionTrace:o=>trace.begin(o),getStudyStart:s=>book.offerStudyStart(s),
    getPlatformPractice:(s,o)=>book.offer(s,{...o,platform:true}),
    invokeMotivation:async p=>{
-     assert.doesNotMatch(p,/青雀|山间观察簿|workRef/)
+     assert.doesNotMatch(p,/青雀|山间观察簿|workRef|sourceRef|inputBytes/)
      return JSON.stringify({current_thought:'想算算看',next:'study'})
    }
  },hostReply:p=>{
@@ -5446,17 +5451,19 @@ for(const mode of ['save','mismatch','revoked'])test('voluntary private processi
    ref=p.match(/"workRef":"([^"]+)"/)[1]
    if(mode==='revoked')assert.ok(configure('processSelf',false).ok)
    const input={workRef:ref,steps:[{op:'sum',columns:[1,2]}],check:{required:[mode==='mismatch'?'青雀\t9':'青雀\t7']}}
+   if(mode==='pin')input.sourceRef=p.match(/"sourceRef":"([^"]+)"/)[1]
    return JSON.stringify({action:'consider_inner_life',practice:{kind:'study',id,use:{tool:'workbench.process',input}},next:'rest'})
  }})
  await r.planner.tick()
  assert.equal(calls,1)
  assert.deepEqual(r.calls,[])
  const row=createLifeSkillLearning({stateDir:dir}).inspect(scope).study.projects[0]
- assert.equal(row.artifact.body,mode==='save'?'青雀\t7':original)
- assert.equal(row.processingRun?.outcome,mode==='save'?'saved':mode==='mismatch'?'mismatch':undefined)
+ assert.equal(row.artifact.body,['save','pin'].includes(mode)?'青雀\t7':original)
+ if(mode==='pin')assert.deepEqual(row.processingRun.source,{entry:1,version:1})
+ assert.equal(row.processingRun?.outcome,['save','pin'].includes(mode)?'saved':mode==='mismatch'?'mismatch':undefined)
  const steps=trace.list().runs[0].steps
  assert.equal(steps.find(x=>x.kind==='study-processing')?.code,row.processingRun?.outcome)
- assert.equal(steps.find(x=>x.kind==='study-lookup')?.code,mode==='save'?'received':mode==='mismatch'?'empty':undefined)
- assert.doesNotMatch(JSON.stringify(steps),/青雀|山间观察簿|workRef/)
+ assert.equal(steps.find(x=>x.kind==='study-lookup')?.code,['save','pin'].includes(mode)?'received':mode==='mismatch'?'empty':undefined)
+ assert.doesNotMatch(JSON.stringify(steps),/青雀|山间观察簿|workRef|sourceRef|inputBytes/)
  assert.ok(!JSON.stringify(steps).includes(ref))
 }))

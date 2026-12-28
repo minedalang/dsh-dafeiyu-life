@@ -5714,8 +5714,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     const start=Date.now(),expectedScope=trustedLifeAccountTag(),mode=getSessionIntegration(),epoch=accountBinding.generation()
     const standalone=localMemoryReady()&&!platformReady()
     const route=consolidation&&!standalone?'reflection':'memory'
-    let attemptedRoute,tokens
-    const onUsage=usage=>{tokens=reportedTokens(usage)}
+    let attemptedRoute,tokens,usageGap='no-callback'
+    const onUsage=usage=>{tokens=reportedTokens(usage);usageGap=Number.isSafeInteger(tokens)?undefined:usage==null?'absent':'invalid'}
     // Standalone memory is intentionally available in memory-foundation mode.
     // It must be pinned to that exact host generation, but must not depend on
     // the platform-only automaticSession scope (which is unavailable offline).
@@ -5724,11 +5724,11 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     const work=()=>{if(!stillCurrent()||standalone&&!standaloneMemoryModelReady())throw sessionIntegrationPaused();return invokeMemoryPromptRaw(promptText,maxChars,{standalone,route,consolidation,privateLife,onUsage,onRoute:value=>{attemptedRoute=value}})}
     try{const output=standalone?await lifeResourceScheduler.runOwnerMemory(work,{waitMs:20_000}):await lifeResourceScheduler.run({lane:'background',resources:{model:1},waitMs:20_000},work)
       if(!stillCurrent())throw sessionIntegrationPaused()
-      modelInvocationJournal.record({tokens,scene:route,trigger:'memory',expectedScope,durationMs:Date.now()-start,admitted:Boolean(attemptedRoute),
+      modelInvocationJournal.record({tokens,usageGap,scene:route,trigger:'memory',expectedScope,durationMs:Date.now()-start,admitted:Boolean(attemptedRoute),
         provider:attemptedRoute?.provider||'',
         model:attemptedRoute?.model||'',reasoningEffort:attemptedRoute?attemptedRoute.reasoningEffort??null:undefined})
       return output
-    }catch(error){modelInvocationJournal.record({tokens,scene:route,trigger:'memory',expectedScope,durationMs:Date.now()-start,admitted:Boolean(attemptedRoute),
+    }catch(error){modelInvocationJournal.record({tokens,usageGap,scene:route,trigger:'memory',expectedScope,durationMs:Date.now()-start,admitted:Boolean(attemptedRoute),
         provider:attemptedRoute?.provider||'',
         model:attemptedRoute?.model||'',reasoningEffort:attemptedRoute?attemptedRoute.reasoningEffort??null:undefined,error});throw error}
   }
@@ -5764,16 +5764,16 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     const trigger=channel==='dm'?'incoming-dm':channel==='comment'?'incoming-comment':'host'
     const lane=channel==='dm'||channel==='comment'||route==='ownerDmAgent'?'social':
       route==='reflection'?'background':route==='videoSummary'?'background':route==='behaviorDecision'?'continuation':'exploration'
-    let attemptedRoute,tokens
-    const onUsage=usage=>{tokens=reportedTokens(usage)}
+    let attemptedRoute,tokens,usageGap='no-callback'
+    const onUsage=usage=>{tokens=reportedTokens(usage);usageGap=Number.isSafeInteger(tokens)?undefined:usage==null?'absent':'invalid'}
     try{const output=await lifeResourceScheduler.run({lane,resources:{model:1},waitMs:lane==='social'?15_000:25_000},
       ()=>{if(!automaticSession.current()||accountBinding.generation()!==epoch||trustedLifeAccountTag()!==expectedScope||options.practiceCurrent&&!options.practiceCurrent())throw sessionIntegrationPaused();return invokeInteractionPromptRaw(promptText,maxChars,{...options,onUsage,onRoute:route=>{attemptedRoute=route}})})
       // Provider work already started: discard a stale response, without treating it as an unstarted/refundable admission.
       if(!automaticSession.current()||accountBinding.generation()!==epoch||trustedLifeAccountTag()!==expectedScope)throw Error('life-model-result-scope-changed')
-      modelInvocationJournal.record({tokens,scene:route==='videoSummary'?'video-summary':route,trigger,expectedScope,durationMs:Date.now()-start,purpose:options.decisionPurpose,admitted:Boolean(attemptedRoute),
+      modelInvocationJournal.record({tokens,usageGap,scene:route==='videoSummary'?'video-summary':route,trigger,expectedScope,durationMs:Date.now()-start,purpose:options.decisionPurpose,admitted:Boolean(attemptedRoute),
         provider:attemptedRoute?.provider||'',model:attemptedRoute?.model||'',reasoningEffort:attemptedRoute?attemptedRoute.reasoningEffort??null:undefined})
       return output
-    }catch(error){modelInvocationJournal.record({tokens,scene:route==='videoSummary'?'video-summary':route,trigger,expectedScope,durationMs:Date.now()-start,purpose:options.decisionPurpose,admitted:Boolean(attemptedRoute),provider:attemptedRoute?.provider||'',model:attemptedRoute?.model||'',reasoningEffort:attemptedRoute?attemptedRoute.reasoningEffort??null:undefined,error});throw error}
+    }catch(error){modelInvocationJournal.record({tokens,usageGap,scene:route==='videoSummary'?'video-summary':route,trigger,expectedScope,durationMs:Date.now()-start,purpose:options.decisionPurpose,admitted:Boolean(attemptedRoute),provider:attemptedRoute?.provider||'',model:attemptedRoute?.model||'',reasoningEffort:attemptedRoute?attemptedRoute.reasoningEffort??null:undefined,error});throw error}
   }
   async function invokeInteractionPromptRaw(promptText, maxChars = 450, { requireMasterEnabled = true, modelRoute = 'interaction', onRoute = ()=>{}, onUsage, onDispatchPaused } = {}) {
     refreshCfg()

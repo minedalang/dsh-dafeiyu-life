@@ -915,6 +915,8 @@ modelBackoffClear -.->|不调用模型/不增加发送权限| modelFailureLedger
 modelJournal["宿主模型调用归因｜账号隔离/耗时/错误分类，Headless 内部调用不包含"]
 modelHealthUi -.->|只读本地调用记录| modelJournal
 %% @code modelJournal | lib/model-invocation-journal.mjs | export function createModelInvocationJournal
+  modelJournal --> usageGap21["仅获准调用 · 最终数值或缺报类别 · 无数据保留未知"]
+%% @code usageGap21 | lib/model-invocation-journal.mjs | row.usageGap=usageGap
 modelRawDebug["开发版模型原文｜真实宿主文本请求/返回 · 临时轮转 · 完整开发导出"]
 modelJournal -.->|独立原文诊断，不回流决策| modelRawDebug
 %% @code modelRawDebug | lib/model-raw-debug.mjs | export function createModelRawDebug
@@ -1839,6 +1841,8 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 
   practiceLocal --> scopedProcessing["原工作台按题核权 · 文字与表格只追加新版"]
 %% @code scopedProcessing | lib/study-transform.mjs | export function processingOffer(
+  scopedProcessing --> readStudySourceVersion["仅主人指定的同题只读版本 · 核对原件和权限"]
+%% @code readStudySourceVersion | lib/life-study.mjs | function sourceWork(row)
   sessionToolView["已绑定在线主会话 · 只看工具入口"] --> ownerToolCounts["本机技能设置 · 数量与可见性不授予调用权"]
 %% @code sessionToolView | index.js | entries:agent=>ctx.tools.getAll(agent)
 %% @code ownerToolCounts | lib/study-host.mjs | export function inspectStudyHost(

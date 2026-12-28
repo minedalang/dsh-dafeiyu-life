@@ -1371,5 +1371,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 
   practiceOffer --> workTicket["前两道已展开且获准的题 · 本轮现稿和方法分别绑定"]
 %% @code workTicket | lib/study-transform.mjs | function describe(row)
+  workTicket --> materialTicket["独立的当轮资料引用 · 仅版本与行数"]
+%% @code materialTicket | lib/study-transform.mjs | const readOnly=source?
   workTicket --> privateProcess["自行选步骤或借用最后通过的步骤 · 另订本题条件"]
 %% @code privateProcess | lib/study-capabilities.mjs | case 'processWork':return processing?.available

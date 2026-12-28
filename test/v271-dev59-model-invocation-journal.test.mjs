@@ -181,3 +181,38 @@ test('management invocation detail displays partial coverage, missing reports an
  data=null;await load()
  assert.match(target.textContent,/暂不可读/)
 })
+
+test('final usage aliases agree, partial or contradictory reports stay unknown and tools remain isolated',async t=>{
+ const {reportedTokens}=await import('../lib/model-invocation-journal.mjs')
+ const {journal}=create(t)
+ for(const [usage,expected] of [[{total_tokens:0},0],[{input_tokens:9,output_tokens:2},11],
+   [{prompt_tokens:6,completion_tokens:3},9],[{totalTokens:5,total_tokens:5},5],
+   [{input_tokens:9,outputTokens:3},null],[{prompt_tokens:9},null],[{total_tokens:'30'},null],
+   [{total_tokens:7,totalTokens:8},null],[{input_tokens:9,output_tokens:2,prompt_tokens:1,completion_tokens:2},null],
+   [{get total_tokens(){throw Error('bad')}},null]])assert.equal(reportedTokens(usage),expected)
+ const llm={async *stream(request){
+   assert.deepEqual(request.tools,[]);assert.equal(request.messages.length,1)
+   yield {type:'text-delta',text:'回答',usage:{total_tokens:900}}
+   yield {type:'finish',reason:{kind:'stop',usage:{prompt_tokens:6,completion_tokens:3}}}
+ }}
+ await runHostModelText({llm,custom:{provider:'offline',model:'fixture'},prompt:'练习',onUsage:u=>journal.record({tokens:reportedTokens(u),admitted:true})})
+ assert.equal(journal.usageHistory()[0].reportedTokens,9)
+ await assert.rejects(runHostModelText({llm:{async *stream(){yield {type:'tool-call-delta'}}},
+   custom:{provider:'offline',model:'fixture'},prompt:'练习'}),/已拒绝执行/)
+})
+
+test('only admitted final usage gaps carry bounded, non-sensitive reasons',async t=>{
+ const {journal}=create(t)
+ for(const kind of ['no-callback','absent','invalid','reported']){
+  await journal.measureVision({route:{},expectedScope:'a'.repeat(16)},async({onUsage,probePhase})=>{
+    probePhase('stream')
+    if(kind!=='no-callback')onUsage(kind==='absent'?undefined:kind==='invalid'?{secret:'private'}:{total_tokens:8})
+  })
+ }
+ journal.record({admitted:false,usageGap:'absent'})
+ journal.record({admitted:true,usageGap:'secret'})
+ const rows=journal.recent()
+ assert.deepEqual(rows.map(r=>r.usageGap),['no-callback','absent','invalid',undefined,undefined,undefined])
+ assert.equal(rows[3].totalTokens,8)
+ assert.doesNotMatch(JSON.stringify(rows),/private|secret/)
+})

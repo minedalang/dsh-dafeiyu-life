@@ -922,6 +922,8 @@ modelBackoffClear -.->|不调用模型/不增加发送权限| modelFailureLedger
 modelJournal["宿主模型调用归因｜账号隔离/耗时/错误分类，Headless 内部调用不包含"]
 modelHealthUi -.->|只读本地调用记录| modelJournal
 %% @code modelJournal | lib/model-invocation-journal.mjs | export function createModelInvocationJournal
+  modelJournal --> usageGap21["仅获准调用 · 最终数值或缺报类别 · 无数据保留未知"]
+%% @code usageGap21 | lib/model-invocation-journal.mjs | row.usageGap=usageGap
 modelRawDebug["开发版模型原文｜真实宿主文本请求/返回 · 临时轮转 · 完整开发导出"]
 modelJournal -.->|独立原文诊断，不回流决策| modelRawDebug
 %% @code modelRawDebug | lib/model-raw-debug.mjs | export function createModelRawDebug
@@ -1846,6 +1848,8 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 
   practiceLocal --> scopedProcessing["原工作台按题核权 · 文字与表格只追加新版"]
 %% @code scopedProcessing | lib/study-transform.mjs | export function processingOffer(
+  scopedProcessing --> readStudySourceVersion["仅主人指定的同题只读版本 · 核对原件和权限"]
+%% @code readStudySourceVersion | lib/life-study.mjs | function sourceWork(row)
   sessionToolView["已绑定在线主会话 · 只看工具入口"] --> ownerToolCounts["本机技能设置 · 数量与可见性不授予调用权"]
 %% @code sessionToolView | index.js | entries:agent=>ctx.tools.getAll(agent)
 %% @code ownerToolCounts | lib/study-host.mjs | export function inspectStudyHost(
@@ -3227,6 +3231,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 
   practiceOffer --> workTicket["前两道已展开且获准的题 · 本轮现稿和方法分别绑定"]
 %% @code workTicket | lib/study-transform.mjs | function describe(row)
+  workTicket --> materialTicket["独立的当轮资料引用 · 仅版本与行数"]
+%% @code materialTicket | lib/study-transform.mjs | const readOnly=source?
   workTicket --> privateProcess["自行选步骤或借用最后通过的步骤 · 另订本题条件"]
 %% @code privateProcess | lib/study-capabilities.mjs | case 'processWork':return processing?.available
 ```
@@ -4787,6 +4793,8 @@ scopedWatch134 --> outbox
 
   practiceLedger --> processReceipt["符合自定条件且有变化才追加 · 未通过保留原件"]
 %% @code processReceipt | lib/study-transform.mjs | function finish(outcome,artifact)
+  processReceipt --> privateStudyUsage["保留来源、尝试步数、读入与新增正文字节"]
+%% @code privateStudyUsage | lib/study-transform.mjs | processingRun.usage=usage
   processReceipt --> processTrace["诊断仅列举结果 · 步骤与条件留在私域"]
 %% @code processTrace | lib/autonomous-planner.mjs | kind:'study-processing',code:receipt.processingOutcome
 ```
@@ -6181,6 +6189,8 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 
   practiceScope --> processScope["自主学习总开关 · 自选题默认值与单题覆盖 · 暂停撤权作废"]
 %% @code processScope | lib/life-study.mjs | if(op==='processingPermission')
-  processScope --> snapshotStudy["固定请求和目标 · 本题现稿变换 · 原提交前重验"]
+  processScope --> snapshotStudy["固定请求和目标 · 本题文字变换 · 原提交前重验"]
 %% @code snapshotStudy | lib/life-skill-learning.mjs | proposal=studyDecisionDraft(structuredClone(proposal))
+  snapshotStudy --> inputRecheck["原工作台再次校验授权与只读输入 · 失效不提交"]
+%% @code inputRecheck | lib/life-study.mjs | return processing.current(live.sourceWork)
 ```

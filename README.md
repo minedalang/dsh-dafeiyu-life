@@ -196,14 +196,16 @@
 
 ### 💜 陪伴与支持
 
-感谢每一位陪伴大肥鱼成长的朋友，也感谢通过爱发电等方式自愿支持项目持续开发与维护的伙伴。无论是否打赏，每一份陪伴、建议和心意都值得珍惜。
+如果你喜欢这个项目，欢迎支持项目的后续开发与维护。
 
-愿意留下名字的项目支持者，见 [同行者致谢](SUPPORTERS.md)。源码与技术贡献另见 [贡献者](CONTRIBUTORS.md)。
+所有支持均为自愿，不影响任何功能与使用权限。点击图片可查看原图，付款前请核对收款人。
 
 <p align="center">
-  <a href="https://ifdian.net/a/minedalang">
-    <img src="assets/sponsor/afdian.jpg" width="300" alt="爱发电官方分享图：不是动物朋友">
-  </a>
+  <a href="assets/sponsor/afdian.webp"><img src="assets/sponsor/afdian.webp" width="220" alt="爱发电分享图"></a>
+  <a href="assets/sponsor/wechat.webp"><img src="assets/sponsor/wechat.webp" width="220" alt="微信支付收款码"></a>
+  <a href="assets/sponsor/alipay.webp"><img src="assets/sponsor/alipay.webp" width="220" alt="支付宝收款码"></a>
 </p>
 
-<p align="center"><a href="https://ifdian.net/a/minedalang">前往爱发电</a> · <a href="assets/sponsor/afdian.jpg">查看原图（扫码）</a></p>
+<p align="center"><a href="https://afdian.com/u/b1012432ea5011f1961252540025c377">前往爱发电</a> · <a href="assets/sponsor/wechat.webp">微信支付</a> · <a href="assets/sponsor/alipay.webp">支付宝</a></p>
+
+愿意留下名字的项目支持者，见 [同行者致谢](SUPPORTERS.md)。源码与技术贡献另见 [贡献者](CONTRIBUTORS.md)。

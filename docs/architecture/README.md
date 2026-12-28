@@ -1,6 +1,8 @@
 # 技术架构索引
 
-**当前开发交付 2.8.8-dev.20** · [开放学习与有限操作](open-skill-learning.md) · [本轮验证](../release/2.8.8-dev20-audit.md)
+**当前开发交付 2.8.8-dev.21** · [只读版本与核验](open-skill-learning.md) · [本轮验证](../release/2.8.8-dev21-audit.md)
+
+**此前开发交付 2.8.8-dev.20** · [开放学习与有限操作](open-skill-learning.md) · [本轮验证](../release/2.8.8-dev20-audit.md)
 
 **此前开发交付 2.8.8-dev.19** · [独处立题、留念恢复与反思预检](2.8.7-workbench.md) · [本轮验证](../release/2.8.8-dev19-audit.md)
 

@@ -148,6 +148,42 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  hover('instant-history-'+failedRef);assert.match(tip.textContent,/本机正文暂不可读/);blur();
  const clearRef='7'.repeat(16);historyFixtures.set(clearRef,{at:at(9),expiresAt:NOW+10000,text:'清理失效检查正文'});ui.setFlow([{steps:[{type:'context-evidence',kind:'instant-thought',code:'accepted',at:at(9),instantRef:clearRef}]}]);await new Promise(setImmediate);assert.match(chart.textContent,/清理失效检查正文/);
  ui.setThoughts(retained,{state:'released',restartClearPending:true});assert.doesNotMatch(chart.textContent,/清理失效检查正文/);hover('instant-history-'+clearRef);assert.match(tip.textContent,/本机正文暂不可读/);blur();ui.setThoughts(retained,instant);
+ // Offscreen reads survive a pan, not a source removal or an unreadable turn.
+ const panRef='8'.repeat(16),sample={steps:[{type:'context-evidence',kind:'instant-thought',code:'accepted',at:at(10),instantRef:panRef}]};
+ const panBody={at:at(10),expiresAt:NOW+10000,text:'往返保留的正文'};
+ deferred.add(panRef);ui.setFlow([sample]);ui.jump(at(360));
+ assert.equal(find('instant-history-'+panRef),undefined);
+ ids['life-panorama-now'].listeners.click();
+ assert.equal(historyCalls.filter(x=>x===panRef).length,1);
+ ui.jump(at(360));historyResolvers.get(panRef)({thought:panBody});await new Promise(setImmediate);
+ assert.doesNotMatch(chart.textContent,/往返保留/);
+ ids['life-panorama-now'].listeners.click();assert.match(chart.textContent,/往返保留/);
+ ui.jump(at(360));ui.setFlow([sample]);ids['life-panorama-now'].listeners.click();
+ assert.equal(historyCalls.filter(x=>x===panRef).length,1);
+ ui.jump(at(360));ui.setFlow([]);ui.setFlow([sample]);ids['life-panorama-now'].listeners.click();
+ assert.equal(historyCalls.filter(x=>x===panRef).length,2);
+ assert.doesNotMatch(chart.textContent,/往返保留/);
+ ui.setThoughts(null);historyResolvers.get(panRef)({thought:panBody});await new Promise(setImmediate);
+ assert.doesNotMatch(chart.textContent,/往返保留/);
+ ui.setFlow([]);ui.setThoughts(retained,instant);
+ // Cross six non-overlapping windows. The newest stays warm, the oldest
+ // must be evicted. Live timers still clear the cache independently.
+ const batches=Array.from({length:6},(_,i)=>Array.from({length:10},(_,j)=>{
+   const key=(1024+i*10+j).toString(16).padStart(16,'0'),when=at(180*(i+1)+j);
+   historyFixtures.set(key,{at:when,expiresAt:NOW+100000,text:'样本'+i+'-'+j});
+   return {type:'context-evidence',kind:'instant-thought',code:'accepted',instantRef:key,at:when};
+ }));
+ ui.setFlow([{steps:batches.flat()}]);
+ const visit=async i=>{ui.jump(at(180*(i+1)));await new Promise(setImmediate)};
+ const beforeWindows=historyCalls.length;
+ for(let i=0;i<6;i++)await visit(i);
+ assert.equal(historyCalls.length-beforeWindows,60);
+ await visit(4);assert.equal(historyCalls.length-beforeWindows,60);
+ await visit(0);assert.ok(historyCalls.length-beforeWindows>60);
+ const beforeChange=historyCalls.length;
+ batches[0][0].at+=1;ui.setFlow([{steps:batches.flat()}]);await new Promise(setImmediate);
+ assert.equal(historyCalls.length,beforeChange+1,'same id with a changed origin needs another read');
+ ui.setFlow([]);ids['life-panorama-now'].listeners.click();
  const closelyRelated='9'.repeat(16);
  const thoughtMarker=(instantRef,at,previousInstantRef)=>({type:'context-evidence',kind:'instant-thought',code:'accepted',instantRef,at,previousInstantRef,semanticInstantRef:previousInstantRef});
  ui.setFlow([{steps:[thoughtMarker(ref,at(8)),thoughtMarker(closelyRelated,at(8)+1200,ref)]}]);

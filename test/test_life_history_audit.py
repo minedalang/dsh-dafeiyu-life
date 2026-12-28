@@ -11,6 +11,20 @@ audit = runpy.run_path(str(Path(__file__).parents[1]/'tools'/'life-history-audit
 
 
 class LifeHistoryTest(unittest.TestCase):
+    def test_gap_categories_require_an_admitted_host_record_and_never_echo_raw_fields(self):
+        with TemporaryDirectory() as root:
+            path=Path(root)/'logs.zip'
+            with ZipFile(path,'w') as z:
+                records=[dict(coverage='host-model-call',admitted=value!='denied',usageGap=value,
+                              tokenUsage='not-reported',at='2026-12-28T11:00:00Z',scene='memory')
+                         for value in ('absent','invalid','no-callback','private-message','denied')]
+                z.writestr('model-invocations/'+'a'*16+'.jsonl','\n'.join(map(json.dumps,records)))
+            result=audit([path])
+            self.assertEqual(result['usageCoverage']['usageGaps'],{'absent':1,'invalid':1,'no-callback':1})
+            self.assertIsNone(result['usageCoverage']['tokens'])
+            self.assertNotIn('private-message',json.dumps(result))
+
+
     def test_paused_evidence_and_reported_usage_are_aggregate_only(self):
         with TemporaryDirectory() as root:
             path=Path(root)/'logs.zip'

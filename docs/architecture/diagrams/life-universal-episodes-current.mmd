@@ -1385,5 +1385,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 
   practiceScope --> processScope["自主学习总开关 · 自选题默认值与单题覆盖 · 暂停撤权作废"]
 %% @code processScope | lib/life-study.mjs | if(op==='processingPermission')
-  processScope --> snapshotStudy["固定请求和目标 · 本题现稿变换 · 原提交前重验"]
+  processScope --> snapshotStudy["固定请求和目标 · 本题文字变换 · 原提交前重验"]
 %% @code snapshotStudy | lib/life-skill-learning.mjs | proposal=studyDecisionDraft(structuredClone(proposal))
+  snapshotStudy --> inputRecheck["原工作台再次校验授权与只读输入 · 失效不提交"]
+%% @code inputRecheck | lib/life-study.mjs | return processing.current(live.sourceWork)

@@ -54,10 +54,14 @@ def usage_coverage(rows):
     admitted=[r for r in valid if r.get('admitted') is True]
     reports=[r for r in admitted if r.get('tokenUsage')=='host-reported' and
              type(r.get('totalTokens')) is int and 0<=r['totalTokens']<2**53]
+    # Only explicit, non-billable diagnostics. Historical records remain unclassified.
+    gaps=Counter(r['usageGap'] for r in admitted if r.get('tokenUsage')=='not-reported'
+                 and r.get('usageGap') in ('no-callback','absent','invalid'))
     denied=sum(r.get('admitted') is False for r in valid)
     return {'records':len(rows),'admitted':len(admitted),'notAdmitted':denied,
             'unknownAdmission':len(rows)-len(admitted)-denied,
             'admittedWithoutUsage':len(admitted)-len(reports),'reports':len(reports),
+            **({'usageGaps':dict(sorted(gaps.items()))} if gaps else {}),
             'tokens':sum(r['totalTokens'] for r in reports) if reports else None,
             'failedWithUsage':sum(r.get('result')=='failed' for r in reports)}
 
