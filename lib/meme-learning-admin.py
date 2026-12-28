@@ -53,13 +53,22 @@ def known_names(con):
         for k in names_of(row):index.setdefault(k,[]).append(row)
     return index
 
+# Existing pending-pool admission limit. It is separate from the configured
+# capacity for confirmed entries; keep admission and the readout identical.
+PENDING_CAPACITY=300
+
+
+def pending_capacity(used):
+    return {'used':used,'limit':PENDING_CAPACITY,'remaining':max(0,PENDING_CAPACITY-used)}
+
+
 def pending_rows(con):
     # Project old databases without changing a single row on a status read.
     rows=[]
     for r in con.execute("SELECT * FROM meme_observations WHERE status='pending' ORDER BY id"):
         if r['evidence_type']=='标题' and generic_marker(r['name']):continue
         rows.append(dict(r))
-        if len(rows)==300:break
+        if len(rows)==PENDING_CAPACITY:break
     return rows
 
 def archive_markers(con):
@@ -73,7 +82,7 @@ def archive_markers(con):
 def observe(con,payload):
     videos=payload.get('videos') if isinstance(payload,dict) else None
     if not isinstance(videos,list):return {'ok':False,'error':'invalid videos'}
-    added=0
+    added=0;duplicates=0;capacity_blocked=0
     with con:
         con.execute('BEGIN IMMEDIATE')
         markers=archive_markers(con)
@@ -98,9 +107,14 @@ def observe(con,payload):
             for name in names:
                 if bv not in seen:
                     seen[bv]={term_key(r['name']) for r in con.execute('SELECT name FROM meme_observations WHERE bvid=?',(bv,))}
-                if term_key(name) in seen[bv]:continue
-                seen[bv].add(term_key(name))
-                if count+added>=300:break
+                key=term_key(name)
+                if key in seen[bv]:
+                    duplicates+=1
+                    continue
+                seen[bv].add(key)
+                if count+added>=PENDING_CAPACITY:
+                    capacity_blocked+=1
+                    continue
                 now=datetime.datetime.now().astimezone().isoformat(timespec='seconds')
                 before=con.total_changes
                 con.execute('INSERT OR IGNORE INTO meme_observations(name,bvid,evidence,evidence_type,created_at) VALUES(?,?,?,?,?)',
@@ -110,21 +124,27 @@ def observe(con,payload):
         for r in markers:
             if not BV.fullmatch(r['bvid']):continue
             for name in title_candidates(r['evidence']):
-                if count+added+recovered>=300:break
+                if count+added+recovered>=PENDING_CAPACITY:break
                 recovered+=con.execute("INSERT OR IGNORE INTO meme_observations(name,bvid,evidence,evidence_type,created_at) VALUES(?,?,?,'标题',?)",
                     (name,r['bvid'],r['evidence'],r['created_at'])).rowcount
-    return {'ok':True,'added':added,'recovered':recovered,'pending':count+added+recovered}
+    return {'ok':True,'added':added,'recovered':recovered,'pending':count+added+recovered,
+            'duplicates':duplicates,'capacityBlocked':capacity_blocked,
+            'capacity':pending_capacity(count+added+recovered)}
 
 def operate(home,mode,payload=None):
     home=Path(home).resolve();file=home/'meme-memory.sqlite3'
     if file.is_symlink():return {'ok':False,'error':'unsafe database path'}
-    if not file.exists() and mode!='observe':return {'ok':True,'rows':[],'pending':0}
+    if not file.exists() and mode!='observe':return {'ok':True,'rows':[],'pending':0,**({'capacity':pending_capacity(0)} if mode=='list' else {})}
     if mode=='observe' and not file.exists():home.mkdir(parents=True,exist_ok=True)
     con=sqlite3.connect(file,timeout=8);con.row_factory=sqlite3.Row
     try:
         init_db(con)
         if mode=='observe':return observe(con,payload)
         if mode=='list':
+            # Count actual occupied slots and project candidates in one read
+            # snapshot. Old markers can occupy capacity without being usable.
+            con.execute('BEGIN')
+            used=con.execute("SELECT COUNT(*) FROM meme_observations WHERE status='pending'").fetchone()[0]
             rows=pending_rows(con)
             # A unique approved name can be supplemented but is not a new
             # concept. Never project old text, aliases or rejected entries.
@@ -134,7 +154,7 @@ def operate(home,mode,payload=None):
                     matches=index.get(term_key(row['name']),[])
                     if len(matches)==1 and matches[0]['review_status']=='approved' and matches[0]['kind'] in ('梗','角色','人物','系列','其他'):
                         row['existingKind']=matches[0]['kind']
-            return {'ok':True,'rows':rows,'pending':len(rows)}
+            return {'ok':True,'rows':rows,'pending':len(rows),'capacity':pending_capacity(used)}
         if mode!='commit':return {'ok':False,'error':'unsupported'}
         if not isinstance(payload,dict):return {'ok':False,'error':'invalid payload'}
         entries=payload.get('entries') or []

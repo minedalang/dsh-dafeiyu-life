@@ -1,5 +1,7 @@
 # 当前测试入口（2.8.7）
 
+**2.8.8-dev.15**　[定向验证与真实运行证据](release/2.8.8-dev15-audit.md#定向验证)。管理主题使用 `python tools/check-management-appearance.py --browser <Chromium路径> --screens <仓库外目录>`，实际滚动、五套主题和窄屏全部页签；认知容量用 `node --test test/v2485-meme-learning.test.mjs` 与 `python -m unittest discover -s test -p 'test_v2499_meme_evidence.py'`，运行审计用 `python -m unittest discover -s test -p 'test_life_history_audit.py'`。不使用全量测试替代本轮证据。
+
 **2.8.8-dev.13**　[定向验证和首次失败](release/2.8.8-dev13-audit.md#定向验证)。用 `node --test test/v287-study-studio.test.mjs test/v288-instance-lease-recovery.test.mjs` 核对参考图原题与实例交接。用 `python tools/check-management-appearance.py --browser <Chromium路径>` 复验分组线、缩进、材料记录与资料切换。
 
 **2.8.8-dev.12**　[锁交接专项与失败记录](release/2.8.8-dev12-audit.md#定向验证)。真实双进程竞争、隔离内核回执、旧格式、遗留回收保护和受限状态接口；日常全量仍由 CI/维护者承担。

@@ -43,6 +43,44 @@ class V2499MemeEvidence(unittest.TestCase):
             self.assertEqual(call(home,'observe',data)['recovered'],0)
             with sqlite3.connect(db) as c:
                 self.assertEqual(c.execute("SELECT count(*) FROM meme_observations WHERE status='ignored-title'").fetchone()[0],300)
+    def test_capacity_counts_raw_pending_and_reports_blocked_without_dropping_history(self):
+        with tempfile.TemporaryDirectory() as home:
+            self.assertEqual(call(home,'list')['capacity'],{'used':0,'limit':300,'remaining':300})
+            initial=[{'bvid':f'BV{i:010d}','title':'【测试概念】作品'} for i in range(3)]
+            self.assertEqual(call(home,'observe',{'videos':initial})['added'],3)
+            db=pathlib.Path(home)/'meme-memory.sqlite3'
+            with sqlite3.connect(db) as c:
+                c.executemany("INSERT INTO meme_observations(name,bvid,evidence,evidence_type,created_at) VALUES(?,?,?,'标题','2026-01-01')",
+                    [(f'待核名称{i}',f'BV{i+3:010d}','旧标题') for i in range(296)])
+            videos=[initial[0],{'bvid':'BV9999999990','title':'【新名称甲】【新名称乙】'}]
+            r=call(home,'observe',{'videos':videos})
+            self.assertEqual((r['added'],r['duplicates'],r['capacityBlocked']),(1,1,1))
+            self.assertEqual(r['capacity'],{'used':300,'limit':300,'remaining':0})
+            again=call(home,'observe',{'videos':videos+videos})
+            self.assertEqual((again['added'],again['capacityBlocked']),(0,1))
+            self.assertEqual(call(home,'list')['capacity']['used'],300)
+            rows=[r for r in call(home,'list')['rows'] if r['name']=='测试概念']
+            result=call(home,'commit',{'entries':[{'name':'测试概念','kind':'系列','meaning':'三个不同标题都使用这个名称，仍然需要核对。',
+                'observation_ids':[r['id'] for r in rows]}],'observations':rows})
+            self.assertEqual((result['created'],result['reviewed']),(1,3))
+            self.assertEqual(call(home,'list')['capacity']['remaining'],3)
+            self.assertEqual(call(home,'observe',{'videos':videos})['added'],1)
+            with sqlite3.connect(db) as c:
+                self.assertEqual(c.execute("SELECT COUNT(*) FROM meme_observations WHERE status='reflected'").fetchone()[0],3)
+                self.assertEqual(c.execute("SELECT COUNT(*) FROM meme_sources").fetchone()[0],3)
+    def test_capacity_is_actual_even_if_legacy_markers_are_projected_out(self):
+        with tempfile.TemporaryDirectory() as home:
+            call(home,'observe',{'videos':[]})
+            db=pathlib.Path(home)/'meme-memory.sqlite3'
+            with sqlite3.connect(db) as c:
+                c.execute("INSERT INTO meme_observations(name,bvid,evidence,evidence_type,created_at) VALUES('Day 1','BV1234567890','旧标题','标题','2026-01-01')")
+            before=call(home,'list')
+            self.assertEqual(before['pending'],0)
+            self.assertEqual(before['capacity'],{'used':1,'limit':300,'remaining':299})
+            self.assertEqual(call(home,'list'),before)
+            with sqlite3.connect(db) as c:
+                self.assertEqual(c.execute("SELECT status FROM meme_observations").fetchone()[0],'pending')
+
     def test_straight_quotes_without_marker(self):
         with tempfile.TemporaryDirectory() as home:
             call(home,'observe',{'videos':[{'bvid':'BV1N6xL6HEsz','title':'【Day9】一碰到旧东西就刷"爷青回"'}]})

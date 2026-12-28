@@ -6,6 +6,7 @@ from itertools import groupby
 import json
 import sqlite3
 import re
+import unicodedata
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -13,6 +14,14 @@ ZONE = timezone(timedelta(hours=8))
 ACTIONS = ('consider_inner_life browse_home search_public_topic inspect_exploration socialize_public '
            'talk_to_owner unavailable verified_write resume_episode skip inspect_creator_space').split()
 
+STUDY_CODES = ('study-window/invitation-expanded','study-window/offered','study-window/unavailable','study-window/recognition-only',
+                                      'study-decision/accept','study-decision/adjust','study-decision/defer','study-decision/decline',
+                                      'study-decision/interrupted','study-decision/not-saved',
+                                      'study-decision/decision-id','study-decision/decision-fields','study-decision/decision-format','study-decision/decision-attempt','study-decision/decision-material','study-decision/decision-state',
+                                      'local-practice/invalid','local-practice/conflict','local-practice/capacity','study-entry/prepare','study-entry/research',
+                                      'study-memory/created','study-memory/duplicate','study-memory/unavailable','study-memory/not-saved','study-memory/not-attempted',
+                                      'study-entry/learn','study-entry/suggest','study-entry/recall','study-entry/shelve','study-entry/resume',
+                                      'local-practice/no-draft','local-practice/saved','local-practice/not-saved','local-practice/interrupted')
 
 def counts(rows, field, known):
     values = Counter(row.get(field) if isinstance(row.get(field), str) and row[field] in known
@@ -58,7 +67,7 @@ def focus_steps(traces):
                                         for r in accepted)}
 
 
-def culture_counts(z, since):
+def culture_counts(z, since, version_since=None):
     # Query a bounded in-memory copy. No DB paths, expressions, BVs or titles
     # from the snapshot are interpolated into SQL or returned to the report.
     name = 'meme-memory.sqlite3'
@@ -75,18 +84,51 @@ def culture_counts(z, since):
         db.set_progress_handler(lambda: next(budget, None) is None, 1000)
         out = {'readable': True, 'pending': db.execute(
             "SELECT count(*) FROM meme_observations WHERE status='pending'").fetchone()[0]}
-        if since:
-            for field, table, stamp in [('observationsSinceStart','meme_observations','created_at'),
-                                         ('entriesSinceStart','memes','created_at'),
-                                         ('sourceDatesSinceStart','meme_sources','noted_at')]:
+        # Raw pending cohort only: numbers, never names, BVs or evidence.
+        grouped=defaultdict(set)
+        for name,bv in db.execute("SELECT name,bvid FROM meme_observations WHERE status='pending'"):
+            grouped[unicodedata.normalize('NFKC',str(name)).strip().casefold()].add(bv)
+        out['rawPendingGroups']=len(grouped)
+        out['rawSingleVideoGroups']=sum(len(v)==1 for v in grouped.values())
+        out['rawDuplicateNameVideoRows']=out['pending']-sum(len(v) for v in grouped.values())
+        for start,suffix in ((since,'SinceStart'),(version_since,'SinceVersionStart')):
+            if not start:continue
+            for field, table, stamp in [('observations','meme_observations','created_at'),
+                                         ('entries','memes','created_at'),
+                                         ('sourceDates','meme_sources','noted_at')]:
                 # noted_at is the source's original date, not necessarily its commit date.
-                out[field] = db.execute(f'SELECT count(*) FROM {table} WHERE julianday({stamp}) >= julianday(?)',
-                                        (since.isoformat(),)).fetchone()[0]
+                out[field+suffix] = db.execute(f'SELECT count(*) FROM {table} WHERE julianday({stamp}) >= julianday(?)',
+                                        (start.isoformat(),)).fetchone()[0]
         return out
     except (sqlite3.Error, ValueError):
         return {'readable': False}
     finally:
         db.close()
+
+
+def reflection_since(runs, since):
+    recent=[r for r in runs if type(r.get('at')) in (int,float)
+            and r['at']>=since.timestamp()*1000 and not r.get('associationOnly')]
+    result={'runs':len(recent),'noProposal':sum(r.get('diagnosis')=='model-no-insight' for r in recent),
+            'technicalFailures':sum(r.get('diagnosis')=='technical-failure' for r in recent)}
+    for field in ('modelInput','memoryProposed','qualityAccepted','created','detailRecallOffered',
+                  'detailRecallCalls','detailRecallDelivered','comparisonGroups'):
+        if recent and all(type(r.get(field)) is int for r in recent):
+            result[field]=sum(r[field] for r in recent)
+    return result
+
+
+def retained_study_since(traces, since):
+    # Do not reconstruct older steps from summary totals. Only exact retained
+    # step dates, within the observed same-version sequence, are attributable.
+    result=Counter()
+    for trace in traces:
+        for step in trace.get('steps',[]) or []:
+            if not isinstance(step,dict) or type(step.get('at')) not in (int,float):continue
+            if step['at']<since.timestamp()*1000:continue
+            name=str(step.get('kind'))+'/'+str(step.get('code'))
+            if name in STUDY_CODES:result[name]+=1
+    return dict(sorted(result.items()))
 
 
 def audit(paths):
@@ -96,7 +138,7 @@ def audit(paths):
     integrity, coverage = set(), []
     for path in sorted(paths, key=lambda p: p.name):
         sample = {'skillLearningHeads': 0, 'skillLearningIndexes': 0}
-        starts, snapshot_runs = [], []
+        starts, snapshot_runs, snapshot_traces = [], [], []
         with ZipFile(path) as z:
             for name in z.namelist():
                 category = name.partition('/')[0]
@@ -140,6 +182,7 @@ def audit(paths):
                     elif category == 'life-decision-traces':
                         r = json.loads(z.read(name))
                         traces[name, r['id']] = r
+                        snapshot_traces.append(r)
                     elif category == 'life-episode-sessions':
                         seen = Counter()
                         for r in json.loads(z.read(name))['events']:
@@ -206,14 +249,7 @@ def audit(paths):
                                  'pendingReview','textReferences','storedOwnerImages',
                                  'missingOwnerImages','accepted','deferred','declined','awaitingDecision','adjusted',
                                  'practiced','selfProjects','attempts','revisions','missingProgress','checkedText','failedTextCheck','withWork','withDrawing','withPictureObservation','withFrames','withRecognition','withSightings','linkedSessionFrames','linkedLifeFrames','pendingImageRequests','transferred','withMethod','withReview') if type(work.get(k)) is int}
-                        recorded={'studyEvidence':('privateEvidenceOccurrences',('study-window/invitation-expanded','study-window/offered','study-window/unavailable','study-window/recognition-only',
-                                      'study-decision/accept','study-decision/adjust','study-decision/defer','study-decision/decline',
-                                      'study-decision/interrupted','study-decision/not-saved',
-                                      'study-decision/decision-id','study-decision/decision-fields','study-decision/decision-format','study-decision/decision-attempt','study-decision/decision-material','study-decision/decision-state',
-                                      'local-practice/invalid','local-practice/conflict','local-practice/capacity','study-entry/prepare','study-entry/research',
-                                      'study-memory/created','study-memory/duplicate','study-memory/unavailable','study-memory/not-saved','study-memory/not-attempted',
-                                      'study-entry/learn','study-entry/suggest','study-entry/recall','study-entry/shelve','study-entry/resume',
-                                      'local-practice/no-draft','local-practice/saved','local-practice/not-saved','local-practice/interrupted')),
+                        recorded={'studyEvidence':('privateEvidenceOccurrences',STUDY_CODES),
                                   'drawingClaimCoverage':('drawingClaimCoverage',('prepared/reserved','prepared/queued','prepared/confirmed','prepared/unknown','prepared/blocked','prepared/partial','prepared/skipped','prepared/unknown-status','no-drawing','unclassified'))}
                         for key,(field,allowed) in recorded.items():
                             source=d.get(field)
@@ -225,20 +261,23 @@ def audit(paths):
                         sample['stickerAttempts'] = counts([r for r in d.get('ownerChatAttempts', []) if r.get('stickerPrepared') is True], 'status', ['queued','confirmed','unknown'])
                         sample['ownerAttempts'] = counts(d.get('ownerChatAttempts', []), 'status', ['queued','confirmed','unknown'])
             since, version = max(starts, default=(None,None))
+            version_since=None
             if since and sample.get('runtimeVersion') == version:
                 sample['lastObservedStart'] = since.isoformat()
-                recent = [r for r in snapshot_runs if type(r.get('at')) in (int,float)
-                          and r['at'] >= since.timestamp()*1000 and not r.get('associationOnly')]
-                sample['reflectionSinceStart'] = {
-                    'runs': len(recent), 'noProposal': sum(r.get('diagnosis')=='model-no-insight' for r in recent),
-                    'technicalFailures': sum(r.get('diagnosis')=='technical-failure' for r in recent)}
-                for field in ('modelInput','memoryProposed','qualityAccepted','created','detailRecallOffered',
-                              'detailRecallCalls','detailRecallDelivered','comparisonGroups'):
-                    if recent and all(type(r.get(field)) is int for r in recent):
-                        sample['reflectionSinceStart'][field] = sum(r[field] for r in recent)
+                sample['reflectionSinceStart'] = reflection_since(snapshot_runs,since)
+                # Across observed restarts of the same version, but never
+                # bridge a recorded intervening different version.
+                version_since=since
+                for stamp, candidate in reversed(sorted(set(starts))):
+                    if candidate!=version:break
+                    version_since=stamp
+                sample['firstObservedStartOfCurrentVersionSequence']=version_since.isoformat()
+                sample['reflectionSinceVersionStart']=reflection_since(snapshot_runs,version_since)
+                if snapshot_traces:
+                    sample['retainedStudyEvidenceSinceVersionStart']=retained_study_since(snapshot_traces,version_since)
             else:
                 since = None
-            culture = culture_counts(z, since)
+            culture = culture_counts(z, since, version_since)
             if culture is not None:
                 sample['culture'] = culture
             coverage.append(sample)

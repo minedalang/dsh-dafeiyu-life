@@ -1,4 +1,6 @@
 import json
+import sqlite3
+from datetime import datetime
 from pathlib import Path
 import runpy
 from tempfile import TemporaryDirectory
@@ -25,6 +27,42 @@ class LifeHistoryTest(unittest.TestCase):
             self.assertEqual(sample['reflectionSinceStart'],{'runs':1,'noProposal':1,'technicalFailures':0,'modelInput':8})
             self.assertEqual(sample['studyEvidence'],{'study-decision/decision-format':1,'local-practice/invalid':2})
             self.assertNotIn('private',json.dumps(sample))
+
+    def test_current_version_window_includes_restarts_but_not_previous_version(self):
+        with TemporaryDirectory() as root:
+            path=Path(root)/'logs.zip'
+            ts=lambda h:int(datetime.fromisoformat(f'2026-12-28T{h}:00:00+08:00').timestamp()*1000)
+            with ZipFile(path,'w') as z:
+                z.writestr('duty.log','\n'.join(f'2026-12-28T{h}:00:00+08:00  大肥鱼 {v} 统一互动后台已启动'
+                    for h,v in [('07','2.8.8-dev.14'),('08','2.8.8-dev.10'),('10','2.8.8-dev.14'),('12','2.8.8-dev.14')]))
+                z.writestr('_diagnostics/live-status-snapshot.json',json.dumps({'pluginVersion':'2.8.8-dev.14','isLive':False}))
+                z.writestr('life-memory/candidates.json',json.dumps({'runs':[
+                    {'at':ts('09'),'diagnosis':'technical-failure'},
+                    {'at':ts('11'),'diagnosis':'model-no-insight','modelInput':8},
+                    {'at':ts('13'),'diagnosis':'model-no-insight','modelInput':11}], 'candidates':[]}))
+                z.writestr('life-decision-traces/hidden.json',json.dumps({'id':'private','at':ts('09'),'steps':[
+                    {'at':ts('09'),'kind':'study-decision','code':'not-saved'},
+                    {'at':ts('11'),'kind':'study-decision','code':'accept'},
+                    {'at':ts('13'),'kind':'local-practice','code':'saved'},
+                    {'at':ts('13'),'kind':'local-practice','code':'hidden-private'}]}))
+                db=sqlite3.connect(':memory:')
+                db.execute('CREATE TABLE meme_observations (name,bvid,status,created_at)')
+                db.execute('CREATE TABLE memes (created_at)')
+                db.execute('CREATE TABLE meme_sources (noted_at)')
+                db.executemany('INSERT INTO meme_observations VALUES(?,?,?,?)',[
+                    ('Ｐrivate','privateBV','pending','2026-12-28T11:00:00+08:00'),
+                    ('private','privateBV','pending','2026-12-28T13:00:00+08:00')])
+                db.commit()
+                z.writestr('meme-memory.sqlite3',db.serialize());db.close()
+            result=audit([path])['snapshots'][0]
+            self.assertEqual(result['firstObservedStartOfCurrentVersionSequence'],'2026-12-28T10:00:00+08:00')
+            self.assertEqual(result['reflectionSinceStart']['runs'],1)
+            self.assertEqual(result['reflectionSinceVersionStart'],{'runs':2,'noProposal':2,'technicalFailures':0,'modelInput':19})
+            self.assertEqual(result['retainedStudyEvidenceSinceVersionStart'],{'study-decision/accept':1,'local-practice/saved':1})
+            self.assertEqual(result['culture']['rawDuplicateNameVideoRows'],1)
+            self.assertEqual(result['culture']['rawSingleVideoGroups'],1)
+            self.assertEqual(result['culture']['observationsSinceVersionStart'],2)
+            self.assertNotRegex(json.dumps(result),'private|hidden')
 
     def test_overlap_rotation_and_partial_evidence(self):
         with TemporaryDirectory() as root:

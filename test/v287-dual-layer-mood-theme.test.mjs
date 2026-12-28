@@ -111,11 +111,15 @@ test('主题与导航独立保存，系统模式复原，存储失败不影响�
  const bar={addEventListener:(_,f)=>{handle=f},querySelectorAll:()=>[],querySelector:()=>status}
  const choose=(look,value)=>handle({target:{closest:()=>({dataset:{look},value})}})
  install(root,bar,sheets,()=>storage,false)
- assert.deepEqual(root.dataset,{theme:'journal',placement:'top'})
+ assert.deepEqual(root.dataset,{theme:'system',placement:'top',navigation:'groups'})
+ // Removed night/amber choices must not revive old palettes.
  choose('theme','night')
- assert.equal(media.mediaText,'all')
+ assert.equal(root.dataset.theme,'system')
+ assert.equal(media.mediaText,'(prefers-color-scheme: dark)')
+ choose('theme','journal')
+ assert.equal(media.mediaText,'not all')
  choose('placement','left')
- assert.deepEqual(JSON.parse(saved),{theme:'night',placement:'left'})
+ assert.deepEqual(JSON.parse(saved),{theme:'journal',placement:'left',navigation:'groups'})
  choose('theme','system')
  assert.equal(media.mediaText,'(prefers-color-scheme: dark)')
  choose('theme','__proto__')

@@ -135,13 +135,16 @@ test('network culture keeps sources and refresh receipts without a separate swit
  const from=js.indexOf('  const loadMemeLearning='),to=js.indexOf('  const loadHome=',from)
  assert.ok(from>=0&&to>from)
  const elements=new Map()
- let fail=false
+ let fail=false,capacity=false,invalidations=0
  const $=id=>{if(!elements.has(id))elements.set(id,{textContent:'',addEventListener(_,cb){this.click=cb}});return elements.get(id)}
- const request=async path=>{assert.equal(path,'/meme-learning');if(fail)throw Error('offline');return {enabled:true,pending:3,lastRunAt:0}}
- const {loadMemeLearning}=runInNewContext(js.slice(from,to)+'\n({loadMemeLearning})',{$,request,run:fn=>fn(),memeList:async()=>loadMemeLearning()})
+ const request=async path=>{assert.equal(path,'/meme-learning');if(fail)throw Error('offline');return {enabled:true,pending:3,lastRunAt:0,...(capacity?{capacity:{used:300,limit:300,remaining:0},lastReview:{offered:3,proposed:1,validated:1,reviewed:2,created:0}}:{})}}
+ const {loadMemeLearning}=runInNewContext(js.slice(from,to)+'\n({loadMemeLearning})',{$,request,run:fn=>fn(),memeList:async()=>loadMemeLearning(),navigationScope:{invalidate(){invalidations++}}})
  await loadMemeLearning();assert.match($('meme-reflection-status').textContent,/3 条/)
  fail=true;await assert.rejects($('meme-learning-refresh').click(),/offline/);assert.match($('meme-reflection-status').textContent,/暂不可读取/);assert.doesNotMatch($('meme-reflection-status').textContent,/3 条/)
- fail=false;await $('meme-learning-refresh').click();assert.match($('meme-reflection-status').textContent,/3 条/)
+ fail=false;capacity=true;await $('meme-learning-refresh').click();assert.match($('meme-reflection-status').textContent,/3 条/)
+ assert.match($('meme-reflection-status').textContent,/300\/300，剩余 0/)
+ assert.match($('meme-reflection-status').textContent,/结算 2 条、新建 0 项/)
+ assert.equal(invalidations,2)
 })
 
 test('整理先保证跨视频证据，热门词不挤掉后续候选；进度与实际提示一致',async()=>{
@@ -186,4 +189,16 @@ test('跨视频提交按完整请求解析，超限拒绝，旧观察回执不�
  const send=n=>call('commit',{entries,observations,padding:'x'.repeat(n)})
  assert.equal(send(66000).ok,false);assert.equal(call('list',{}).pending,3)
  assert.equal(send(16500).reviewed,3);assert.equal(send(16500).reviewed,0)
+})
+
+test('capacity status reports stored occupancy separately from eligible evidence, without inventing old capacity',async()=>{
+ const rows=[row(1,'BV1ab2345678'),row(2,'BV1cd2345678'),row(3,'BV1ef2345678','独立线索')]
+ const config=()=>({masterEnabled:true,memeMemoryEnabled:true})
+ let capacity={used:300,limit:300,remaining:0}
+ const engine=createMemeLearning({getConfig:config,read:async()=>({ok:true,rows,...(capacity?{capacity}:{})}),
+   invokeModel:async()=>assert.fail('read only'),commit:async()=>assert.fail('read only')})
+ let status=await engine.status()
+ assert.equal(status.pending,3);assert.equal(status.groupCount,2);assert.equal(status.eligibleCount,1)
+ assert.equal(status.eligibleObservationCount,2);assert.deepEqual(status.capacity,capacity)
+ capacity=null;status=await engine.status();assert.equal(status.capacity,undefined)
 })

@@ -15,6 +15,7 @@ FIXTURE = """
 window.EventSource=undefined;
 window.changes=[];
 window.mode='normal';
+window.cultureMode='full';
 const active={platform:true,autonomous:true,persona:true,automaticMemory:true,bridge:true};
 const caps={ok:true,available:true,restartRequired:false,active,requested:active};
 const now=Date.now();
@@ -49,6 +50,14 @@ window.fetch=async(url,opts={})=>{
  if(path==='/config')return json({ok:true,config:{masterEnabled:true,mainSessionId:'example',autonomousPlannerEnabled:true}});
  if(path==='/runtime-controls')return json(control);
  if(path==='/live-activity')return json({ok:true,active:[{title:'正在看海',detail:'观察水面',since:now}],recent:[]});
+ if(path==='/meme-memory')return json({ok:true,entries:[],matched:0,total:0,counts:{}});
+ if(path==='/meme-learning'){
+   if(window.cultureMode==='error')return error();
+   const status={ok:true,pending:274,groupCount:248,eligibleCount:4,eligibleObservationCount:22,pendingTitleHints:[],
+     lastReview:{offered:22,proposed:2,validated:1,reviewed:3,created:0}};
+   if(window.cultureMode!=='legacy')status.capacity={used:300,limit:300,remaining:0};
+   return json(status);
+ }
  if(path==='/emotion-state')return json({ok:true,state:{enabled:true,layers:{status:'current',longTermMood:22,feelings:[{mood:'curious',intensity:65}]}}});
  return error();
 };
@@ -57,7 +66,7 @@ window.fetch=async(url,opts={})=>{
 async def main(args):
     errors = []
     async with async_playwright() as pw:
-        browser = await pw.chromium.launch(executable_path=args.browser)
+        browser = await pw.chromium.launch(executable_path=args.browser,ignore_default_args=['--hide-scrollbars'])
         page = await browser.new_page(viewport={'width':1440,'height':940},reduced_motion='reduce',service_workers='block')
         page.set_default_timeout(3500)
         page.on('pageerror',lambda error: errors.append(str(error)))
@@ -103,10 +112,66 @@ async def main(args):
             assert await labels.evaluate_all('''(labels,side)=>labels.every(label=>{
                 const rule=getComputedStyle(label,'::after').borderTopStyle;
                 const tab=label.parentElement.querySelector('button[data-tab]:not([hidden])');
-                return side ? rule==='dashed'&&(!tab||parseFloat(getComputedStyle(tab).paddingLeft)>
-                    parseFloat(getComputedStyle(label).paddingLeft)) : rule!=='dashed';
+                return rule!=='dashed'&&(!side||!tab||parseFloat(getComputedStyle(tab).paddingLeft)>
+                    parseFloat(getComputedStyle(label).paddingLeft));
             })''',side)
         await check_sections(True)
+        async def check_scrollbars():
+            # A thumb under the pointer legitimately uses the theme hover color.
+            await page.mouse.move(page.viewport_size['width']//2, 8)
+            metrics=await page.evaluate('''()=> {
+                const root=document.documentElement,nav=document.querySelector('nav.tabs');
+                const action=getComputedStyle(root).getPropertyValue('--action').trim();
+                if(!action)return false;
+                if(CSS.supports('selector(::-webkit-scrollbar)')){
+                    const thumb=getComputedStyle(root,'::-webkit-scrollbar-thumb');
+                    const navThumb=getComputedStyle(nav,'::-webkit-scrollbar-thumb');
+                    const bar=getComputedStyle(root,'::-webkit-scrollbar');
+                    const navVisible=nav.getClientRects().length>0;
+                    const probe=document.createElement('span');
+                    document.body.append(probe);
+                    const allowed=['--scroll-thumb','--scroll-hover'].map(name=>{
+                        probe.style.color=getComputedStyle(root).getPropertyValue(name).trim();
+                        return getComputedStyle(probe).color;
+                    });
+                    probe.remove();
+                    return {ok:allowed.includes(thumb.backgroundColor)&&(!navVisible||allowed.includes(navThumb.backgroundColor))&&
+                        thumb.backgroundColor!=='rgba(0, 0, 0, 0)'&&
+                        thumb.borderTopLeftRadius==='999px'&&bar.width==='10px'&&bar.height==='10px',
+                        root:thumb.backgroundColor,nav:navThumb.backgroundColor,allowed,navVisible,bar:[bar.width,bar.height],radius:thumb.borderTopLeftRadius};
+                }
+                return {ok:getComputedStyle(root).scrollbarColor!=='auto'&&(!nav.getClientRects().length||getComputedStyle(root).scrollbarColor===getComputedStyle(nav).scrollbarColor)};
+            }''')
+            assert metrics and metrics.get('ok'),metrics
+        base={}
+        for scheme in ['light','dark']:
+            await page.emulate_media(color_scheme=scheme)
+            for theme in ['system','journal','club','grove','sakura']:
+                await choose(theme)
+                padding=await find('#management-shell').evaluate('e=>getComputedStyle(e).paddingInlineStart')
+                assert padding=='24px',(theme,padding)
+                await check_scrollbars()
+                color=await page.evaluate("""()=>{const e=document.createElement('span');e.style.color='var(--scroll-thumb)';
+                  document.body.append(e);const c=getComputedStyle(e).color;e.remove();return c}""")
+                base[scheme,theme]=color
+            assert len({base[scheme,theme] for theme in ['journal','club','grove','sakura']})==4
+        assert base['light','system']!=base['dark','system']
+        await page.emulate_media(color_scheme='light',forced_colors='active')
+        assert await page.evaluate("getComputedStyle(document.documentElement).scrollbarColor")== 'auto'
+        assert await page.evaluate("!getComputedStyle(document.documentElement).getPropertyValue('--scroll-thumb').trim()")
+        await page.emulate_media(color_scheme='light',forced_colors='none')
+        await choose('journal')
+        # Native scrolling must remain interactive rather than only drawing a thumb.
+        await find('nav.tabs').evaluate('e=>e.scrollTop=0')
+        await find('nav.tabs').hover()
+        await page.mouse.wheel(0,420)
+        await page.wait_for_function("document.querySelector('nav.tabs').scrollTop>0")
+        await page.evaluate('scrollTo(0,0)')
+        await find('nav.tabs').evaluate('e=>e.scrollTop=0')
+        await page.mouse.move(1000,700)
+        await page.mouse.wheel(0,480)
+        await page.wait_for_function('window.scrollY>0')
+        await page.evaluate('scrollTo(0,0)')
         await find('.studio-release button').last.click()
         await page.keyboard.press('Escape')
         assert await page.evaluate('changes.length')==0
@@ -135,6 +200,25 @@ async def main(args):
             else:
                 await find('.studio-detail').wait_for()
 
+        await find('nav.tabs [data-tab=meme]').click()
+        await find('#cognition-culture-tab').click()
+        await find('#meme-transition-note > summary').click()
+        await find('#culture-progress').filter(has_text='线索池占用 300 / 300 · 剩余 0').wait_for()
+        await find('#culture-progress').filter(has_text='可供整理 22 条观察').wait_for()
+        assert '新线索暂无法记录' in await find('#meme-reflection-status').text_content()
+        assert '结算 3 条、新建 0 项' in await find('#meme-reflection-status').text_content()
+        await page.evaluate("window.cultureMode='legacy'")
+        # The refresh button is in a collapsed disclosure.
+        await find('#meme-learning-refresh').evaluate("e=>e.closest('details').open=true")
+        await find('#meme-learning-refresh').click()
+        await page.wait_for_function("""()=>{const t=document.querySelector('#culture-progress').textContent;
+          return t.includes('有效观察 274 条')&&!t.includes('线索池占用')}""")
+        await page.evaluate("window.cultureMode='error'")
+        await find('#meme-learning-refresh').click()
+        await find('#culture-progress').filter(has_text='整理进度暂不可读取').wait_for()
+        assert '300' not in await find('#culture-progress').text_content()
+        await page.evaluate("window.cultureMode='full'")
+
         tabs = await find('nav.tabs [data-tab]:not([hidden])').evaluate_all('els=>els.map(b=>b.dataset.tab)')
         assert len(tabs)>0
         for width,theme,placement in [(1440,'journal','left'),(1280,'club','top'),(1040,'system','left'),(390,'system','left'),(390,'journal','top'),(1340,'grove','top'),(1200,'sakura','left'),(390,'sakura','top')]:
@@ -155,6 +239,7 @@ async def main(args):
                 await find('#panel-'+tab).wait_for(state='visible')
                 await page.wait_for_timeout(75)
                 await check_sections(width>=1040 and placement=='left')
+                await check_scrollbars()
                 sizes=await page.evaluate("""()=>[document.documentElement.scrollWidth,innerWidth,
                  document.querySelector('nav.tabs').scrollWidth,document.querySelector('nav.tabs').clientWidth]""")
                 if sizes[0]>sizes[1]+1 or width>=1040 and sizes[2]>sizes[3]+1:

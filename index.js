@@ -10202,7 +10202,9 @@ logger:{warn:m=>log('社交意图：'+m)}
     child.on('close',code=>{
       if(overflow)return done(Error('梗库返回结果超过 1 MiB，请缩小范围后重试'))
       if(code!==0)return done(Error(err||'梗反思脚本退出 '+code))
-      try{const result=JSON.parse(Buffer.concat(chunks).toString('utf8').trim());if(!result.ok)throw Error(result.error||'梗反思操作失败');done(null,result)}
+      try{const result=JSON.parse(Buffer.concat(chunks).toString('utf8').trim());if(!result.ok)throw Error(result.error||'梗反思操作失败');
+        if(mode==='observe'&&result.capacityBlocked>0)log('认知线索池容量不足：本批未录入 '+result.capacityBlocked+' 条新线索，已占用 '+result.capacity?.used+'/'+result.capacity?.limit+'；原证据保留。')
+        done(null,result)}
       catch(e){done(Error('梗反思返回数据不完整或无法解析：'+String(e?.message||e).slice(0,120)))}
     })
     child.stdin.end(payload?JSON.stringify(payload):'')
