@@ -1,4 +1,8 @@
 import test from 'node:test'
+import {createStudyThoughtSettlement} from '../lib/study-thought-settlement.mjs'
+import {createLifeSkillLearning} from '../lib/life-skill-learning.mjs'
+import {fileURLToPath} from 'node:url'
+import {spawnSync} from 'node:child_process'
 import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync,readFileSync,writeFileSync,existsSync} from 'node:fs'
 import {tmpdir} from 'node:os'
@@ -69,6 +73,97 @@ function rig(dir,{choices=['inspect_exploration','observe_video','stop'],proof=c
     return JSON.stringify(action==='stop'?{action,stopReasonCode:'rest'}:action==='search_public_topic'?{action,id}:action==='talk_to_owner'?{action,id,reason:'想讨论刚才的想法'}:{action,id,bvid:BV,...(action==='observe_video'?{viewDepth:'standard'}:{})})},
   executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:searchMemory.reflect|| (async()=>({ok:false}))})
  return {store,episodes,events,planner,calls,prompts,cfg,get modelCalls(){return modelCalls}}
+}
+const idea19='换成旁观视角时还能认出这位角色吗',prior19='我想写一个雨天的故事'
+const studyScope19=createHash('sha256').update('platform-workbench:'+scope).digest('hex').slice(0,16)
+function testSettlement(dir,identity=1,at=T){
+ const book=createLifeSkillLearning({stateDir:dir,now:()=>at})
+ const store=createLifeOpportunities({stateDir:dir,getCredential:()=>cred,now:()=>at})
+ const settlement=createStudyThoughtSettlement({opportunities:store,workbench:book,
+   resolve:key=>key===scope&&identity?{scope:studyScope19,identity}:null})
+ return {book,store,settlement}
+}
+// The child exits with the planner lease held, outside both short writer locks.
+if(process.argv[2]==='--interrupt-private-study'){
+ const [, , ,dir,phase]=process.argv
+ const {book,store,settlement}=testSettlement(dir)
+ const live=()=>true
+ assert.ok(book.manage(studyScope19,{op:'studyPermission',key:'enabled',enabled:true,revision:0},live).ok)
+ const {id}=book.offerStudyStart(studyScope19).interest({title:'叙述视角',goal:'保留人物特点'},live)
+ assert.ok((await book.offer(studyScope19).study({kind:'study',id,note:'我撑起伞',next:'换个角度'},live)).ok)
+ const r=rig(dir,{native:true,thoughtSupport:true,seedThoughts:['release','revise'].includes(phase)?[prior19]:[],
+   searchMemory:{
+    studyThoughtSettlement:settlement,getStudyStart:()=>book.offerStudyStart(studyScope19),
+    invokeMotivation:async()=>JSON.stringify({current_thought:'换个角度写雨天',next:'study'}),
+    getPlatformPractice:(tag,options)=>{
+     const offer=book.offer(studyScope19,{...options,platform:true,account:tag})
+     return {...offer,study:async(...args)=>{
+       if(phase==='before')process.exit(86)
+       const result=await offer.study(...args)
+       assert.ok(result.ok)
+       if(phase!=='after')process.exit(86)
+       return result
+     }}
+    }
+   },hostReply:()=>{
+    const old=store.retainedThoughts(scope)[0]
+    const update=old?{op:phase,id:old.id,...(phase==='revise'?{text:idea19}:{})}:{op:'retain',text:idea19}
+    return JSON.stringify({action:'consider_inner_life',practice:{kind:'study',id,note:'他打开了伞',next:'看看对话'},intention_updates:[update],next:'rest'})
+   }})
+ const update=r.store.updateThoughts
+ r.store.updateThoughts=req=>{
+   const result=update(req)
+   if(phase==='after'&&result.changed)process.exit(86)
+   return result
+ }
+ await r.planner.tick()
+ throw Error('interruption point not reached')
+}
+function interruptedStudy(dir,phase='between'){
+ const child=spawnSync(process.execPath,[fileURLToPath(import.meta.url),'--interrupt-private-study',dir,phase],
+   {encoding:'utf8',timeout:30000})
+ assert.equal(child.status,86,child.stderr)
+}
+for(const phase of ['before','between','after','revise','release','revoked','new-edit','different-generation','damaged','prior-change','lock','changed-delta']){
+ test('private study restart validates both ledgers '+phase,()=>temp(async dir=>{
+  interruptedStudy(dir,phase)
+  const {book,store,settlement}=testSettlement(dir,phase==='different-generation'?2:1,T+86400000)
+  const inspect=()=>book.inspect(studyScope19),thoughts=()=>store.retainedThoughts(scope)
+  const attempts=()=>inspect().study.projects[0].progress.attempts
+  assert.equal(attempts(),phase==='before'?1:2)
+  assert.equal(!!store.pendingStudyLink(scope),!['before','after'].includes(phase))
+  assert.deepEqual(thoughts().map(x=>x.text),phase==='after'?[idea19]:['release','revise'].includes(phase)?[prior19]:[])
+  assert.equal(testSettlement(dir,0).settlement.recover(scope),store.pendingStudyLink(scope)?'unavailable':'absent')
+  assert.equal(settlement.recover('b'.repeat(16)),'absent')
+  const {exportRetainedThoughtBackup}=await import('../lib/life-opportunities.mjs')
+  if(phase!=='after')assert.ok(!JSON.stringify(exportRetainedThoughtBackup(dir)).includes(idea19))
+  if(phase==='revoked')assert.ok(book.manage(studyScope19,{op:'studyPermission',key:'enabled',enabled:false,revision:inspect().revision},()=>true).ok)
+  if(phase==='new-edit')assert.ok((await book.offer(studyScope19).study({kind:'study',id:inspect().study.projects[0].id,note:'新的叙述',next:'再想想'},()=>true)).ok)
+  if(phase==='prior-change')assert.ok(store.updateThoughts({accountTag:scope,offered:[],updates:[{op:'retain',text:prior19}],isCurrent:()=>true}).ok)
+  if(phase==='damaged'){
+   const path=join(dir,'local-workbench',studyScope19)
+   const head=JSON.parse(readFileSync(join(path,'index.json'))).study.projects[0].head
+   writeFileSync(join(path,head+'.json'),'{}')
+  }
+  if(phase==='changed-delta'){
+   const file=join(dir,'life-opportunities',scope+'.json'),record=JSON.parse(readFileSync(file))
+   record.pendingStudyThought.updates[0].text='篡改的想法'
+   writeFileSync(file,JSON.stringify(record))
+  }
+  if(phase==='lock'){
+   const {withPlannerLedgerLock}=await import('../lib/life-planner-atomic.mjs')
+   withPlannerLedgerLock(dir,()=>assert.equal(settlement.recover(scope),'unavailable'))
+   assert.ok(store.pendingStudyLink(scope))
+  }
+  const status=settlement.recover(scope)
+  assert.equal(status,['before','after','prior-change'].includes(phase)?'absent':
+    ['revoked','different-generation','new-edit','damaged','changed-delta'].includes(phase)?'invalidated':'recovered')
+  assert.equal(settlement.recover(scope),'absent')
+  const kept=['between','after','revise','lock'].includes(phase)
+  assert.deepEqual(thoughts().map(x=>x.text),kept?[idea19]:phase==='prior-change'?[prior19]:[])
+  if(kept)assert.equal(thoughts()[0].updatedAt,T)
+  if(phase!=='damaged')assert.equal(attempts(),phase==='before'?1:phase==='new-edit'?3:2)
+ }))
 }
 test('primary Life prompt presents one coherent optional thought and action contract',()=>temp(async dir=>{
  let captured=''
@@ -5222,6 +5317,8 @@ for(const mode of ['no-recall','method','unchanged','clock','unrelated','revise'
  const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
  const r=rig(dir,{native:true,thoughtSupport:true,seedThoughts:seeded?[old]:[],searchMemory:{
    automaticSession,getLifeAccountGeneration:()=>generation,beginDecisionTrace:o=>trace.begin(o),
+   studyThoughtSettlement:createStudyThoughtSettlement({workbench:book,opportunities:createLifeOpportunities({stateDir:dir,getCredential:()=>cred,now:()=>clock}),
+     resolve:()=>active?{scope,identity:[generation,revision]}:null}),
    getStudyStart:s=>book.offerStudyStart(s),
    getPlatformPractice:(s,o)=>{
     const offer=adapter.getPlatformPractice(s,o)
@@ -5256,6 +5353,11 @@ for(const mode of ['no-recall','method','unchanged','clock','unrelated','revise'
  if(mode!=='no-recall')assert.equal(matched,mode==='unrelated'?0:1)
  const steps=trace.list().runs[0].steps
  assert.equal(steps.filter(e=>e.kind==='local-practice'&&e.code==='saved').length,mode==='failed'?0:1)
+ if(!blocked&&mode!=='failed'){
+   assert.ok(steps.some(x=>x.kind==='study-thought'&&x.code==='settled'))
+   assert.ok(steps.some(x=>x.kind==='study-progress'&&x.origin==='self'&&x.code==='practice'))
+ }
+ assert.equal(r.store.pendingStudyLink(scope),null)
 }))
 
 for(const mode of ['fresh','no-focus','bad-ref','rest'])test('first curiosity is optional and needs explicit study: '+mode,()=>temp(async dir=>{
@@ -5282,3 +5384,41 @@ for(const mode of ['fresh','no-focus','bad-ref','rest'])test('first curiosity is
  }
  assert.deepEqual(r.calls,[])
 }))
+
+for(const scene of ['quiet','unrelated','counterexample','interrupted','focus']){
+ test('daily planner resumes only the validated idea and allows a different choice: '+scene,()=>temp(async dir=>{
+  interruptedStudy(dir)
+  const at=T+86400000
+  const {settlement,book,store}=testSettlement(dir,1,at)
+  const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>at})
+  const pictures=['unrelated','counterexample','focus'].includes(scene)
+  const ownerNote='主人刚才聊起了明天的天气'
+  const note=scene==='unrelated'?'遥远冰川中的岩层':scene==='focus'?'连续用旁白叙述下雨的场景':'同样的雨景换个角度，角色语气完全变了'
+  const rows=Array.from({length:3},(_,i)=>({bvid:'BV123456789'+i,frameCount:2,at:at-2000-i,
+    source:'low-resolution-preview',recallRoute:'recent',title:note,sceneNotes:[note]}))
+  let prompt=''
+  const r=rig(dir,{native:true,thoughtSupport:true,now:()=>at,searchMemory:{
+    studyThoughtSettlement:settlement,beginDecisionTrace:o=>trace.begin(o),getStudyStart:()=>book.offerStudyStart(studyScope19),
+    getLifeOwnerContinuityContext:()=>scene==='interrupted'?{rows:[{source:'owner-dm',memoryKind:'experience',summary:ownerNote,at:at-1000}],isCurrent:()=>true}:null,
+    getRecentLifeVideoMemory:()=>pictures?rows:[],validateLifeVideoMemory:({rows:given})=>given.every(row=>rows.includes(row)),
+    invokeMotivation:async p=>{
+      prompt=p
+      const id=store.retainedThoughts(scope)[0]?.id
+      const revise=scene==='counterexample'?[{op:'revise',id,text:'叙述角度也会改变读者听到的语气'}]:
+        scene==='interrupted'?[{op:'release',id}]:[]
+      return JSON.stringify({next:'rest',intention_updates:revise})
+    }
+  }})
+  const result=await r.planner.tick()
+  assert.ok(result.ok,JSON.stringify(result))
+  assert.ok(prompt.includes(idea19),'original retained thought reaches actual motivation input')
+  assert.equal(prompt.includes(note),pictures)
+  assert.equal(prompt.includes(ownerNote),scene==='interrupted')
+  assert.equal(store.pendingStudyLink(scope),null)
+  assert.equal(book.inspect(studyScope19).study.projects[0].progress.attempts,2)
+  assert.equal(r.calls.length,0)
+  assert.equal(r.modelCalls,0)
+  assert.deepEqual(store.retainedThoughts(scope).map(x=>x.text),scene==='counterexample'?['叙述角度也会改变读者听到的语气']:scene==='interrupted'?[]:[idea19])
+  assert.ok(trace.list().runs.some(run=>run.steps.some(e=>e.kind==='study-thought'&&e.code==='recovered')))
+ }))
+}

@@ -46,7 +46,10 @@ test('v2.4.81 即使关闭主 Session 经历投递，只要人生记忆收集开
     const bridge=createMainSessionBridge({dataDir:dir,agents:{list:()=>[]},getConfig:()=>({mainSessionBridgeEnabled:false,mainSessionId:'room-a',mainSessionAutoSync:false,mainSessionIncludeComments:false,mainSessionMemoryEnabled:true,mainSessionMemoryAutoBili:true}),getWatched:()=>watched,getComments:()=>({rows:[]}),onNewEvents:(_sid,events)=>got.push(...events),logger:{warn(){}}})
     bridge.collect();assert.equal(got.length,0)
     watched=[...watched,{day:'2026-10-27',bvid:'BV0987654321',title:'新视频',picked:true}]
-    const r=bridge.collect();assert.equal(r.observed,1);assert.equal(r.queue,0);assert.equal(got.length,1);assert.equal(got[0].bvid,'BV0987654321')
+    assert.equal(bridge.collect().observed,0,'仅选片没有观看回执')
+    watched=[...watched,{day:'2026-10-27',bvid:'BV0987654321',title:'新视频',status:'主人指定观看'}]
+    const r=bridge.collect();assert.equal(r.observed,1);assert.equal(r.queue,0);assert.equal(got.length,1)
+    assert.equal(got[0].bvid,'BV0987654321')
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
 

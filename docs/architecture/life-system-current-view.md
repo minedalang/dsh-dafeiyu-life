@@ -1839,6 +1839,10 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 
   practiceLocal --> sceneAssociation["已交付的画面与旧记录逐条查外形 · 只给候选"]
 %% @code sceneAssociation | lib/life-cognition-bridge.mjs | export function sceneCandidates
+
+  practiceLocal --> localRecovery19["原 Planner 租约内校验未结留念 · 不重放工具"]
+%% @code localRecovery19 | lib/study-thought-settlement.mjs | export function studyThoughtAuthority(
+%% @code localRecovery19 | index.js | const studyThoughtSettlement=createStudyThoughtSettlement(
 ```
 
 ## 二、八类候选细目
@@ -3211,6 +3215,9 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 
   practiceOffer --> previousInterest["引用此前想法或留念 · 当前新念头可先留下"]
 %% @code previousInterest | lib/autonomous-planner.mjs | if(source)result=curious?startOffer.interest
+
+  previousInterest --> quietQuestion19["无平台安静独处 · 可只立题或明确深入"]
+%% @code quietQuestion19 | lib/autonomous-planner.mjs | function commitStudyQuestion(
 ```
 
 ## 三、可信回执与记忆闭环
@@ -4725,7 +4732,7 @@ scopedWatch134 --> outbox
 %% @code practiceLedger | lib/life-study-studio.mjs | export function projectMedia
 %% @code practiceLedger | lib/study-recognition.mjs | export function validRecognition
   localOwnerDecisionReceipt286 --> practiceLedger
-%% @code practiceLedger | lib/life-skill-learning.mjs | function commit(current,kind,entry)
+%% @code practiceLedger | lib/life-skill-learning.mjs | function commit(current,kind,entry,prepareThought)
   platformPracticeNow["留图、观察与尝试分记 · 同一来源和版本复查 · 表情准备和交付分记"]
 %% @code platformPracticeNow | index.js | function beginVideoStudy(
 %% @code platformPracticeNow | lib/life-skill-learning.mjs | function offerVideoStudy(
@@ -4758,6 +4765,14 @@ scopedWatch134 --> outbox
 
   measuredCues --> drawnSequence["有逐帧笔画时渲染本地 APNG"]
 %% @code drawnSequence | lib/study-sketch.mjs | export function sketchSequence
+
+  studySettlement18 --> checkStudyThought19["工作台与旧想法双重核验 · 原账本只补留念"]
+%% @code checkStudyThought19 | lib/study-thought-settlement.mjs | function recover(accountTag)
+
+  checkStudyThought19 --> separateFacts19["不补写身份记忆或反思 · 原来源另验"]
+  separateFacts19 --> reflectionScope19["反思前核实首个来源与账号 · 未匹配继续待核"]
+%% @code separateFacts19 | lib/life-skill-learning.mjs | function notifyActivity(
+%% @code reflectionScope19 | lib/life-memory-gateway.mjs | function reflectionSources(
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6144,4 +6159,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 
   practiceScope --> ownerSceneRecall["主人主会话显式请求 · 对本次返回的画面查候选"]
 %% @code ownerSceneRecall | lib/long-term-memory.mjs | const readPrivateRecognitions=
+
+  practiceScope --> studyProgress19["按真实来源记录练习阶段 · 记忆与留念各有回执"]
+%% @code studyProgress19 | lib/autonomous-planner.mjs | function reportThoughtSettlement(
 ```

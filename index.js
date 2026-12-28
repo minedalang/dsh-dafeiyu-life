@@ -49,6 +49,7 @@ import {studyVisionPrompt} from './lib/life-study-studio.mjs'
 import {cropStudyImage,cropStudyInput} from './lib/study-image-crop.mjs'
 import {privateCognitionContext} from './lib/life-cognition-bridge.mjs'
 import {createLifeSkillLearning} from './lib/life-skill-learning.mjs'
+import {createStudyThoughtSettlement,studyThoughtAuthority} from './lib/study-thought-settlement.mjs'
 import {createLifeOpportunities,normalizeLifePublicTopic,assertLifeOpportunityStorageReadable,retainedThoughtReference} from './lib/life-opportunities.mjs'
 import {withLifeVideoVisualLease} from './lib/life-planner-atomic.mjs'
 import {createLifeSharedBiliLinks} from './lib/life-shared-bili-links.mjs'
@@ -9159,14 +9160,21 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     const raw=await readActionContext.run({source:'life-planner'},()=>call(name,args,{isCurrent:current,beforeDispatch:current}))
     return current()?parseMaybeJson(raw):null
   }})
+  const studyThoughtSettlement=createStudyThoughtSettlement({
+    opportunities:lifeOpportunities,workbench:localSkillLearning,
+    resolve:studyThoughtAuthority({refreshCfg,isLocalLifeScope,platformSkillLearningScope,
+      platformPracticeActive,trustedLifeAccountTag,accountBinding,automaticSession,getSessionIntegration,
+      sessionId:()=>cfg.mainSessionId})
+  })
   const autonomousPlanner=createAutonomousPlanner({
+    studyThoughtSettlement,
     recordCultureHint:(data,current)=>memeLearningScript('observe',data,current),
     getExpressionSkills:expressionSkills,
     getStudyStart:tag=>{
       const local=isLocalLifeScope(tag)
       const scope=local?tag:platformSkillLearningScope()
-      const revision=local?automaticSession.capture().revision:platformSkillLearningRevision(scope)
-      const current=()=>local?isLocalLifeScope(tag)&&automaticSession.capture().revision===revision:
+      const revision=local?getSessionIntegration().revision:platformSkillLearningRevision(scope)
+      const current=()=>local?isLocalLifeScope(tag)&&getSessionIntegration().revision===revision:
         Boolean(scope)&&tag===trustedLifeAccountTag()&&platformPracticeActive()&&scope===platformSkillLearningScope()&&revision===platformSkillLearningRevision(scope)
       if(!current())return null
       const offer=localSkillLearning.offerStudyStart(scope,{platform:!local})

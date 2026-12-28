@@ -1507,7 +1507,7 @@ scopedWatch134 --> outbox
 %% @code practiceLedger | lib/life-study-studio.mjs | export function projectMedia
 %% @code practiceLedger | lib/study-recognition.mjs | export function validRecognition
   localOwnerDecisionReceipt286 --> practiceLedger
-%% @code practiceLedger | lib/life-skill-learning.mjs | function commit(current,kind,entry)
+%% @code practiceLedger | lib/life-skill-learning.mjs | function commit(current,kind,entry,prepareThought)
   platformPracticeNow["留图、观察与尝试分记 · 同一来源和版本复查 · 表情准备和交付分记"]
 %% @code platformPracticeNow | index.js | function beginVideoStudy(
 %% @code platformPracticeNow | lib/life-skill-learning.mjs | function offerVideoStudy(
@@ -1540,3 +1540,11 @@ scopedWatch134 --> outbox
 
   measuredCues --> drawnSequence["有逐帧笔画时渲染本地 APNG"]
 %% @code drawnSequence | lib/study-sketch.mjs | export function sketchSequence
+
+  studySettlement18 --> checkStudyThought19["工作台与旧想法双重核验 · 原账本只补留念"]
+%% @code checkStudyThought19 | lib/study-thought-settlement.mjs | function recover(accountTag)
+
+  checkStudyThought19 --> separateFacts19["不补写身份记忆或反思 · 原来源另验"]
+  separateFacts19 --> reflectionScope19["反思前核实首个来源与账号 · 未匹配继续待核"]
+%% @code separateFacts19 | lib/life-skill-learning.mjs | function notifyActivity(
+%% @code reflectionScope19 | lib/life-memory-gateway.mjs | function reflectionSources(

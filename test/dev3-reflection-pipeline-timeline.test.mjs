@@ -86,11 +86,13 @@ test('dev.3 连续五次技术失败后暂停自动重试，但主人仍可手�
   life.addEvents(events(40,2))
   for(let i=0;i<5;i++){const r=await life.reflect({force:true});assert.equal(r.ok,false);t+=60*60_000}
   assert.equal(life.status().retryPaused,2)
+  assert.ok(life.list('pending').every(r=>r.lastFailureStage==='model'))
   const auto=await life.reflect({force:false});assert.equal(auto.ok,false);assert.equal(auto.skipped,'not-enough-or-backoff')
   fail=false
   const manual=await life.reflect({force:true});assert.equal(manual.ok,true)
   assert.equal(life.status().pending,0)
   assert.equal(life.status().retryPaused,0)
+  assert.ok(life.list('reviewed').every(r=>!Object.hasOwn(r,'lastFailureStage')))
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
 

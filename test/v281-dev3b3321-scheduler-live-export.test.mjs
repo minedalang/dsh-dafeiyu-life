@@ -902,3 +902,23 @@ test('private full export projects only surviving original instant thought text 
   assert.equal(existsSync(join(ordinary.out,'_diagnostics','instant-thought-text-evidence.json')),false);
  }
 });
+
+test('business export excludes private pending study deltas and reports only bounded progress codes',async t=>{
+ const prepare=({duty})=>{
+  const traces=join(duty,'life-decision-traces','a'.repeat(24))
+  mkdirSync(traces,{recursive:true})
+  const folder=join(duty,'life-opportunities')
+  mkdirSync(folder)
+  writeFileSync(join(folder,'a'.repeat(16)+'.json'),JSON.stringify({pendingStudyThought:{updates:[{text:'PRIVATE_DELTA'}]}}))
+  const step=(kind,code,origin)=>({type:'context-evidence',kind,code,origin})
+  writeFileSync(join(traces,'run.json'),JSON.stringify({steps:[step('study-progress','first','self'),step('study-progress','first','PRIVATE_DELTA'),step('study-thought','recovered'),step('study-thought','PRIVATE_DELTA')]}))
+ }
+ const {out}=await helper(t,'',{full:true,excludePrivate:true,prepare})
+ assert.equal(existsSync(join(out,'_diagnostics','life-continuity-diagnostics.json')),false)
+ const {read}=await helper(t,'',{full:true,prepare})
+ const data=read('life-continuity-diagnostics.json')
+ assert.equal(data.privateEvidenceOccurrences['study-progress/self/first'],1)
+ assert.equal(data.privateEvidenceOccurrences['study-thought/recovered'],1)
+ assert.doesNotMatch(JSON.stringify(data),/PRIVATE_DELTA/)
+ assert.equal(existsSync(join(out,'_expanded-state','life-opportunities')),false)
+})

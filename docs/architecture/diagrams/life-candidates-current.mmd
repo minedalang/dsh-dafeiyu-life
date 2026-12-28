@@ -1365,3 +1365,6 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 
   practiceOffer --> previousInterest["引用此前想法或留念 · 当前新念头可先留下"]
 %% @code previousInterest | lib/autonomous-planner.mjs | if(source)result=curious?startOffer.interest
+
+  previousInterest --> quietQuestion19["无平台安静独处 · 可只立题或明确深入"]
+%% @code quietQuestion19 | lib/autonomous-planner.mjs | function commitStudyQuestion(

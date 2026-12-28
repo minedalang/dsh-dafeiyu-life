@@ -57,3 +57,37 @@ test('account switch and switch back while reflecting rejects stale proposal, pr
  const r=await f.reflection.reflect({force:true});assert.equal(r.ok,false);assert.equal(f.gateway.privateInsights({query:'学习'}).length,0)
  assert.equal(f.reflection.status().pending,1)
 }))
+
+test('unmatched public pointers stay pending without spending a retry or blocking valid evidence',()=>fixture(async f=>{
+ const missing={kind:'watch',accountTag:A,key:'watch:unmatched',bvid:'BV1234567890',title:'尚未核实的来源',at:T}
+ f.reflection.addEvents([missing])
+ const before=readFileSync(f.reflection.file,'utf8')
+ const result=await f.reflection.reflect({force:true})
+ assert.equal(result.skipped,'account-scope-unavailable')
+ assert.equal(readFileSync(f.reflection.file,'utf8'),before)
+ assert.equal(f.reflection.status().forgotten,0)
+ const own=evt(A,'可用')
+ f.gateway.recordEvents([own])
+ f.reflection.addEvents([own])
+ assert.equal((await f.reflection.reflect({force:true})).created,1)
+ assert.equal(f.prompts.length,1)
+ assert.equal(f.reflection.status().pending,1)
+ assert.equal(f.reflection.list('pending')[0].retryCount,0)
+}))
+
+test('a change after reflection preflight is neither a forgotten source nor a model failure',()=>fixture(async f=>{
+ const own=evt(A,'候选来源')
+ f.gateway.recordEvents([own])
+ f.reflection.addEvents([own])
+ const before=readFileSync(f.reflection.file,'utf8')
+ const read=f.gateway.reflectionEvidence
+ // Exercise the actual Gateway with a now unavailable reference.
+ f.gateway.reflectionEvidence=(_,options)=>read(['removed-pointer'],options)
+ const result=await f.reflection.reflect({force:true})
+ assert.equal(result.skipped,'evidence-unavailable')
+ assert.equal(result.modelCalled,false)
+ assert.equal(f.prompts.length,0)
+ assert.equal(readFileSync(f.reflection.file,'utf8'),before)
+ f.gateway.reflectionEvidence=read
+ assert.equal((await f.reflection.reflect({force:true})).created,1)
+}))

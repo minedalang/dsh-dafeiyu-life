@@ -165,7 +165,7 @@ def read_json(path, limit=1500000):
 # Full mode is explicit local-owner troubleshooting, not a restore or an API.
 # Resolve exactly the current roots; never fall back to stale pre-migration state.
 MEMORY_DIRS = {'life-memory', 'long-term-memory', 'detail-protection', 'embedding-memory-index'}
-PRIVATE_EXPORT_DIRS = MEMORY_DIRS | {'local-workbench','social-relationships','relationship-channels','social-continuity'}
+PRIVATE_EXPORT_DIRS = MEMORY_DIRS | {'life-opportunities','local-workbench','social-relationships','relationship-channels','social-continuity'}
 PRIVATE_EXPORT_FILE = re.compile(r'^(?:dm-|owner-dm-|unified-life-dm-)', re.I)
 def excluded_private_export_path(path):
     if not exclude_private:
@@ -981,6 +981,14 @@ if trace_root.is_dir():
             if not isinstance(s,dict):continue
             if s.get('type')=='context-evidence' and s.get('kind')=='study-entry' and s.get('code') in ('learn','suggest','research','prepare','recall','resume','shelve'):
                 inner_evidence['study-entry/'+s['code']]+=1
+            if s.get('type')=='context-evidence':
+                kind,label=s.get('kind'),s.get('code')
+                if (kind=='study-thought' and label in ('settled','pending','invalidated','unavailable','recovered') or
+                    kind=='study-direction' and label in ('focused','proposed','other') or
+                    kind=='study-lookup' and label in ('busy','full','duplicate','received','empty','unavailable','deferred','declined','private')):
+                    inner_evidence[kind+'/'+label]+=1
+                if kind=='study-progress' and s.get('origin') in ('self','invitation','owner') and label in ('suggest','first','practice','revision','research','recall','prepare','shelve','resume','decision'):
+                    inner_evidence[kind+'/'+s['origin']+'/'+label]+=1
             if s.get('type')=='context-evidence' and s.get('kind')=='study-memory' and s.get('code') in ('created','duplicate','unavailable','not-saved','not-attempted'):
                 inner_evidence['study-memory/'+s['code']]+=1
             if s.get('type')=='context-evidence' and s.get('kind')=='study-decision' and s.get('code') in ('decision-id','decision-fields','decision-format','decision-attempt','decision-material','decision-state'):
@@ -2377,7 +2385,7 @@ sys.exit(0)
       if ($file.Name -in @('model-raw-debug.jsonl','model-raw-debug.previous.jsonl')) { continue }
       if ($env:BILI_EXPORT_EXCLUDE_PRIVATE -eq '1') {
         $parts = @($rel.Replace('\','/').Split('/') | ForEach-Object { $_.ToLowerInvariant() })
-        $privateDirs = @('local-workbench','life-memory','long-term-memory','detail-protection','embedding-memory-index','social-relationships','relationship-channels','social-continuity')
+        $privateDirs = @('life-opportunities','local-workbench','life-memory','long-term-memory','detail-protection','embedding-memory-index','social-relationships','relationship-channels','social-continuity')
         $privateName = $parts | Where-Object { $_ -match '^(dm-|owner-dm-|unified-life-dm-)' } | Select-Object -First 1
         if (($parts | Where-Object { $privateDirs -contains $_ }).Count -gt 0 -or $privateName -or $parts[-1] -in @('neural-recall-activity.json','owner-todo-followups.json','natural-expression.json','natural-expression-cooldown.json')) { continue }
       }

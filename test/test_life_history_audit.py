@@ -217,3 +217,48 @@ class LifeHistoryTest(unittest.TestCase):
             self.assertEqual(result['snapshots'][1]['instantThoughtTextStats'],
                              {'readable':2,'extraExactCopies':1,'daysUTC8':2,'phases':{'other':2}})
             self.assertNotRegex(json.dumps(result),'sensitive-body|untrusted-label')
+
+    def test_observed_boot_windows_scope_and_unreported_usage(self):
+        import hashlib
+        with TemporaryDirectory() as root:
+            path=Path(root)/'run.zip'
+            iso=lambda h:f'2026-12-28T{h}:00:00+08:00'
+            stamp=lambda h:int(datetime.fromisoformat(iso(h)).timestamp()*1000)
+            account='a'*16
+            scope=hashlib.sha256(account.encode()).hexdigest()[:24]
+            with ZipFile(path,'w') as z:
+                z.writestr('duty.log','\n'.join(f'{iso(h)} 大肥鱼 2.8.8-dev.{v} 统一互动后台已启动'
+                    for h,v in [('07',18),('08',19),('10',19)]))
+                z.writestr('_diagnostics/live-status-snapshot.json',json.dumps({
+                    'pluginVersion':'2.8.8-dev.19','capturedAt':iso('12'),'isLive':False}))
+                z.writestr('life-memory/candidates.json',json.dumps({'runs':[
+                    {'at':stamp('12'),'diagnosis':'model-no-insight'},
+                    {'at':stamp('13'),'diagnosis':'technical-failure'}], 'candidates':[]}))
+                row={'id':'not-for-output','flowVersion':1,'detailTruncated':True,'at':stamp('09'),
+                    'steps':[{'at':stamp('09'),'type':'model-choice','code':'valid','thoughtLink':'retained'},
+                             {'at':stamp('07'),'kind':'study-entry','code':'research'},
+                             {'at':stamp('13'),'kind':'local-practice','code':'saved'}],
+                    'continuityTail':[{'at':stamp('09'),'kind':'study-progress','origin':'self','code':'first'},
+                                      {'at':stamp('09'),'kind':'study-progress','origin':'SENSITIVE','code':'first'}],
+                    'choiceSummary':{'validChoices':100}}
+                z.writestr(f'life-decision-traces/{scope}/run.json',json.dumps(row))
+                z.writestr('life-decision-traces/'+'f'*24+'/other.json',json.dumps(dict(row,continuityTail=[])))
+                z.writestr(f'model-invocations/{account}.jsonl','\n'.join(json.dumps(
+                    {'at':iso(h),'scene':'SENSITIVE','result':'failed','coverage':'host-model-call',
+                     'admitted':admit,'tokenUsage':'host-reported','totalTokens':tokens})
+                    for h,admit,tokens in [('09',True,0),('10',True,13),('11',False,21),('11',True,False),('13',True,100)]))
+            report=audit([path])
+            one,two=report['snapshots'][0]['versionWindows']
+            snapshot=report['snapshots'][0]
+            self.assertEqual(snapshot['reflectionSinceStart']['runs'],1)
+            self.assertEqual(snapshot['reflectionSinceVersionStart']['technicalFailures'],0)
+            self.assertNotIn('local-practice/saved',snapshot['retainedStudyEvidenceSinceVersionStart'])
+            self.assertEqual(len(one['scopes']),2)
+            primary=next(x for x in one['scopes'] if x['usage']['records'])
+            self.assertEqual(primary['validChoices'],1)
+            self.assertEqual(primary['study'],{'study-progress/self/first':1})
+            self.assertEqual(primary['usage']['tokens'],0)
+            self.assertEqual(len(two['scopes']),1)
+            self.assertEqual(two['scopes'][0]['usage'],{'records':3,'admitted':2,'notAdmitted':1,
+                'unknownAdmission':0,'admittedWithoutUsage':1,'reports':1,'tokens':13,'failedWithUsage':1})
+            self.assertNotRegex(json.dumps(report),scope+'|'+account+'|SENSITIVE|not-for-output')

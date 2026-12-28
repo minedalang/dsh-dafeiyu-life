@@ -25,6 +25,108 @@ STUDY_CODES = ('study-window/invitation-expanded','study-window/offered','study-
                                       'local-practice/no-draft','local-practice/saved','local-practice/not-saved','local-practice/interrupted',
                                       'local-practice/unchanged','local-practice/considering')
 
+STUDY_CODES += tuple('study-progress/'+origin+'/'+step for origin in ('self','owner','invitation')
+                    for step in ('suggest','first','practice','revision','research','recall','prepare','shelve','resume','decision'))
+STUDY_CODES += tuple('study-'+kind+'/'+code for kind,codes in (
+    ('direction','focused proposed other'),('thought','settled pending invalidated unavailable recovered'),
+    ('lookup','busy full duplicate received empty unavailable deferred declined private')) for code in codes.split())
+
+
+def trace_steps(trace):
+    # The v1 tail contains only events after the detail cap. choiceSummary
+    # overlaps both and cannot supply missing dates or extra receipts.
+    for field in (('steps','continuityTail') if trace.get('flowVersion')==1 else ('steps',)):
+        rows=trace.get(field)
+        if isinstance(rows,list):
+            yield from (s for s in rows if isinstance(s,dict))
+
+
+def study_code(step):
+    name=str(step.get('kind'))+'/'
+    if name=='study-progress/':
+        name+=str(step.get('origin'))+'/'
+    return name+str(step.get('code'))
+
+
+def usage_coverage(rows):
+    valid=[r for r in rows if r.get('coverage')=='host-model-call']
+    admitted=[r for r in valid if r.get('admitted') is True]
+    reports=[r for r in admitted if r.get('tokenUsage')=='host-reported' and
+             type(r.get('totalTokens')) is int and 0<=r['totalTokens']<2**53]
+    denied=sum(r.get('admitted') is False for r in valid)
+    return {'records':len(rows),'admitted':len(admitted),'notAdmitted':denied,
+            'unknownAdmission':len(rows)-len(admitted)-denied,
+            'admittedWithoutUsage':len(admitted)-len(reports),'reports':len(reports),
+            'tokens':sum(r['totalTokens'] for r in reports) if reports else None,
+            'failedWithUsage':sum(r.get('result')=='failed' for r in reports)}
+
+
+def model_time(row):
+    try:
+        value=datetime.fromisoformat(row['at'].replace('Z','+00:00'))
+        if value.tzinfo:return value.timestamp()*1000
+    except (KeyError,TypeError,AttributeError,OverflowError,ValueError):
+        pass
+    return None
+
+
+def scoped_windows(starts, version_since, traces, calls, runs, captured):
+    # Group only within one export. Scope keys never leave memory. Reflection
+    # rows without a provable account are kept separate from trace scopes.
+    boots=sorted({stamp for stamp,_ in starts if stamp>=version_since})
+    result=[]
+    for i,start in enumerate(boots):
+        lo=start.timestamp()*1000
+        end=boots[i+1] if i+1<len(boots) else None
+        hi=end.timestamp()*1000 if end else float('inf')
+        def inside(at):
+            return type(at) in (int,float) and lo<=at<hi and (captured is None or at<=captured)
+        groups=defaultdict(list)
+        for name,row in traces:
+            path=name.split('/')
+            if len(path)==3 and re.fullmatch('[0-9a-f]{24}',path[1]):
+                groups[path[1]].append(row)
+        per_scope=[]
+        for ordinal,scope in enumerate(sorted(set(groups)|set(calls)),1):
+            rows=groups[scope]
+            active=[r for r in rows if inside(r.get('at'))]
+            steps=[step for r in rows for step in trace_steps(r) if inside(step.get('at'))]
+            journal=[row for row in calls.get(scope,[]) if inside(model_time(row))]
+            if not (active or steps or journal):continue
+            observed=Counter(study_code(s) for s in steps if study_code(s) in STUDY_CODES)
+            lifecycle=[s for s in steps if s.get('kind')=='retained-thought-lifecycle']
+            offers=[s for s in steps if s.get('kind')=='retained-thoughts']
+            choices=[s for s in steps if s.get('type')=='model-choice' and s.get('code')=='valid']
+            per_scope.append({'scope':ordinal,
+                'started':len(active),'detailTruncated':sum(t.get('detailTruncated') is True for t in active),
+                'tailTruncated':sum(t.get('continuityTailTruncated') is True for t in active),
+                'visibleSteps':len(steps),'validChoices':len(choices),
+                'choiceLinks':counts(choices,'thoughtLink',['instant','retained','not-proposed','reference-rejected']),
+                'focus':focus_steps([{'steps':steps}]),
+                'retainedEvidence':counts(offers,'code',['offered','offered-empty','not-delivered','recorded',
+                   'not-proposed','empty-updates','reference-changed','scope-changed','write-outcome-unknown']),
+                'thoughtChanges':counts(lifecycle,'code',['retained','revised','released']),
+                'actionsStarted':sum(s.get('type')=='action-start' for s in steps),
+                'actionResults':sum(s.get('type')=='action-result' for s in steps),
+                'study':dict(sorted(observed.items())),'usage':usage_coverage(journal)})
+        result.append({'start':start.isoformat(),'nextStart':end.isoformat() if end else None,
+            'scopes':per_scope,'unscopedReflectionRuns':sum(inside(r.get('at')) and not r.get('associationOnly') for r in runs)})
+    return result
+
+
+def paused_preflight(paused):
+    # An old error message alone is not a receipt for a pre-dispatch pause.
+    stages=counts(paused,'lastFailureStage',['evidence','model','validation','storage'])
+    return {'paused':len(paused),'failureStage':stages,
+            'legacyPauseMessageOnly':sum(r.get('lastFailureStage') is None and
+                r.get('lastError')=='大肥鱼已暂停，不生成互动回复' for r in paused),
+            'retryCounts':dict(sorted(Counter(str(n) if type(n) is int and 0<=n<=5 else 'unknown'
+                for n in (r.get('retryCount') for r in paused)).items())),
+            'zeroRetryTimestamp':sum(type(r.get('nextRetryAt')) is int and r['nextRetryAt']==0 for r in paused),
+            'alreadyRearmed':sum(r.get('recoveryRearmed') is True for r in paused),
+            'currentAuthority':'unverified','dispatchOutcome':'unverified'}
+
+
 def counts(rows, field, known):
     values = Counter(row.get(field) if isinstance(row.get(field), str) and row[field] in known
                      else 'other' for row in rows)
@@ -69,7 +171,7 @@ def focus_steps(traces):
                                         for r in accepted)}
 
 
-def culture_counts(z, since, version_since=None):
+def culture_counts(z, since, version_since=None, captured=None):
     # Query a bounded in-memory copy. No DB paths, expressions, BVs or titles
     # from the snapshot are interpolated into SQL or returned to the report.
     name = 'meme-memory.sqlite3'
@@ -103,8 +205,9 @@ def culture_counts(z, since, version_since=None):
                                          ('entries','memes','created_at'),
                                          ('sourceDates','meme_sources','noted_at')]:
                 # noted_at is the source's original date, not necessarily its commit date.
-                out[field+suffix] = db.execute(f'SELECT count(*) FROM {table} WHERE julianday({stamp}) >= julianday(?)',
-                                        (start.isoformat(),)).fetchone()[0]
+                out[field+suffix] = db.execute(f'SELECT count(*) FROM {table} WHERE julianday({stamp}) >= julianday(?) '
+                                        f"AND (? IS NULL OR julianday({stamp}) <= julianday(? / 1000.0, 'unixepoch'))",
+                                        (start.isoformat(),captured,captured)).fetchone()[0]
         return out
     except (sqlite3.Error, ValueError):
         return {'readable': False}
@@ -112,9 +215,9 @@ def culture_counts(z, since, version_since=None):
         db.close()
 
 
-def reflection_since(runs, since):
+def reflection_since(runs, since, captured=None):
     recent=[r for r in runs if type(r.get('at')) in (int,float)
-            and r['at']>=since.timestamp()*1000 and not r.get('associationOnly')]
+            and r['at']>=since.timestamp()*1000 and (captured is None or r['at']<=captured) and not r.get('associationOnly')]
     result={'runs':len(recent),'noProposal':sum(r.get('diagnosis')=='model-no-insight' for r in recent),
             'technicalFailures':sum(r.get('diagnosis')=='technical-failure' for r in recent)}
     for field in ('modelInput','memoryProposed','qualityAccepted','created','detailRecallOffered',
@@ -124,20 +227,20 @@ def reflection_since(runs, since):
     return result
 
 
-def retained_study_since(traces, since):
+def retained_study_since(traces, since, captured=None):
     # Do not reconstruct older steps from summary totals. Only exact retained
     # step dates, within the observed same-version sequence, are attributable.
     result=Counter()
     for trace in traces:
-        for step in trace.get('steps',[]) or []:
+        for step in trace_steps(trace):
             if not isinstance(step,dict) or type(step.get('at')) not in (int,float):continue
-            if step['at']<since.timestamp()*1000:continue
-            name=str(step.get('kind'))+'/'+str(step.get('code'))
+            if step['at']<since.timestamp()*1000 or (captured is not None and step['at']>captured):continue
+            name=study_code(step)
             if name in STUDY_CODES:result[name]+=1
     return dict(sorted(result.items()))
 
 
-def paused_snapshot(z, paused):
+def paused_snapshot(z, paused, detail=None):
     """Physical coverage only. Never treat a retained row as current recall authority."""
     name='life-memory/episodic-v1.sqlite3'
     pointers=[r['key'] for r in paused if r.get('visibility')=='public-event'
@@ -161,6 +264,7 @@ def paused_snapshot(z, paused):
             aliases[key].add(key)
             aliases['e-'+hashlib.sha256(key.encode()).hexdigest()[:18]].add(key)
         hits={}
+        eligibility={}
         for (body,) in db.execute('SELECT body FROM episodic_rows ORDER BY position'):
             row=json.loads(body)
             for alias in (row.get('id'),row.get('key')):
@@ -168,6 +272,14 @@ def paused_snapshot(z, paused):
                     clear=(row.get('visibility')=='public-event' and row.get('stage')=='clear'
                            and row.get('kind')!='experience' and bool(row.get('text')))
                     hits.setdefault(key,'clearPublic' if clear else 'otherMatch')
+                    tagged=bool(re.fullmatch('[a-f0-9]{16}',str(row.get('accountTag',''))))
+                    eligible=('clearTagged' if tagged else 'clearUntagged') if clear else (
+                        'explicitlyForgotten' if row.get('stage')=='forgotten' and row.get('visibility')=='public-event' else 'other')
+                    eligibility.setdefault(key,eligible)
+        if detail is not None:
+            detail['physicalState']=dict(Counter(eligibility.get(k,'unmatched') for k in pointers))
+            detail['legacyPauseState']=dict(Counter(eligibility.get(r.get('key'),'unmatched') for r in paused
+                if r.get('visibility')=='public-event' and r.get('lastError')=='大肥鱼已暂停，不生成互动回复'))
         return {**out,'readable':True,**Counter(hits.get(k,'unmatched') for k in pointers)}
     except (KeyError,ValueError,TypeError,AttributeError,sqlite3.Error,RecursionError):
         return out
@@ -182,6 +294,7 @@ def audit(paths):
     for path in sorted(paths, key=lambda p: p.name):
         sample = {'skillLearningHeads': 0, 'skillLearningIndexes': 0}
         starts, snapshot_runs, snapshot_traces = [], [], []
+        scoped_traces,scoped_calls,captured=[],defaultdict(list),None
         with ZipFile(path) as z:
             for name in z.namelist():
                 category = name.partition('/')[0]
@@ -198,6 +311,9 @@ def audit(paths):
                             key = (name.split('/')[-1].split('.')[0], line.strip())
                             seen[key] += 1
                             calls[key, seen[key]] = obj
+                            account=key[0]
+                            if re.fullmatch(r'model-invocations/[a-f0-9]{16}\.jsonl(?:\.old)?',name):
+                                scoped_calls[hashlib.sha256(account.encode()).hexdigest()[:24]].append(obj)
                 elif name in ('duty.log', 'duty.log.1'):
                     with z.open(name) as stream:
                         for line in stream:
@@ -238,6 +354,7 @@ def audit(paths):
                         r = json.loads(z.read(name))
                         traces[name, r['id']] = r
                         snapshot_traces.append(r)
+                        scoped_traces.append((name,r))
                     elif category == 'life-episode-sessions':
                         seen = Counter()
                         for r in json.loads(z.read(name))['events']:
@@ -269,7 +386,8 @@ def audit(paths):
                         sample['reflectionPausedByDispatch']=sum(r.get('lastError')=='大肥鱼已暂停，不生成互动回复' for r in paused)
                         sample['reflectionPausedOther']=len(paused)-sample['reflectionPausedByDispatch']
                         sample['pausedAlreadyRearmed']=sum(r.get('recoveryRearmed') is True for r in paused)
-                        if paused:sample['pausedSnapshot']=paused_snapshot(z,paused)
+                        sample['pausedPreflight']=paused_preflight(paused)
+                        if paused:sample['pausedSnapshot']=paused_snapshot(z,paused,sample['pausedPreflight'])
                         sample['candidates'] = counts(d['candidates'], 'status', ['reviewed','reflected','pending'])
                     elif category == 'local-workbench' and name.endswith('/index.json'):
                         sample['skillLearningHeads'] += len(json.loads(z.read(name)).get('study', {}).get('projects', []))
@@ -286,6 +404,7 @@ def audit(paths):
                     elif name == '_diagnostics/live-status-snapshot.json':
                         d=json.loads(z.read(name))
                         if isinstance(d,dict):
+                            captured=model_time({'at':d.get('capturedAt')})
                             v=d.get('pluginVersion')
                             if isinstance(v,str) and len(v)<=76 and re.fullmatch(r'\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?',v):sample['runtimeVersion']=v
                             if isinstance(d.get('isLive'),bool):sample['runtimeIsLive']=d['isLive']
@@ -317,11 +436,13 @@ def audit(paths):
                         sample['queue'] = len(d['queue'])
                         sample['stickerAttempts'] = counts([r for r in d.get('ownerChatAttempts', []) if r.get('stickerPrepared') is True], 'status', ['queued','confirmed','unknown'])
                         sample['ownerAttempts'] = counts(d.get('ownerChatAttempts', []), 'status', ['queued','confirmed','unknown'])
+            if captured is not None:
+                starts=[start for start in starts if start[0].timestamp()*1000<=captured]
             since, version = max(starts, default=(None,None))
             version_since=None
             if since and sample.get('runtimeVersion') == version:
                 sample['lastObservedStart'] = since.isoformat()
-                sample['reflectionSinceStart'] = reflection_since(snapshot_runs,since)
+                sample['reflectionSinceStart'] = reflection_since(snapshot_runs,since,captured)
                 # Across observed restarts of the same version, but never
                 # bridge a recorded intervening different version.
                 version_since=since
@@ -329,12 +450,15 @@ def audit(paths):
                     if candidate!=version:break
                     version_since=stamp
                 sample['firstObservedStartOfCurrentVersionSequence']=version_since.isoformat()
-                sample['reflectionSinceVersionStart']=reflection_since(snapshot_runs,version_since)
+                sample['reflectionSinceVersionStart']=reflection_since(snapshot_runs,version_since,captured)
+                sample['versionWindows']=scoped_windows(starts,version_since,scoped_traces,scoped_calls,snapshot_runs,captured)
+                sample['unscopedTraceFiles']=sum(not re.fullmatch(r'life-decision-traces/[a-f0-9]{24}/[^/]+',name) for name,_ in scoped_traces)
+                sample['captureTimeKnown']=captured is not None
                 if snapshot_traces:
-                    sample['retainedStudyEvidenceSinceVersionStart']=retained_study_since(snapshot_traces,version_since)
+                    sample['retainedStudyEvidenceSinceVersionStart']=retained_study_since(snapshot_traces,version_since,captured)
             else:
                 since = None
-            culture = culture_counts(z, since, version_since)
+            culture = culture_counts(z, since, version_since,captured)
             if culture is not None:
                 sample['culture'] = culture
             coverage.append(sample)
@@ -349,6 +473,10 @@ def audit(paths):
     write_status = Counter('platform-confirmed' if 'platform-confirmed' in states else
                            'no-terminal-observed' if states == {'executing'} else 'other'
                            for states in writes.values())
+    scene_rows=defaultdict(list)
+    for row in calls.values():
+        scene=row.get('scene')
+        scene_rows[scene if scene in ('behaviorDecision','reflection','interaction','video-summary','vision','memory','socialDecision','expression') else 'other'].append(row)
     failed = [x for x in calls.values() if x.get('result') == 'failed']
     usage=[r['totalTokens'] for r in calls.values() if r.get('coverage')=='host-model-call'
            and r.get('admitted') is True and r.get('tokenUsage')=='host-reported'
@@ -373,6 +501,8 @@ def audit(paths):
         'traceWindow': window(r['at'] for r in traces.values()),
         'traces': counts(traces.values(), 'state', ['finished','running']),
         'truncatedTraces': sum(r.get('detailTruncated') is True for r in traces.values()),
+        'usageCoverage':usage_coverage(list(calls.values())),
+        'usageByScene':{key:usage_coverage(group) for key,group in scene_rows.items()},
         'modelInvocations': len(calls), 'modelFailures': len(failed),
         'retainedHostUsage': {'reported':len(usage),'unreported':len(calls)-len(usage),
                               'reportedTokens':sum(usage) if usage else None},

@@ -1117,3 +1117,86 @@ for(const variant of ['overlap','quota','outage','decline','private-result'])tes
  assert.deepEqual(book.inspect(SCOPE).study.projects[0].terms,[])
  if(variant==='outage')assert.ok(r.modelFailure)
 })
+
+for(const mode of ['question','first-attempt','bad-reference','no-focus','revoke','disabled','silence','conflict']){
+ test('quiet local self-study with no contact, no prior project and no platform: '+mode,async t=>{
+  const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
+  const dir=temp();t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const book=createLifeSkillLearning({stateDir:dir,now:()=>NOW})
+  const permission=enabled=>book.manage(SCOPE,{op:'studyPermission',key:'enabled',enabled,revision:book.inspect(SCOPE).revision},()=>true)
+  if(mode!=='disabled')assert.ok(permission(true).ok)
+  let calls=0,offered=false
+  const x=plannerFixture(t,{ready:false,stateDir:dir,extra:{
+    getStudyStart:s=>book.offerStudyStart(s),studyAvailable:s=>book.studyEnabled(s),
+    getLocalPractice:(s,o)=>book.offer(s,o),invokeMotivation:()=>assert.fail('quiet choice should not request another motivation round')
+  },answer:prompt=>{
+    if(++calls===2){
+      const project=book.inspect(SCOPE).study.projects[0]
+      assert.ok(prompt.includes('描写雨声'))
+      return JSON.stringify({action:'consider_inner_life',practice:{kind:'study',id:project.id,note:'雨珠敲窗',next:'再试一次'},next:'rest'})
+    }
+    offered=prompt.includes('study_interest')
+    if(mode==='revoke')assert.ok(permission(false).ok)
+    if(mode==='silence')return JSON.stringify({action:'skip'})
+    return JSON.stringify({action:'consider_inner_life',next:'study',study_interest:{title:'描写雨声',goal:'想试试拟声',
+      ...(mode==='bad-reference'?{from:'fake'}:{})},...(mode!=='no-focus'?{current_thought:'雨点落在树上是什么声音'}:{}),
+      ...(mode==='conflict'?{practice:{kind:'study'}}:{}),...(mode==='first-attempt'?{deepen_inner_life:true}:{})})
+  }})
+  x.cfg.ownerSpontaneousChatEnabled=false
+  await x.planner.tick()
+  const list=createLifeSkillLearning({stateDir:dir}).inspect(SCOPE).study.projects
+  assert.equal(offered,mode!=='disabled')
+  assert.equal(calls,mode==='first-attempt'?2:1)
+  assert.equal(list.length,['question','first-attempt'].includes(mode)?1:0)
+  assert.equal(x.ownerCalls,0)
+  if(list.length){
+    assert.equal(list[0].origin,'self')
+    assert.equal(list[0].progress?.attempts||0,mode==='first-attempt'?1:0)
+    assert.ok(x.traces.some(r=>r.kind==='study-entry'&&r.code==='suggest'))
+  }
+ })
+}
+
+test('quiet local practice and same-turn retention use the local scope only',async t=>{
+ const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
+ const {createStudyThoughtSettlement,studyThoughtAuthority}=await import('../lib/study-thought-settlement.mjs')
+ const dir=temp();t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ const workbench=createLifeSkillLearning({stateDir:dir,now:()=>NOW})
+ assert.ok(workbench.manage(SCOPE,{op:'studyPermission',key:'enabled',enabled:true,revision:0},()=>true).ok)
+ const {id}=workbench.offerStudyStart(SCOPE).interest({title:'落叶',goal:'尝试不同视角'},()=>true)
+ const local=createLifeOpportunities({stateDir:dir,getCredential:()=>null,getThoughtScope:()=>SCOPE,now:()=>NOW})
+ const {createAutomaticSessionScope}=await import('../lib/session-integration-policy.mjs')
+ let revision=1,platform=false,blocked=false
+ const getSessionIntegration=()=>({mode:platform?'autonomous-life':'memory-foundation',revision})
+ const automaticSession=createAutomaticSessionScope(()=>platform?getSessionIntegration():{mode:'unavailable',revision:-1})
+ const resolve=studyThoughtAuthority({refreshCfg:()=>{},isLocalLifeScope:tag=>!platform&&tag===SCOPE,
+   platformSkillLearningScope:()=>platform?'platform-book':'',platformPracticeActive:()=>platform,
+   trustedLifeAccountTag:()=>'platform',accountBinding:{generation:()=>3,status:()=>({blocked})},
+   automaticSession,getSessionIntegration,sessionId:()=>'local-main'})
+ assert.equal(automaticSession.capture().mode,'unavailable')
+ assert.deepEqual(resolve(SCOPE),{scope:SCOPE,identity:['memory-foundation',1,3,'local-main']})
+ assert.equal(resolve('platform'),null)
+ revision++
+ assert.equal(resolve(SCOPE).identity[1],2)
+ const settlement=createStudyThoughtSettlement({opportunities:local,workbench,resolve})
+ const x=plannerFixture(t,{ready:false,stateDir:dir,extra:{
+  getStudyStart:s=>workbench.offerStudyStart(s),studyThoughtSettlement:settlement,
+  getLocalPractice:(s,o)=>workbench.offer(s,o)
+ },answer:JSON.stringify({action:'consider_inner_life',practice:{kind:'study',id,note:'从落叶看天空',next:'改写成第一人称'},
+  intention_updates:[{op:'retain',text:'风里会是什么感觉'}]})})
+ const r=await x.planner.tick()
+ assert.equal(r.thoughtReceipt?.status,'saved')
+ assert.equal(local.retainedThoughts(SCOPE).length,1)
+ assert.equal(local.pendingStudyLink(SCOPE),null)
+ assert.equal(settlement.recover(SCOPE),'absent')
+ assert.ok(x.traces.some(e=>e.kind==='study-thought'&&e.code==='settled'))
+ assert.ok(x.traces.some(e=>e.kind==='study-progress'&&e.code==='first'&&e.origin==='self'))
+ assert.equal(x.ownerCalls,0)
+ platform=true
+ assert.equal(resolve(SCOPE),null)
+ assert.equal(resolve('platform').scope,'platform-book')
+ blocked=true
+ assert.equal(resolve('platform'),null)
+ blocked=false
+ await automaticSession.dispatch(()=>{revision++;assert.equal(resolve('platform'),null)})
+})
