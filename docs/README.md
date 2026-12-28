@@ -1,4 +1,11 @@
-# 大肥鱼 · 文档导航（2.8.7）
+# 大肥鱼 · 文档导航
+
+**当前开发入口（2.8.8-dev.18，尚未发行）**
+
+- [短期开发实施方案](development-plan.md) · 原扩展审计重整后的现行方案，包含下一轮具体任务、代码落点及验收。
+- [版本台账](version-ledger.md) · 未完成、部分实现、待实机及延期功能的统一索引。
+- [版本路线图](ROADMAP.md) · 每个开发批次的简要功能与未来版本方向。
+- [交付档案](release/README.md) · 历次真实交付、基线和验证记录。
 
 **开发规范入口：** [协作规范](../AGENTS.md) · [开发、交付与 README 维护](development-workflow.md) · [测试与验收](TESTING.md) · [交互与权限技术契约](architecture/interaction-permission-contract.md) · [界面开发](architecture/ui-development-contract.md) · [恢复与数据兼容](architecture/cold-maintenance.md)。
 
@@ -8,7 +15,7 @@
 
 > **2.8.7 用户入口**　[版本说明](release/RELEASE_NOTES_v2.8.7.md) · [安装、升级和恢复](release/2.8.7-user-upgrade-guide.md) · [工作台](architecture/2.8.7-workbench.md) · [云端 Blender](open-platform/blender-handoff.md)
 >
-> **维护者入口**　[开发进展](release/2.8.7-development-scope.md#本地作品与跨题练习正式开发交付) · [验收](release/2.8.7-release-checklist.md) · [发布操作](release/2.8.7-publish-commands.md)
+> **2.8.7 历史开发记录**　[开发进展](release/2.8.7-development-scope.md#本地作品与跨题练习正式开发交付) · [验收](release/2.8.7-release-checklist.md) · [发布操作](release/2.8.7-publish-commands.md)
 
 **2.8.6 正式版：** [完整版本说明（含 Go/DSHA）](release/RELEASE_NOTES_v2.8.6.md) · [升级指南](release/2.8.6-user-upgrade-guide.md) · 历史实施： [20 dev 方案](architecture/2.8.5-life-memory-execution-plan.md) · [基线审计](architecture/2.8.5-dev1-baseline-audit.md) · [测试治理](architecture/2.8.5-dev2-test-governance.md) · [分类协议基础](architecture/2.8.5-dev3-memory-classification.md) · [共用模型配置](architecture/2.8.5-dev4-memory-reflection-routing.md) · [语义分类与修订](architecture/2.8.5-dev5-semantic-memory.md) · [通用经历内核](architecture/2.8.5-dev6-general-experience.md) · [主 Session 来源](architecture/2.8.5-dev7-main-session-source.md) · [开发台账](release/2.8.5-development-debt.md) · [验收清单](release/2.8.6-release-checklist.md)。
 

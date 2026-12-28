@@ -11,6 +11,7 @@ const included=new Set(pkg.files||[])
 
 test('npm package includes linked roadmap and correctly named Windows diagnostic exporter',()=>{
   assert.ok(included.has('docs/ROADMAP.md'),'README future roadmap must be shipped')
+  for(const doc of ['docs/development-plan.md','docs/version-ledger.md','docs/archive/dev16-expanded-audit.md','docs/archive/roadmap-through-2.8.8-dev18.md'])assert.ok(included.has(doc),`missing linked document: ${doc}`)
   assert.ok(included.has('tools/导出B站日志.bat'),'Windows diagnostic exporter must be packaged')
   assert.match(readFileSync(resolve(root,'README.md'),'utf8'),/\]\(docs\/ROADMAP\.md\)/)
   const bats=readdirSync(resolve(root,'tools')).filter(name=>name.endsWith('.bat'))

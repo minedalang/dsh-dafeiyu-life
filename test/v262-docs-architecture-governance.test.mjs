@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url'
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..')
 const read=relative=>readFileSync(path.join(root,relative),'utf8')
 
-const liveDocs=['AGENTS.md','docs/README.md','docs/architecture/README.md','docs/archive/README.md','docs/architecture/2.6.2-unified-layer-change-gate.md','docs/development-workflow.md','docs/architecture/interaction-permission-contract.md','docs/architecture/ui-development-contract.md']
+const liveDocs=['AGENTS.md','docs/README.md','docs/development-plan.md','docs/version-ledger.md','docs/ROADMAP.md','docs/architecture/README.md','docs/archive/README.md','docs/architecture/2.6.2-unified-layer-change-gate.md','docs/development-workflow.md','docs/architecture/interaction-permission-contract.md','docs/architecture/ui-development-contract.md']
 
 test('AGENTS 记录文档规则与真实 Life 安全边界',()=>{
  const guide=read('AGENTS.md');assert.match(guide,/统一层/);assert.match(guide,/权限/);
@@ -54,4 +54,25 @@ test('废弃且无引用的早期草稿已清理，并由 Git 历史索引指引
   assert.equal(existsSync(path.join(root,file)),false,`legacy still present: ${file}`)
   assert.ok(guide.includes(file),`${file} should be traceable`)
  }
+})
+
+test('短期方案、版本台账及路线图使用固定独立入口并保留历史证据',()=>{
+ const guide=read('AGENTS.md'), workflow=read('docs/development-workflow.md')
+ const plan=read('docs/development-plan.md'), ledger=read('docs/version-ledger.md'), roadmap=read('docs/ROADMAP.md')
+ for(const name of ['development-plan.md','version-ledger.md','ROADMAP.md']){
+  assert.ok(guide.includes('docs/'+name))
+  assert.ok(workflow.includes(name))
+  assert.ok(read('docs/README.md').includes(name))
+ }
+ for(const label of ['L01','L02','L03','L04','L05','L06','L07','L08','L09']){
+  assert.ok(plan.includes(label),`plan missing ${label}`)
+  assert.ok(ledger.includes('| '+label+' '),`ledger missing ${label}`)
+ }
+ assert.match(plan,/跨账本/)
+ assert.match(ledger,/已关闭的子项/)
+ assert.match(roadmap,/\| dev\.18 \|[^\n]*\(release\/2\.8\.8-dev18-audit\.md\)/)
+ assert.match(roadmap,/现行发展顺序维护者确认/)
+ assert.ok(!roadmap.includes('§7.90 CP5-B'),'历史详细实施记录仍混入概要')
+ assert.match(read('docs/archive/roadmap-through-2.8.8-dev18.md'),/§7\.90 CP5-B/)
+ assert.match(read('docs/archive/dev16-expanded-audit.md'),/P0-1/)
 })

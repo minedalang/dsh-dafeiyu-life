@@ -129,8 +129,12 @@ test('real Life willingness production trace correlates its own approved action 
 
 test('roadmap keeps actual account migration and open platform APIs out of 2.8.2',()=>{
  const roadmap=readFileSync(new URL('../docs/ROADMAP.md',import.meta.url),'utf8')
+ const legacyRoadmap=readFileSync(new URL('../docs/archive/roadmap-through-2.8.8-dev18.md',import.meta.url),'utf8')
+ const ledger=readFileSync(new URL('../docs/version-ledger.md',import.meta.url),'utf8')
  const proposal=readFileSync(new URL('../docs/architecture/future-life-account-relationship-continuity.md',import.meta.url),'utf8')
- assert.match(roadmap,/换号后的 Life 记忆与关系延续设计/)
+ assert.match(legacyRoadmap,/换号后的 Life 记忆与关系延续设计/)
+ assert.match(ledger,/\]\(architecture\/future-life-account-relationship-continuity\.md\)/)
+ assert.match(ledger,/旧授权不继承/)
  assert.match(proposal,/不自动搜老友发私信/)
  assert.match(proposal,/friendDirectory/)
  assert.match(roadmap,/真实 API 未实施/)
