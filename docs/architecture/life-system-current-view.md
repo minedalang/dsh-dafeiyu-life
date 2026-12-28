@@ -1783,7 +1783,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   practiceLocal --> anonymousVisual34
 %% @code anonymousVisual34 | lib/study-encounters.mjs | export function encounterDirectory
 %% @code anonymousVisual34 | lib/life-study-studio.mjs | async function locate(frame,pick,bytes)
-  lifeCuriosity33["自主选题与留念分别结算 · 旧引用或明确的新好奇"]
+  lifeCuriosity33["自主选题与留念分别结算 · 首题可直立，已有题先私域对照"]
   usageHint18["宿主最终用量 · 原账号今昨留存与未知项"] --> platformPracticeNow
 %% @code usageHint18 | lib/model-invocation-journal.mjs | function privateUsageHint()
 %% @code usageHint18 | index.js | modelInvocationJournal.privateUsageHint()
@@ -1846,7 +1846,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code localRecovery19 | lib/study-thought-settlement.mjs | export function studyThoughtAuthority(
 %% @code localRecovery19 | index.js | const studyThoughtSettlement=createStudyThoughtSettlement(
 
-  practiceLocal --> scopedProcessing["原工作台按题核权 · 文字与表格只追加新版"]
+  practiceLocal --> scopedProcessing["原工作台按题核权 · 自选处理缺省开启 · 只追加新版"]
 %% @code scopedProcessing | lib/study-transform.mjs | export function processingOffer(
   scopedProcessing --> readStudySourceVersion["仅主人指定的同题只读版本 · 核对原件和权限"]
 %% @code readStudySourceVersion | lib/life-study.mjs | function sourceWork(row)
@@ -3193,7 +3193,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   practiceOffer --> skillDirectory34
 %% @code skillDirectory34 | lib/skill-directory.mjs | export function relatedSkills
 %% @code skillDirectory34 | lib/life-skill-learning.mjs | function skillRecall
-  lifeSkills33["自选立题或接题同交作品 · 已发布作品按语境进入原评论菜单"]
+  lifeSkills33["自选首题或先对照旧目标 · 独立新题由 Life 提议 · 已发布作品按语境进入原评论菜单"]
   practiceOffer --> lifeSkills33
 %% @code lifeSkills33 | lib/life-study.mjs | function interest(draft,current)
 %% @code lifeSkills33 | lib/life-extended-write.mjs | function relatedStickers
@@ -3237,7 +3237,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   practiceOffer --> previousInterest["引用此前想法或留念 · 当前新念头可先留下"]
 %% @code previousInterest | lib/autonomous-planner.mjs | if(source)result=curious?startOffer.interest
 
-  previousInterest --> quietQuestion19["无平台安静独处 · 可只立题或明确深入"]
+  previousInterest --> quietQuestion19["无平台安静独处 · 首题可只立，非空先看原题"]
 %% @code quietQuestion19 | lib/autonomous-planner.mjs | function commitStudyQuestion(
 
   practiceOffer --> workTicket["前两道已展开且获准的题 · 本轮现稿和方法分别绑定"]
@@ -4748,7 +4748,7 @@ scopedWatch134 --> outbox
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceLedger["课题与身份记忆独立回执"] --> studySettlement18["重读本轮提交与其他依赖 · 自愿留念、修订或放下"]
+  practiceLedger["课题与身份记忆独立回执 · 非空动机提议未保存 · 原课题保留"] --> studySettlement18["重读本轮提交与其他依赖 · 自愿留念、修订或放下"]
 %% @code studySettlement18 | lib/life-skill-learning.mjs | function bindStudyCommit(
 %% @code studySettlement18 | lib/life-cognition-bridge.mjs | export function privateCognitionContext(
 %% @code studySettlement18 | lib/autonomous-planner.mjs | settleThoughts(scope,privateThoughts,retainedProposal,settlementLive
@@ -6164,7 +6164,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceScope["独处按本轮能力自选组合 · 新材料重绑定，失效即停"]
+  practiceScope["专心独处对照旧课题目标 · 可续学或另立独立题 · 能力按本轮核验"]
   skillReuse34["定向方法可无匹配 · 评论与私信按当版分别授权"]
 %% @code skillReuse34 | lib/skill-directory.mjs | relatedSkills(visible,query,r=>[technique(r)],true)
   practiceScope --> skillReuse34
@@ -6220,7 +6220,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   practiceScope --> studyProgress19["按真实来源记录练习阶段 · 记忆与留念各有回执"]
 %% @code studyProgress19 | lib/autonomous-planner.mjs | function reportThoughtSettlement(
 
-  practiceScope --> processScope["自主学习总开关 · 自选题默认值与单题覆盖 · 暂停撤权作废"]
+  practiceScope --> processScope["自主学习总开关 · 自选题处理缺省开启与单题覆盖 · 暂停撤权作废"]
 %% @code processScope | lib/life-study.mjs | if(op==='processingPermission')
   processScope --> snapshotStudy["固定请求和目标 · 本题文字变换 · 原提交前重验"]
 %% @code snapshotStudy | lib/life-skill-learning.mjs | proposal=studyDecisionDraft(structuredClone(proposal))

@@ -23,7 +23,7 @@ STUDY_CODES = ('study-window/invitation-expanded','study-window/offered','study-
                                       'study-memory/created','study-memory/duplicate','study-memory/unavailable','study-memory/not-saved','study-memory/not-attempted',
                                       'study-entry/learn','study-entry/suggest','study-entry/recall','study-entry/shelve','study-entry/resume',
                                       'local-practice/no-draft','local-practice/saved','local-practice/not-saved','local-practice/interrupted',
-                                      'local-practice/unchanged','local-practice/considering')
+                                      'local-practice/unchanged','local-practice/review-existing','local-practice/considering')
 
 STUDY_CODES += tuple('study-progress/'+origin+'/'+step for origin in ('self','owner','invitation')
                     for step in ('suggest','first','practice','revision','research','recall','prepare','shelve','resume','decision'))

@@ -1,6 +1,8 @@
 # 发布说明与升级资料
 
-**当前开发交付 2.8.8-dev.24** · [跨题换列、终表核验和离线证据](2.8.8-dev24-audit.md) · [升级与恢复](2.8.8-user-upgrade-guide.md)
+**当前开发交付 2.8.8-dev.25** · [自主选题接续及处理设置](2.8.8-dev25-audit.md) · [升级与恢复](2.8.8-user-upgrade-guide.md)
+
+**此前开发交付 2.8.8-dev.24** · [跨题换列、终表核验和离线证据](2.8.8-dev24-audit.md) · [升级与恢复](2.8.8-user-upgrade-guide.md)
 
 **此前开发交付 2.8.8-dev.23** · [鸿蒙基础模式与验证记录](2.8.8-dev23-audit.md) · [升级与恢复](2.8.8-user-upgrade-guide.md)
 

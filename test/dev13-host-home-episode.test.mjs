@@ -4918,7 +4918,7 @@ for(const variant of ['saved','conflict','invalid','unchanged'])test('private mo
    recordLifePrivateFeeling:({feeling,eventKey,isCurrent})=>{assert.ok(isCurrent());return emotions.update({...feeling,source:'life-reflection',eventKey})},
    invokeMotivation:async prompt=>{
      calls++;assert.match(prompt,/study_start/);assert.match(prompt,/无变化填 null/)
-     assert.match(prompt,/组合这些能力：作品与复盘、公开资料/);assert.doesNotMatch(prompt,/workbench.copy|expression.draft|表达素材库/)
+     assert.match(prompt,/组合这些能力：作品与复盘、文字与表格处理、公开资料/);assert.doesNotMatch(prompt,/workbench.copy|expression.draft|表达素材库/)
      if(variant==='conflict')assert.ok(grant(false,1).ok)
      return JSON.stringify({next:'rest',study_start:{...note,from:priorConcern(prompt),...(variant==='invalid'?{id:99}:{})},
        mood_update:variant==='unchanged'?null:{mood:'curious',intensity:2,additional_feelings:[{mood:'calm',intensity:1}]}})
@@ -5507,4 +5507,49 @@ for(const correct of [false,true])test('planner reuses a private column method a
  const steps=trace.list().runs[0].steps
  assert.equal(steps.find(x=>x.kind==='study-processing')?.code,correct?'saved':'unverified')
  assert.doesNotMatch(JSON.stringify(steps),/浮萍|飞鸟|workRef|recipeRef|bindings|uniqueBy|totals|processingProof/)
+}))
+
+for(const mode of ['continue','new','rest','missing-reason','revoke'])test('nonempty study motivation reviews the original goal before opening another project: '+mode,()=>temp(async dir=>{
+ const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
+ const book=createLifeSkillLearning({stateDir:dir,now:()=>T})
+ const live=()=>true,inspect=()=>book.inspect(scope),manage=x=>book.manage(scope,{revision:inspect().revision,...x},live)
+ assert.ok(manage({op:'studyPermission',key:'enabled',enabled:true}).ok)
+ const original={title:'理解红石运算的信息传递',goal:'输入数值怎样通过红石电路形成输出数值'}
+ const first=book.offerStudyStart(scope).interest(original,live)
+ assert.ok(first.ok)
+ const id=first.id
+ assert.ok((await book.offer(scope,{studyOnly:true}).study({kind:'study',id,note:'一位半加器有和位及进位',next:'再试多位相加'},live)).ok)
+ const question={title:'理解逻辑门如何组成计算',goal:'输入数字怎样经过逻辑门变成输出数字'}
+ const distinct={title:'辨别鸟鸣',goal:'分辨不同鸟类鸣声节奏'}
+ const q=mode==='new'?distinct:question
+ const initial=inspect().revision
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ let expanded=0
+ const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
+   beginDecisionTrace:o=>trace.begin(o),getStudyStart:s=>book.offerStudyStart(s),getPlatformPractice:(s,o)=>book.offer(s,{...o,platform:true}),
+   invokeMotivation:async p=>{
+     assert.doesNotMatch(p,/理解红石运算的信息传递|一位半加器/)
+     return JSON.stringify({next:mode==='rest'?'rest':'study',current_thought:'我还想弄清自己的疑问',study_interest:q})
+   }
+ },hostReply:p=>{
+   expanded++
+   assert.equal(inspect().revision,initial,'the proposal must not be saved before comparison')
+   assert.ok(p.includes(original.title)&&p.includes(original.goal)&&p.includes('再试多位相加'))
+   assert.ok(p.includes(q.title)&&p.includes(q.goal)&&p.includes('newReason'))
+   if(mode==='revoke')assert.ok(manage({op:'studyPermission',key:'enabled',enabled:false}).ok)
+   const practice=mode==='continue'?{kind:'study',id,note:'两位相加把低位进位送到高位',next:'核对溢出'}:
+     {kind:'study',interestOnly:true,...q,...(mode==='missing-reason'?{}:{newReason:'鸟鸣的声学辨认不同于红石算术'})}
+   return JSON.stringify({action:'consider_inner_life',next:'rest',practice})
+ }})
+ await r.planner.tick()
+ const rows=inspect().study.projects
+ assert.equal(rows.length,mode==='new'?2:1)
+ assert.equal(rows.find(x=>x.id===id).progress.attempts,mode==='continue'?2:1)
+ assert.equal(expanded,mode==='rest'?0:1)
+ if(mode==='new')assert.equal(rows.find(x=>x.title===distinct.title).step,undefined)
+ assert.deepEqual(r.calls,[])
+ const steps=trace.list().runs.flatMap(x=>x.steps)
+ assert.equal(steps.some(x=>x.kind==='local-practice'&&x.code==='review-existing'),mode!=='rest')
+ assert.deepEqual(steps.filter(x=>x.kind==='study-entry').map(x=>x.code),mode==='continue'?['learn']:mode==='new'?['suggest']:[])
+ assert.doesNotMatch(JSON.stringify(steps),/理解逻辑门如何组成计算|分辨不同鸟类鸣声节奏|两位相加把低位进位送到高位/)
 }))

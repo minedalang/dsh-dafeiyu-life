@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync,readFileSync,readdirSync} from 'node:fs'
+import {mkdtempSync,rmSync,readFileSync,readdirSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
+import {createHash} from 'node:crypto'
 import {tmpdir} from 'node:os'
 import {createLifeSkillLearning} from '../lib/life-skill-learning.mjs'
 import {inspectStudyHost} from '../lib/study-host.mjs'
@@ -46,7 +47,8 @@ test('a private offer freezes both the target and nested text before the first a
 
 test('scope defaults, owner exceptions, explicit overrides and returning to inheritance',async t=>{
   const w=setup(t),a=await w.start('自选问题')
-  assert.doesNotMatch(w.offer().prompt,/workbench\.process|workRef/)
+  assert.equal(w.inspect().study.processSelf,true)
+  assert.match(w.offer().prompt,/workbench\.process|workRef/)
   assert.equal((await w.save(draft(a,input('fake')))).ok,false)
   const b=w.manage({op:'suggest',title:'建议题',goal:'做一张表'}).id
   assert.ok((await w.save({id:b,note:'第一行',next:'再看',work:{name:'记录',body:'鸟'}})).ok)
@@ -67,6 +69,22 @@ test('scope defaults, owner exceptions, explicit overrides and returning to inhe
   assert.equal(w.allow(a).ok,false)
   assert.ok(w.allow(b,false).ok)
   assert.equal(w.offer(),null)
+})
+
+
+test('missing legacy processing default is read as on without rewriting the journal; explicit denial stays off',async t=>{
+  const w=setup(t),id=await w.start('旧自选题')
+  const file=join(w.stateDir,'local-workbench',scope,'index.json')
+  const {checksum,...data}=JSON.parse(readFileSync(file))
+  delete data.study.processSelf
+  const legacy=JSON.stringify({...data,checksum:createHash('sha256').update(JSON.stringify(data)).digest('hex')})
+  writeFileSync(file,legacy)
+  assert.equal(w.inspect().study.processSelf,true)
+  assert.equal(readFileSync(file,'utf8'),legacy)
+  assert.ok(windowRows(w.offer()).find(x=>x.id===id).workRef)
+  assert.ok(w.grant('processSelf',false).ok)
+  assert.equal(w.inspect().study.processSelf,false)
+  assert.equal(windowRows(w.offer()).find(x=>x.id===id).workRef,undefined)
 })
 
 test('processing records only a checked revision, local history restores, original check remains auditable',async t=>{
@@ -246,6 +264,7 @@ function proposal(w,id){
 
 test('pinned ancestor is immutable, separately scoped and metered after reopening',async t=>{
   const w=setup(t),id=await w.start('底稿','B\nA\nB')
+  assert.ok(w.grant('processSelf',false).ok)
   assert.equal(pin(w,id).ok,false)
   w.allow(id)
   assert.equal(pin(w,id,2).ok,false)

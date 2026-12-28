@@ -1322,7 +1322,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   practiceOffer --> skillDirectory34
 %% @code skillDirectory34 | lib/skill-directory.mjs | export function relatedSkills
 %% @code skillDirectory34 | lib/life-skill-learning.mjs | function skillRecall
-  lifeSkills33["自选立题或接题同交作品 · 已发布作品按语境进入原评论菜单"]
+  lifeSkills33["自选首题或先对照旧目标 · 独立新题由 Life 提议 · 已发布作品按语境进入原评论菜单"]
   practiceOffer --> lifeSkills33
 %% @code lifeSkills33 | lib/life-study.mjs | function interest(draft,current)
 %% @code lifeSkills33 | lib/life-extended-write.mjs | function relatedStickers
@@ -1366,7 +1366,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   practiceOffer --> previousInterest["引用此前想法或留念 · 当前新念头可先留下"]
 %% @code previousInterest | lib/autonomous-planner.mjs | if(source)result=curious?startOffer.interest
 
-  previousInterest --> quietQuestion19["无平台安静独处 · 可只立题或明确深入"]
+  previousInterest --> quietQuestion19["无平台安静独处 · 首题可只立，非空先看原题"]
 %% @code quietQuestion19 | lib/autonomous-planner.mjs | function commitStudyQuestion(
 
   practiceOffer --> workTicket["前两道已展开且获准的题 · 本轮现稿和方法分别绑定"]
