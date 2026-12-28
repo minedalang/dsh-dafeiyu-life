@@ -9,7 +9,7 @@ import sqlite3
 import re
 import unicodedata
 from pathlib import Path
-from zipfile import ZipFile
+from zipfile import ZipFile, BadZipFile
 
 ZONE = timezone(timedelta(hours=8))
 ACTIONS = ('consider_inner_life browse_home search_public_topic inspect_exploration socialize_public '
@@ -75,7 +75,67 @@ def model_time(row):
     return None
 
 
-def scoped_windows(starts, version_since, traces, calls, runs, captured):
+def verify_exported_heads(z, name, members, summary):
+    """Check the ZIP copy independently of the exporter-side coverage report."""
+    def checked(path,limit,digest=None):
+        if members[path]!=1 or z.getinfo(path).file_size>limit:raise ValueError
+        raw=z.read(path)
+        if digest and hashlib.sha256(raw).hexdigest()!=digest:raise ValueError
+        return json.loads(raw)
+    errors=(ValueError,KeyError,TypeError,AttributeError,RecursionError,BadZipFile,RuntimeError)
+    try:
+        _,scope,_=name.split('/')
+        if not re.fullmatch('[a-f0-9]{16}',scope):raise ValueError
+        index=checked(name,32768)
+        heads=index.get('study',{}).get('projects',[])
+        if index.get('scope')!=scope or not isinstance(heads,list) or len(heads)>128:raise ValueError
+    except errors:
+        summary['invalidIndexes']+=1
+        return 0
+    seen=set()
+    for head in heads:
+        try:
+            ident,digest=head['id'],head['head']
+            if type(ident)!=int or not 0<ident<2**53 or ident in seen or not re.fullmatch('[a-f0-9]{64}',digest):raise ValueError
+            seen.add(ident)
+            base=f'local-workbench/{scope}/'
+            paths=[p for p in (base+digest+'.json',base+f'projects/{ident}/{digest}.json') if members[p]]
+            if not paths:
+                summary['missing']+=1
+                continue
+            if len(paths)!=1:raise ValueError
+            row=checked(paths[0],98304,digest)
+            if row.get('scope')!=scope or type(row.get('id'))!=int or row['id']!=ident:raise ValueError
+            summary['verified']+=1
+        except errors:
+            summary['invalid']+=1
+    return len(heads)
+
+
+def culture_receipt(line):
+    # A source's noted_at is its observation time. Only dated, structured
+    # settlement receipts can put a supplement in a particular boot window.
+    if len(line)>512 or '跨视频认知：提供线索'.encode() not in line:return None
+    match=re.fullmatch(r'(\S+) +跨视频认知：提供线索 (\d{1,3}) 条，提议 (\d) 项，通过初检 (\d) 项，结算线索 (\d{1,3}) 条，新建 (\d) 项，修订 (\d) 项，补源 (\d) 项(?:，补入来源 (\d{1,3}) 条)?。',line.decode('utf8','replace').strip())
+    if not match:return None
+    at=model_time({'at':match[1]})
+    if at is None:return None
+    offered,proposed,valid,reviewed,created,revised,extra=map(int,match.groups()[1:8])
+    added=int(match[9]) if match[9] is not None else None
+    if not (created+revised+extra<=valid<=proposed<=3 and reviewed<=offered<=35):return None
+    if added is not None and not (extra<=added<=reviewed and bool(extra)==bool(added)):return None
+    return at,(offered,proposed,valid,reviewed,created,revised,extra,added)
+
+
+def culture_window(rows,inside):
+    visible=[v for at,v in rows if inside(at)]
+    if not visible:return {}
+    names=('offered','proposed','validated','reviewed','created','revised','supplemented')
+    return {'cultureReceipts':{'runs':len(visible),**{key:sum(v[i] for v in visible) for i,key in enumerate(names)},
+             'supplementSources':sum(v[-1] for v in visible) if all(v[-1] is not None for v in visible) else None}}
+
+
+def scoped_windows(starts, version_since, traces, calls, runs, captured, receipts=()):
     # Group only within one export. Scope keys never leave memory. Reflection
     # rows without a provable account are kept separate from trace scopes.
     boots=sorted({stamp for stamp,_ in starts if stamp>=version_since})
@@ -113,9 +173,12 @@ def scoped_windows(starts, version_since, traces, calls, runs, captured):
                 'thoughtChanges':counts(lifecycle,'code',['retained','revised','released']),
                 'actionsStarted':sum(s.get('type')=='action-start' for s in steps),
                 'actionResults':sum(s.get('type')=='action-result' for s in steps),
+                'studyWindows':{key:window(s['at'] for s in steps if study_code(s)==key)
+                                for key in ('study-entry/learn','study-entry/suggest','study-window/offered',
+                                            'study-window/invitation-expanded','local-practice/no-draft') if observed[key]},
                 'study':dict(sorted(observed.items())),'usage':usage_coverage(journal)})
         result.append({'start':start.isoformat(),'nextStart':end.isoformat() if end else None,
-            'scopes':per_scope,'unscopedReflectionRuns':sum(inside(r.get('at')) and not r.get('associationOnly') for r in runs)})
+            'scopes':per_scope,**culture_window(receipts,inside),'unscopedReflectionRuns':sum(inside(r.get('at')) and not r.get('associationOnly') for r in runs)})
     return result
 
 
@@ -298,13 +361,14 @@ def audit(paths):
     integrity, coverage = set(), []
     for path in sorted(paths, key=lambda p: p.name):
         sample = {'skillLearningHeads': 0, 'skillLearningIndexes': 0}
-        starts, snapshot_runs, snapshot_traces = [], [], []
+        starts, snapshot_runs, snapshot_traces, receipts = [], [], [], []
         scoped_traces,scoped_calls,captured=[],defaultdict(list),None
         # Rotation moves the current journal to .old. Keep multiplicity across
         # both files in one export, then take the maximum across overlapping ZIPs.
         seen = Counter()
         completed = None
         with ZipFile(path) as z:
+            members=Counter(z.namelist())
             for name in z.namelist():
                 category = name.partition('/')[0]
                 if name.startswith('life-memory/archive/') and name.endswith('.jsonl'):
@@ -331,6 +395,8 @@ def audit(paths):
                 elif name in ('duty.log', 'duty.log.1'):
                     with z.open(name) as stream:
                         for line in stream:
+                            receipt=culture_receipt(line)
+                            if receipt:receipts.append(receipt)
                             hit = re.search(rb'(session|life) (linked|unverified|no-replay|duplicate|full|ambiguous|unrelated|revoked|conflict|invalid|damaged|storage|replay-expired)\s*$',line) if '视频课题关联 '.encode() in line else None
                             if '统一互动后台已启动'.encode() in line:
                                 match = re.match(r'^(\S+)\s+大肥鱼 (\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?) 统一互动后台已启动',
@@ -403,7 +469,8 @@ def audit(paths):
                         if paused:sample['pausedSnapshot']=paused_snapshot(z,paused,sample['pausedPreflight'])
                         sample['candidates'] = counts(d['candidates'], 'status', ['reviewed','reflected','pending'])
                     elif category == 'local-workbench' and name.endswith('/index.json'):
-                        sample['skillLearningHeads'] += len(json.loads(z.read(name)).get('study', {}).get('projects', []))
+                        check=sample.setdefault('archiveHeadIntegrity',dict(verified=0,missing=0,invalid=0,invalidIndexes=0))
+                        sample['skillLearningHeads'] += verify_exported_heads(z,name,members,check)
                         sample['skillLearningIndexes'] += 1
                     elif name == '_diagnostics/instant-thought-text-evidence.json':
                         d = json.loads(z.read(name))
@@ -478,14 +545,14 @@ def audit(paths):
                     version_since=stamp
                 sample['firstObservedStartOfCurrentVersionSequence']=version_since.isoformat()
                 sample['reflectionSinceVersionStart']=reflection_since(snapshot_runs,version_since,captured)
-                sample['versionWindows']=scoped_windows(starts,version_since,scoped_traces,scoped_calls,snapshot_runs,captured)
+                sample['versionWindows']=scoped_windows(starts,version_since,scoped_traces,scoped_calls,snapshot_runs,bound,receipts)
                 sample['unscopedTraceFiles']=sum(not re.fullmatch(r'life-decision-traces/[a-f0-9]{24}/[^/]+',name) for name,_ in scoped_traces)
                 sample['captureTimeKnown']=captured is not None
                 if snapshot_traces:
                     sample['retainedStudyEvidenceSinceVersionStart']=retained_study_since(snapshot_traces,version_since,captured)
             else:
                 if since and 'runtimeVersion' not in sample and bound is not None and len(version)<=76:
-                    observed=scoped_windows(starts,since,scoped_traces,scoped_calls,snapshot_runs,bound)[0]
+                    observed=scoped_windows(starts,since,scoped_traces,scoped_calls,snapshot_runs,bound,receipts)[0]
                     sample['observedLogWindow']={
                         'logVersion':version,'runtimeVerified':False,
                         'endSource':'capturedAt' if captured is not None else 'completedAt',

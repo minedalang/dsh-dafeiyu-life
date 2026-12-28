@@ -314,7 +314,7 @@ def operate(home,mode,payload=None):
         if not isinstance(payload,dict):return {'ok':False,'error':'invalid payload'}
         entries=payload.get('entries') or []
         if not isinstance(entries,list) or len(entries)>3:return {'ok':False,'error':'too many entries'}
-        created=0;reviewed=0;revised=0;supplemented=0
+        created=0;reviewed=0;revised=0;supplemented=0;added_sources=0
         snapshots=payload.get('observations')
         if snapshots is not None and (not isinstance(snapshots,list) or any(not isinstance(r,dict) for r in snapshots)):return {'ok':False,'error':'invalid observations'}
         expected={r.get('id'):r for r in snapshots if type(r.get('id')) is int} if snapshots is not None else None
@@ -362,22 +362,27 @@ def operate(home,mode,payload=None):
                         record_change(con,prior,'revise',now,meaning=meaning,ids=ids)
                         con.execute('UPDATE memes SET meaning=?,updated_at=? WHERE id=?',(meaning,now,mid))
                         revised+=1
-                    else:supplemented+=1
                 else:
                     if con.execute('SELECT COUNT(*) FROM memes').fetchone()[0]>=cap:continue
                     cur=con.execute('''INSERT INTO memes(key,name,aliases,kind,meaning,confidence,created_at,updated_at,review_status)
                         VALUES(?,?,?,?,?,?,?,?,?)''',(key,name,'',kind,meaning,'待核实',now,now,'approved'))
                     mid=cur.lastrowid;created+=1
                     index[key]=[con.execute('SELECT * FROM memes WHERE id=?',(mid,)).fetchone()]
+                # An existing BV may arrive via an alias or an imported
+                # archive. Reviewing that hint cannot add a second source.
+                added=0
                 for r in src:
-                    con.execute('''INSERT OR IGNORE INTO meme_sources(meme_id,bvid,evidence_type,evidence,noted_at)
-                        VALUES(?,?,?,?,?)''',(mid,r['bvid'],r['evidence_type'],r['evidence'],r['created_at']))
+                    added+=con.execute('''INSERT OR IGNORE INTO meme_sources(meme_id,bvid,evidence_type,evidence,noted_at)
+                        VALUES(?,?,?,?,?)''',(mid,r['bvid'],r['evidence_type'],r['evidence'],r['created_at'])).rowcount
                     reviewed+=con.execute("UPDATE meme_observations SET status='reflected' WHERE id=? AND status='pending'",(r['id'],)).rowcount
                     byid.pop(r['id'],None)
+                if old and not entry.get('revise') and added:
+                    supplemented+=1
+                    added_sources+=added
                 # One proposal per concept per transaction.
                 proposed.pop(key,None)
             if reviewed:restore_titles(con)
-        return {'ok':True,'created':created,'reviewed':reviewed,'revised':revised,'supplemented':supplemented}
+        return {'ok':True,'created':created,'reviewed':reviewed,'revised':revised,'supplemented':supplemented,'supplementSources':added_sources}
     finally:con.close()
 
 if __name__=='__main__':

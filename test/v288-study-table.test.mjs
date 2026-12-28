@@ -22,3 +22,16 @@ test('changing a column never changes an operation, a later step or the source m
   assert.deepEqual(method[2].columns,[2])
   assert.throws(()=>bindColumns(method,[{step:2,columns:[1]}]))
 })
+
+test('exact group checks reject equal-total swaps, duplicate, extraneous and omitted groups',()=>{
+  const values=[{key:'东',value:-2},{key:'西',value:4}]
+  const groups={by:1,column:2,values}
+  const rules={groups,totals:[{column:2,value:2}]}
+  assert.deepEqual(tableFailures('西\t4\n东\t-2',rules),[])
+  for(const s of ['东\t4\n西\t-2','东\t-2\n东\t4','东\t-2\n南\t4','东\t2','东\t-2\n西\t4\n北\t0'])
+    assert.deepEqual(tableFailures(s,rules),['groups'])
+  for(const data of [{by:2},{column:0},{values:[]},{values:[values[0],values[0]]},
+    {values:[{key:'密码',value:2}]},{values:[{key:'甲\t乙',value:1}]},{values:[{key:'甲',value:1.2}]}])
+    assert.throws(()=>tableFailures('东\t2',{groups:{...groups,...data}}))
+  assert.throws(()=>tableFailures('东\t2',{groups,columns:1}))
+})

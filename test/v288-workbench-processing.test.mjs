@@ -733,3 +733,24 @@ test('every permutation of a three-column unseen sample uses the same operation 
     assert.deepEqual(w.row(a),original)
   }
 })
+
+test('unseen layout: same grand total in two units, retry on original and recheck the preview after restart',async t=>{
+  const w=setup(t)
+  const a=await w.start('按地汇总','东\t1\n东\t2\n西\t4')
+  assert.equal((await w.run(a,[{op:'sum',columns:[1,2]}])).processingOutcome,'saved')
+  const b=await w.start('按批汇总','甲\t3\t南\t1\n乙\t1\t北\t4\n丙\t2\t南\t1')
+  const table={totals:[{column:2,value:6}],groups:{by:1,column:2,values:[{key:'南',value:2},{key:'北',value:4}]}}
+  const retry=column=>processNow(w,b,(_,rows)=>({recipeRef:rows.find(r=>r.id===a).recipeRef,
+    bindings:[{step:1,columns:[3,column]}],preview:true,table}))
+  const original=w.row(b).artifact
+  assert.equal((await retry(2)).processingOutcome,'unverified')
+  assert.deepEqual(w.row(b).processingProof.failed,['groups'])
+  assert.deepEqual(w.row(b).artifact,original)
+  assert.equal(w.row(b).processingPreview,undefined)
+  assert.equal((await retry(4)).processingOutcome,'preview')
+  assert.deepEqual(w.row(b).artifact,original)
+  assert.equal(resolve(w,b).ok,true)
+  assert.equal(w.row(b).artifact.body,'南\t2\n北\t4')
+  assert.deepEqual(w.row(b).processingProof.table,table)
+  assert.equal(w.row(a).processingProof,undefined)
+})

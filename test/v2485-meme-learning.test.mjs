@@ -71,9 +71,9 @@ test('native selected titles reach the original SQLite reflection, never stale o
   for(const bv of ['BV1234567890','BV1234567891','BV1234567892'])assert.equal((await select(bv)).added,1)
   assert.equal((await select('BV1234567892')).added,0)
   const engine=createMemeLearning({getConfig,read:()=>call('list'),invokeModel:async()=>{modelCalls++;const ids=call('list').rows.map(r=>r.id);return JSON.stringify({entries:[{name:'奶蛙',kind:'角色',meaning:'三个真实视频标题均出现此名称，具体含义待核实。',observation_ids:ids}]})},commit:p=>call('commit',p)})
-  assert.deepEqual(await engine.reflect({force:true}),{ok:true,created:1,reviewed:3,revised:0,supplemented:0})
+  assert.deepEqual(await engine.reflect({force:true}),{ok:true,created:1,reviewed:3,revised:0,supplemented:0,supplementSources:0})
   assert.equal(modelCalls,1);assert.equal(call('list').pending,0)
-  assert.deepEqual((await engine.status()).lastReview,{offered:3,proposed:1,validated:1,reviewed:3,created:1})
+  assert.deepEqual((await engine.status()).lastReview,{offered:3,proposed:1,validated:1,reviewed:3,created:1,supplementSources:0})
   const lookup=createInteractionMemeLookup({dataDir:home,readEntries:()=>readReplyMemeSnapshot({python:process.env.PYTHON||'python',script:fileURLToPath(new URL('../lib/meme-memory-admin.py',import.meta.url)),dataDir:home})})
   const [context]=await lookup.forBatch([{kind:'comment',text:'奶蛙 奶蛙'}]);assert.match(context,/奶蛙/);assert.match(context,/待核实/)
  }finally{rmSync(home,{recursive:true,force:true})}

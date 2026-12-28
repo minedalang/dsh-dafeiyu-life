@@ -153,6 +153,7 @@ test('DSHM production routes: no child Python, staged login, restart, review, ho
  process.env.DSHM_SANDBOX_HOME=box
  mkdirSync(join(box,'toolchain','python','bin'),{recursive:true})
  writeFileSync(join(box,'toolchain','python','bin','python3.12'),'not executable',{mode:0o600})
+ const registered=new Map()
  let stop=async()=>{},identity=10001,calls=[],probes=0
  t.after(async()=>{try{await stop()}finally{globalThis.fetch=fetch;process.env.PATH=env;Object.defineProperty(process,'platform',old)}})
  Object.defineProperty(process,'platform',{value:'ohos',configurable:true})
@@ -164,6 +165,9 @@ test('DSHM production routes: no child Python, staged login, restart, review, ho
    if(url.pathname.endsWith('/poll'))return {body:{code:0,data:{code:0}},cookies:['SESSDATA=offline-session','bili_jct=offline-jct','DedeUserID='+uid,'buvid3=offline-buvid']}
    if(!opts.headers.Cookie?.includes('offline-session'))return {status:401,body:{}}
    if(url.pathname.endsWith('/nav'))return {body:{code:0,data:{...nav,mid:identity}}}
+   if(url.pathname.endsWith('/popular'))return {body:{code:0,data:{list:[view]}}}
+   if(url.pathname.endsWith('/series/list'))return {body:{code:0,data:{list:[{number:7,name:'第七期'}]}}}
+   if(url.pathname.endsWith('/arc/search'))return {body:{code:0,data:{page:{pn:1,count:1},list:{vlist:[{...candidate,mid:123}]}}}}
    if(url.pathname.endsWith('/search/type'))return {body:{code:0,data:{result:[candidate]}}}
    return {status:403,body:{}}
  })
@@ -173,7 +177,7 @@ test('DSHM production routes: no child Python, staged login, restart, review, ho
      async *stream(req){probes++;assert.deepEqual(req.tools,[]);yield {type:'text-delta',text:'DAFEIYU_MODEL_TEST_OK'};yield {type:'finish',reason:{kind:'stop'}}}}
    const disposals=[]
    const ctx={get:k=>k==='llm'?llm:k==='dshHomePath'?(...p)=>join(home,...p):undefined,logger:{info(){},warn(){}},
-     tools:{register(){}},webServer:{register(x){if(x.path==='/api/bili-duty')route=x;return{dispose(){}}}},
+     tools:{register(spec){registered.set(spec.name,spec)}},webServer:{register(x){if(x.path==='/api/bili-duty')route=x;return{dispose(){}}}},
      effect(f){const x=f();if(typeof x==='function')disposals.push(x);return x},settings:{describe(){return[]}}}
    apply(ctx,{pluginDefaultModelProvider:'fixture',pluginDefaultModelId:'local',masterEnabled:true})
    stop=async()=>{for(const dispose of disposals.splice(0).reverse())await dispose()}
@@ -188,6 +192,7 @@ test('DSHM production routes: no child Python, staged login, restart, review, ho
  let request=boot()
  const st=await request('status?view=settings')
  assert.equal(st.dshmMainRuntime,'node-readonly')
+ for(const tool of ['bili_user_videos','bili_hot_videos','bili_weekly_hot'])assert.ok(st.dshmReadTools.includes(tool))
  assert.equal(st.venvReady,false);assert.equal(st.biliLoginReady,true)
  assert.notEqual(st.dshmTransport,'verified')
  assert.equal((await request('login/start',{},'device')).http,403)
@@ -242,6 +247,14 @@ test('DSHM production routes: no child Python, staged login, restart, review, ho
  assert.equal(existsSync(join(dir,'.venv')),false)
  const budget=JSON.parse(readFileSync(join(dir,'accounts',uid,'runtime','bili-read-budget.json')))
  assert.deepEqual(budget.attempts.map(x=>x.kind),['mcp:bili_check_credential','mcp:bili_search','mcp:bili_search'])
+ const invoke=(name,args={})=>registered.get(name).execute(args)
+ const hot=await invoke('bili_hot_videos')
+ assert.equal(hot.videos?.[0]?.bvid,bv,JSON.stringify(hot))
+ assert.equal((await invoke('bili_weekly_hot')).list[0].number,7)
+ const posts=await invoke('bili_user_videos',{uid:123})
+ assert.equal(posts.videos?.[0]?.bvid,bv,JSON.stringify(posts))
+ const latest=JSON.parse(readFileSync(join(dir,'accounts',uid,'runtime','bili-read-budget.json')))
+ assert.deepEqual(latest.attempts.slice(-4).map(x=>x.kind),['mcp:bili_hot_videos','mcp:bili_weekly_hot','mcp:bili_user_videos','mcp:bili_user_videos'])
  const script=join(dir,'mcp_server.py'),originalScript=readFileSync(script)
  writeFileSync(script,'# tampered')
  assert.equal((await request('login/start',{})).http,409)
@@ -249,4 +262,47 @@ test('DSHM production routes: no child Python, staged login, restart, review, ho
  assert.equal((await request('status?view=settings')).biliLoginReady,true)
  const log=readFileSync(join(dir,'duty.log'),'utf8')
  assert.doesNotMatch(log,/offline-key|offline-session|offline-jct|FIXTURE_ONLY/)
+})
+
+test('DSHM catalogs: owner-bound public submissions, hot pages and selected weeks',async t=>{
+ const {client,seen,budget}=backend(t,u=>({code:0,data:({
+   '/x/web-interface/nav':nav,
+   '/x/space/wbi/arc/search':{page:{pn:2,ps:8,count:10},list:{vlist:[{...candidate,mid:123,play:10,created:9}, {...candidate,mid:123}]}},
+   '/x/web-interface/popular':{list:[view,{...candidate,is_ad:true}]},
+   '/x/web-interface/popular/series/list':{list:[{number:12,name:'第十二期',url:'https://example.invalid'}]},
+   '/x/web-interface/popular/series/one':{config:{number:12},list:[view]}
+ })[u.pathname]}))
+ const videos=await client.call('bili_user_videos',{uid:123,pn:2,ps:8,order:'click',keyword:'猫&mid=999'})
+ assert.deepEqual([videos.uid,videos.page,videos.total,videos.count,videos.videos[0].title],[123,2,10,1,'测试标题'])
+ assert.deepEqual(seen[1].u.searchParams.getAll('mid'),['123'])
+ assert.equal(seen[1].u.searchParams.get('keyword'),'猫&mid=999')
+ assert.equal(seen[1].u.searchParams.get('order'),'click')
+ assert.equal((await client.call('bili_hot_videos',{pn:2})).videos[0].play,22)
+ assert.equal(seen[2].u.search,'?pn=2&ps=20')
+ const weeks=await client.call('bili_weekly_hot')
+ assert.equal(weeks.list[0].number,12)
+ assert.equal(Object.hasOwn(weeks.list[0],'url'),false)
+ assert.equal((await client.call('bili_weekly_hot',{week:12})).list[0].bvid,bv)
+ assert.equal(seen[4].u.search,'?number=12')
+ assert.deepEqual(budget,['mcp:bili_user_videos'])
+ assert.ok(seen.every(x=>x.u.origin==='https://api.bilibili.com'))
+})
+test('DSHM catalogs reject bad input before dispatch and reject mismatched pages, authors and late credentials',async t=>{
+ let data
+ const {client,seen,file}=backend(t,u=>({code:0,data:u.pathname.endsWith('/nav')?nav:data}))
+ for(const [name,args] of [['bili_user_videos',{uid:0}],['bili_user_videos',{uid:3,order:'bad'}],['bili_weekly_hot',{week:-1}],['bili_hot_videos',{ps:51}]])
+   await assert.rejects(client.call(name,args))
+ assert.equal(seen.length,0)
+ data={list:{vlist:[{...view,mid:333}]},page:{pn:1,count:1}}
+ await assert.rejects(client.call('bili_user_videos',{uid:123}),/作者/)
+ data.page.pn=3
+ await assert.rejects(client.call('bili_user_videos',{uid:333}),/响应异常/)
+ data={config:{number:4},list:[view]}
+ await assert.rejects(client.call('bili_weekly_hot',{week:3}))
+ data={list:[{title:'缺少视频标识'}]}
+ await assert.rejects(client.call('bili_hot_videos'))
+ const n=seen.length,job=client.call('bili_user_videos',{uid:123})
+ writeFileSync(file,JSON.stringify({...login,sessdata:'changed'}))
+ await assert.rejects(job)
+ assert.equal(seen.length,n+1)
 })

@@ -1385,3 +1385,9 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   mobileCandidates23 -.->|原只读边界| mobileRead23["鸿蒙 Node 限定 HTTPS 读取 · 共用预约与预算"]
 %% @code mobileRead23 | lib/dshm-bili-read.mjs | export function createMobileReads(
   mobileRead23 -.->|不新增已看或写入凭证| selectionProjection9
+  mobileRead23 --> catalogRead26["热门、每周必看和公开投稿 · 按期号或作者页核对"]
+%% @code catalogRead26 | lib/dshm-bili-read.mjs | async function mobileCatalog(
+  practiceOffer --> studySlot26["首题不动 · 第二位对照目标、下一步或待决定邀请"]
+%% @code studySlot26 | lib/life-study.mjs | const comparing=reviewNew
+  workTicket --> groupTotals26["分组键和整数值逐项核对"]
+%% @code groupTotals26 | lib/study-table.mjs | if(table.groups){

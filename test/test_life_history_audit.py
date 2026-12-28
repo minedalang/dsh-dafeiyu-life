@@ -1,3 +1,4 @@
+import hashlib
 import json
 import sqlite3
 from datetime import datetime
@@ -11,6 +12,45 @@ audit = runpy.run_path(str(Path(__file__).parents[1]/'tools'/'life-history-audit
 
 
 class LifeHistoryTest(unittest.TestCase):
+    def test_exported_heads_are_checked_separately_from_device_counts(self):
+        with TemporaryDirectory() as root:
+            path=Path(root)/'heads.zip'
+            scope='a'*16
+            base=f'local-workbench/{scope}/'
+            heads=[]
+            with ZipFile(path,'w') as z:
+                for i in range(1,6):
+                    body=json.dumps(dict(id=i,scope=scope if i!=4 else 'b'*16,title='private-topic')).encode()
+                    digest=hashlib.sha256(body).hexdigest()
+                    heads.append(dict(id=i,head=digest))
+                    if i!=3:z.writestr(base+('projects/2/' if i==2 else '')+digest+'.json',body if i!=5 else b'{}')
+                z.writestr(base+'index.json',json.dumps(dict(scope=scope,study=dict(projects=heads))))
+                z.writestr('local-workbench/'+'c'*16+'/index.json','{')
+                z.writestr('_diagnostics/life-continuity-diagnostics.json',json.dumps({'skillLearningHeadCoverage':{'readable':5}}))
+            result=audit([path])['snapshots'][0]
+            self.assertEqual(result['projectCoverage']['readable'],5)
+            self.assertEqual(result['archiveHeadIntegrity'],dict(verified=2,missing=1,invalid=2,invalidIndexes=1))
+            for secret in (digest,scope,'private-topic'):self.assertNotIn(secret,json.dumps(result))
+
+    def test_culture_commit_windows_do_not_infer_old_source_counts_or_disclose_text(self):
+        with TemporaryDirectory() as root:
+            path=Path(root)/'logs.zip'
+            line='跨视频认知：提供线索 23 条，提议 3 项，通过初检 3 项，结算线索 9 条，新建 0 项，修订 0 项，补源 3 项'
+            def log(hour,body):return f'2026-12-28T{hour}:00:00+08:00  {body}\n'
+            start='大肥鱼 2.8.8-dev.26 统一互动后台已启动'
+            with ZipFile(path,'w') as z:
+                z.writestr('duty.log.1',log('08',line+'。')+log('09',start)+log('10',line+'。'))
+                z.writestr('duty.log',log('11',start)+log('11',line+'，补入来源 6 条。')+
+                    log('12',line+'，补入来源 99 条。')+log('13',line+'。private'))
+                z.writestr('_diagnostics/live-status-snapshot.json',json.dumps({'pluginVersion':'2.8.8-dev.26','isLive':False}))
+            data=audit([path])
+            first,second=data['snapshots'][0]['versionWindows']
+            self.assertIsNone(first['cultureReceipts']['supplementSources'])
+            self.assertEqual(first['cultureReceipts']['runs'],1)
+            self.assertEqual(second['cultureReceipts']['supplementSources'],6)
+            self.assertEqual(second['cultureReceipts']['reviewed'],9)
+            self.assertNotIn('private',json.dumps(data))
+
     def test_rotated_identical_records_keep_multiplicity_but_overlapping_exports_do_not_double_count(self):
         with TemporaryDirectory() as root:
             path=Path(root)/'logs.zip'

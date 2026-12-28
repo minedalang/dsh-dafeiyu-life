@@ -5553,3 +5553,33 @@ for(const mode of ['continue','new','rest','missing-reason','revoke'])test('none
  assert.deepEqual(steps.filter(x=>x.kind==='study-entry').map(x=>x.code),mode==='continue'?['learn']:mode==='new'?['suggest']:[])
  assert.doesNotMatch(JSON.stringify(steps),/理解逻辑门如何组成计算|分辨不同鸟类鸣声节奏|两位相加把低位进位送到高位/)
 }))
+
+test('focused private question follows a successful page turn into recall, then expires on practice',()=>temp(async dir=>{
+ const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
+ const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),live=()=>true
+ const inspect=()=>book.inspect(scope)
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',enabled:true,revision:inspect().revision},live).ok)
+ const first=book.offerStudyStart(scope).interest({title:'加法电路',goal:'推导全加器'},live)
+ for(const title of ['窗边听雨','比较海浪','辨认鸟鸣']){
+   assert.ok((await book.offer(scope,{studyOnly:true}).study({kind:'study',interestOnly:true,title,goal:'区分不同声音'},live)).ok)
+ }
+ const privateQuestion={title:'多位加法衔接',goal:'进位怎样串起来'}
+ const prompts=[],queries=[]
+ const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
+   getStudyStart:s=>book.offerStudyStart(s),getPlatformPractice:(s,o)=>book.offer(s,{...o,platform:true}),
+   getLifeCognitionContext:async({query})=>{queries.push(query);return null},
+   invokeMotivation:async()=>JSON.stringify({next:'study',current_thought:'想想怎样往下试',study_interest:privateQuestion})
+ },hostReply:p=>{
+   prompts.push(p)
+   const practice=prompts.length===1?{kind:'study',id:first.id,focus:true}:
+     prompts.length===2?{kind:'study',id:first.id,note:'前一位输出接到下一位输入',next:'换一组数'}:undefined
+   return JSON.stringify({action:'consider_inner_life',next:practice?'think':'rest',practice})
+ }})
+ await r.planner.tick()
+ assert.equal(prompts.length,3)
+ assert.deepEqual(prompts.map(p=>p.includes(privateQuestion.goal)),[true,true,false])
+ assert.equal(queries.filter(p=>p.includes(privateQuestion.goal)).length,2)
+ assert.equal(inspect().study.projects.length,4)
+ assert.equal(inspect().study.projects[0].progress.attempts,1)
+ assert.deepEqual(r.calls,[])
+}))

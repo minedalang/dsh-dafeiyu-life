@@ -7,6 +7,26 @@ def call(home,mode,data=None):
     return json.loads(cp.stdout)
 
 class V2499MemeEvidence(unittest.TestCase):
+    def test_supplement_receipt_counts_inserted_sources_not_already_known_bvs(self):
+        with tempfile.TemporaryDirectory() as home:
+            db=pathlib.Path(home)/'meme-memory.sqlite3'
+            def settle(name,nums):
+                videos=[{'bvid':f'BV{n:010d}','title':f'【{name}】公开演示'} for n in nums]
+                call(home,'observe',{'videos':videos})
+                rows=call(home,'list')['rows']
+                return call(home,'commit',{'entries':[{'name':name,'kind':'系列',
+                    'meaning':'多个视频标题均出现同样的系列名，具体用法仍需核验。',
+                    'observation_ids':[r['id'] for r in rows]}],'observations':rows})
+            self.assertEqual(settle('原系列',[1,2,3])['created'],1)
+            with sqlite3.connect(db) as con:
+                con.execute("UPDATE memes SET aliases='另一名,又一名'")
+            duplicate=settle('另一名',[1,2,3])
+            self.assertEqual((duplicate['reviewed'],duplicate['supplemented'],duplicate['supplementSources']),(3,0,0))
+            mixed=settle('又一名',[1,4,5])
+            self.assertEqual((mixed['reviewed'],mixed['supplemented'],mixed['supplementSources']),(3,1,2))
+            with sqlite3.connect(db) as con:
+                self.assertEqual(con.execute('SELECT count(*) FROM meme_sources').fetchone()[0],5)
+
     def test_full_pool_support_can_restore_an_older_singleton_without_losing_rows(self):
         with tempfile.TemporaryDirectory() as home:
             call(home,'observe',{'videos':[]})

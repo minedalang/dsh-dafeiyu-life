@@ -1567,3 +1567,9 @@ scopedWatch134 --> outbox
   mobileEvidence23 -.->|原只读边界| mobileRead23["鸿蒙 Node 限定 HTTPS 读取 · 共用预约与预算"]
 %% @code mobileRead23 | lib/dshm-bili-read.mjs | export function createMobileReads(
   mobileRead23 -.->|不新增已看或写入凭证| selectionProjection9
+  mobileRead23 --> catalogRead26["热门、每周必看和公开投稿 · 按期号或作者页核对"]
+%% @code catalogRead26 | lib/dshm-bili-read.mjs | async function mobileCatalog(
+  lifeObservations33 --> addedSources26["按实际插入记录统计补源"]
+%% @code addedSources26 | lib/meme-learning-admin.py | added_sources+=added
+  outputProof24 --> groupTotals26["分组键和整数值逐项核对"]
+%% @code groupTotals26 | lib/study-table.mjs | if(table.groups){

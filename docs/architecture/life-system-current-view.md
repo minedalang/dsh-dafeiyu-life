@@ -1864,6 +1864,14 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   basicRuntime23 -.->|原只读边界| mobileRead23["鸿蒙 Node 限定 HTTPS 读取 · 共用预约与预算"]
 %% @code mobileRead23 | lib/dshm-bili-read.mjs | export function createMobileReads(
   mobileRead23 -.->|不新增已看或写入凭证| selectionProjection9
+  mobileRead23 --> catalogRead26["热门、每周必看和公开投稿 · 按期号或作者页核对"]
+%% @code catalogRead26 | lib/dshm-bili-read.mjs | async function mobileCatalog(
+  practiceLocal --> privateQuestion26["专心学习 · 已校验的翻页可携原问题继续"]
+%% @code privateQuestion26 | lib/autonomous-planner.mjs | if(!result.pageTurn
+  columnBinding24 --> groupTotals26["分组键和整数值逐项核对"]
+%% @code groupTotals26 | lib/study-table.mjs | if(table.groups){
+  cognitionMaintenanceNow --> addedSources26["按实际插入记录统计补源"]
+%% @code addedSources26 | lib/meme-learning-admin.py | added_sources+=added
 ```
 
 ## 二、八类候选细目
@@ -3256,6 +3264,12 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   mobileCandidates23 -.->|原只读边界| mobileRead23["鸿蒙 Node 限定 HTTPS 读取 · 共用预约与预算"]
 %% @code mobileRead23 | lib/dshm-bili-read.mjs | export function createMobileReads(
   mobileRead23 -.->|不新增已看或写入凭证| selectionProjection9
+  mobileRead23 --> catalogRead26["热门、每周必看和公开投稿 · 按期号或作者页核对"]
+%% @code catalogRead26 | lib/dshm-bili-read.mjs | async function mobileCatalog(
+  practiceOffer --> studySlot26["首题不动 · 第二位对照目标、下一步或待决定邀请"]
+%% @code studySlot26 | lib/life-study.mjs | const comparing=reviewNew
+  workTicket --> groupTotals26["分组键和整数值逐项核对"]
+%% @code groupTotals26 | lib/study-table.mjs | if(table.groups){
 ```
 
 ## 三、可信回执与记忆闭环
@@ -4830,6 +4844,12 @@ scopedWatch134 --> outbox
   mobileEvidence23 -.->|原只读边界| mobileRead23["鸿蒙 Node 限定 HTTPS 读取 · 共用预约与预算"]
 %% @code mobileRead23 | lib/dshm-bili-read.mjs | export function createMobileReads(
   mobileRead23 -.->|不新增已看或写入凭证| selectionProjection9
+  mobileRead23 --> catalogRead26["热门、每周必看和公开投稿 · 按期号或作者页核对"]
+%% @code catalogRead26 | lib/dshm-bili-read.mjs | async function mobileCatalog(
+  lifeObservations33 --> addedSources26["按实际插入记录统计补源"]
+%% @code addedSources26 | lib/meme-learning-admin.py | added_sources+=added
+  outputProof24 --> groupTotals26["分组键和整数值逐项核对"]
+%% @code groupTotals26 | lib/study-table.mjs | if(table.groups){
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6236,4 +6256,10 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   mobileScope23 -.->|原只读边界| mobileRead23["鸿蒙 Node 限定 HTTPS 读取 · 共用预约与预算"]
 %% @code mobileRead23 | lib/dshm-bili-read.mjs | export function createMobileReads(
   mobileRead23 -.->|不新增已看或写入凭证| selectionProjection9
+  mobileRead23 --> catalogRead26["热门、每周必看和公开投稿 · 按期号或作者页核对"]
+%% @code catalogRead26 | lib/dshm-bili-read.mjs | async function mobileCatalog(
+  practiceScope --> privateQuestion26["专心学习 · 已校验的翻页可携原问题继续"]
+%% @code privateQuestion26 | lib/autonomous-planner.mjs | if(!result.pageTurn
+  privateQuestion26 --> studySlot26["首题不动 · 第二位对照目标、下一步或待决定邀请"]
+%% @code studySlot26 | lib/life-study.mjs | const comparing=reviewNew
 ```
