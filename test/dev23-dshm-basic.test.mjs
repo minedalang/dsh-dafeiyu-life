@@ -1,3 +1,4 @@
+import jpeg from 'jpeg-js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {mkdtempSync,mkdirSync,readFileSync,writeFileSync,rmSync,existsSync} from 'node:fs'
@@ -114,7 +115,7 @@ test('DSHM: bounded search, feed, BV, AID, comments and timed official captions'
 test('DSHM: refusal before network, wrong identities, auth change and abort discard the result',async t=>{
  let reply=()=>({code:0,data:view})
  const {client,seen,file}=backend(t,()=>reply())
- for(const name of ['bili_send_message','bili_video_like','bili_unread_messages','bili_reply','unknown'])
+ for(const name of ['bili_send_message','bili_video_like','bili_send_message_manual','bili_reply','unknown'])
    await assert.rejects(client.call(name),/未提交/)
  const read=opts=>client.call('bili_video_info',{bvid:bv},opts)
  await assert.rejects(read({beforeRequest:()=>false}))
@@ -154,6 +155,7 @@ test('DSHM production routes: no child Python, staged login, restart, review, ho
  mkdirSync(join(box,'toolchain','python','bin'),{recursive:true})
  writeFileSync(join(box,'toolchain','python','bin','python3.12'),'not executable',{mode:0o600})
  const registered=new Map()
+ let visualRequests=0
  let stop=async()=>{},identity=10001,calls=[],probes=0
  t.after(async()=>{try{await stop()}finally{globalThis.fetch=fetch;process.env.PATH=env;Object.defineProperty(process,'platform',old)}})
  Object.defineProperty(process,'platform',{value:'ohos',configurable:true})
@@ -165,6 +167,9 @@ test('DSHM production routes: no child Python, staged login, restart, review, ho
    if(url.pathname.endsWith('/poll'))return {body:{code:0,data:{code:0}},cookies:['SESSDATA=offline-session','bili_jct=offline-jct','DedeUserID='+uid,'buvid3=offline-buvid']}
    if(!opts.headers.Cookie?.includes('offline-session'))return {status:401,body:{}}
    if(url.pathname.endsWith('/nav'))return {body:{code:0,data:{...nav,mid:identity}}}
+   if(url.pathname.endsWith('/view'))return {body:{code:0,data:view}}
+   if(url.pathname.endsWith('/player/v2'))return {body:{code:0,data:{cid:view.cid,subtitle:{subtitles:[]}}}}
+   if(url.pathname.endsWith('/unread'))return {body:{code:0,data:{reply:2,at:1}}}
    if(url.pathname.endsWith('/popular'))return {body:{code:0,data:{list:[view]}}}
    if(url.pathname.endsWith('/series/list'))return {body:{code:0,data:{list:[{number:7,name:'第七期'}]}}}
    if(url.pathname.endsWith('/arc/search'))return {body:{code:0,data:{page:{pn:1,count:1},list:{vlist:[{...candidate,mid:123}]}}}}
@@ -173,8 +178,16 @@ test('DSHM production routes: no child Python, staged login, restart, review, ho
  })
  const boot=()=>{
    let route
-   const llm={listProviders:()=>[{id:'fixture'}],listModels:()=>[{id:'local',input:['text']}],
-     async *stream(req){probes++;assert.deepEqual(req.tools,[]);yield {type:'text-delta',text:'DAFEIYU_MODEL_TEST_OK'};yield {type:'finish',reason:{kind:'stop'}}}}
+   const llm={listProviders:()=>[{id:'fixture'}],listModels:()=>[{id:'local',input:['text','image']}],
+     async *stream(req){
+       assert.deepEqual(req.tools,[])
+       if(JSON.stringify(req).includes('image/jpeg')){
+         visualRequests++
+         yield {type:'text-delta',text:'R1C1 [00:01] 画面为红色。'}
+         yield {type:'finish',reason:{kind:'stop'}}
+         return
+       }
+       probes++;yield {type:'text-delta',text:'DAFEIYU_MODEL_TEST_OK'};yield {type:'finish',reason:{kind:'stop'}}}}
    const disposals=[]
    const ctx={get:k=>k==='llm'?llm:k==='dshHomePath'?(...p)=>join(home,...p):undefined,logger:{info(){},warn(){}},
      tools:{register(spec){registered.set(spec.name,spec)}},webServer:{register(x){if(x.path==='/api/bili-duty')route=x;return{dispose(){}}}},
@@ -255,6 +268,22 @@ test('DSHM production routes: no child Python, staged login, restart, review, ho
  assert.equal(posts.videos?.[0]?.bvid,bv,JSON.stringify(posts))
  const latest=JSON.parse(readFileSync(join(dir,'accounts',uid,'runtime','bili-read-budget.json')))
  assert.deepEqual(latest.attempts.slice(-4).map(x=>x.kind),['mcp:bili_hot_videos','mcp:bili_weekly_hot','mcp:bili_user_videos','mcp:bili_user_videos'])
+ const unread=await invoke('bili_unread_messages');assert.equal(unread.choice,'unavailable');assert.ok(!calls.some(x=>x.endsWith('/unread')))
+ const update=await request('config',{visionEnabled:true,visionMode:'independent_dsh',visionModelProvider:'fixture',visionModelId:'local'})
+ assert.equal(update.http,200,update.error)
+ const image=jpeg.encode({width:48,height:32,data:Buffer.from(Array(48*32).fill([240,10,10,255]).flat())}).data
+ globalThis.fetch=async(url,opts)=>{
+   assert.equal(opts.credentials,'omit')
+   const path=new URL(url).pathname
+   if(path==='/bfs/videoshot/a.jpg')return new Response(image)
+   if(path==='/x/web-interface/view')return Response.json({code:0,data:view})
+   assert.equal(path,'/x/player/videoshot')
+   return Response.json({code:0,data:{index:[0,1],image:['//i0.hdslb.com/bfs/videoshot/a.jpg'],
+     img_x_len:1,img_y_len:1,img_x_size:48,img_y_size:32}})
+ }
+ const watch=await invoke('bili_watch_video',{bvid:bv,view_depth:'standard',include_comments:false,include_danmaku:false})
+ assert.equal(visualRequests,1,JSON.stringify(watch).slice(0,1000))
+ assert.match(JSON.stringify(watch),/红色/)
  const script=join(dir,'mcp_server.py'),originalScript=readFileSync(script)
  writeFileSync(script,'# tampered')
  assert.equal((await request('login/start',{})).http,409)

@@ -1,3 +1,4 @@
+import {openNotificationSocket} from "../lib/host-network.mjs"
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createServer} from 'node:http'
@@ -76,7 +77,7 @@ test('real Node WebSocket accepts header options and negotiated proto on loopbac
     socket.on('data',data=>{if((data[0]&15)===8){socket.end(Buffer.from([0x88,0]));return}if((data[0]&15)!==2)return;const list=steps();if(i<2){send(list[i++]);if(i===2)send(list[2])}})
   })
   server.listen(0,'127.0.0.1');await once(server,'listening')
-  try{const socket=new WebSocket(`ws://127.0.0.1:${server.address().port}/synthetic`,nativeSocketOptions(cred));const r=await observeNativeNotification({socket,expectedUid:'999',timeoutMs:1000});assert.equal(received,true);assert.equal(r.sameAccountNotification,true);assert.equal(r.closed,true)}finally{for(const s of sockets)s.destroy();await new Promise(r=>server.close(r))}
+  try{const socket=openNotificationSocket(`ws://127.0.0.1:${server.address().port}/synthetic`,nativeSocketOptions(cred));const r=await observeNativeNotification({socket,expectedUid:'999',timeoutMs:1000});assert.equal(received,true);assert.equal(r.sameAccountNotification,true);assert.equal(r.closed,true)}finally{for(const s of sockets)s.destroy();await new Promise(r=>server.close(r))}
 })
 test('a denied nav response preserves shared platform protection without attempting WebSocket',async()=>{
   const f=fixture();try{let calls=0;const result=await runLocalNativeProbe({bootRoot:f.root},{fetchImpl:async()=>({ok:true,json:async()=>({code:-509})}),openSocket:()=>{calls++;return new Socket()}});assert.equal(result.reason,'account-verification-failed');assert.equal(calls,0);assert.ok(JSON.parse(readFileSync(join(f.runtime,'bili-read-budget.json'),'utf8')).blockedUntil>Date.now())}finally{f.clean()}
@@ -84,7 +85,7 @@ test('a denied nav response preserves shared platform protection without attempt
 test('native WebSocket handshake does not follow redirects carrying session cookie',{timeout:5000},async()=>{
   let reached=0;const other=createServer((req,res)=>{reached++;res.end()});other.on('upgrade',(_req,socket)=>{reached++;socket.destroy()});other.listen(0,'127.0.0.1');await once(other,'listening')
   const server=createServer();server.on('upgrade',(_req,socket)=>socket.end(`HTTP/1.1 302 Found\r\nLocation: ws://127.0.0.1:${other.address().port}/other\r\nContent-Length: 0\r\nConnection: close\r\n\r\n`));server.listen(0,'127.0.0.1');await once(server,'listening')
-  try{const socket=new WebSocket(`ws://127.0.0.1:${server.address().port}/synthetic`,nativeSocketOptions(cred));const result=await observeNativeNotification({socket,expectedUid:'999',timeoutMs:500});assert.equal(result.transport,false);assert.equal(result.sameAccountNotification,false);assert.equal(reached,0)}finally{await Promise.all([new Promise(r=>server.close(r)),new Promise(r=>other.close(r))])}
+  try{const socket=openNotificationSocket(`ws://127.0.0.1:${server.address().port}/synthetic`,nativeSocketOptions(cred));const result=await observeNativeNotification({socket,expectedUid:'999',timeoutMs:500});assert.equal(result.transport,false);assert.equal(result.sameAccountNotification,false);assert.equal(reached,0)}finally{await Promise.all([new Promise(r=>server.close(r)),new Promise(r=>other.close(r))])}
 })
 
 // Deliberately retain all verification gates while explaining an idle result.

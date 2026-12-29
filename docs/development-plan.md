@@ -1,8 +1,16 @@
 # 大肥鱼 · 短期开发实施方案
 
-**现行开发起点：2.8.8-dev.34（2026-12-28，UTC-8）。** 本文件由维护者提供的扩展 audit 文档重整而来，是后续审计、详细方案和实施验收的固定入口。任务范围及剩余状态见[版本台账](version-ledger.md)，每个版本的功能概要见[ROADMAP](ROADMAP.md)。既有长期规范以 [AGENTS.md](../AGENTS.md)、[架构](architecture/README.md)和[测试规范](TESTING.md)为准。
+**现行开发起点：2.8.8-dev.35（2026-12-29，UTC-8）。** 本文件由维护者提供的扩展 audit 文档重整而来，是后续审计、详细方案和实施验收的固定入口。任务范围及剩余状态见[版本台账](version-ledger.md)，每个版本的功能概要见[ROADMAP](ROADMAP.md)。既有长期规范以 [AGENTS.md](../AGENTS.md)、[架构](architecture/README.md)和[测试规范](TESTING.md)为准。
 
-本轮见 [dev.32 审计](release/2.8.8-dev32-audit.md) 和 [课题来源与拆分](architecture/2.8.8-dev32-study-provenance.md)。前序见 [dev.31 审计](release/2.8.8-dev31-audit.md)。前序见 [dev.30 审计](release/2.8.8-dev30-audit.md)。前序见 [dev.29 移动修复与证据复核](release/2.8.8-dev29-audit.md)。前序见 [dev.28 宿主验证与移动生活首页](release/2.8.8-dev28-audit.md)。前序 UI 专项见 [dev.27 明暗及移动导航](release/2.8.8-dev27-audit.md)。前序见 [dev.26 运行证据及复验](release/2.8.8-dev26-audit.md)。前序见 [dev.25 课题接续与权限](release/2.8.8-dev25-audit.md)。前序见 [dev.24 实施和验证](release/2.8.8-dev24-audit.md)。并行验收见 [dev.23 鸿蒙适配](release/2.8.8-dev23-audit.md)。前序见 [dev.22 实施与验证](release/2.8.8-dev22-audit.md)。前序见 [dev.21 实施与验证](release/2.8.8-dev21-audit.md)。前序见 [dev.20 实施与验证](release/2.8.8-dev20-audit.md) 和[开放技能架构决策](architecture/open-skill-learning.md)。更早见 [dev.19 实施与验证](release/2.8.8-dev19-audit.md)。原始设计与试验保存在[扩展审计历史原文](archive/dev16-expanded-audit.md)，已交付的实测细节在 [dev.18 复审记录](release/2.8.8-dev18-audit.md)。原文中的旧行号、建议字段及未来 API 不应视为现行合同。以下按当前真实状态展开，顺序可在开发中依据证据调整，不要求每个计划各占一个 dev 版本。
+## dev.35 共用生活能力和下一批验收
+
+[架构与取舍](architecture/2.8.8-dev35-dshm.md) · [本轮验证](release/2.8.8-dev35-audit.md)。保留一份生活决策与证据消费逻辑，本批推进 22 项基础读取、同库观看、预览和真实 MCP 核验。下一批按以下顺序收口。
+
+1. 在签名设备记录 DSHM 构建、ABI、解释器及插件启动回执，逐项区分完整 MCP 和基础分支。重复断连、弱网、锁屏与前后台恢复，确认没有重复提交。
+2. 用同一授权账号、视频、分P、消息和收藏，比较桌面与设备的字段和实际生活结果。检查选片、识图、课题复用和重启后的同库去重，单独验证原生模型内存及转写速度。
+3. 缺失能力优先收敛为共用适配器。真实发布操作只在专门的授权验收中进行，核对唯一回执、撤销和失败恢复。满足同场景验证后再标记完整等价。
+
+此前见 [dev.32 审计](release/2.8.8-dev32-audit.md) 和 [课题来源与拆分](architecture/2.8.8-dev32-study-provenance.md)。前序见 [dev.31 审计](release/2.8.8-dev31-audit.md)。前序见 [dev.30 审计](release/2.8.8-dev30-audit.md)。前序见 [dev.29 移动修复与证据复核](release/2.8.8-dev29-audit.md)。前序见 [dev.28 宿主验证与移动生活首页](release/2.8.8-dev28-audit.md)。前序 UI 专项见 [dev.27 明暗及移动导航](release/2.8.8-dev27-audit.md)。前序见 [dev.26 运行证据及复验](release/2.8.8-dev26-audit.md)。前序见 [dev.25 课题接续与权限](release/2.8.8-dev25-audit.md)。前序见 [dev.24 实施和验证](release/2.8.8-dev24-audit.md)。并行验收见 [dev.23 鸿蒙适配](release/2.8.8-dev23-audit.md)。前序见 [dev.22 实施与验证](release/2.8.8-dev22-audit.md)。前序见 [dev.21 实施与验证](release/2.8.8-dev21-audit.md)。前序见 [dev.20 实施与验证](release/2.8.8-dev20-audit.md) 和[开放技能架构决策](architecture/open-skill-learning.md)。更早见 [dev.19 实施与验证](release/2.8.8-dev19-audit.md)。原始设计与试验保存在[扩展审计历史原文](archive/dev16-expanded-audit.md)，已交付的实测细节在 [dev.18 复审记录](release/2.8.8-dev18-audit.md)。原文中的旧行号、建议字段及未来 API 不应视为现行合同。以下按当前真实状态展开，顺序可在开发中依据证据调整，不要求每个计划各占一个 dev 版本。
 
 ## dev.34 自主整理、练法和角色选图
 

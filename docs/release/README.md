@@ -1,6 +1,8 @@
 # 发布说明与升级资料
 
-**当前开发交付 2.8.8-dev.34** · [自主整理和选图](../architecture/2.8.8-dev34-autonomous-study.md) · [审计](../release/2.8.8-dev34-audit.md)
+**当前开发交付 2.8.8-dev.35** · [鸿蒙和桌面共用 Life](../architecture/2.8.8-dev35-dshm.md) · [验收与未完成项](../release/2.8.8-dev35-audit.md)
+
+**此前开发交付 2.8.8-dev.34** · [自主整理和选图](../architecture/2.8.8-dev34-autonomous-study.md) · [审计](../release/2.8.8-dev34-audit.md)
 
 **此前开发交付 2.8.8-dev.33** · [课题分类与想法页](2.8.8-dev33-audit.md) · [架构说明](../architecture/2.8.8-dev33-study-classification.md)
 

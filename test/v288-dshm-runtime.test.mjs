@@ -150,15 +150,17 @@ test('old Python still starts but an upgraded DSHM wrapper has the complete depe
 })
 
 test('DSHM importable command bridge must complete MCP directory exchange and close',async()=>{
- const {verifyDshmTransport}=await import('../lib/dshm-runtime.mjs')
+ const {verifyDshmTransport,mainMcpCatalog}=await import('../lib/dshm-runtime.mjs')
  for(const mode of ['verified','tools-missing','stdio-failed']){
    let closed=0
    const result=await verifyDshmTransport({python:'/sandbox/bin/python3',cwd:'/base',env:{},script:'/base/mcp_server.py',
      makeClient:opts=>{
-       assert.equal(opts.env.BILI_MCP_TOOLS,'bili_check_credential,bili_search,bili_video_info')
+       assert.equal(opts.env.BILI_MCP_TOOLS,'')
+       assert.equal(mainMcpCatalog.length,67)
+       for(const name of ['bili_check_credential','bili_search','bili_video_info'])assert.ok(mainMcpCatalog.includes(name))
        return {listToolNames:async()=>{
          if(mode==='stdio-failed')throw Error('no pipes')
-         return mode==='tools-missing'?['bili_search']:opts.env.BILI_MCP_TOOLS.split(',')
+         return mode==='tools-missing'?mainMcpCatalog.slice(1):mainMcpCatalog
        },stopAndWait:async()=>closed++}
      }})
    assert.equal(result,mode);assert.equal(closed,1)

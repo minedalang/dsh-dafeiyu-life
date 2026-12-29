@@ -4371,7 +4371,14 @@ async def bili_transcribe_safe(bvid: str) -> str:
         bv = _valid_bv(bvid)
         asr = (_DUTY_HOME / "asr.py").resolve()
         python = (_DUTY_HOME / ".venv-asr" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")).resolve()
-        if not asr.is_relative_to(_DUTY_HOME) or not python.is_relative_to(_DUTY_HOME):
+        # The host can only reuse THIS process's interpreter. No tool argument
+        # or environment variable supplies an executable path.
+        host_asr = (os.environ.get('BILI_DSHM_HOST_ASR') == '1' and
+                    os.environ.get('BILI_JS_MCP_ADAPTER') == '1' and not _ALLOWED and
+                    bool(sys.executable) and Path(sys.executable).is_absolute())
+        if host_asr:
+            python = Path(sys.executable)
+        if not asr.is_relative_to(_DUTY_HOME) or (not host_asr and not python.is_relative_to(_DUTY_HOME)):
             _record_asr_attempt('failed',model,reason='unavailable')
             return "转写路径不安全"
         if not asr.is_file() or not python.is_file():

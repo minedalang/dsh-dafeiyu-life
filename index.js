@@ -1,3 +1,8 @@
+import {samplePreview,observePreview} from './lib/mobile-preview.mjs'
+import {localImageText} from './lib/life-study-vision.mjs'
+import {hasWatchSqlite,mobileWatchSnapshot,markMobileWatch,localWatchTools} from './lib/dshm-video-ledger.mjs'
+import {mainMcpCatalog,probeHostAsr} from './lib/dshm-runtime.mjs'
+import {hostFetch} from './lib/host-network.mjs'
 import {mobileQrPng} from './lib/dshm-qr.mjs'
 import {mobileRuntimeReady,createMobileReads,mobileTools} from './lib/dshm-bili-read.mjs'
 import {mobileGet} from './lib/dshm-https.mjs'
@@ -968,7 +973,16 @@ export function apply(ctx, config) {
     },'鸿蒙 MCP 本地通信核验').finally(()=>{if(dshmTransportProbe===work)dshmTransportProbe=null})
     await work.promise
   }
-  const asrRuntimeHealth=()=>asrPythonRuntimeProbe(asrPython(),{cwd:stateDir})
+  let hostAsrCache
+  const asrRuntimeHealth=()=>{
+    if(!dshm)return asrPythonRuntimeProbe(asrPython(),{cwd:stateDir})
+    const python=asrPython()
+    if(!existsSync(python))return {ok:false,reason:'python-executable-missing',missingModules:[]}
+    const stamp=dshmRuntimeStamp(python)
+    if(hostAsrCache?.stamp!==stamp||hostAsrCache.python!==python||Date.now()-hostAsrCache.at>120000)
+      hostAsrCache={stamp,python,at:Date.now(),result:probeHostAsr(python,{cwd:stateDir,env:storagePyEnv()})}
+    return hostAsrCache.result
+  }
   const venvReadyNow = () => existsSync(venvPython()) && missingVenvDeps().length === 0 && venvRuntimeHealth().ok===true &&
     (!dshm||dshmTransport==='verified'&&dshmTransportPath===venvPython())
   // QR and limited HTTPS reads are independent of Python. Never turn these
@@ -985,7 +999,7 @@ export function apply(ctx, config) {
     enabled:sessionIntegration.getCapabilities()?.platform===true,
     existing:legacyInstallAtEntry&&(existsSync(venvPython())||!dshm&&firstStart.status().welcomeCompleted===true),installing,
   })
-  const asrReadyNow = () => existsSync(asrPython()) && hasPkg(asrDir, 'faster_whisper') && asrRuntimeHealth().ok===true
+  const asrReadyNow = () => existsSync(asrPython()) && (dshm||hasPkg(asrDir, 'faster_whisper')) && asrRuntimeHealth().ok===true
   const cfgFile = join(stateDir, 'config.json')
   // dev.15 新安装采用更有生活感的默认值；已有用户即使旧 config.json 缺少这些键，
   // 也必须延续旧版默认值，绝不因为插件升级自动开始后台模型任务。
@@ -2331,12 +2345,19 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       return client
     }
     mcp = new McpClient({
+      onDisconnect:client=>{
+        // Idle worker exits have no pending call to invalidate the receipt.
+        if(dshm&&client===mcp&&dshmTransport==='verified'){
+          dshmTransport='unchecked'
+          lastDshmTransport='stdio-failed'
+        }
+      },
       command: dshm?venvPython():(cfg.pythonPath || 'python'),
       args: [script],
       cwd: stateDir,                     // 凭证落在家里 ✓
       // ⭐ 这个内置的 Python MCP 会往 stdout 打中文（ensure_ascii=False）；
       //    Windows 默认 GBK 的话，中文/emoji 一进管道就可能炸 ⇒ 钉死 UTF-8
-      env: dshmPythonEnv(dshm?venvPython():'',uvEnv({ BILI_DUTY_HOME: stateDir, BILI_SHARED_READ_MINUTE_LIMIT:String(cfg.biliReadMinuteLimit), BILI_SHARED_READ_HOUR_LIMIT:String(cfg.biliReadHourLimit), BILI_JS_MCP_ADAPTER: '1', BILI_OBSERVATION_OWNER_UID:String(cfg.dmOwnerUid||''), BILI_JS_READ_GATE_TOKEN: readAdapterToken, BILI_MCP_TOOLS: '', BILI_DYNAMIC_INBOX_REPLY_ENABLED:'1', BILI_DYNAMIC_AT_REPLY_ENABLED:'1', BILI_COMMENT_DAILY_LIMIT: String(cfg.commentDailyLimit), BILI_COMMENT_TOP_COOLDOWN_MINUTES:String(cfg.commentTopCooldownMinutes), BILI_COMMENT_REPLY_COOLDOWN_MINUTES:String(cfg.commentReplyCooldownMinutes),
+      env: dshmPythonEnv(dshm?venvPython():'',uvEnv({ BILI_DUTY_HOME: stateDir, BILI_SHARED_READ_MINUTE_LIMIT:String(cfg.biliReadMinuteLimit), BILI_SHARED_READ_HOUR_LIMIT:String(cfg.biliReadHourLimit), BILI_JS_MCP_ADAPTER: '1', BILI_OBSERVATION_OWNER_UID:String(cfg.dmOwnerUid||''), BILI_JS_READ_GATE_TOKEN: readAdapterToken, BILI_MCP_TOOLS: '', BILI_DUTY_VIDEO_PICK_FLOW:'0', BILI_DYNAMIC_INBOX_REPLY_ENABLED:'1', BILI_DYNAMIC_AT_REPLY_ENABLED:'1', BILI_COMMENT_DAILY_LIMIT: String(cfg.commentDailyLimit), BILI_COMMENT_TOP_COOLDOWN_MINUTES:String(cfg.commentTopCooldownMinutes), BILI_COMMENT_REPLY_COOLDOWN_MINUTES:String(cfg.commentReplyCooldownMinutes),
         BILI_MENTION_DIAG_ENABLED: cfg.diagMentionEnabled?'1':'0', BILI_DYNAMIC_DIAG_ENABLED: cfg.diagDynamicEnabled?'1':'0',
         BILI_VISION_DIAG_ENABLED: cfg.diagVisionEnabled?'1':'0', BILI_MEME_DIAG_ENABLED: cfg.diagMemeEnabled?'1':'0',
         BILI_SESSION_MANUAL_LIKE_ENABLED: '1', BILI_SESSION_MANUAL_ACTIONS_ENABLED: '1', BILI_SESSION_MANUAL_RELATIONS_ENABLED: '1',
@@ -2355,6 +2376,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         BILI_VISION_DSH_PROVIDER: cfg.visionModelProvider || cfg.pluginDefaultModelProvider || '', BILI_VIDEO_MODEL_ID: cfg.videoModelId || '',
         BILI_VISION_PROVIDER: resolvedVisionMode()==='independent_local'?'ollama':cfg.visionModelProvider || '', BILI_VISION_MODEL: resolvedVisionMode()==='independent_local'?(getLocalVisionModel(cfg.visionLocalModel)?.ollama||''):cfg.visionModelId || '',
         BILI_VISION_PROMPT_B64: Buffer.from(visionObservationFocus(cfg.visionPrompt),'utf8').toString('base64'),
+        BILI_DSHM_HOST_ASR:dshm&&cfg.transcribe&&asrPython()===venvPython()&&asrReadyNow()?'1':'0',
         BILI_ASR_ENABLED: cfg.transcribe?'1':'0', BILI_ASR_MODEL: cfg.asrModel||'small', BILI_ASR_LANGUAGE:cfg.asrLanguage||'auto',
         BILI_FFMPEG_PATH: cfg.ffmpegPath||'', BILI_ASR_MODEL_PATH: cfg.asrModelPath||'' })),
       log,
@@ -2412,9 +2434,12 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     }
     if(!currentDispatch())throw sessionIntegrationPaused()
     const scopedNativeVision=toolName==='bili_preview_vision'&&cfg.visionEnabled===true&&resolvedVisionMode()==='independent_native'
-    const client=scopedDshVision||scopedNativeVision?null:await ensureMcp()
-    if(client?.mobile&&!mobileTools.includes(toolName))throw Error('该操作需要完整 Python MCP，鸿蒙基础模式未提交请求')
-    if((scopedDshVision||scopedNativeVision)&&!assertSecureMcp())throw new VideoReadFailure('vision-script-untrusted','DSH 视频识图 Python MCP 安全版本校验失败')
+    if(visualCall&&dshm)await refreshDshmTransport()
+    const mobileVision=visualCall&&cfg.visionEnabled===true&&mobileBasic()
+    const client=scopedDshVision||scopedNativeVision||mobileVision?null:await ensureMcp()
+    const localWatch=client?.mobile&&localWatchTools.includes(toolName)&&hasWatchSqlite()
+    if(client?.mobile&&!localWatch&&!mobileTools.includes(toolName))throw Error('该操作需要完整 Python MCP，鸿蒙基础模式未提交请求')
+    if((scopedDshVision||scopedNativeVision||mobileVision)&&!assertSecureMcp())throw new VideoReadFailure('vision-script-untrusted','DSH 视频识图 Python MCP 安全版本校验失败')
     if(toolName!=='bili_check_credential')accountBinding.assertReady()
     const {isCurrent:dispatchGuard,beforeDispatch,...forwardOptions}=opts||{}
     const callOptions=toolName==='bili_preview_vision'&&resolvedVisionMode()==='independent_local'
@@ -2428,13 +2453,36 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     const guardedCallOptions=(beforeDispatch||isReplyDispatch(toolName,args))?{...callOptions,beforeRequest:(name,payload)=>{checkReplyDispatch();return currentDispatch()&&client===mcp&&mcpKey===mcpKeyNow()&&(!requestGuard||requestGuard===beforeDispatch||requestGuard(name,payload)===true)&&(!beforeDispatch||beforeDispatch(name,payload)===true)}}:toolName==='bili_preview_vision'&&dispatchGuard?{...callOptions,beforeRequest:()=>{if(!currentDispatch()||dispatchGuard()!==true)throw new VideoReadFailure('vision-scope-changed','原视觉读取范围已失效');return true}}:callOptions
     const dispatchClient=()=>client.mobile
       ?client.call(toolName,args,{...guardedCallOptions,isCurrent:()=>currentDispatch()&&(!dispatchGuard||dispatchGuard()===true)})
-      :client.call(toolName,args,guardedCallOptions)
+      :client.call(toolName,args,guardedCallOptions).catch(error=>{
+        // Never replay the failed operation, particularly a write of unknown outcome.
+        if(dshm&&client===mcp&&['worker-closed','send-failed','spawn-failed','initialize-timeout'].includes(error?.transportCode)){
+          dshmTransport='unchecked'
+          lastDshmTransport='stdio-failed'
+          retireMcp()
+        }
+        throw error
+      })
     const callCurrentClient=()=>{
       const pending=dispatchClient()
       if(toolName!=='bili_preview_vision'||!dispatchGuard)return pending
       return pending.catch(error=>{throw videoWorkerFailure(error,'本地视觉 Python 未取得有效回执')})
     }
-    const originalDispatch=()=>scopedNativeVision
+    const commitWatch=()=>{
+      const scope=accountBinding.mobileReadScope()
+      const check=()=>{
+        refreshCfg()
+        if(!currentDispatch()||client!==mcp||mcpKey!==mcpKeyNow()||!client.running||!mobileBasic()||
+          !cfg.masterEnabled||!platformReady()||!integrationAvailable()||dispatchGuard?.()!==true)
+          throw Error('观看记录授权发生变化')
+        scope.check()
+      }
+      check()
+      if(guardedCallOptions?.beforeRequest&&guardedCallOptions.beforeRequest(toolName,args)!==true)throw Error('观看记录未提交')
+      return markMobileWatch({home:stateDir,uid:scope.uid,tool:toolName,args,check})
+    }
+    const originalDispatch=()=>localWatch?commitWatch():mobileVision
+      ?callMobileVision(args,()=>currentDispatch()&&(!dispatchGuard||dispatchGuard()===true),forwardOptions.signal)
+      :scopedNativeVision
       ? (()=>{if(!currentDispatch())throw sessionIntegrationPaused();return callPluginScopedNativeVision(args,()=>currentDispatch()&&(!dispatchGuard||dispatchGuard()===true),forwardOptions.signal)})()
       : scopedDshVision
       ? (()=>{if(!currentDispatch())throw sessionIntegrationPaused();return callPluginScopedDshVision(args,opts)})()
@@ -4144,7 +4192,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         ok: true,
         today: dayKey(now),
         ranToday: st.day === dayKey(now) ? Number(st.count || 0) : 0,
-        ...(mobileBasic()?{pickedTodayAvailable:false}:{pickedToday:countPickedToday(now)}),
+        ...(mobileBasic()?mobilePickedToday(now):{pickedToday:countPickedToday(now)}),
         canPickThisRound: true,
         // ⭐ 2026-10-19：这一轮会用哪个 dsh（空 = 没找到 ⇒ 那一轮根本跑不起来）
         dshCli: dshCliCached(),
@@ -4270,6 +4318,10 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   }
   // dev.61: current-account pick count has exactly one authoritative source.
   // Shared reports/state snapshots can include picks by other logins.
+  const mobilePickedToday=now=>{
+    const owned=ownedSelectionSnapshot()
+    return owned.ok?{pickedToday:owned.rows.filter(x=>x.picked&&x.day===dayKey(now)).length}:{pickedTodayAvailable:false}
+  }
   const countPickedToday = (now = new Date()) => {
     const owned=ownedSelectionSnapshot()
     if(!owned.ok)return 0 // display only; a failed read never grants eligibility
@@ -4652,6 +4704,46 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     })().catch(()=>({status:'unhealthy',reason:'runtime_execution_failed',checked:0}))
     visualHealthCheck={at:Date.now(),promise}
     return promise
+  }
+
+  // The same model, account generation, read reservation and vision lease
+  // remain authoritative. Only the sampler changes on a host without MCP.
+  const callMobileVision=async(args,dispatchCurrent,external)=>{
+    const scope=accountBinding.mobileReadScope(),account=trustedLifeAccountTag()
+    const mode=resolvedVisionMode(),modelId=cfg.visionLocalModel
+    const llm=mode==='independent_dsh'?hostModel():null,selection=llm?hostSelection():null
+    const custom=llm?resolveVisionModelRoute(cfg,selection||{}):null
+    const route=llm?resolveHostModelRoute(selection,custom):null,source=llm?hostSourceIdentity(route,llm):null
+    const frames=Number(cfg.visionFrames),tiles=Number(cfg.visionBoardTiles)
+    if(mode==='independent_dsh'&&!llm||mode==='independent_native'&&!getLlamaVisionModel(modelId)||
+      mode==='independent_local'&&!getLocalVisionModel(modelId))throw new VideoReadFailure('vision-dsh-route-unavailable','视觉模型尚未就绪')
+    return instanceWork.run(()=>pauseableHostModels.run(async paused=>{
+      const signal=AbortSignal.any([paused,AbortSignal.timeout(250000),...(external?[external]:[])])
+      const current=()=>{
+        refreshCfg()
+        scope.check()
+        return !signal.aborted&&!!account&&dispatchCurrent()&&mobileBasic()&&platformReady()&&integrationAvailable()&&
+          cfg.masterEnabled===true&&cfg.visionEnabled===true&&trustedLifeAccountTag()===account&&mode===resolvedVisionMode()&&
+          cfg.visionLocalModel===modelId&&frames===Number(cfg.visionFrames)&&tiles===Number(cfg.visionBoardTiles)&&
+          (!llm||source===hostSourceIdentity(route)&&JSON.stringify(custom)===JSON.stringify(resolveVisionModelRoute(cfg,hostSelection()||{})))
+      }
+      const assertCurrent=()=>{if(!current())throw new VideoReadFailure('vision-scope-changed','鸿蒙视觉授权已变化')}
+      assertCurrent()
+      const {source:origin,sourceId,obligationId}=readActionContext.getStore()||{}
+      const sample=await readActionGate.run({...readToolAction('bili_preview_frames',args),source:origin,sourceId,obligationId},
+        ()=>samplePreview({args,frames,tiles,current,signal,guard:task=>biliReadBudget.guard('mcp:bili_preview_frames',task)}))
+      return observePreview({sample,args,home:stateDir,current,singleRequest:!!llm,priority:visionObservationFocus(cfg.visionPrompt),
+        invoke:({prompt,images})=>lifeResourceScheduler.run({lane:'continuation',resources:{model:1},waitMs:12000},()=>{
+          assertCurrent()
+          const onDispatch=()=>{assertCurrent();recordModelTask(stateDir,'vision')}
+          if(!llm)return localImageText({mode,modelId,current,signal,runtime:embeddingRuntime,ollama:localVisionModels,
+            onDispatch,prompt,images:images.map(x=>x.data),plainText:true})
+          onDispatch()
+          return modelInvocationJournal.measureVision({expectedScope:account,route,trigger:'video'},meter=>
+            runHostModelText({...meter,llm,selection,custom:route,prompt,images,signal,attachmentStore:hostAttachmentStore(ctx),
+              checkCurrent:assertCurrent,maxChars:16000,timeoutMs:220000}))
+        })})
+    }),'鸿蒙视频低清分镜')
   }
 
   const callPluginScopedNativeVision=async(args={},dispatchCurrent,signal)=>{
@@ -6117,7 +6209,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
           const target=endpoint+uid,kind=endpoint.includes('/x/space/acc/info')?'public-nickname-space':'public-nickname-card'
           const finish=biliReadBudget.beginHttpObservation(kind,{target})
           try{
-            const res=await fetch(target,{headers,signal:AbortSignal.timeout(2500)})
+            const res=await hostFetch(target,{headers,signal:AbortSignal.timeout(2500)})
             const json=await res.json().catch(()=>null)
             finish({status:res.status,code:json?.code})
             return {status:res.status,code:json?.code,data:json?.data}
@@ -7560,8 +7652,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   // ───────── 本地转写（ASR）：**独立环境**，别把主 venv 撑成 1GB ─────────
   const asrDir = storageDataPath(stateDir,'.venv-asr')
   const asrLogFile = join(stateDir, 'asr-install.log')
-  const asrPython = () => join(asrDir, process.platform === 'win32' ? 'Scripts' : 'bin',
-    process.platform === 'win32' ? 'python.exe' : 'python')
+  const managedAsrPython=()=>join(asrDir,process.platform==='win32'?'Scripts':'bin',process.platform==='win32'?'python.exe':'python')
+  const asrPython=()=>dshm&&!existsSync(managedAsrPython())?venvPython():managedAsrPython()
   const appendAsr = (s) => { appendRuntimeLog(stateDir,'asr-install.log',s) }
   // ⭐ 转写的临时目录必须由**宿主**预先建好：值班那一轮跑在沙箱里，
   //    而沙箱只允许写"该子进程启动前就已存在"的目录（2026-10-14 那一轮自己挖出来的规则）
@@ -7687,6 +7779,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   const ownedSelectionSnapshot=({includeOwnerWatches=false}={})=>{
     let uid=''
     try{const binding=accountBinding.status();uid=binding?.blocked?'':String(binding?.activeUid||'')}catch{}
+    if(mobileBasic())return mobileWatchSnapshot({home:stateDir,uid,includeOwnerWatches})
     return readOwnedVideoLedger({home:stateDir,uid,python:cfg.pythonPath||'python',includeOwnerWatches})
   }
   const parseSeenTable=()=>{
@@ -8872,7 +8965,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     // Only a newly committed pick can be attributed to this Life choice.
     if(includeSelectionRef&&current()&&result?.ok===true&&result.recorded_selection===true){
       const uid=String(accountBinding.status().activeUid||'')
-      const snapshot=await readOwnedVideoLedgerAsync({home:stateDir,uid,python:cfg.pythonPath||'python'})
+      const snapshot=(mobileBasic()?mobileWatchSnapshot({home:stateDir,uid}):await readOwnedVideoLedgerAsync({home:stateDir,uid,python:cfg.pythonPath||'python'}))
       const matches=snapshot.ok===true?snapshot.rows.filter(row=>row.bvid===bvid&&row.picked===true):[]
       if(current()&&String(accountBinding.status().activeUid||'')===uid&&matches.length===1&&
         matches[0].selectedAt>=startedAt&&matches[0].selectedAt<=finishedAt)selectionRef=videoSelectionReceiptRef(matches[0])
@@ -9068,7 +9161,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       automaticSession.current()&&cfg.visionEnabled===true&&!accountBinding.status().blocked
   }
   function studyCropPython(mode){
-    if(dshm&&venvReadyNow())return venvPython()
+    if(dshm)return venvReadyNow()?venvPython():''
     return productionVisionPython({mode,mainPython:cfg.pythonPath||'python',
       selectedVisionPython:mode==='independent_local'?'':selectHealthyVisionPython().path})
   }
@@ -9118,8 +9211,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const current=()=>studyVisualCurrent(live)&&videoVisionCurrent(epoch)&&resolvedVisionMode()===mode&&cfg.visionLocalModel===modelId&&tag===trustedLifeAccountTag()
       if(!current())return null
       const python=studyCropPython(mode)
-      if(!python)return null
-      const result=await instanceWork.run(()=>pauseableHostModels.run(signal=>cropStudyImage(bytes,location,{python,cwd:stateDir,signal,env:storagePyEnv()})),'表达素材局部裁剪')
+      if(!python&&!dshm)return null
+      const result=await instanceWork.run(()=>pauseableHostModels.run(signal=>cropStudyImage(bytes,location,{python,allowNode:dshm,cwd:stateDir,signal,env:storagePyEnv()})),'表达素材局部裁剪')
       return current()?result:null
     },
     watch:async(bvid,live)=>{
@@ -9147,9 +9240,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         const current=()=>studyVisualCurrent(input.live)&&videoVisionCurrent(epoch)&&
           resolvedVisionMode()===mode&&cfg.visionLocalModel===modelId&&accountTag===trustedLifeAccountTag()
         const python=studyCropPython(mode)
-        if(!python||!current())return null
+        if(!python&&!dshm||!current())return null
         const transformed=await instanceWork.run(()=>pauseableHostModels.run(signal=>cropStudyInput(input,
-          (bytes,location)=>cropStudyImage(bytes,location,{python,cwd:stateDir,signal,env:storagePyEnv()}),current)),
+          (bytes,location)=>cropStudyImage(bytes,location,{python,allowNode:dshm,cwd:stateDir,signal,env:storagePyEnv()}),current)),
           '技能学习主体局部裁剪')
         if(!transformed||!current())return null
         input=transformed
@@ -9313,7 +9406,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(!enabled())return null
       const scope=trustedLifeAccountTag(),uid=String(accountBinding.status().activeUid||''),generation=accountBinding.generation()
       if(!scope||!uid)return null
-      const snapshot=await readOwnedVideoLedgerAsync({home:stateDir,uid,python:cfg.pythonPath||'python'})
+      const snapshot=(mobileBasic()?mobileWatchSnapshot({home:stateDir,uid}):await readOwnedVideoLedgerAsync({home:stateDir,uid,python:cfg.pythonPath||'python'}))
       return enabled()&&scope===trustedLifeAccountTag()&&generation===accountBinding.generation()&&uid===String(accountBinding.status().activeUid||'')?
         {...snapshot,accountTag:scope}:null
     },
@@ -10373,7 +10466,7 @@ logger:{warn:m=>log('社交意图：'+m)}
   /** 装"本地转写"那一套：独立环境 + faster-whisper + yt-dlp + 先把 Whisper 模型下好 */
   let asrLoadReceipt=null
   const whisperAssets=(model=cfg.asrModel||'small',modelPath=cfg.asrModelPath||'')=>readWhisperReadiness({stateDir,model,modelPath,
-    pythonAvailable:asrReadyNow(),packageAvailable:hasPkg(asrDir,'faster_whisper')})
+    pythonAvailable:asrReadyNow(),packageAvailable:dshm?asrReadyNow():hasPkg(asrDir,'faster_whisper')})
   const whisperLoadKey=assets=>{
     if(!assets.modelDirectory||!assets.environmentReady)return null
     try{return JSON.stringify([assets.model,assets.modelDirectory,...[asrPython(),join(assets.modelDirectory,'model.bin'),join(assets.modelDirectory,'config.json')].map(file=>{const st=statSync(file);return [st.size,st.mtimeMs]})])}catch{return null}
@@ -10464,7 +10557,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         appendAsr(`Python 依赖已安装：${packageInstall.runner} · ${packageInstall.mirror}\n`)
         // ⭐ 顺手把模型也下好（不然第一次跑那一轮会卡在下载上 ✗）；模型走 HuggingFace 国内镜像
         }
-        asrPythonRuntimeProbe.clear()
+        asrPythonRuntimeProbe.clear();hostAsrCache=null
         if(!asrReadyNow())throw Error('Python 转写环境未通过检查；请查看依赖日志')
         let assets=whisperAssets(model,modelPath)
         if(modelPath&&!assets.modelCached)throw Error('指定的 Whisper 模型目录不可用；不会改为下载其他模型')
@@ -10491,7 +10584,7 @@ logger:{warn:m=>log('社交意图：'+m)}
           setAsrProgress('download-start',{model,source,runner:'',currentBytes:null,totalBytes:null,reason:null,attemptStartedAt:new Date().toISOString(),lastOutputAt:null})
           appendAsr(`Whisper 权重源：${source}\n`)
           code2 = await spawnTo(py, ['-u', modelDownloadScript,model],
-            {sink:appendAsrDownload, env:{HF_ENDPOINT:endpoint,HF_HOME:hfHome,HF_HUB_DISABLE_XET:'1',HF_HUB_DISABLE_IMPLICIT_TOKEN:'1'},
+            {sink:appendAsrDownload, env:{...(dshm?dshmPythonEnv(py,storagePyEnv()):{}),HF_ENDPOINT:endpoint,HF_HOME:hfHome,HF_HUB_DISABLE_XET:'1',HF_HUB_DISABLE_IMPLICIT_TOKEN:'1'},
              idleTimeoutMs:Math.min(10*60_000,remaining),totalTimeoutMs:remaining,
              timeoutAction:'正在终止模型下载；模型不会标记为就绪。'})
           if(asrTransferBuffer.trim())appendAsrDownload('\n')
@@ -10505,7 +10598,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         const key=whisperLoadKey(assets)
         if(code2===0&&key){
           setAsrProgress('verify',{model,currentBytes:null,totalBytes:null})
-          const result=await spawnPythonProbe({python:py,modelDir:assets.modelDirectory,env:storagePyEnv()})
+          const result=await spawnPythonProbe({python:py,modelDir:assets.modelDirectory,env:dshm?dshmPythonEnv(py,storagePyEnv()):storagePyEnv()})
           if(key===whisperLoadKey(whisperAssets())){asrLoadReceipt={key,ok:result.ok===true,reason:result.ok?'本地加载及推理通过':'本地加载或推理失败，请查看日志'};modelReady=asrLoadReceipt.ok}
           appendAsr((result.reason||'模型加载结果未知')+'\n')
         }
@@ -10519,7 +10612,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       } finally {
         if(asrProgress.phase!=='finished'&&asrProgress.phase!=='failed')
           setAsrProgress('failed',{finishedAt:new Date().toISOString(),reason:'environment-or-package-install-failed'})
-        installingAsr=false;asrPythonRuntimeProbe.clear()
+        installingAsr=false;asrPythonRuntimeProbe.clear();hostAsrCache=null
       }
     },'转写依赖安装')
     return { ok: true, started: true, log: asrLogFile, hint: '正在后台装转写依赖 —— 进度显示在下面（要下几百 MB 模型，慢一点正常）' }
@@ -10581,7 +10674,7 @@ logger:{warn:m=>log('社交意图：'+m)}
             if(prepared.path===cfg.pythonPath&&prepared.source==='host'){dshmTransport=transport;dshmTransportPath=prepared.path;dshmTransportStamp=stamp}
             installOutcome='failed'
             installFailureHint=transport==='integrity-failed'?'MCP 脚本与安装包不一致，请先核对运行诊断。':
-              transport==='tools-missing'?'MCP 工具目录缺少身份、搜索或视频读取能力。':
+              transport==='tools-missing'?'MCP 工具目录与当前插件不一致，请核对脚本和依赖版本。':
               'Python 可导入模块，但 MCP 双向通信未通过。请核对宿主是否仅提供单次命令桥接，以及脚本启动日志。'
             appendInstall(installFailureHint+'\n')
             return
@@ -10733,7 +10826,7 @@ logger:{warn:m=>log('社交意图：'+m)}
           installStage('ready',4)
         }
         else {installStage('failed',installProgress.completed);appendInstall('=== 主依赖安装未完成；已结束本次任务，可查看失败原因后重试 ===\n')}
-        installing = false; visionPythonCache=null; visualHealthCheck=null; mainPythonRuntimeProbe.clear(); asrPythonRuntimeProbe.clear()
+        installing = false; visionPythonCache=null; visualHealthCheck=null; mainPythonRuntimeProbe.clear(); asrPythonRuntimeProbe.clear();hostAsrCache=null
       }
     },'主依赖安装')
     return { ok: true, started: true, log: installLogFile, hint: '正在后台装依赖 —— 进度就显示在下面（走国内镜像，通常几十秒到一两分钟）' }
@@ -10780,7 +10873,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     const original=accountBinding.status(),epoch=accountBinding.generation()
     const uid=original?.blocked?'':String(original?.activeUid||'')
     const basic=mobileBasic()
-    const owned=includePickedToday&&!basic?await readOwnedVideoLedgerAsync({home:stateDir,uid,python:cfg.pythonPath||'python'}):null
+    const owned=includePickedToday?(mobileBasic()?mobileWatchSnapshot({home:stateDir,uid}):await readOwnedVideoLedgerAsync({home:stateDir,uid,python:cfg.pythonPath||'python'})):null
     refreshCfg()
     const current=accountBinding.status()
     if(epoch!==accountBinding.generation()||Boolean(current?.blocked)!==Boolean(original?.blocked)||String(current?.activeUid||'')!==String(original?.activeUid||''))
@@ -10801,7 +10894,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       windows: readPeakWindows(cfg.peakWindows),
       today,
       ranToday: st.day === today ? Number(st.count || 0) : 0,   // 今天跑了几轮
-      ...(includePickedToday&&!basic?{pickedToday:owned?.ok===true?owned.rows.filter(row=>row.picked===true&&row.day===today).length:0}:{}), // 只读显示；不改变选片门禁
+      ...(includePickedToday&&(!basic||owned?.ok)?{pickedToday:owned?.ok===true?owned.rows.filter(row=>row.picked===true&&row.day===today).length:0}:{}), // 只读显示；不改变选片门禁
       canPickThisRound: true,
       dynamicSyncUsage: (() => {
         const folder = join(stateDir, 'dynamic-sync')
@@ -10816,6 +10909,12 @@ logger:{warn:m=>log('社交意图：'+m)}
       activityFeed:activityFeed.list({limit:8}),
       dshm,venvReady: venvReadyNow(),
       ...(dshm?{dshmTransport,biliLoginReady:canLogin(),dshmBasic:basic,dshmReadTools:basic?mobileTools:[],
+        dshmCapabilities:{verifiedTools:venvReadyNow()?mainMcpCatalog.length:0,
+          readBackend:basic?'node':venvReadyNow()?'python':'unavailable',
+          watchLedger:basic?(hasWatchSqlite()?'node:sqlite':'unavailable'):venvReadyNow()?'python':'unavailable',
+          platformWriteBackend:venvReadyNow()?'python':'unavailable',
+          previewBackend:basic?'node-jpeg':venvReadyNow()?'python':'unavailable',
+          asrImports:asrReadyNow(),semanticRuntime:Boolean(dshmLlama)},
         dshmMainRuntime:basic?'node-readonly':venvReadyNow()?(venvPython()===managedVenvPython()?'linked-venv':'host-python'):'not-ready',dshmNativeModels:Boolean(dshmLlama)}:{}),
       mainDependencyUpdate:mainDependencyUpdateStatus(),
       venvRuntimeHealth:(()=>{const r=venvRuntimeHealth();return {ok:r.ok===true,reason:r.reason||'unknown',missingModules:r.missingModules||[],...(dshm&&r.module?{module:r.module,exception:r.type||''}:{})}})(),
@@ -10855,7 +10954,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       asrReady: asrReadyNow(),
       asrRuntimeHealth:(()=>{const r=asrRuntimeHealth();return {ok:r.ok===true,reason:r.reason||'unknown',missingModules:r.missingModules||[]}})(),
       // 模型下没下（免得界面写"就绪"、其实还得现下）
-      asrModelReady: readWhisperReadiness({stateDir,model:cfg.asrModel,modelPath:cfg.asrModelPath||'',pythonAvailable:existsSync(asrPython()),packageAvailable:hasPkg(asrDir,'faster_whisper')}).modelCached,
+      asrModelReady: readWhisperReadiness({stateDir,model:cfg.asrModel,modelPath:cfg.asrModelPath||'',pythonAvailable:existsSync(asrPython()),packageAvailable:dshm?asrReadyNow():hasPkg(asrDir,'faster_whisper')}).modelCached,
       asrInstalling: installingAsr,
       asrLog: asrLogFile,
       asrTail: (() => { try { return readFileSync(asrLogFile, 'utf8').slice(-1400) } catch { return '' } })(),
@@ -11031,6 +11130,9 @@ logger:{warn:m=>log('社交意图：'+m)}
           pluginVersion:/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(loadedVersion)?loadedVersion:null,
           ...(dshm?{dshmRuntime:{arch:process.arch,wasm:typeof WebAssembly!=='undefined',
             nativeServer:Boolean(dshmLlama),basic:mobileBasic(),transport:dshmTransport,lastAttempt:lastDshmTransport,
+            verifiedTools:dshmTransport==='verified'?mainMcpCatalog.length:0,nodeWatchSqlite:hasWatchSqlite(),
+            ...(hostAsrCache?.python===asrPython()&&hostAsrCache.stamp===dshmRuntimeStamp(asrPython())&&Date.now()-hostAsrCache.at<120000?
+              {asrImports:hostAsrCache.result.ok===true}:{}),
             python:importedRuntime?.result?.version?.join('.')||null,
             module:importedRuntime?.result?.module||null,
             probe:importedRuntime?.result?.reason||'unchecked'}}:{}),
@@ -11544,7 +11646,7 @@ logger:{warn:m=>log('社交意图：'+m)}
           else if(id==='asr'){
             if(!ASR_MODELS.includes(next.asrModel))throw Error('备份 Whisper 型号不受支持')
             if(next.asrModel!==current.asrModel&&current.asrModelPath)throw Error('当前采用自定义 Whisper 路径，须在依赖页核验')
-            if(next.transcribe||next.asrModel!==current.asrModel){const ready=readWhisperReadiness({stateDir,model:next.asrModel,modelPath:current.asrModelPath||'',pythonAvailable:existsSync(asrPython()),packageAvailable:hasPkg(asrDir,'faster_whisper')});if(ready.model!==next.asrModel||!ready.modelCached||!ready.environmentReady)throw Error('Whisper 模型或运行环境尚未就绪，请先在依赖页安装核验')}
+            if(next.transcribe||next.asrModel!==current.asrModel){const ready=readWhisperReadiness({stateDir,model:next.asrModel,modelPath:current.asrModelPath||'',pythonAvailable:existsSync(asrPython()),packageAvailable:dshm?asrReadyNow():hasPkg(asrDir,'faster_whisper')});if(ready.model!==next.asrModel||!ready.modelCached||!ready.environmentReady)throw Error('Whisper 模型或运行环境尚未就绪，请先在依赖页安装核验')}
           }
         }
         if (action === 'inspect') {
@@ -14310,7 +14412,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       const modelMode=cfg.visionMode,selected=cfg.visionLocalModel,visionEnabled=cfg.visionEnabled===true,embeddingEnabled=cfg.mainSessionMemoryEmbeddingEnabled===true,requested=cfg.localModelCpuOnly===true?'cpu':'auto'
       const [resources,e,v,w,storage,bridge]=await Promise.all([
         snapshot(readResources),snapshot(()=>embeddingRuntime.inspect()),snapshot(()=>embeddingRuntime.visionStatus()),
-        snapshot(()=>readWhisperReadiness({stateDir,model:cfg.asrModel||'small',modelPath:cfg.asrModelPath||'',pythonAvailable:existsSync(asrPython()),packageAvailable:hasPkg(asrDir,'faster_whisper')})),
+        snapshot(()=>readWhisperReadiness({stateDir,model:cfg.asrModel||'small',modelPath:cfg.asrModelPath||'',pythonAvailable:existsSync(asrPython()),packageAvailable:dshm?asrReadyNow():hasPkg(asrDir,'faster_whisper')})),
         snapshot(()=>{const l=largeDataStatus(stateDir);return {configured:l.configured,core:disk(l.root),large:l.configured?disk(l.target):null}}),
         snapshot(()=>{const b=mainSessionBridge.sessionDirectory();return {bound:Boolean(b.selectedId),live:b.targetLive===true,archived:b.targetArchived===true}})
       ])
@@ -14836,7 +14938,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       try {
         if (!refreshNpm && fresh(updateCache)) {npmVer = updateCache.latest;out.registry=updateCache.registry}
         else {
-          const observation=await readNpmLatest({fetchImpl:fetch})
+          const observation=await readNpmLatest({fetchImpl:hostFetch})
           npmVer=observation.latest;out.registry=observation.registry
           updateCache = { at: Date.now(), latest: npmVer, registry:observation.registry }
           // A lagging mirror is not proof that an earlier release was withdrawn.
@@ -14848,7 +14950,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       if(!npmOnly)try {
         if (fresh(ghUpdateCache)) ghVer = ghUpdateCache.latest
         else {
-          const r = await fetch('https://api.github.com/repos/minedalang/dsh-dafeiyu-life/releases/latest', {
+          const r = await hostFetch('https://api.github.com/repos/minedalang/dsh-dafeiyu-life/releases/latest', {
             signal: AbortSignal.timeout(6000),
             headers: { 'user-agent': 'dsh-dafeiyu-life', accept: 'application/vnd.github+json' },
           })

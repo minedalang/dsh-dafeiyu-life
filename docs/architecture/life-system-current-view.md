@@ -1889,6 +1889,8 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code addedSources26 | lib/meme-learning-admin.py | added_sources+=added
   practiceLocal --> skillReview34["私域动机只补充未整理与缺图计数"]
 %% @code skillReview34 | lib/life-skill-learning.mjs | if(unsorted)overview.unsorted=unsorted
+  basicRuntime23 --> network35["宿主 fetch 或 jitless HTTP 流"]
+%% @code network35 | lib/host-network.mjs | export function hostFetch(
 ```
 
 ## 二、八类候选细目
@@ -3301,6 +3303,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code groupTotals26 | lib/study-table.mjs | if(table.groups){
   practiceOffer --> classifySelf34["自选旧题带完整目标 · 自行分类或保留"]
 %% @code classifySelf34 | lib/life-study.mjs | const sorting=reviewNew?
+  mobileRead23 --> social35["动态、收藏和通知 · 按账号范围读取"]
+%% @code social35 | lib/dshm-social-read.mjs | export async function readSocial(
 ```
 
 ## 三、可信回执与记忆闭环
@@ -4896,6 +4900,8 @@ scopedWatch134 --> outbox
 %% @code groupTotals26 | lib/study-table.mjs | if(table.groups){
   mobileRead23 --> threadRead34["楼中楼核对父项 · 匿名回读不携账号正文"]
 %% @code threadRead34 | lib/dshm-bili-read.mjs | async function thread(api,info,args){
+  mobileEvidence23 --> ledger35["内部已授权记账 · 沿用原 SQLite 事务"]
+%% @code ledger35 | lib/dshm-video-ledger.mjs | export function markMobileWatch(
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6321,4 +6327,6 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code studySlot26 | lib/life-study.mjs | const comparing=reviewNew
   practiceScope --> selfStudy34["自主归类或选择视觉候选 · 原工作台提交"]
 %% @code selfStudy34 | lib/life-skill-learning.mjs | if(entry.organize||entry.portrait){
+  mobileScope23 --> vision35["有时标的低清分镜 · 视觉回执核验"]
+%% @code vision35 | lib/mobile-preview.mjs | export async function observePreview(
 ```

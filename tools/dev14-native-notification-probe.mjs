@@ -1,4 +1,5 @@
 // Explicit, bounded, read-only local verification. Do not run concurrently with DSH.
+import {hostFetch,openNotificationSocket} from '../lib/host-network.mjs'
 import {join,resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {readFileSync} from 'node:fs'
@@ -16,7 +17,7 @@ const localFile=(root,name)=>{
   if(!st?.isFile()||st.isSymbolicLink()||st.size>1024*1024)throw Error('local-binding-unavailable')
   return JSON.parse(readFileSync(file,'utf8'))
 }
-export async function runLocalNativeProbe({bootRoot,signal,onStage=()=>{}},{fetchImpl=fetch,openSocket=(url,options)=>new WebSocket(url,options)}={}){
+export async function runLocalNativeProbe({bootRoot,signal,onStage=()=>{}},{fetchImpl=hostFetch,openSocket=openNotificationSocket}={}){
   let lease,closed=true,budget,stage='local-check'
   const update=s=>{stage=s;onStage(s)}
   const reject=reason=>({transport:false,authentication:false,subscription:false,sameAccountNotification:false,stage,reason})

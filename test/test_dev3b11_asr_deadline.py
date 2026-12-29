@@ -43,3 +43,25 @@ class TestAsrDeadline(unittest.TestCase):
             saved=(root/'asr-last-run.json').read_text(encoding='utf8')
             self.assertIn('timeout-audio-download',saved)
             self.assertNotIn('private text',saved)
+
+    def test_dshm_asr_only_reuses_current_main_interpreter(self):
+        import sys
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d).resolve()
+            (root/'asr.py').write_text('fixture')
+            calls=[]
+            async def capture(argv, *, cwd, timeout_seconds):
+                calls.append((argv, cwd))
+                raise subprocess.TimeoutExpired(argv,timeout_seconds,stderr=b'')
+            ns={'_DUTY_HOME':root,'os':os,'json':json,'Path':Path,'sys':sys,
+                '_run_bounded_asr_process':capture,'asyncio':asyncio,'subprocess':subprocess,
+                '_guard':lambda _:None,'_valid_bv':lambda v:v}
+            exec(COMPILED,ns)
+            for host,adapter,allowed in [('0','1',set()),('1','0',set()),('1','1',{'bili_transcribe_safe'}),
+                                         ('/untrusted/python','1',set()),('1','1',set())]:
+                ns['_ALLOWED']=allowed
+                with patch.dict(os.environ,{'BILI_ASR_ENABLED':'1','BILI_DSHM_HOST_ASR':host,
+                    'BILI_JS_MCP_ADAPTER':adapter,'BILI_ASR_MODEL':'small'}):
+                    asyncio.run(ns['bili_transcribe_safe']('BV1234567890'))
+                self.assertEqual(len(calls),int(host=='1' and adapter=='1' and not allowed))
+            self.assertEqual(calls[0],([sys.executable,str(root/'asr.py'),'BV1234567890','--json','--model','small'],str(root)))

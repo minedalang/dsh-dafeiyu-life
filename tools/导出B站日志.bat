@@ -1856,7 +1856,8 @@ if status_url or snapshot_file or local_exists:
             safe_runtime={}
             for k,allowed in {'arch':('arm64','x64','arm','ia32'),'transport':('unchecked','verified','stdio-failed','tools-missing','integrity-failed'),'lastAttempt':('unchecked','verified','stdio-failed','tools-missing','integrity-failed'),'probe':('unchecked','healthy','dshm-import-failed','dshm-exec-denied','dshm-probe-timeout','python-executable-missing','python-runtime-probe-failed','python-runtime-or-dependency-check-failed','python-process-start-failed','python-version-unsupported','python-modules-missing','python-probe-timeout','python-path-missing','base-interpreter-missing','venv-config-unreadable')}.items():
                 if runtime.get(k) in allowed:safe_runtime[k]=runtime[k]
-            for k in ('wasm','nativeServer','basic'):
+            if type(runtime.get('verifiedTools')) is int and 0<=runtime['verifiedTools']<=1024:safe_runtime['verifiedTools']=runtime['verifiedTools']
+            for k in ('wasm','nativeServer','basic','nodeWatchSqlite','asrImports'):
                 if isinstance(runtime.get(k),bool):safe_runtime[k]=runtime[k]
             for k,pattern in [('python',r'3\.\d{1,2}(?:\.\d{1,3})?'),('module',r'(?:sqlite3|ssl|bilibili_api(?:\.login_v2|\.utils\.picture|\.video_uploader)?|mcp\.server\.fastmcp|mcp\.types|qrcode|PIL\.Image|aiohttp|runtime-smoke)')]:
                 if isinstance(runtime.get(k),str) and re.fullmatch(pattern,runtime[k]):safe_runtime[k]=runtime[k]

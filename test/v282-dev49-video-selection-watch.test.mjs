@@ -44,12 +44,12 @@ test('host attributes only the actual newly committed selection to this thought'
     class Clock extends Date{static now(){return time}}
     const mark=new Function('automaticSession','accountBinding','trustedLifeAccountTag','call','parseMaybeJson',
       'readOwnedVideoLedgerAsync','stateDir','cfg','videoSelectionReceiptRef','recordSelectedMemeTitle',
-      'recordSelectedCreatorEncounter','Date',src.slice(start,end)+'\nreturn markLifeEpisodeSelected')(
+      'recordSelectedCreatorEncounter','Date','mobileBasic',src.slice(start,end)+'\nreturn markLifeEpisodeSelected')(
       {current:()=>true},{generation:()=>generation,status:()=>({blocked:false,activeUid:'1234567'})},()=>'scope',
       async(_name,_args,guard)=>{assert.equal(guard.isCurrent(),true);time+=20;return {ok:true,recorded_selection:mode!=='already-picked'}},
       value=>value,async({uid})=>{reads++;assert.equal(uid,'1234567');if(mode==='changed')generation++;
         return {ok:mode!=='unavailable',rows:mode==='duplicate'?[row,row]:[row]}},
-      '/state',{},videoSelectionReceiptRef,async()=>{},async()=>null,Clock);
+      '/state',{},videoSelectionReceiptRef,async()=>{},async()=>null,Clock,()=>false);
     const result=await mark({bvid:BV,title:row.title,scope:'scope',includeSelectionRef:mode!=='writer-without-ref'});
     assert.equal(result.ok,mode!=='changed');
     assert.equal(reads,['already-picked','writer-without-ref'].includes(mode)?0:1);

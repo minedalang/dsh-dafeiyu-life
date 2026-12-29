@@ -75,5 +75,5 @@ test('dev122 display ledger waits asynchronously and preserves real rows and fai
  await new Promise(r=>setImmediate(r));assert.equal(calls,1);release({stdout:JSON.stringify({ok:true,rows:[{bvid:BV,picked:true}]})});assert.deepEqual(await result,{ok:true,rows:[{bvid:BV,picked:true}]});
  const failure=await readOwnedVideoLedgerAsync({home:'/synthetic',uid:UID,runner:async()=>{throw Object.assign(Error('timeout'),{killed:true})}});assert.equal(failure.code,'selection-reader-timeout');assert.equal(failure.ok,false);
  assert.equal((await readOwnedVideoLedgerAsync({home:'/synthetic',uid:'',runner:()=>{throw Error('must not run')}})).code,'account-not-ready');
- const server=readFileSync(new URL('../index.js',import.meta.url),'utf8');assert.match(server,/includePickedToday\?await readOwnedVideoLedgerAsync/);assert.match(server,/epoch!==accountBinding\.generation\(\).*current\?\.activeUid/);
+ const server=readFileSync(new URL('../index.js',import.meta.url),'utf8');assert.match(server,/includePickedToday\?\(mobileBasic\(\)\?mobileWatchSnapshot.*:await readOwnedVideoLedgerAsync/);assert.match(server,/epoch!==accountBinding\.generation\(\).*current\?\.activeUid/);
 })
