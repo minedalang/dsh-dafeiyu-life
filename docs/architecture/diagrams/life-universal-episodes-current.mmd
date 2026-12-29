@@ -850,6 +850,11 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   innerReceipt135["实际独处选择及保存状态/数量；原96步详单满后有限匿名摘要"]
   thoughtLedger135["原想法账本：可保留、修订或放下。真实候选标题可唤起关注，不改变候选顺序"]
   thoughtHome135["管理中心生活流 / 记忆自主关注：复用同一只读想法接口；生活流另展示选择及独处真实回执，旧详单可能截断"]
+  pocketView28["按需打开移动首页 · 已授权活动、技能与原页签"]
+  pocketView28 -.->|沿用原管理入口和身份核验| thoughtHome135
+%% @code pocketView28 | lib/management-console.js | function installPocket(){
+%% @code pocketView28 | lib/management-console.js | const skillLearningIdentity=
+
   quietOwner84 -.->|本轮真实选择和保存回执| innerReceipt135
   quietOwner84 -.->|原唯一持久账本写入| thoughtLedger135
   innerReceipt135 -.-> thoughtHome135

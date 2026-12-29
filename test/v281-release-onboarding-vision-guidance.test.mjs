@@ -379,7 +379,7 @@ test('updated tutorial selects only current local or platform thought page, hono
 
 // Execute the production tour itself with controllable page reads and layout.
 // No model, platform, timers for fake network completion, or real user data.
-function tourFixture({local=false,reduced=true,holdTitle=false,readonly=false,draft=false}={}){
+function tourFixture({pocket=false,drawer=false,local=false,reduced=true,holdTitle=false,readonly=false,draft=false}={}){
  const js=read('lib/management-console.js'),code=js.slice(js.indexOf('  const setupTourStops='),js.indexOf('  const selectedCapabilities='));
  const events=[],elements=new Map(),pending=[],observers=[],windowHandlers=new Map();
  let frameId=0,time=0;const frames=new Map();
@@ -396,9 +396,9 @@ function tourFixture({local=false,reduced=true,holdTitle=false,readonly=false,dr
    };elements.set(id,e);
   }return elements.get(id)
  };
- const doc={activeElement:get('original-focus'),documentElement:{scrollHeight:8000},querySelector(selector){const tab=selector.match(/data-tab="([^"]+)"/)?.[1];return tab?get('nav-'+tab):null},querySelectorAll(selector){return [...elements.values()].filter(e=>selector.split(',').some(x=>x.startsWith('.')&&e.classList.contains(x.slice(1))))},addEventListener(){}};
+ const doc={activeElement:get('original-focus'),documentElement:{scrollHeight:8000,hasAttribute:k=>pocket&&k==='data-pocket'},querySelector(selector){const tab=selector.match(/data-tab="([^"]+)"/)?.[1];return tab?get('nav-'+tab):null},querySelectorAll(selector){return [...elements.values()].filter(e=>selector.split(',').some(x=>x.startsWith('.')&&e.classList.contains(x.slice(1))))},addEventListener(){}};
  const nav={querySelector:selector=>doc.querySelector(selector),getBoundingClientRect:()=>({bottom:80})};
- const ctx={document:doc,window:win,nav,returnBar:null,AbortController,Promise,setTimeout,clearTimeout,
+ const ctx={document:doc,window:win,nav,drawerLayout:()=>drawer,drawerTrigger:get('drawer-trigger'),returnBar:null,AbortController,Promise,setTimeout,clearTimeout,
   requestAnimationFrame(fn){const id=++frameId;frames.set(id,setImmediate(()=>{frames.delete(id);fn(time+=280)}));return id},cancelAnimationFrame(id){clearImmediate(frames.get(id));frames.delete(id)},
   ResizeObserver:class{constructor(fn){this.fn=fn;this.disconnected=false;observers.push(this)}observe(){}disconnect(){this.disconnected=true}},
   $:get,active:'firststart',onboarding:{},setupTourIndex:-1,setupTourTarget:null,setupTourBusy:false,setupTourEpoch:0,setupTourDemo:null,setupTourPreviousFocus:null,setupTourMotion:null,setupTourSection:null,navExpanded:false,
@@ -470,3 +470,13 @@ test('first-time completion still waits for authoritative readiness, but not the
   const f=await execute(options);await assert.rejects(f.result);assert.ok(!f.calls.includes('tour'));
  }
 });
+
+test('tour points to the actual mobile heading or drawer control',async()=>{
+ for(const pocket of [true,false]){
+  const f=tourFixture({drawer:true,pocket,reduced:false})
+  await f.api.startSetupTour()
+  assert.ok(f.events.some(([kind,id])=>kind==='title'&&id===(pocket?'pocket-heading':'drawer-trigger')))
+  assert.equal(f.get('setup-tour').dataset.phase,'arrived')
+  f.api.closeSetupTour();f.pending[0].resolve()
+ }
+})

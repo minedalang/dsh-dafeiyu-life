@@ -1,6 +1,8 @@
 # 大肥鱼 · 文档导航
 
-**当前开发入口（2.8.8-dev.24，尚未发行）**
+**当前开发入口（2.8.8-dev.28，尚未发行）**
+
+- [宿主模型验证与移动生活首页](release/2.8.8-dev28-audit.md) · [升级与恢复](release/2.8.8-user-upgrade-guide.md)
 
 - [跨题换列与终表核验](release/2.8.8-dev24-audit.md) · [操作与撤销](interaction-tools.md)
 

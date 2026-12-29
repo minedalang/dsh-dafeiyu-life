@@ -1,0 +1,201 @@
+"""Run with Python Playwright and a local Chromium. Uses only isolated UI fixtures."""
+import argparse
+import asyncio
+from pathlib import Path
+import runpy
+
+base = runpy.run_path(str(Path(__file__).with_name('check-management-appearance.py')))
+fixture = base['FIXTURE'].replace('const task={', 'const task={progress:{attempts:4,revisions:1,checks:2,matches:1},') + """
+const readFixture=window.fetch;
+window.posts=[]; window.studyReads=0;
+window.fetch=async(url,opts={})=>{
+ const path=String(url).split('?')[0].split('/api/bili-duty').pop();
+ if(opts.method==='POST')posts.push(path);
+ const json=x=>new Response(JSON.stringify(x),{status:200,headers:{'content-type':'application/json'}});
+ if(path==='/onboarding/status'&&window.localOnly){
+   const local={...active,platform:false};
+   return json({...sample,capabilities:{...caps,active:local,requested:local},platformReady:false,localLifePlansReady:true,localLifePlansRevision:'offline'});
+ }
+ if(path==='/live-activity')return json({ok:true,active:[{title:'正在看海',detail:'观察水面',since:now}],recent:[{seq:1,at:now-60000,text:'整理了观察笔记'}]});
+ if(path==='/life-agent/system-health')return json({ok:true,issues:[],channels:[]});
+ if(path==='/local-skill-learning'){
+   studyReads++;
+   if(window.waitStudy)await new Promise(resolve=>window.releaseStudy=resolve);
+   if(window.mismatch)return json({ok:true,localLifePlansRevision:'old',revision:1,study:{projects:[task]}});
+ }
+ return readFixture(url,opts);
+};
+"""
+
+async def check(browser, args, readonly=False):
+    options = {'user_agent':'Android Mobile'} if readonly else {}
+    page = await browser.new_page(viewport={'width':390,'height':844}, reduced_motion='reduce',service_workers='block',**options)
+    page.set_default_timeout(4500)
+    errors=[]
+    page.on('pageerror',lambda e:errors.append(str(e)))
+    async def intercept(route):
+        path=route.request.url.split('?')[0].removeprefix(base['ORIGIN'])
+        if path not in base['ASSETS']:
+            return await route.abort()
+        mime,name=base['ASSETS'][path]
+        await route.fulfill(content_type=mime,body=(base['ROOT']/'lib'/name).read_bytes())
+    await page.route('**/*',intercept)
+    await page.add_init_script(fixture)
+    find=page.locator
+    async def shot(name):
+        if args.screens:
+            await page.screenshot(path=args.screens/(name+'.png'),animations='disabled')
+    async def click(selector):
+        await find(selector).first.click()
+    async def group(key):
+        await click('[data-pocket-section="'+key+'"]')
+    async def width(w):
+        await page.set_viewport_size({'width':w,'height':844})
+        await page.wait_for_timeout(75)
+    async def fits(context):
+        sizes=await page.evaluate('''()=>[document.documentElement.scrollWidth,innerWidth]''')
+        assert sizes[0]<=sizes[1],(context,sizes)
+    await page.goto(base['ORIGIN']+'/manage?tab=life-agent')
+    await find('#life-now-title').filter(has_text='正在看海').wait_for()
+    assert await page.evaluate('studyReads===0')
+    assert not await find('#pocket-search').is_visible()
+    assert not await find('#pocket-dock').is_visible()
+    if not readonly:
+        await shot('original-390')
+    await click('#pocket-toggle')
+    await find('.pocket-study').wait_for()
+    assert await find('.pocket-stats b').all_inner_texts()==['1','4','0']
+    await find('#pocket-recent').filter(has_text='整理了观察笔记').wait_for()
+    await fits('home')
+    await shot('readonly-390' if readonly else 'today-390')
+    await click('.pocket-study')
+    await find('.studio-detail').wait_for()
+    if not readonly:
+        await shot('skills-390')
+    await click('#pocket-back')
+    await find('.pocket-study').wait_for()
+    await page.evaluate('window.mode="error"')
+    await click('.pocket-refresh')
+    await find('#pocket-content').filter(has_text='暂不可读').wait_for()
+    await page.evaluate('window.mode="empty"')
+    await page.get_by_role('button',name='重新读取',exact=True).click()
+    await find('#pocket-content').filter(has_text='还没有学习课题').wait_for()
+    await page.evaluate('window.mode="normal";window.mismatch=true')
+    await click('.pocket-refresh')
+    await find('#pocket-content').filter(has_text='暂不可读').wait_for()
+    assert not await find('.pocket-study').count()
+    await page.evaluate('window.mismatch=false;window.waitStudy=true')
+    await group('today')
+    await page.wait_for_function('!!window.releaseStudy')
+    await group('learn')
+    await page.evaluate('window.waitStudy=false;window.releaseStudy()')
+    await page.wait_for_timeout(80)
+    assert not await find('.pocket-study').count()
+    if not readonly:
+        await shot('learn-390')
+    await group('social')
+    if not readonly:
+        await shot('social-390')
+    await group('manage')
+    if not readonly:
+        await shot('manage-390')
+    await click('#pocket-search')
+    await find('#settings-finder-input').fill('学习课题')
+    await click('.settings-finder-item')
+    await find('.studio-detail').wait_for()
+    await group('today')
+    await click('#desk-color-mode')
+    await find('html[data-color-mode=dark]').wait_for()
+    await find('.pocket-study').wait_for()
+    if not readonly:
+        await shot('night-390')
+    if readonly:
+        assert await page.evaluate('posts.length===0'),await page.evaluate('posts')
+        assert await find('#runtime-master').is_disabled()
+    await click('#desk-color-mode')
+    await click('#desk-appearance-toggle')
+    for theme in ['journal','club','grove','sakura','system']:
+        await click('#desk-appearance [value="'+theme+'"]')
+        assert await find('html').get_attribute('data-theme')==theme
+        await fits(theme)
+        await click('#desk-color-mode')
+        await fits(theme+' dark')
+        await click('#desk-color-mode')
+    await click('#pocket-toggle')
+    await click('#desk-appearance [value=left]')
+    await click('#desk-appearance-toggle')
+    await click('#pocket-toggle')
+    await fits('left')
+    if not readonly:
+        await group('manage')
+        await click('[data-pocket-route=quotas]')
+        field=find('#quota-comment-daily')
+        await field.wait_for()
+        await page.wait_for_timeout(200)
+        await field.focus()
+        await field.fill('73')
+        await find('#settings-save-hint').wait_for()
+        await group('today')
+        assert await find('#panel-quotas').is_visible()
+        await click('#pocket-toggle')
+        assert await field.input_value()=='73'
+        await click('#pocket-toggle')
+        assert await field.input_value()=='73'
+        await page.reload()
+        await find('#life-now-title').filter(has_text='正在看海').wait_for()
+        await click('#pocket-toggle')
+    for w in ([390] if readonly else [320,390,820]):
+        await width(w)
+        await group('manage')
+        tabs=await find('[data-pocket-route]').evaluate_all('els=>els.map(b=>b.dataset.pocketRoute)')
+        assert len(set(tabs))==len(tabs)==25,tabs
+        for tab in tabs:
+            await click('[data-pocket-route="'+tab+'"]')
+            await find('#panel-'+tab).wait_for(state='visible')
+            await page.wait_for_timeout(110)
+            await fits((w,tab))
+            await group('manage')
+        print('view-only' if readonly else 'owner',w,len(tabs),flush=True)
+    await group('today')
+    await click('#pocket-toggle')
+    assert not await find('#pocket-dock').is_visible()
+    await click('#pocket-toggle')
+    await page.reload()
+    await find('#pocket-toggle').wait_for()
+    assert not await find('html[data-pocket]').count()
+    await width(1040)
+    assert not await find('#pocket-toggle').is_visible()
+    await width(390)
+    await click('#pocket-toggle')
+    await width(1440)
+    assert not await find('html[data-pocket]').count()
+    await page.add_init_script('window.localOnly=true')
+    await width(390)
+    await page.goto(base['ORIGIN']+'/manage?tab=home')
+    await find('#panel-home').wait_for(state='visible')
+    await click('#pocket-toggle')
+    await find('.pocket-study').wait_for()
+    assert not await find('[data-pocket-section=social]').is_visible()
+    assert not await find('#shared-life-banner').is_visible()
+    await group('manage')
+    assert not await find('[data-pocket-route=dm],[data-pocket-route=bili],[data-pocket-route=life-agent]').count()
+    assert await find('[data-pocket-route=skills]').is_visible()
+    assert not errors,errors
+    if readonly:
+        assert await page.evaluate('posts.length===0')
+    await page.close()
+
+async def main(args):
+    async with base['async_playwright']() as pw:
+        browser=await pw.chromium.launch(executable_path=args.browser,ignore_default_args=['--hide-scrollbars'])
+        try:
+            await check(browser,args)
+            await check(browser,args,True)
+        finally:
+            await browser.close()
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--browser')
+    parser.add_argument('--screens',type=Path)
+    asyncio.run(main(parser.parse_args()))

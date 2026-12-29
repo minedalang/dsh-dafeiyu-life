@@ -1,8 +1,12 @@
 # 大肥鱼 · 短期开发实施方案
 
-**现行开发起点：2.8.8-dev.27（2026-12-29，UTC+8）。** 本文件由维护者提供的扩展 audit 文档重整而来，是后续审计、详细方案和实施验收的固定入口。任务范围及剩余状态见[版本台账](version-ledger.md)，每个版本的功能概要见[ROADMAP](ROADMAP.md)。既有长期规范以 [AGENTS.md](../AGENTS.md)、[架构](architecture/README.md)和[测试规范](TESTING.md)为准。
+**现行开发起点：2.8.8-dev.28（2026-12-29，UTC+8）。** 本文件由维护者提供的扩展 audit 文档重整而来，是后续审计、详细方案和实施验收的固定入口。任务范围及剩余状态见[版本台账](version-ledger.md)，每个版本的功能概要见[ROADMAP](ROADMAP.md)。既有长期规范以 [AGENTS.md](../AGENTS.md)、[架构](architecture/README.md)和[测试规范](TESTING.md)为准。
 
-本轮 UI 专项见 [dev.27 明暗及移动导航](release/2.8.8-dev27-audit.md)。前序见 [dev.26 运行证据及复验](release/2.8.8-dev26-audit.md)。前序见 [dev.25 课题接续与权限](release/2.8.8-dev25-audit.md)。前序见 [dev.24 实施和验证](release/2.8.8-dev24-audit.md)。并行验收见 [dev.23 鸿蒙适配](release/2.8.8-dev23-audit.md)。前序见 [dev.22 实施与验证](release/2.8.8-dev22-audit.md)。前序见 [dev.21 实施与验证](release/2.8.8-dev21-audit.md)。前序见 [dev.20 实施与验证](release/2.8.8-dev20-audit.md) 和[开放技能架构决策](architecture/open-skill-learning.md)。更早见 [dev.19 实施与验证](release/2.8.8-dev19-audit.md)。原始设计与试验保存在[扩展审计历史原文](archive/dev16-expanded-audit.md)，已交付的实测细节在 [dev.18 复审记录](release/2.8.8-dev18-audit.md)。原文中的旧行号、建议字段及未来 API 不应视为现行合同。以下按当前真实状态展开，顺序可在开发中依据证据调整，不要求每个计划各占一个 dev 版本。
+本轮见 [dev.28 宿主验证与移动生活首页](release/2.8.8-dev28-audit.md)。前序 UI 专项见 [dev.27 明暗及移动导航](release/2.8.8-dev27-audit.md)。前序见 [dev.26 运行证据及复验](release/2.8.8-dev26-audit.md)。前序见 [dev.25 课题接续与权限](release/2.8.8-dev25-audit.md)。前序见 [dev.24 实施和验证](release/2.8.8-dev24-audit.md)。并行验收见 [dev.23 鸿蒙适配](release/2.8.8-dev23-audit.md)。前序见 [dev.22 实施与验证](release/2.8.8-dev22-audit.md)。前序见 [dev.21 实施与验证](release/2.8.8-dev21-audit.md)。前序见 [dev.20 实施与验证](release/2.8.8-dev20-audit.md) 和[开放技能架构决策](architecture/open-skill-learning.md)。更早见 [dev.19 实施与验证](release/2.8.8-dev19-audit.md)。原始设计与试验保存在[扩展审计历史原文](archive/dev16-expanded-audit.md)，已交付的实测细节在 [dev.18 复审记录](release/2.8.8-dev18-audit.md)。原文中的旧行号、建议字段及未来 API 不应视为现行合同。以下按当前真实状态展开，顺序可在开发中依据证据调整，不要求每个计划各占一个 dev 版本。
+
+## 宿主验证与移动试用（L11）
+
+dev.28 先在现有入口提供手动切换。下一轮以桌面宿主的多次清单同步、重启和真正修改当前路线作前后对照，分别观察当前档位、其他档位和运行就绪状态。移动端在 Go、DSHA、DSHM 和远程查看分别核验安全区、系统返回、键盘和大字体下底栏与保存提示。保留原入口，维护者确认前不默认推广。此项与其他 Life 主线并行。
 
 ## UI 专项（L11）
 

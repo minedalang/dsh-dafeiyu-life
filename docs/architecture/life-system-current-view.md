@@ -1150,7 +1150,10 @@ localPlannerLane286 -->|原显式联系许可| ownerQueue
 %% @code localOwnerScope286 | index.js | const localLifeScope=()=>
 %% @code localMemoryRoute286 | index.js | async function invokeLocalLifePlannerDecision(
 %% @code localOwnerScope286 | lib/local-owner-contact-scope.mjs | export function resolveLocalLifeScope
-  hostYamlAudit["实例级宿主来源：实时读取三份 YAML + SHA-256；仅变化文件解析；失败清缓存"]
+  hostYamlAudit["实例级宿主来源：三份 YAML 按字节复核，显式清单按路线投影，失败清缓存"]
+  hostYamlAudit --> routeProof28["完整目标声明、适配器与思考档位 · 文字验证和视觉审核共用"]
+%% @code routeProof28 | lib/host-model-verification.mjs | host-source-v2
+%% @code routeProof28 | lib/dsh-vision-review.mjs | currentRoute.catalogUnavailable
   hostYamlAudit -.->|独立记忆模型验证；共享文字与视觉来源| localMemoryRoute286
 %% @code hostYamlAudit | lib/host-model-verification.mjs | export function createHostSourceFingerprint(home){
 %% @code hostYamlAudit | index.js | const hostFingerprint=createHostSourceFingerprint(dirname(bootRoot))
@@ -1284,6 +1287,11 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   innerReceipt135["实际独处选择及保存状态/数量；原96步详单满后有限匿名摘要"]
   thoughtLedger135["原想法账本：可保留、修订或放下。真实候选标题可唤起关注，不改变候选顺序"]
   thoughtHome135["管理中心生活流 / 记忆自主关注：复用同一只读想法接口；生活流另展示选择及独处真实回执，旧详单可能截断"]
+  pocketView28["按需打开移动首页 · 已授权活动、技能与原页签"]
+  pocketView28 -.->|沿用原管理入口和身份核验| thoughtHome135
+%% @code pocketView28 | lib/management-console.js | function installPocket(){
+%% @code pocketView28 | lib/management-console.js | const skillLearningIdentity=
+
   privateInner101 -.->|独处选择与思考结果分别结算| innerReceipt135
   privateInner101 -.->|真实供应商调用失败；不否定原选择| modelFailureLedger
   privateInner101 -.->|原唯一持久账本写入| thoughtLedger135
@@ -2714,6 +2722,11 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   innerReceipt135["实际独处选择及保存状态/数量；原96步详单满后有限匿名摘要"]
   thoughtLedger135["原想法账本：可保留、修订或放下。真实候选标题可唤起关注，不改变候选顺序"]
   thoughtHome135["管理中心生活流 / 记忆自主关注：复用同一只读想法接口；生活流另展示选择及独处真实回执，旧详单可能截断"]
+  pocketView28["按需打开移动首页 · 已授权活动、技能与原页签"]
+  pocketView28 -.->|沿用原管理入口和身份核验| thoughtHome135
+%% @code pocketView28 | lib/management-console.js | function installPocket(){
+%% @code pocketView28 | lib/management-console.js | const skillLearningIdentity=
+
   privateInner101 -.->|独处选择与思考结果分别结算| innerReceipt135
   privateInner101 -.->|原唯一持久账本写入| thoughtLedger135
   innerReceipt135 -.-> thoughtHome135
@@ -4271,6 +4284,11 @@ scopedWatch134 --> outbox
   innerReceipt135["实际独处选择及保存状态/数量；原96步详单满后有限匿名摘要"]
   thoughtLedger135["原想法账本：可保留、修订或放下。真实候选标题可唤起关注，不改变候选顺序"]
   thoughtHome135["管理中心生活流 / 记忆自主关注：复用同一只读想法接口；生活流另展示选择及独处真实回执，旧详单可能截断"]
+  pocketView28["按需打开移动首页 · 已授权活动、技能与原页签"]
+  pocketView28 -.->|沿用原管理入口和身份核验| thoughtHome135
+%% @code pocketView28 | lib/management-console.js | function installPocket(){
+%% @code pocketView28 | lib/management-console.js | const skillLearningIdentity=
+
   privateInner101 -.->|独处选择与思考结果分别结算| innerReceipt135
   privateInner101 -.->|原唯一持久账本写入| thoughtLedger135
   innerReceipt135 -.-> thoughtHome135
@@ -5707,6 +5725,11 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   innerReceipt135["实际独处选择及保存状态/数量；原96步详单满后有限匿名摘要"]
   thoughtLedger135["原想法账本：可保留、修订或放下。真实候选标题可唤起关注，不改变候选顺序"]
   thoughtHome135["管理中心生活流 / 记忆自主关注：复用同一只读想法接口；生活流另展示选择及独处真实回执，旧详单可能截断"]
+  pocketView28["按需打开移动首页 · 已授权活动、技能与原页签"]
+  pocketView28 -.->|沿用原管理入口和身份核验| thoughtHome135
+%% @code pocketView28 | lib/management-console.js | function installPocket(){
+%% @code pocketView28 | lib/management-console.js | const skillLearningIdentity=
+
   quietOwner84 -.->|本轮真实选择和保存回执| innerReceipt135
   quietOwner84 -.->|原唯一持久账本写入| thoughtLedger135
   innerReceipt135 -.-> thoughtHome135
