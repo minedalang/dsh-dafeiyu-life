@@ -14,7 +14,7 @@ const home=t=>{
  t.after(()=>rmSync(dir,{recursive:true,force:true}))
  return dir
 }
-const prefs={theme:'sakura',placement:'left'}
+const prefs={theme:'sakura',placement:'left',colorMode:'dark'}
 test('saved appearance survives a fresh process, rejects unrelated fields and preserves damaged state',t=>{
  const dir=home(t)
  assert.equal(renderAppearance(page,dir),page)
@@ -22,13 +22,13 @@ test('saved appearance survives a fresh process, rejects unrelated fields and pr
   assert.match(page,new RegExp('data-look="theme" value="'+theme+'"'))
   assert.deepEqual(saveAppearance(dir,{...prefs,theme}),{ok:true,...prefs,theme})
  }
- for(const bad of [null,[],{}, {...prefs,extra:true},{...prefs,theme:'"><script>'},{...prefs,placement:'right'}])
+ for(const bad of [null,[],{}, {...prefs,extra:true},{...prefs,theme:'"><script>'},{...prefs,placement:'right'},{...prefs,colorMode:'auto'}])
   assert.equal(saveAppearance(dir,bad).ok,false)
  const url=new URL('../lib/management-appearance.mjs',import.meta.url)
  const child=spawnSync(process.execPath,['--input-type=module','-e',
   'import {renderAppearance} from '+JSON.stringify(url.href)+';console.log(renderAppearance(\'<html lang="zh-CN">\',process.argv[1]))',dir],{encoding:'utf8'})
  assert.equal(child.status,0,child.stderr)
- assert.match(child.stdout,/data-theme="sakura" data-placement="left"/)
+ assert.match(child.stdout,/data-theme="sakura" data-placement="left".*data-color-mode="dark"/)
  const file=join(dir,'management-appearance-v1.json')
  writeFileSync(file,'{broken')
  assert.equal(saveAppearance(dir,prefs).ok,false)
@@ -49,23 +49,24 @@ test('management POST reuses owner route and requires explicit local intent',asy
 })
 function ui(persist,dataset={},preview=false){
  const mode={dataset:{look:'navigation'},setAttribute(k,v){this[k]=v},addEventListener(_,f){this.click=()=>f({target:{closest:()=>this}})}}
- const root={dataset,querySelector:id=>id==='#desk-nav-mode'?mode:null},media={mediaText:'(prefers-color-scheme: dark)'},status={}
+ const color={...mode,dataset:{look:'colorMode'}}
+ const root={dataset,querySelector:id=>id==='#desk-nav-mode'?mode:id==='#desk-color-mode'?color:null},status={}
  let click
  const bar={querySelectorAll:()=>[],querySelector:()=>status,addEventListener:(_,f)=>click=f}
- install(root,bar,[{cssRules:[{media}]}],()=>{throw Error('temporary webview')},preview,persist)
- return {mode,dataset,media,status,choose:(look,value)=>click({target:{closest:()=>({dataset:{look},value})}})}
+ install(root,bar,()=>{throw Error('temporary webview')},preview,persist)
+ return {mode,color,dataset,status,choose:(look,value)=>click({target:{closest:()=>({dataset:{look},value})}})}
 }
 const settle=()=>new Promise(resolve=>setImmediate(resolve))
 test('no storage defaults to top, fast changes persist in order, preview is isolated',async()=>{
  const calls=[],gate=Promise.withResolvers()
  const persist=async p=>{calls.push(p);await gate.promise;return {ok:true,...p}}
- const {dataset,media,status,choose}=ui(persist)
- assert.deepEqual(dataset,{theme:'system',placement:'top',navigation:'groups'})
- choose('theme','grove');assert.equal(media.mediaText,'not all')
+ const {dataset,status,choose,color}=ui(persist)
+ assert.deepEqual(dataset,{theme:'system',placement:'top',navigation:'groups',colorMode:'light'})
+ choose('theme','grove');assert.equal(dataset.colorMode,'light');color.click()
  choose('placement','left');choose('theme','sakura')
- assert.equal(media.mediaText,'not all');assert.equal(calls.length,1)
+ assert.equal(dataset.colorMode,'dark');assert.equal(calls.length,1)
  gate.resolve();await settle()
- assert.deepEqual(calls,[{theme:'grove',placement:'top',navigation:'groups'},{...prefs,navigation:'groups'}])
+ assert.deepEqual(calls,[{theme:'grove',placement:'top',navigation:'groups',colorMode:'light'},{...prefs,navigation:'groups'}])
  assert.match(status.textContent,/已保存/)
  const restored=ui(persist,{...prefs})
  assert.deepEqual(restored.dataset,{...prefs,navigation:'groups'})
@@ -79,13 +80,16 @@ test('removed colors fall back without dropping placement and full navigation pe
  for(const theme of ['night','amber']){
    writeFileSync(file,JSON.stringify({theme,placement:'left'}))
    assert.match(renderAppearance(page,dir),/data-theme="system" data-placement="left"/)
+   assert.match(renderAppearance(page,dir),new RegExp('data-color-mode="'+(theme==='night'?'dark':'light')+'"'))
    assert.equal(saveAppearance(dir,{theme,placement:'top'}).ok,false)
  }
  const chosen={theme:'sakura',placement:'top',navigation:'all'}
  assert.deepEqual(saveAppearance(dir,chosen),{ok:true,...chosen})
  assert.match(renderAppearance(page,dir),/data-navigation="all"/)
  assert.equal(saveAppearance(dir,{...chosen,navigation:'unknown'}).ok,false)
- assert.equal(ui(null).media.mediaText,'(prefers-color-scheme: dark)')
+ assert.equal(ui(null).dataset.colorMode,'light')
+ assert.doesNotMatch(page,/prefers-color-scheme/)
+ assert.match(page,/data-color-mode=dark/)
 })
 
 test('top navigation toggle switches both ways and isolates preview',async()=>{

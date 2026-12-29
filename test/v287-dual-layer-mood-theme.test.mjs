@@ -104,29 +104,28 @@ test('production CSS uses the neutral generator fallback, separate light/dark al
 test('主题与导航独立保存，系统模式复原，存储失败不影响当前页面',()=>{
  const a=src.indexOf('  function installAppearance('),b=src.indexOf('  const appearanceToggle=',a)
  const install=new Function(src.slice(a,b)+'return installAppearance')()
- const root={dataset:{}},media={mediaText:'(prefers-color-scheme: dark)'},status={}
- const sheets=[{cssRules:[{media}]}]
+ const root={dataset:{}},status={}
  let handle,saved='{"theme":"invalid","placement":"top","secret":"ignore"}'
  const storage={getItem:()=>saved,setItem:(_,value)=>{saved=value}}
  const bar={addEventListener:(_,f)=>{handle=f},querySelectorAll:()=>[],querySelector:()=>status}
  const choose=(look,value)=>handle({target:{closest:()=>({dataset:{look},value})}})
- install(root,bar,sheets,()=>storage,false)
- assert.deepEqual(root.dataset,{theme:'system',placement:'top',navigation:'groups'})
+ install(root,bar,()=>storage,false)
+ assert.deepEqual(root.dataset,{theme:'system',placement:'top',navigation:'groups',colorMode:'light'})
  // Removed night/amber choices must not revive old palettes.
  choose('theme','night')
  assert.equal(root.dataset.theme,'system')
- assert.equal(media.mediaText,'(prefers-color-scheme: dark)')
+ assert.equal(root.dataset.colorMode,'light')
  choose('theme','journal')
- assert.equal(media.mediaText,'not all')
+ choose('colorMode','dark');assert.equal(root.dataset.colorMode,'dark')
  choose('placement','left')
- assert.deepEqual(JSON.parse(saved),{theme:'journal',placement:'left',navigation:'groups'})
+ assert.deepEqual(JSON.parse(saved),{theme:'journal',placement:'left',navigation:'groups',colorMode:'dark'})
  choose('theme','system')
- assert.equal(media.mediaText,'(prefers-color-scheme: dark)')
+ assert.equal(root.dataset.colorMode,'dark')
  choose('theme','__proto__')
  assert.equal(root.dataset.theme,'system')
- install(root,bar,sheets,()=>{throw Error('unavailable')},false)
+ install(root,bar,()=>{throw Error('unavailable')},false)
  choose('theme','club')
  assert.match(status.textContent,/未保存/)
  assert.equal(root.dataset.theme,'club')
- assert.equal(media.mediaText,'not all')
+ assert.equal(root.dataset.colorMode,'light')
 })

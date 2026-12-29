@@ -38,7 +38,7 @@ test('管理中心包含真正的删除路由、明确信息反馈、按钮忙�
   assert.doesNotMatch(h,/历史兼容资料（旧版人物关系与成长记录）|id="legacy-growth-details"/)
  assert.match(ui,/request\('\/daily-dynamic\/delete'/)
  assert.match(host,/path === '\/api\/bili-duty\/daily-dynamic\/delete'/)
- assert.match(ui,/url\.searchParams\.set\('tab',tab\)/)
+ assert.match(ui,/url\.searchParams\.set\('tab',tab==='meme'\?'cognition':tab\)/)
  assert.match(ui,/searchParams\.get\('tab'\)/)
  assert.match(ui,/aria-busy/)
  assert.match(ui,/confirmAction\(\{title:full\?/)

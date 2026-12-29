@@ -83,11 +83,11 @@ test('production Harmony routes persist navigation, normalize the old switch and
  assert.equal(status.compatibility,'dshm-lexical')
  assert.equal(status.index.ready,false)
  assert.equal((await request('embedding/install',{})).status,409)
- const look={theme:'sakura',placement:'top',navigation:'all'}
+ const look={theme:'sakura',placement:'top',navigation:'all',colorMode:'dark'}
  assert.equal((await request('management-appearance',look,'device')).status,403)
  assert.equal((await request('management-appearance',look)).status,200)
  const page=(await request('manage')).body
- assert.match(page,/data-navigation="all"/);assert.match(page,/data-dshm-local-management="1"/)
+ assert.match(page,/data-navigation="all"/);assert.match(page,/data-color-mode="dark"/);assert.match(page,/data-dshm-local-management="1"/)
  const result=await request('config',{memeMemoryEnabled:false})
  assert.equal(result.status,200)
  assert.equal(JSON.parse((await request('config')).body).config.memeMemoryEnabled,true)

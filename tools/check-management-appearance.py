@@ -138,7 +138,7 @@ async def main(args):
                     const thumb=getComputedStyle(root,'::-webkit-scrollbar-thumb');
                     const navThumb=getComputedStyle(nav,'::-webkit-scrollbar-thumb');
                     const bar=getComputedStyle(root,'::-webkit-scrollbar');
-                    const navVisible=nav.getClientRects().length>0;
+                    const navVisible=nav.getClientRects().length>0&&getComputedStyle(nav).visibility==='visible';
                     const probe=document.createElement('span');
                     document.body.append(probe);
                     const allowed=['--scroll-thumb','--scroll-hover'].map(name=>{
@@ -156,9 +156,16 @@ async def main(args):
             assert metrics and metrics.get('ok'),metrics
         base={}
         for scheme in ['light','dark']:
-            await page.emulate_media(color_scheme=scheme)
+            await page.emulate_media(color_scheme='dark' if scheme=='light' else 'light')
+            if await page.evaluate('document.documentElement.dataset.colorMode')!=scheme:
+                await find('#desk-color-mode').click()
             for theme in ['system','journal','club','grove','sakura']:
                 await choose(theme)
+                assert await page.evaluate('getComputedStyle(document.documentElement).colorScheme')==scheme
+                before=await page.evaluate('getComputedStyle(document.body).backgroundColor')
+                await page.emulate_media(color_scheme=scheme)
+                assert await page.evaluate('getComputedStyle(document.body).backgroundColor')==before
+                await page.emulate_media(color_scheme='dark' if scheme=='light' else 'light')
                 padding=await find('#management-shell').evaluate('e=>getComputedStyle(e).paddingInlineStart')
                 assert padding=='24px',(theme,padding)
                 await check_scrollbars()
@@ -166,7 +173,8 @@ async def main(args):
                   document.body.append(e);const c=getComputedStyle(e).color;e.remove();return c}""")
                 base[scheme,theme]=color
             assert len({base[scheme,theme] for theme in ['journal','club','grove','sakura']})==4
-        assert base['light','system']!=base['dark','system']
+        assert all(base['light',t]!=base['dark',t] for t in ['system','journal','club','grove','sakura'])
+        await find('#desk-color-mode').click()
         await page.emulate_media(color_scheme='light',forced_colors='active')
         assert await page.evaluate("getComputedStyle(document.documentElement).scrollbarColor")== 'auto'
         assert await page.evaluate("!getComputedStyle(document.documentElement).getPropertyValue('--scroll-thumb').trim()")
@@ -256,17 +264,31 @@ async def main(args):
             await choose(theme)
             await choose(placement)
             if width==390:
-                await find('#desk-appearance-toggle').click()
+                if await find('#desk-appearance-toggle').get_attribute('aria-expanded')=='true':
+                    await find('#desk-appearance-toggle').click()
+                if placement=='left':
+                    await find('#management-drawer-trigger').wait_for()
+                    await find('#management-drawer-trigger').click()
+                    assert await find('#management-drawer-close').evaluate('e=>document.activeElement===e')
+                    assert await find('nav.tabs').is_visible()
+                    if args.screens: await page.screenshot(path=args.screens/'mobile-left-drawer.png')
+                    await page.keyboard.press('Escape')
+                    assert not await find('nav.tabs').is_visible()
+                    assert await find('#management-drawer-trigger').evaluate('e=>document.activeElement===e')
             for tab in tabs:
                 target=find('nav.tabs [data-tab="'+tab+'"]')
                 if not await target.is_visible():
-                    if width==390:
+                    if width<1040 and placement=='left':
+                        await find('#management-drawer-trigger').click()
+                    elif width==390:
                         await find('#management-nav-toggle').click()
                     else:
                         index=await target.evaluate("e=>[...document.querySelectorAll('nav.tabs .tab-cluster')].indexOf(e.closest('.tab-cluster'))")
                         await find('[data-desk-section]').nth(index).click()
                 await target.click()
                 await find('#panel-'+tab).wait_for(state='visible')
+                if width<1040 and placement=='left':
+                    assert not await find('nav.tabs').is_visible()
                 await page.wait_for_timeout(75)
                 await check_sections(width>=1040 and placement=='left')
                 await check_scrollbars()

@@ -1,8 +1,12 @@
 # 大肥鱼 · 短期开发实施方案
 
-**现行开发起点：2.8.8-dev.26（2026-12-29，UTC+8）。** 本文件由维护者提供的扩展 audit 文档重整而来，是后续审计、详细方案和实施验收的固定入口。任务范围及剩余状态见[版本台账](version-ledger.md)，每个版本的功能概要见[ROADMAP](ROADMAP.md)。既有长期规范以 [AGENTS.md](../AGENTS.md)、[架构](architecture/README.md)和[测试规范](TESTING.md)为准。
+**现行开发起点：2.8.8-dev.27（2026-12-29，UTC+8）。** 本文件由维护者提供的扩展 audit 文档重整而来，是后续审计、详细方案和实施验收的固定入口。任务范围及剩余状态见[版本台账](version-ledger.md)，每个版本的功能概要见[ROADMAP](ROADMAP.md)。既有长期规范以 [AGENTS.md](../AGENTS.md)、[架构](architecture/README.md)和[测试规范](TESTING.md)为准。
 
-本轮见 [dev.26 运行证据及复验](release/2.8.8-dev26-audit.md)。前序见 [dev.25 课题接续与权限](release/2.8.8-dev25-audit.md)。前序见 [dev.24 实施和验证](release/2.8.8-dev24-audit.md)。并行验收见 [dev.23 鸿蒙适配](release/2.8.8-dev23-audit.md)。前序见 [dev.22 实施与验证](release/2.8.8-dev22-audit.md)。前序见 [dev.21 实施与验证](release/2.8.8-dev21-audit.md)。前序见 [dev.20 实施与验证](release/2.8.8-dev20-audit.md) 和[开放技能架构决策](architecture/open-skill-learning.md)。更早见 [dev.19 实施与验证](release/2.8.8-dev19-audit.md)。原始设计与试验保存在[扩展审计历史原文](archive/dev16-expanded-audit.md)，已交付的实测细节在 [dev.18 复审记录](release/2.8.8-dev18-audit.md)。原文中的旧行号、建议字段及未来 API 不应视为现行合同。以下按当前真实状态展开，顺序可在开发中依据证据调整，不要求每个计划各占一个 dev 版本。
+本轮 UI 专项见 [dev.27 明暗及移动导航](release/2.8.8-dev27-audit.md)。前序见 [dev.26 运行证据及复验](release/2.8.8-dev26-audit.md)。前序见 [dev.25 课题接续与权限](release/2.8.8-dev25-audit.md)。前序见 [dev.24 实施和验证](release/2.8.8-dev24-audit.md)。并行验收见 [dev.23 鸿蒙适配](release/2.8.8-dev23-audit.md)。前序见 [dev.22 实施与验证](release/2.8.8-dev22-audit.md)。前序见 [dev.21 实施与验证](release/2.8.8-dev21-audit.md)。前序见 [dev.20 实施与验证](release/2.8.8-dev20-audit.md) 和[开放技能架构决策](architecture/open-skill-learning.md)。更早见 [dev.19 实施与验证](release/2.8.8-dev19-audit.md)。原始设计与试验保存在[扩展审计历史原文](archive/dev16-expanded-audit.md)，已交付的实测细节在 [dev.18 复审记录](release/2.8.8-dev18-audit.md)。原文中的旧行号、建议字段及未来 API 不应视为现行合同。以下按当前真实状态展开，顺序可在开发中依据证据调整，不要求每个计划各占一个 dev 版本。
+
+## UI 专项（L11）
+
+dev.27 独立于 Life 决策和调度：经典及四种主题均提供明确日夜选择，窄屏左侧采用同一真实导航节点的抽屉，顶部保持展开/收起。隔离浏览器和管理路由成功；保留原导航分组、权限和首次引导。后续补真实安全区、系统返回/键盘、极大字体和深色宿主窗口外框差异；不把 UI 层偏好变成模型、学习或生活开关。原 L01–L09 优先顺序及鸿蒙并行计划不变。
 
 ## 鸿蒙并行工作（L10）
 

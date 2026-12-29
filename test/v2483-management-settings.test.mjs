@@ -85,7 +85,7 @@ test('全局 UI 与人生记忆独立导航兼顾窄屏及暗色',()=>{
  assert.match(h,/id="life-recall-section"/)
  assert.doesNotMatch(h,/href="#life-recall-section"/)
  assert.match(h,/\.interest-meter-fill/)
- assert.match(h,/@media\(prefers-color-scheme:dark\)/)
+ assert.match(h,/html\[data-color-mode=dark\]/)
  assert.match(h,/@media\(max-width:620px\)/)
  assert.match(client,/data-bd-sec\]\{padding:15px/)
 })

@@ -97,7 +97,7 @@ test('两种备份创建直接可见；单一恢复选择器与四种模式，�
   assert.doesNotMatch(section,/id="backup-restore"[^>]+backup-danger-action/)
   assert.ok(section.indexOf('id="memory-backup-export"')<section.indexOf('id="backup-auto-enabled"'))
   assert.ok(section.indexOf('id="backup-list"')<section.indexOf('id="backup-recovery-tools"'))
-  assert.match(html,/@media\(prefers-color-scheme:dark\)/)
+  assert.match(html,/html\[data-color-mode=dark\]/)
   assert.match(html,/@media\(max-width:700px\)/)
 })
 
