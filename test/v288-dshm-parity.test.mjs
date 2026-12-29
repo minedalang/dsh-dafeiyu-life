@@ -255,3 +255,80 @@ test('streaming transport preserves header lookup, empty and single-consumer bod
   assert.equal(await empty.text(),'')
   await assert.rejects(streamFetch(url,{headers:{'bad name':'invalid'}}))
 })
+
+test('mobile study part reads pin the SDK page and exact focus before replay, without first-page authority',async t=>{
+ const {verifyStudyPreview}=await import('../lib/life-episode-video-visual.mjs')
+ const home=fixture(t),opts=preview({cid:456}),paths=[]
+ const page={page:2,cid:456,duration:20},pages=[{page:1,cid:123,duration:30},page]
+ let currentPages=pages
+ const request=async(url,o)=>{
+   paths.push(url)
+   if(url.includes('web-interface'))return {status:200,body:Readable.from([Buffer.from(JSON.stringify({code:0,data:{...info,pages:currentPages}}))])}
+   return opts.request(url,o)
+ }
+ const args={...opts.args,part:2,expected_cid:'456',perception_source:'preview',focus_start_seconds:8,focus_end_seconds:16}
+ const read=(change={})=>samplePreview({...opts,request,args:{...args,...change}})
+ const sample=await read()
+ assert.match(paths[1],/cid=456&/)
+ assert.deepEqual(sample.times,[12])
+ const visual=await observePreview({...opts,args,sample,home,invoke:async()=>'R1C1 [00:12] 看见蓝色方块。'})
+ const selection={part:2,cid:'456',focus:sample.focus},capture=visual.debugCapture
+ const validate=(v=visual,s=selection,c=capture)=>verifyStudyPreview({bvid,selection:s,visual:v,capture:c})
+ const proof=validate()
+ assert.equal(proof?.cid,'456');assert.equal(proof.firstAtMs,12000)
+ const account='7'.repeat(16)
+ const saved=settleVerifiedVideoReplay(home,{account,bvid,proof,visual,captures:[capture],phase:'focus',isCurrent:()=>true})
+ assert.ok(saved.ok)
+ assert.equal(listLifeVideoGallery(home,account)[0].cid,'456')
+ assert.equal(listLifeVideoGallery(home,account)[0].part,2)
+ const {offerBoards}=await import('../lib/life-study-studio.mjs')
+ const boards=offerBoards(home,account,Date.now)
+ assert.equal(boards.load(boards.recent[0],'encounter').meta.part,2)
+ // Execute the production adapter, including the common per-video lease,
+ // current account gate and actual gallery write. The only read is vision.
+ const {readFileSync}=await import('node:fs')
+ const {runInNewContext}=await import('node:vm')
+ const {withLifeVideoVisualLease}=await import('../lib/life-planner-atomic.mjs')
+ const src=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const body=src.slice(src.indexOf('    watch:async(bvid,live,selection)=>')+10,src.indexOf('    vision:async input=>'))
+ const safe=src.slice(src.indexOf('  const safeVideoDebugCapture='),src.indexOf('    return {id:value.id,kind:value.kind,createdAt:'))
+ assert.ok(safe.includes('const safeVideoDebugCapture='))
+ const end=src.indexOf('\n  }',src.indexOf('    return {id:value.id,kind:value.kind,createdAt:'))+4
+ const captures=src.slice(src.indexOf('  const safeVideoDebugCapture='),end)
+ let reads=0,ended=0,live=true
+ const watch=runInNewContext(captures+'\n({watch:'+body+'}).watch',{
+   withLifeVideoVisualLease,stateDir:home,verifyStudyPreview,settleVerifiedVideoReplay,videoDebugExpiry:1800000,
+   trustedLifeAccountTag:()=>account,videoVisionState:{epoch:1},videoVisionCurrent:e=>e===1,
+   studyVisualCurrent:fn=>fn(),lifeResourceScheduler:{run:(_,fn)=>fn(()=>{})},
+   readActionContext:{run:(_,fn)=>fn()},liveLifeActivity:{start:()=>()=>{ended++}},
+   parseMaybeJson:value=>value,randomUUID:()=>account+account,call:async(name,payload,options)=>{
+     reads++
+     assert.equal(name,'bili_preview_vision');assert.equal(options.isCurrent(),true)
+     assert.equal(payload.expected_cid,'456');assert.equal(payload.part,2)
+     assert.equal(payload.focus_start_seconds,8);assert.equal(payload.focus_end_seconds,16)
+     assert.equal(payload.perception_source,'preview');assert.equal(payload.capture_for_gallery,true)
+     if(reads===2)live=false
+     return visual
+   }
+ })
+ const id=await watch(bvid,()=>live,selection)
+ assert.ok(id&&id!==saved.id)
+ assert.equal(listLifeVideoGallery(home,account).find(row=>row.id===id).part,2)
+ assert.equal(await watch(bvid,()=>live,selection),'')
+ assert.equal(reads,2);assert.equal(ended,2)
+ assert.equal(listLifeVideoGallery(home,account).length,2)
+ for(const invalid of [{...selection,cid:'123'},{...selection,part:1},{...selection,focus:null},
+    {...selection,focus:{startSeconds:13,endSeconds:17}}])assert.equal(validate(visual,invalid),null)
+ assert.equal(validate({...visual,status:'cached'}),null)
+ assert.equal(validate(visual,selection,{images:[{times:[1]}]}),null)
+ assert.equal(validate({...visual,sampling:{...sample.sampling,part_duration:10}}),null)
+ assert.equal(validate({...visual,visionBoardReceipts:[]}),null)
+ paths.length=0
+ for(const invalid of [{part:0},{part:3},{expected_cid:'123'},{capture_for_gallery:false},{perception_source:'adaptive'}])
+   await assert.rejects(read(invalid))
+ for(const rows of [[...pages,page],[...pages,{page:3,cid:456,duration:25}],[pages[0],{...page,cid:999}]]){
+   currentPages=rows
+   await assert.rejects(read())
+ }
+ assert.ok(paths.every(url=>url.includes('web-interface')))
+})

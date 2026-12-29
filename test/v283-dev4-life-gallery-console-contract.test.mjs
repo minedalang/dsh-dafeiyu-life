@@ -183,7 +183,9 @@ test('gallery frame zoom uses exact selected cell text and keeps full visual res
  assert.match(js,/此画廊没有可精确对应本帧的视觉文字回执/)
  assert.match(js,/条带＝多格或区间合并描述（非连续观看）/)
  assert.match(galleryStore,/boardReceipts:visual\.visionBoardReceipts/)
- assert.equal((server.match(/settleVerifiedVideoReplay\(stateDir,/g)||[]).length,4)
+ assert.equal((server.match(/settleVerifiedVideoReplay\(stateDir,/g)||[]).length,5)
+ const study=server.slice(server.indexOf('    watch:async(bvid,live,selection)'),server.indexOf('    vision:async input=>'))
+ assert.match(study,/verifyStudyPreview[\s\S]+if\(!proof\)[\s\S]+settleVerifiedVideoReplay\(stateDir,/)
  assert.doesNotMatch(server,/addLifeVideoGallery\(/)
 })
 

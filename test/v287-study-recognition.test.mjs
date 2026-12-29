@@ -242,11 +242,12 @@ test('真实工作台页面代码展示定位、局部裁剪、候选及清除�
   const block=src.slice(src.indexOf('  let skillLearningView='),src.indexOf('  const loadSkillLearning='))
   const crops=[]
   const node=(tag,text='',kind='')=>({tag,text,kind,isConnected:true,children:[],dataset:{},classList:{add(){}},removeAttribute(){},showModal(){this.open=true},listeners:{},naturalWidth:200,naturalHeight:100,get firstChild(){return this.children[0]},
-    appendChild(el){this.children.push(el)},replaceChildren(...items){this.children=items},
+    get options(){return this.children},prepend(el){this.children.unshift(el)},appendChild(el){this.children.push(el)},replaceChildren(...items){this.children=items},
     setAttribute(key,value){this[key]=value},addEventListener(name,fn){this.listeners[name]=fn},querySelector(){return null},
     getContext(){return {drawImage(...args){crops.push(args.slice(1))}}}})
   const add=(el,...items)=>{for(const item of items)if(item)el.appendChild(item);return el}
-  const root=node('main'),ctx={node,add,btn:(text,run)=>Object.assign(node('button',text),{run}),info:text=>node('p',text),
+  const header=node('header'),description=node('p')
+  const root=node('main'),ctx={node,add,$:id=>({'skill-page-actions':header,'skill-page-description':description})[id],btn:(text,run)=>Object.assign(node('button',text),{run}),info:text=>node('p',text),
     skillLearningContent:root,mobileViewOnly:false,formatLocalTime:String,confirmAction:async()=>true,
     request:async(path,body)=>({...x.book.image(scope,body,live),localLifePlansRevision:'identity'})}
   const render=vm.runInNewContext(block+'\nrenderStudy',ctx)
@@ -254,8 +255,10 @@ test('真实工作台页面代码展示定位、局部裁剪、候选及清除�
   x.grant('library',false)
   const data=x.inspect()
   render(data.study,false,x.manage,live,'identity',data.revision)
-  find(root,e=>e.dataset.filter==='unclassified').listeners.click()
-  find(root,e=>e.text==='学习设置').listeners.click()
+  const filter=find(root,e=>e['aria-label']==='更多课题筛选')
+  assert.ok(filter.options.some(o=>o.value==='unclassified'))
+  filter.value='unclassified';filter.listeners.change()
+  find(header,e=>e.text==='学习设置').listeners.click()
   assert.equal(find(root,e=>e.id==='study-settings').hidden,false)
   assert.equal(find(root,e=>/开启课题绘图|关闭课题绘图|看图试画与自检|关闭角色再认/.test(e.text)),undefined)
   assert.ok(find(root,e=>e.text==='取材来源与主会话权限'))

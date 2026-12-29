@@ -821,3 +821,35 @@ test('precise subtitle part and time survive multiple parts, cross-day revision 
  assert.equal(attempts[0].step.revisionOf,attempts[1].number)
  assert.doesNotMatch(offer(true).prompt,/错误区间/)
 })
+
+test('ordinary private review reaches older goals without expanding their tools, methods or hidden answers',async t=>{
+ const {grant,save,read,book,manage}=setup(t);grant()
+ const old=await save({...seed,next:'只给原题看的下一步'})
+ const quiz=await save({...seed,title:'默写',quiz:{question:'听到什么',answer:'隐藏答案'}})
+ const other=await save({...seed,title:'听写'})
+ const latest=await save({...seed,title:'节拍'})
+ const ordinary=()=>book.offer(scope,{existingOnly:true,platform:true})
+ assert.equal(ordinary().coverage.classification,3)
+ assert.doesNotMatch(ordinary().prompt,/只给原题看的下一步|隐藏答案/)
+ const pick=id=>({id,track:'skill',why:'需要反复练习'})
+ const submit=ids=>ordinary().study({kind:'study',organize:ids.map(pick)},live)
+ const before=read().revision
+ assert.equal((await submit([old.id,quiz.id])).ok,false)
+ assert.equal((await submit([other.id,other.id])).ok,false)
+ assert.equal(read().revision,before)
+ const stale=ordinary()
+ assert.equal((await submit([old.id,latest.id])).organizedCount,2)
+ assert.equal(read().revision,before+1)
+ assert.equal((await stale.study({kind:'study',organize:[pick(other.id)]},live)).ok,false)
+ assert.equal(ordinary().coverage.classification,1)
+ manage({op:'pause',id:other.id})
+ assert.equal(ordinary().coverage.classification,0)
+})
+
+test('a re-ordered subtitle cannot replace the pinned CID through the original part number',async()=>{
+ const source={type:'subtitle',title:'往日材料',excerpt:'当时节选',part:2,cid:'62',bvid:bv}
+ const read=part=>readStudySource({provider:'subtitle',source,part,current:live,readBili:async()=>({
+   bvid:bv,cid:'63',part,subtitle_evidence:'caption_text',text:'新材料'})})
+ assert.equal((await read(2)).status,'unavailable')
+ assert.equal((await read(3)).items[0].cid,'63')
+})

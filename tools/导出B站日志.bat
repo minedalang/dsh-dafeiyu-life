@@ -646,6 +646,17 @@ trace_rows=[]
 inner_menus=collections.Counter()
 inner_choices=collections.Counter()
 inner_evidence=collections.Counter()
+study_windows={}
+def study_window(trace):
+    # Do not infer an old trace's version from the currently installed plugin.
+    version=trace.get('pluginVersion')
+    if not isinstance(version,str) or len(version)>48 or not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-(?:dev|rc)\.[0-9]+)?',version):
+        version='unknown'
+    stamp=trace.get('at')
+    day='unknown'
+    if type(stamp) is int and 0<stamp<253402300799000:
+        day=dt.datetime.fromtimestamp(stamp/1000,dt.timezone.utc).date().isoformat()
+    return study_windows.setdefault((version,day),collections.Counter())
 context_row_coverage=collections.defaultdict(collections.Counter)
 choice_summary_coverage=collections.Counter()
 summary_inner_receipts=collections.Counter()
@@ -975,6 +986,10 @@ if trace_root.is_dir():
             for key in ('provided','observations','candidateCount'):
                 value=s.get(key)
                 if isinstance(value,int) and not isinstance(value,bool) and value>=0:recall_totals[kind+'/'+label+'/'+key]+=value
+        window_counts=study_window(d)
+        window_counts['traces']+=1
+        if not finished or capped and not complete_tail:window_counts['possiblyIncomplete']+=1
+        before_study=inner_evidence.copy()
         run_inner_menus=collections.Counter()
         # Include only the bounded, non-overlapping continuation receipts.
         for s in steps+tail:
@@ -988,9 +1003,15 @@ if trace_root.is_dir():
                     kind=='study-processing' and label in ('saved','unchanged','preview','cancelled','unverified','mismatch','shape','integer','capacity','empty','private') or
                     kind=='study-lookup' and label in ('busy','full','duplicate','received','empty','unavailable','deferred','declined','private')):
                     inner_evidence[kind+'/'+label]+=1
-                if kind=='study-coverage' and label in ('classification','role','unpracticed','revisit'):
+                if kind=='study-motivation' and label in ('unsorted','pendingSkills','readySkills','portraits','videoTopics'):
                     inner_evidence[kind+'/'+label]+=1
-                if kind=='study-selection' and label in tuple(action+suffix for action in ('classification','role','source','revisit','portrait') for suffix in ('-saved','-not-saved')):
+                if kind=='study-outcome' and isinstance(label,str):
+                    channel,_,status=label.partition('-')
+                    if channel in ('bili','subtitle','watch','collect','observe','draw','critique','prepare','privateReference','public') and status in ('busy','full','duplicate','received','empty','unavailable','deferred','declined','private'):
+                        inner_evidence[kind+'/'+label]+=1
+                if kind=='study-coverage' and label in ('classification','role','unpracticed','revisit','collect','watch'):
+                    inner_evidence[kind+'/'+label]+=1
+                if kind=='study-selection' and label in tuple(action+suffix for action in ('classification','role','source','revisit','portrait','collect','watch','inspect','draw') for suffix in ('-saved','-not-saved')):
                     inner_evidence[kind+'/'+label]+=1
                 if kind=='study-progress' and s.get('origin') in ('self','invitation','owner') and label in ('suggest','first','practice','revision','research','recall','prepare','shelve','resume','decision'):
                     inner_evidence[kind+'/'+s['origin']+'/'+label]+=1
@@ -1054,6 +1075,10 @@ if trace_root.is_dir():
                 inner_evidence['owner-idle-consideration/'+s['code']]+=1
             if s.get('type')=='context-evidence' and s.get('kind')=='private-inner-format-recovery' and s.get('code') in ('reserved','not-available'):
                 inner_evidence['private-inner-format-recovery/'+s['code']]+=1
+        # Reuse the exact allow-listed evidence. Count occurrences, never
+        # classify silence or a missing span as a refusal.
+        for key,n in (inner_evidence-before_study).items():
+            if key.startswith('study-'):window_counts[key]+=n
         # A capped trace may have a code-only summary of the actual emitted
         # menu/choice records. Use complete counts once, not prefix + summary.
         # Other detailed event/receipt counts remain prefix-only.
@@ -1555,7 +1580,7 @@ for trigger,sizes in life_prompt_sizes.items():
 # Report coverage of the heads in the current indexes, never the contents.
 # Missing files and damaged rows stay distinct from an empty ledger.
 def study_coverage():
-    totals = dict(scopes=0, unreadableScopes=0, nestedHeads=0, autonomousTracks=0, plannedSkills=0, selectedPortraits=0, withdrawnPortraits=0, skillHeads=0, researchHeads=0, legacyHeads=0,
+    totals = dict(scopes=0, unreadableScopes=0, nestedHeads=0, verifiedCopies=0, summaryOnly=0, autonomousTracks=0, plannedSkills=0, selectedPortraits=0, withdrawnPortraits=0, skillHeads=0, researchHeads=0, legacyHeads=0,
                   mergedHeads=0, ideaLinkedHeads=0, instantHeads=0, candidateFrames=0, sourceLinks=0, subjectLinks=0, observationLinks=0,
                   legacyLinks=0, headEvidence=[], listed=0, readable=0, unreadable=0,
                   sessionSuggestions=0, pendingReview=0, textReferences=0,
@@ -1641,6 +1666,17 @@ def study_coverage():
                 sourceCount=len(row['sources']) if isinstance(row.get('sources'),list) else None,
                 frameCount=len(row['frames']) if isinstance(row.get('frames'),list) else 0,
                 drawing=bool(isinstance(row.get('artifact'),dict) and row['artifact'].get('lines')))
+            # The full profile intentionally excludes projects/. Distinguish
+            # source-side evidence from an actually available replay copy.
+            copied=False
+            if full_memory and not nested:
+                try:
+                    checked_body(out / '_expanded-state' / 'local-workbench' / folder.name / name,digest,98304)
+                    copied=True
+                except (OSError,ValueError):
+                    pass
+            evidence['verifiedCopy']=copied
+            totals['verifiedCopies' if copied else 'summaryOnly']+=1
             totals['headEvidence'].append(evidence)
             totals['sessionSuggestions'] += int(row.get('fromSession') is True)
             totals['pendingReview'] += int(bool(row.get('sessionCandidate')))
@@ -1716,6 +1752,8 @@ def study_coverage():
 
 dump('life-continuity-diagnostics.json',{
     'skillLearningHeadCoverage':study_coverage(),
+    'studyByVersionAndUtcDay':[{'version':version,'day':day,'counts':dict(counts)}
+        for (version,day),counts in sorted(study_windows.items())],
     'traceFiles':len(trace_rows),'menuOccurrences':dict(inner_menus),'actualChoiceOccurrences':dict(inner_choices),
     'choiceSummaryCoverage':dict(choice_summary_coverage),'summarizedLatestInnerReceiptOccurrences':dict(summary_inner_receipts),
     'summarizedLatestInnerInstantOccurrences':dict(summary_instant_receipts),'reselectionTraceOccurrences':dict(reselection_traces),

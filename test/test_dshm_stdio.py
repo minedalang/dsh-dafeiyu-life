@@ -58,9 +58,29 @@ class StdioTest(unittest.TestCase):
             self.assertEqual(json.loads(blocks[0]['text']), expected)
             self.assertEqual(blocks[1], dict(type='image', mimeType='image/png', data='YWJj'))
 
+    def test_study_selectors_round_trip_without_permission_or_number_coercion(self):
+        script = SOURCE.replace("server.run(transport='stdio')", """
+@server.tool()
+async def preview(part: int | None=None, expected_cid: str | None=None):
+    return [part, expected_cid]
+server.run(transport='stdio')
+""")
+        cid = '9007199254740993'
+        messages = (rpc(1, 'initialize') + rpc(None, 'notifications/initialized') +
+                    call(2, 'preview', part=2, expected_cid=cid) + call(3, 'preview', part=None) +
+                    call(4, 'preview', part=True) + call(5, 'preview', part='2') +
+                    call(6, 'preview', expected_cid=456) + call(7, 'preview'))
+        run = subprocess.run([sys.executable, '-I', '-c', script], input=messages, text=True,
+                             check=True, capture_output=True, timeout=12)
+        rows = {r['id']: r for r in map(json.loads, run.stdout.splitlines())}
+        for i, expected in [(2, [2, cid]), (3, [None, None]), (7, [None, None])]:
+            self.assertEqual(json.loads(rows[i]['result']['content'][0]['text']), expected)
+        for i in [4, 5, 6]:
+            self.assertIn('error', rows[i])
+
     def test_current_tools_have_supported_signatures(self):
         # New parameter types need an explicit transport contract.
-        allowed = {'str', 'int', 'float', 'bool', 'list[str] | None', 'list[dict] | None'}
+        allowed = {'str', 'int', 'float', 'bool', 'int | None', 'str | None', 'list[str] | None', 'list[dict] | None'}
         for fn in TREE.body:
             if isinstance(fn, ast.AsyncFunctionDef) and any(ast.unparse(d) == 'tool()' for d in fn.decorator_list):
                 for arg in fn.args.args + fn.args.kwonlyargs:

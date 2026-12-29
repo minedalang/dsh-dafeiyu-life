@@ -1436,3 +1436,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code previousEntry40 | lib/management-console.js | const entry=x.step.revisionOf;
   previousEntry40 --> timedEntry41["保留原字幕节选 · 分P、CID 与毫秒窗"]
 %% @code timedEntry41 | lib/life-study.mjs | citation={...base,excerpt:segment.text,timeAnchorMs:segment.timeAnchorMs}
+  timedEntry41 --> studySegment42["由原字幕节选定位预览 · 只保留实际采样时刻"]
+%% @code studySegment42 | lib/life-study-studio.mjs | selection.focus={startSeconds:
+  activityProjection38 --> studyOutcome42["动机提示、展开、选择与取材结果分开记录"]
+%% @code studyOutcome42 | lib/autonomous-planner.mjs | kind:'study-outcome'

@@ -56,3 +56,17 @@ test('batch focus uses the same visual generation and focus review through memor
  runInNewContext(host.slice(a,b),ctx);const result=await spec.execute({bvid:BV});assert.equal(settled,scenario==='cached'?0:1);if(scenario!=='cached')assert.equal(reviewSeen,review);assert.equal(marks.length,scenario==='normal'?1:0);assert.equal(result.postOverviewFocus.status,change?'stale-choice':'focused')
  }
 })
+
+test('the owner default-stream route cannot mix a selected part or replacement CID into an old replay',async()=>{
+ const f=ownerFixture()
+ f.ctx.listLifeVideoGallery=()=>[{id:GALLERY,bvid:BV,part:2,cid:'223'}]
+ assert.equal((await f.post()).body.reason,'gallery-part-unsupported')
+ assert.equal(f.metadata.length,0)
+ f.ctx.listLifeVideoGallery=()=>[{id:GALLERY,bvid:BV,part:1,cid:'223'}]
+ f.ctx.verifyVideoFocusReview=()=>({cid:'224',startMs:0,endMs:12000,frameTimesMs:[6000]})
+ const request=f.post();await turn()
+ f.metadata[0].resolve({bvid:BV,duration:50})
+ await request;await turn()
+ assert.equal(f.reads(),1);assert.equal(f.settled(),0)
+ assert.equal(f.ctx.ownerGalleryFocusJob.reason,'visual-evidence-unverified')
+})

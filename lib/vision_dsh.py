@@ -210,7 +210,7 @@ def _settle_vision_description(output, observed, *, home, stamp, env, bvid, focu
     # because the target disk denied a cache write.
     from preview_vision import _save_vision_cache
     cache_error=None
-    debug_only=manual_debug is True or env.get('DSH_OWNER_VIDEO_DEBUG_STAGE')=='1'
+    debug_only=sample.get('part') is not None or manual_debug is True or env.get('DSH_OWNER_VIDEO_DEBUG_STAGE')=='1'
     video_vision_assert_current(home,stamp)
     if not debug_only:cache_error=_save_vision_cache(cached,record)
     return {'ok':True,'status':'analyzed','bvid':bvid,'description':description,

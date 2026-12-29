@@ -1909,3 +1909,8 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   mobileRead23 --> hostCaption41["鸿蒙基础直读与 Python MCP · 同 BV 分P核验"]
   hostBiliRuntime4 --> hostCaption41
 %% @code hostCaption41 | lib/dshm-bili-read.mjs | const matching=pages.filter
+  hostCaption41 --> mobileStudyPreview42["鸿蒙低清预览 · 同次分P元数据与时间窗"]
+%% @code mobileStudyPreview42 | lib/mobile-preview.mjs | const matches=part===undefined
+  hostBiliRuntime4 --> studyWatch42["学习取图沿原只读预约与视觉租约 · 隔离首P语音"]
+%% @code studyWatch42 | index.js | watch:async(bvid,live,selection)
+  mobileStudyPreview42 --> studyWatch42

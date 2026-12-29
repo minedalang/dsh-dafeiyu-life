@@ -183,7 +183,7 @@ import { collectLocalLifeEvents } from './lib/local-life-source.mjs'
 import {buildVideoExplorationEvent,buildFreshVideoDetails,buildFreshVideoSourceTextDetails} from './lib/video-experience.mjs'
 import {synthesizeFocusVisualMemory} from './lib/video-memory-synthesis.mjs'
 import {hasNewFocusFrameSample} from './lib/video-exploration-budget.mjs'
-import {verifyEpisodeVideoVisual,verifyEpisodeVideoPartial,verifyEpisodeVideoSpeech,freshVideoReplayId,freshVideoExperienceObservationId,attachVideoObservationReceipt,carryVideoObservationReceipt} from './lib/life-episode-video-visual.mjs'
+import {verifyStudyPreview,verifyEpisodeVideoVisual,verifyEpisodeVideoPartial,verifyEpisodeVideoSpeech,freshVideoReplayId,freshVideoExperienceObservationId,attachVideoObservationReceipt,carryVideoObservationReceipt} from './lib/life-episode-video-visual.mjs'
 import {settleVerifiedVideoFeeling,mainSessionVideoFeelingSource} from './lib/life-episode-video-visual.mjs'
 import {settleVideoTodoRead,verifiedCompletedVideoTodo} from './lib/life-video-episode-evidence.mjs'
 import {runLifeChosenVideoRead,runLifePostOverviewReview,runLifePostOverviewBatchReview,lifeFocusBatchPrompt} from './lib/life-video-read-admission.mjs'
@@ -8454,7 +8454,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     },
 
   }])
-  const lifeDecisionTrace=createLifeDecisionTrace({dataDir:stateDir,getAccountTag:lifeWillingnessScope,onChange:stage=>lifeManagementEvents.publish(stage==='finish'?'timeline':'life')})
+  const lifeDecisionTrace=createLifeDecisionTrace({dataDir:stateDir,pluginVersion:loadedPluginVersion,getAccountTag:lifeWillingnessScope,onChange:stage=>lifeManagementEvents.publish(stage==='finish'?'timeline':'life')})
   lifeWillingness=createLifeWillingness({
     dataDir:stateDir,
     getAccountTag:lifeWillingnessScope,
@@ -9267,13 +9267,31 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const result=await instanceWork.run(()=>pauseableHostModels.run(signal=>cropStudyImage(bytes,location,{python,allowNode:dshm,cwd:stateDir,signal,env:storagePyEnv()})),'表达素材局部裁剪')
       return current()?result:null
     },
-    watch:async(bvid,live)=>{
+    watch:async(bvid,live,selection)=>{
       const accountTag=trustedLifeAccountTag(),epoch=videoVisionState?.epoch
       const current=()=>studyVisualCurrent(live)&&accountTag===trustedLifeAccountTag()&&videoVisionCurrent(epoch)
       if(!current())return ''
       const result=await withLifeVideoVisualLease(stateDir,{bvid,accountTag},()=>
         lifeResourceScheduler.run({lane:'continuation',resources:{vision:1},waitMs:12000},releaseVisionCapacity=>{
           if(!current())return null
+          if(selection)return readActionContext.run({source:'life-planner'},async()=>{
+            const {part,cid,focus}=selection
+            const activity=liveLifeActivity.start('video-observe',accountTag,{maxAgeMs:10*60_000,bvid})
+            try{
+              const visual=parseMaybeJson(await call('bili_preview_vision',{bvid,part,...(cid?{expected_cid:cid}:{}),
+                ...(focus?{focus_start_seconds:focus.startSeconds,focus_end_seconds:focus.endSeconds}:{}),
+                perception_source:'preview',view_depth:'standard',capture_for_gallery:true,
+                retain_gallery_diagnostic_raw:false},{isCurrent:current}))
+              if(!current())return ''
+              const capture=safeVideoDebugCapture(visual?.debugCapture,bvid)
+              const proof=verifyStudyPreview({bvid,selection,visual,capture})
+              if(!proof){activity.recordUnverified?.();return ''}
+              activity.recordVerified?.()
+              const saved=settleVerifiedVideoReplay(stateDir,{account:accountTag,bvid,captures:[capture],
+                proof,visual,isCurrent:current,activity,phase:focus?'focus':'global',groupId:randomUUID().replaceAll('-','')})
+              return saved.ok&&current()?saved.id:''
+            }finally{activity()}
+          })
           return readActionContext.run({source:'life-planner'},()=>executeWatchVideo({
             bvid,record_session:false,include_comments:false,include_danmaku:false,view_depth:'standard',
             explorationPurpose:'life-episode-voluntary-visual'
@@ -9281,6 +9299,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
             readCurrent:current,releaseVisionCapacity}))
         }))
       if(current()&&result?.visualOutcome?.code==='vision-native-runtime-busy')throw new VideoReadFailure('vision-native-runtime-busy','内置视觉仍在忙')
+      if(selection)return current()&&typeof result==='string'?result:''
       return current()?freshVideoReplayId(result,bvid,accountTag):''
     },
     vision:async input=>{
@@ -11942,6 +11961,8 @@ logger:{warn:m=>log('社交意图：'+m)}
       try{gallery=listLifeVideoGallery(stateDir,account).find(row=>row.id===body.galleryId&&row.bvid===body.bvid)}
       catch{return sendJson(res,409,{ok:false,reason:'gallery-unavailable'})}
       if(!gallery)return sendJson(res,404,{ok:false,reason:'gallery-not-found-or-expired'})
+      // Owner adaptive replay still targets the default stream only.
+      if(gallery.part>1)return sendJson(res,409,{ok:false,reason:'gallery-part-unsupported',error:'此分P可查看已保存分镜，原视频局部补看暂不支持非首P。'})
       const bvid=gallery.bvid
       let info
       try{info=parseMaybeJson(await call('bili_video_info',{bvid},{isCurrent:requestCurrent,beforeDispatch:requestCurrent}))}
@@ -11981,6 +12002,10 @@ logger:{warn:m=>log('社交意图：'+m)}
           const evidence=buildVideoEvidenceBundle({bvid,info,visual})
           const review=verifyVideoFocusReview({bvid,plan:{...plan,networkBudgetBytes:budget},
             result:visual,evidence})
+          if(review&&gallery.cid&&review.cid!==gallery.cid){
+            stop.recordUnverified?.()
+            return {ok:false,reason:'visual-evidence-unverified'}
+          }
           if(capture&&scope())stop.recordCaptures?.([capture])
           if(!review){stop.recordUnverified?.();return {ok:false,reason:diagnoseVideoFocusReceipt({bvid,
             plan:{...plan,networkBudgetBytes:budget},result:visual,evidence}).code}}

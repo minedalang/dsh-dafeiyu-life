@@ -1422,7 +1422,23 @@ def _preview_host_hash(url):
     return None
 
 
-def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=None, provider=None, model=None, return_frames=False, prefetch_only=False, focus_start=None, focus_end=None, storyboard=False, network_budget_bytes=None, board_tiles=None, before_model=None, retain_diagnostic_raw=False, _native_session=None):
+def _preview_part(details, bvid, part, expected_cid):
+    """Resolve the same SDK snapshot that authorizes this videoshot request."""
+    pages = details.get('pages')
+    if (details.get('bvid') != bvid or type(part) is not int or not 1 <= part <= 10000
+            or not isinstance(pages, list)):
+        raise PreviewSourceFailure('video_identity_mismatch', '无法核实分P')
+    matches = [p for p in pages if isinstance(p, dict) and type(p.get('page')) is int and p['page'] == part]
+    page = matches[0] if len(matches) == 1 else {}
+    cid, duration = page.get('cid'), page.get('duration')
+    if (type(cid) is not int or cid <= 0 or type(duration) is not int or not 0 < duration <= 10800
+            or sum(isinstance(p, dict) and p.get('cid') == cid for p in pages) != 1
+            or (expected_cid is not None and expected_cid != str(cid))):
+        raise PreviewSourceFailure('video_identity_mismatch', '分P来源或时长无法核实')
+    return cid, duration, page.get('part') or details.get('title')
+
+
+def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=None, provider=None, model=None, return_frames=False, prefetch_only=False, focus_start=None, focus_end=None, storyboard=False, network_budget_bytes=None, board_tiles=None, before_model=None, retain_diagnostic_raw=False, _native_session=None, part=None, expected_cid=None):
     """返回经过长度钳制的结构化文本；debug 才保存 JPEG，缓存只存分析文字。"""
     if not BV_RE.fullmatch(str(bvid or '')):return {'ok':False,'error':'BV号格式不正确'}
     home=Path(home).resolve()
@@ -1448,7 +1464,9 @@ def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=No
     suffix=('-focus-'+str(round(focus['startSeconds']*1000))+'-'+str(round(focus['endSeconds']*1000))) if focus else ''
     cache=Path(os.environ.get('DSH_MEDIA_CACHE_HOME') or home)/'vision-cache'/f'{bvid}{f"-preview-board-v{PREVIEW_BOARD_VERSION}" if storyboard else ""}{suffix}.json'
     sampler_version=PREVIEW_BOARD_VERSION if storyboard else (_FOCUS_SAMPLER_VERSION if focus else _SAMPLER_VERSION)
-    if enabled and not debug and not return_frames and _vision_cache_is_fresh(cache):
+    if expected_cid is not None and part is None:
+        return {'ok':False,'status':'video_identity_mismatch'}
+    if part is None and enabled and not debug and not return_frames and _vision_cache_is_fresh(cache):
         try:
             d=json.loads(cache.read_text('utf8'))
             if _vision_cache_record_is_fresh(d) and d.get('provider')==provider and d.get('model')==model and d.get('frames_limit')==max_frames and d.get('board_tiles',12)==board_tiles and d.get('local_thinking','off')==local_thinking and d.get('sampler_version')==sampler_version and d.get('focus_window')==focus and d.get('network_budget_override')==network_budget_bytes and d.get('description'):
@@ -1460,12 +1478,21 @@ def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=No
     try:
         from PIL import Image
         details=read_video_metadata(bvid)
-        cid=(details.get('pages') or [{}])[0].get('cid') or details.get('cid')
+        if part is not None:
+            cid, part_duration, part_title = _preview_part(details, bvid, part, expected_cid)
+            if focus and focus['startSeconds'] >= part_duration:
+                raise PreviewSourceFailure('window_outside_video', '选择的时间不在分P内')
+            details = dict(details, duration=part_duration)
+        else:
+            cid=(details.get('pages') or [{}])[0].get('cid') or details.get('cid')
         if not cid:raise PreviewSourceFailure('preview_api_failed','没有获得视频 CID')
         if details.get('bvid') and details['bvid']!=bvid:
             raise PreviewSourceFailure('video_identity_mismatch','视频身份不一致')
         stage='videoshot-api'
         data=_json_api('https://api.bilibili.com/x/player/videoshot?'+urllib.parse.urlencode({'bvid':bvid,'cid':cid,'index':1}))
+        if part is not None and (str(data.get('cid',cid)) != str(cid) or data.get('bvid',bvid) != bvid
+                or ('aid' in data and str(data['aid']) != str(details.get('aid')))):
+            raise PreviewSourceFailure('video_identity_mismatch', '分镜来源不一致')
         images=data.get('image') or []
         xlen=max(1,min(30,int(data.get('img_x_len') or 10)))
         ylen=max(1,min(30,int(data.get('img_y_len') or 10)))
@@ -1505,6 +1532,10 @@ def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=No
             raise ValueError('预览帧时间索引包含无效数据') from exc
         if not times:
             raise ValueError('预览帧时间索引为空')
+        if part is not None and (len(values) > total or any(
+                type(v) not in (int,float) or not 0 <= v <= part_duration or (i and v <= values[i-1])
+                for i,v in enumerate(values))):
+            raise PreviewSourceFailure('preview_index_invalid', '分P时间索引不匹配')
         # The retired experimental high-energy thumbnail preselection is gone.
         # Optional PBP data below can only rank already selected frames for
         # Life's post-overview candidates; it cannot bias the sampling itself.
@@ -1634,6 +1665,7 @@ def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=No
                   ('focus-window+local-thumbnail-difference' if focus else 'uniform-time+local-thumbnail-difference'),
                   'sampler_version':sampler_version,
                   'cid':str(cid),
+                  **({'part':part, 'part_duration':part_duration, 'part_title':part_title} if part is not None else {}),
                   'candidates_examined':len(available),'frames_selected':len(selected),
                    'sheets_downloaded':len(images_by_sheet),
                   **({'index_frames_available':len(times),
@@ -1661,7 +1693,7 @@ def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=No
         sampling.update(payload)
         folder=None
         video_vision_checkpoint()
-        if debug and not storyboard:
+        if debug and not storyboard and part is None:
             folder=home/'vision-debug'/bvid
             folder.mkdir(parents=True,exist_ok=True)
             for old in folder.glob('*.jpg'):
@@ -1712,7 +1744,7 @@ def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=No
         # Owner diagnostics must not commit durable model cache entries.
         # They still return the verified in-memory answer and the separate
         # short-lived debug capture; normal Life reads retain the cache.
-        if debug and os.environ.get('DSH_OWNER_VIDEO_DEBUG_STAGE') == '1':
+        if part is not None or (debug and os.environ.get('DSH_OWNER_VIDEO_DEBUG_STAGE') == '1'):
             return answer
         code=_save_vision_cache(cache,{'model':model,'provider':provider,'frames_limit':max_frames,'board_tiles':board_tiles,'local_thinking':local_thinking,'sampler_version':sampler_version,'times':answer['times'],'sampling':sampling,'focus_window':focus,'network_budget_override':network_budget_bytes,'description':description,
             'visionBoardReceipts':[{k:v for k,v in r.items() if k!='debugRawAttempts'} for r in answer.get('visionBoardReceipts',[])]})
@@ -1851,12 +1883,14 @@ def _capture_actual_video_images(home, bvid, boards, focus_images, focus, source
 
 def _analyze_perception_impl(bvid, home, *, perception_source='preview', enabled=None, debug=False,
                        max_frames=None, provider=None, model=None, board_tiles=None, return_frames=False,
-                       focus_start=None, focus_end=None, view_depth='standard', network_budget_bytes=None, frame_budget_limit=None, before_model=None, retain_diagnostic_raw=False, _native_session=None):
+                       focus_start=None, focus_end=None, view_depth='standard', network_budget_bytes=None, frame_budget_limit=None, before_model=None, retain_diagnostic_raw=False, _native_session=None, part=None, expected_cid=None):
     """User-selected source: real bounded public video or existing videoshot fallback.
 
     The caller chooses the source, never an auto-escalation from missing subtitles.
     All image bytes stay in-process; no decoded video goes to Life Memory.
     """
+    if (part is not None or expected_cid is not None) and perception_source != 'preview':
+        return {'ok':False,'status':'invalid_source'}
     if perception_source not in ('preview', 'adaptive'):
         return {'ok':False,'status':'invalid_source','error':'未知视频画面来源'}
     if view_depth not in ('standard','deep','skim'):
@@ -1865,12 +1899,14 @@ def _analyze_perception_impl(bvid, home, *, perception_source='preview', enabled
         return {'ok':False,'status':'skipped_by_fish','error':'鱼鱼选择略看，不调用视觉'}
     if perception_source == 'preview':
         board=(max_frames in (12,24,48) or (max_frames is None and os.environ.get('BILI_VISION_FRAMES') in ('12','24','48')))
+        if part is not None and not board:
+            return {'ok':False,'status':'invalid_frame_budget_limit'}
         configured=max_frames if max_frames is not None else int(os.environ.get('BILI_VISION_FRAMES','24'))
         chosen=(min(12,configured) if view_depth=='standard' else configured) if board else max_frames
         return analyze_preview(bvid, home, enabled=enabled, debug=debug,
                                max_frames=chosen, provider=provider, model=model,
                                return_frames=return_frames, focus_start=focus_start,
-                               focus_end=focus_end,storyboard=board,board_tiles=board_tiles,
+                               focus_end=focus_end,storyboard=board,board_tiles=board_tiles,part=part,expected_cid=expected_cid,
                                before_model=before_model,retain_diagnostic_raw=retain_diagnostic_raw,**({'_native_session':_native_session} if _native_session is not None else {}))
     if not BV_RE.fullmatch(str(bvid or '')):
         return {'ok':False,'status':'invalid_bvid','error':'BV号格式不正确'}
@@ -2068,7 +2104,7 @@ def record_vision_event(home, bvid, status, *, source='preview', ok=False, debug
         pass  # diagnostics must never prevent the read-only vision tool
 
 
-def analyze_preview(bvid, home, *, enabled=None, debug=None, max_frames=None, provider=None, model=None, return_frames=False, prefetch_only=False, focus_start=None, focus_end=None, storyboard=False, network_budget_bytes=None, board_tiles=None, before_model=None, retain_diagnostic_raw=False, _native_session=None):
+def analyze_preview(bvid, home, *, enabled=None, debug=None, max_frames=None, provider=None, model=None, return_frames=False, prefetch_only=False, focus_start=None, focus_end=None, storyboard=False, network_budget_bytes=None, board_tiles=None, before_model=None, retain_diagnostic_raw=False, _native_session=None, part=None, expected_cid=None):
     # The manual preview button and the actual vision tool share this receipt.
     source='manual_preview' if prefetch_only else ('video_agent_frames' if return_frames else 'vision_provider')
     try:
@@ -2078,7 +2114,7 @@ def analyze_preview(bvid, home, *, enabled=None, debug=None, max_frames=None, pr
                                              max_frames=max_frames,provider=provider,
                                              model=model,return_frames=return_frames,
                                              prefetch_only=prefetch_only,focus_start=focus_start,focus_end=focus_end,
-                                             storyboard=storyboard,network_budget_bytes=network_budget_bytes,board_tiles=board_tiles,
+                                             storyboard=storyboard,network_budget_bytes=network_budget_bytes,board_tiles=board_tiles,part=part,expected_cid=expected_cid,
                                              before_model=before_model,retain_diagnostic_raw=retain_diagnostic_raw,**({'_native_session':_native_session} if _native_session is not None else {}))
             video_vision_checkpoint()
     except VideoVisionPaused:

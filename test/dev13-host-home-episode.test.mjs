@@ -5599,6 +5599,7 @@ test('study opportunity trace separates exposure, successful classification and 
  await r.planner.tick()
  const steps=trace.list().runs[0].steps
  assert.equal(book.inspect(scope).study.projects[0].learningTrack,'skill')
+ assert.ok(steps.some(x=>x.kind==='study-motivation'&&x.code==='unsorted'&&x.provided===1))
  assert.ok(steps.some(x=>x.kind==='study-coverage'&&x.code==='classification'&&x.provided===1))
  assert.ok(steps.some(x=>x.kind==='study-selection'&&x.code==='classification-saved'))
  assert.doesNotMatch(JSON.stringify(steps),/练习辨别节奏|按时间反复试验/)

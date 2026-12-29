@@ -1916,6 +1916,11 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   mobileRead23 --> hostCaption41["鸿蒙基础直读与 Python MCP · 同 BV 分P核验"]
   hostBiliRuntime4 --> hostCaption41
 %% @code hostCaption41 | lib/dshm-bili-read.mjs | const matching=pages.filter
+  hostCaption41 --> mobileStudyPreview42["鸿蒙低清预览 · 同次分P元数据与时间窗"]
+%% @code mobileStudyPreview42 | lib/mobile-preview.mjs | const matches=part===undefined
+  hostBiliRuntime4 --> studyWatch42["学习取图沿原只读预约与视觉租约 · 隔离首P语音"]
+%% @code studyWatch42 | index.js | watch:async(bvid,live,selection)
+  mobileStudyPreview42 --> studyWatch42
 ```
 
 ## 二、八类候选细目
@@ -3326,8 +3331,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code studySlot26 | lib/life-study.mjs | const comparing=reviewNew
   workTicket --> groupTotals26["分组键和整数值逐项核对"]
 %% @code groupTotals26 | lib/study-table.mjs | if(table.groups){
-  practiceOffer --> classifySelf34["自选旧题带完整目标 · 自行分类或保留"]
-%% @code classifySelf34 | lib/life-study.mjs | const sorting=(reviewNew?active
+  practiceOffer --> classifySelf34["六条以内自选目标 · 未展开不带后续步骤"]
+%% @code classifySelf34 | lib/life-study.mjs | const sorting=active.filter
   mobileRead23 --> social35["动态、收藏和通知 · 按账号范围读取"]
 %% @code social35 | lib/dshm-social-read.mjs | export async function readSocial(
   mobileRead23 --> folderSource36["按账号核对创建历史与当前收藏夹 · 仅供判断"]
@@ -3345,6 +3350,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code portraitLead40 | lib/interaction-meme-memory.mjs | async function portraitLeads(isCurrent){
   practiceOffer --> partStudy41["原字幕来源与分P · 有界时间窗引用"]
 %% @code partStudy41 | lib/life-study.mjs | let provider,source,term,part
+  portraitLead40 --> inspectCandidate42["自选近期分镜 · 原图观察后只生成候选"]
+%% @code inspectCandidate42 | lib/life-study-studio.mjs | const checked=await inspect(
 ```
 
 ## 三、可信回执与记忆闭环
@@ -4958,6 +4965,10 @@ scopedWatch134 --> outbox
 %% @code sourceDecision40 | lib/life-study.mjs | const accepted=await execute({kind,id,decision}
   videoReplay14 --> partGallery41["画廊 CID · 精确收录与自动归属"]
 %% @code partGallery41 | lib/life-skill-learning.mjs | const cid=videoEvidenceCid(proof.proof?.cid)
+  sourceDecision40 --> inspectDecision42["同次接受与选图 · 核对失败不提交决定"]
+%% @code inspectDecision42 | lib/life-study.mjs | const {kind,id,decision,collect,inspect}=p
+  partProof42["BV、分P、CID、时长、逐板采样时间与视觉回执一致"] --> partGallery41
+%% @code partProof42 | lib/life-episode-video-visual.mjs | export function verifyStudyPreview(
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6401,4 +6412,8 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code previousEntry40 | lib/management-console.js | const entry=x.step.revisionOf;
   previousEntry40 --> timedEntry41["保留原字幕节选 · 分P、CID 与毫秒窗"]
 %% @code timedEntry41 | lib/life-study.mjs | citation={...base,excerpt:segment.text,timeAnchorMs:segment.timeAnchorMs}
+  timedEntry41 --> studySegment42["由原字幕节选定位预览 · 只保留实际采样时刻"]
+%% @code studySegment42 | lib/life-study-studio.mjs | selection.focus={startSeconds:
+  activityProjection38 --> studyOutcome42["动机提示、展开、选择与取材结果分开记录"]
+%% @code studyOutcome42 | lib/autonomous-planner.mjs | kind:'study-outcome'
 ```

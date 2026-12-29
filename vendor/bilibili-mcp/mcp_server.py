@@ -91,6 +91,11 @@ else:
         # "false", non-empty text or numeric flags into an affirmative consent.
         if hint in (str, bool) and type(value) is hint:
             return value
+        # Optional study selectors keep their exact JSON types. In particular
+        # bool is never a part and a CID is never a floating-point number.
+        for item in (int, str):
+            if hint == (item | None) and (value is None or type(value) is item):
+                return value
         if hint is int:
             if type(value) is int:
                 return value
@@ -1896,7 +1901,7 @@ def _owner_debug_stage(phase):
         pass
 
 _VISION_BVS_PER_RUN = set()
-def _fetch_preview_frames_reserved(bvid, focus_start=None, focus_end=None, perception_source="preview", view_depth="standard", network_budget_bytes=None, frame_budget_limit=None, debug=None):
+def _fetch_preview_frames_reserved(bvid, focus_start=None, focus_end=None, perception_source="preview", view_depth="standard", network_budget_bytes=None, frame_budget_limit=None, debug=None, part=None, expected_cid=None):
     """Reserve only frame acquisition, NEVER the outer/child DSH vision call.
 
     The independent visual DSH subprocess may itself call bili_preview_vision.
@@ -1905,7 +1910,7 @@ def _fetch_preview_frames_reserved(bvid, focus_start=None, focus_end=None, perce
     from preview_vision import analyze_perception
     with shared_read_budget(_DUTY_HOME,'bili_preview_frames') as receipt:
         with public_read_reservation('bili_preview_frames', {'bvid': bvid}, home=_DUTY_HOME):
-            result=analyze_perception(bvid, _DUTY_HOME, enabled=False, return_frames=True,debug=debug,focus_start=focus_start,focus_end=focus_end,perception_source=perception_source,view_depth=view_depth,network_budget_bytes=network_budget_bytes,frame_budget_limit=frame_budget_limit)
+            result=analyze_perception(bvid, _DUTY_HOME, enabled=False, return_frames=True,debug=debug,part=part,expected_cid=expected_cid,focus_start=focus_start,focus_end=focus_end,perception_source=perception_source,view_depth=view_depth,network_budget_bytes=network_budget_bytes,frame_budget_limit=frame_budget_limit)
             receipt(result)
             return result
 
@@ -1989,7 +1994,7 @@ def _native_round_observe(bvid, view_depth):
 
 
 @tool()
-async def bili_preview_vision(bvid: str, focus_start_seconds: float = -1.0, focus_end_seconds: float = -1.0, perception_source: str = "preview", view_depth: str = "standard", network_budget_bytes: int = 0, frame_budget_limit: int = 0, capture_for_debug: bool = False, capture_for_gallery: bool = False, retain_gallery_diagnostic_raw: bool = True):
+async def bili_preview_vision(bvid: str, focus_start_seconds: float = -1.0, focus_end_seconds: float = -1.0, perception_source: str = "preview", view_depth: str = "standard", network_budget_bytes: int = 0, frame_budget_limit: int = 0, capture_for_debug: bool = False, capture_for_gallery: bool = False, retain_gallery_diagnostic_raw: bool = True, part: int | None = None, expected_cid: str | None = None):
     """鱼鱼主动选画面来源：preview官方低清，adaptive受控公开视频采样；可指定3～120秒。"""
     if (e := _guard("bili_preview_vision")): return e
     if os.environ.get('BILI_VISION_ENABLED') != '1':
@@ -2010,6 +2015,16 @@ async def bili_preview_vision(bvid: str, focus_start_seconds: float = -1.0, focu
     if (type(frame_budget_limit) is not int or frame_budget_limit<0 or frame_budget_limit>48 or
         (frame_budget_limit and (perception_source!='adaptive' or focus_start_seconds<0 or focus_end_seconds<0))):
         return json.dumps({'ok':False,'status':'invalid_frame_budget_limit'},ensure_ascii=False)
+    # Only a fresh, gallery-scoped official preview may select a part.
+    # Never pass it through the generic Agent, adaptive or BV cache paths.
+    selection = {}
+    if part is not None or expected_cid is not None:
+        if (type(part) is not int or not 1 <= part <= 10000 or perception_source != 'preview'
+                or capture_for_gallery is not True or capture_for_debug
+                or (expected_cid is not None and (not isinstance(expected_cid, str) or not expected_cid.isascii()
+                    or not expected_cid.isdecimal() or expected_cid.startswith('0')))):
+            return json.dumps({'ok':False,'status':'video_identity_mismatch'})
+        selection = {'part':part, 'expected_cid':expected_cid}
     budget_override=network_budget_bytes or None
     frames_override=frame_budget_limit or None
     from preview_vision import _normalize_focus_window
@@ -2064,7 +2079,7 @@ async def bili_preview_vision(bvid: str, focus_start_seconds: float = -1.0, focu
                             result = analyze_perception(bvid,_DUTY_HOME,enabled=True,provider='llama.cpp' if native_session is not None else 'ollama',perception_source=perception_source,
                                 model=os.environ.get('BILI_VISION_MODEL',''),debug=capture_for_debug is True or capture_for_gallery is True,retain_diagnostic_raw=capture_for_gallery is True and retain_gallery_diagnostic_raw is True,
                                 focus_start=focus['startSeconds'] if focus else None,focus_end=focus['endSeconds'] if focus else None,view_depth=view_depth,
-                                network_budget_bytes=budget_override,frame_budget_limit=frames_override,before_model=frames_ready,
+                                network_budget_bytes=budget_override,frame_budget_limit=frames_override,before_model=frames_ready,**selection,
                                 **({'_native_session':native_session} if native_session is not None else {}))
                             if not read_settled:receipt(result)
                             return result
@@ -2087,7 +2102,7 @@ async def bili_preview_vision(bvid: str, focus_start_seconds: float = -1.0, focu
                     end=focus['endSeconds'] if focus else None
                     result=await asyncio.to_thread(describe_with_host,bvid,_DUTY_HOME,
                         sample=lambda:_fetch_preview_frames_reserved(bvid,start,end,perception_source,view_depth,budget_override,frames_override,
-                            debug=capture_for_debug is True or capture_for_gallery is True or os.environ.get('BILI_VISION_DEBUG')=='1'),
+                            debug=capture_for_debug is True or capture_for_gallery is True or os.environ.get('BILI_VISION_DEBUG')=='1',**selection),
                         infer=infer_via_host,perception_source=perception_source,view_depth=view_depth,
                         focus_start=start,focus_end=end,network_budget_bytes=budget_override,frame_budget_limit=frames_override,
                         debug_capture=capture_for_debug is True or capture_for_gallery is True,manual_debug=capture_for_debug is True,
@@ -2102,6 +2117,8 @@ async def bili_preview_vision(bvid: str, focus_start_seconds: float = -1.0, focu
                 if mode == 'reuse_video_model' and os.environ.get('BILI_VISION_CHILD') == '1':
                     # MCP SDK translates real image blocks to the video model route through DSH's
                     # attachment bridge. No independent vision API or DPAPI key is accessed here.
+                    if selection:
+                        return json.dumps({'ok':False,'status':'vision_model_unavailable'})
                     result = await asyncio.to_thread(_fetch_preview_frames_reserved, bvid,
                         focus['startSeconds'] if focus else None,focus['endSeconds'] if focus else None,perception_source,view_depth,budget_override)
                     video_vision_checkpoint()

@@ -1606,3 +1606,7 @@ scopedWatch134 --> outbox
 %% @code sourceDecision40 | lib/life-study.mjs | const accepted=await execute({kind,id,decision}
   videoReplay14 --> partGallery41["画廊 CID · 精确收录与自动归属"]
 %% @code partGallery41 | lib/life-skill-learning.mjs | const cid=videoEvidenceCid(proof.proof?.cid)
+  sourceDecision40 --> inspectDecision42["同次接受与选图 · 核对失败不提交决定"]
+%% @code inspectDecision42 | lib/life-study.mjs | const {kind,id,decision,collect,inspect}=p
+  partProof42["BV、分P、CID、时长、逐板采样时间与视觉回执一致"] --> partGallery41
+%% @code partProof42 | lib/life-episode-video-visual.mjs | export function verifyStudyPreview(

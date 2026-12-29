@@ -162,6 +162,68 @@ class NativeProductionAdapterTests(unittest.TestCase):
         scope=next(x for x in tree.body if isinstance(x,ast.FunctionDef) and x.name=='_vision_sdk_metadata_scope')
         exec(compile(ast.Module(body=[scope,*funcs],type_ignores=[]),'mcp-test','exec'),ns)
 
+    def test_study_preview_part_mcp_to_life_proof(self):
+        import ast, asyncio, os, re
+        from tempfile import TemporaryDirectory
+        from contextlib import nullcontext
+        from test_v281_dev3b16_preview_storyboard import BV, fake_api, image_fetch
+        root = Path(__file__).resolve().parents[1]
+        tree = ast.parse((root/'vendor/bilibili-mcp/mcp_server.py').read_text(encoding='utf8'))
+        fn = next(x for x in tree.body if getattr(x,'name','')=='bili_preview_vision')
+        fn.decorator_list=[]
+        shots=[]
+        page={'page':2,'cid':456,'duration':180,'part':'第二集'}
+        pages=[{'page':1,'cid':123,'duration':10},page]
+        async def metadata(video, credential):
+            self.assertEqual(video,BV)
+            return {'bvid':BV,'pages':pages,'title':'素材','cid':123,'duration':190}
+        def api(url):
+            self.assertIn('cid=456&',url)
+            shots.append(url)
+            return dict(fake_api(url),cid=456)
+        def infer(frames, model):
+            return '分镜图1：\n'+'\n'.join(
+                f'R{k//4+1}C{k%4+1} [{pv._board_clock(t)}]：模糊场景；动作不确定；文字看不清。'
+                for k,t in enumerate(frames[0]['tile_times']))
+        env=dict(PATH=os.environ['PATH'],BILI_VISION_ENABLED='1',BILI_VISION_MODE='independent_local',
+                 BILI_VISION_PROVIDER='ollama',BILI_VISION_MODEL='qwen3.5:4b',BILI_VISION_FRAMES='12')
+        with TemporaryDirectory() as folder, patch.dict(os.environ,env,clear=True), \
+                patch.object(pv,'_json_api',side_effect=api),patch.object(pv,'_safe_api_get',side_effect=image_fetch), \
+                patch.object(pv,'_call_local_ollama',side_effect=infer) as model:
+            home=Path(folder)
+            ns=dict(os=os,re=re,json=json,asyncio=asyncio,_guard=lambda *_:None,_DUTY_HOME=home,
+                    _VISION_BVS_PER_RUN=set(),_owner_debug_stage=lambda *_:None,
+                    public_read_reservation=lambda *a,**kw:nullcontext(),shared_read_budget=lambda *a:nullcontext(lambda _:None),
+                    _record_production_vision_attempt=lambda *_:None,_MCP_SOURCE_SHA256='0'*64,
+                    sdk_read_http_observation=nullcontext)
+            self.load_native_mcp_fixture(tree,ns,[fn])
+            ns['_read_video_metadata']=metadata
+            def call(**updates):
+                args=dict(part=2,expected_cid='456',capture_for_gallery=True,focus_start_seconds=30,focus_end_seconds=41)
+                return json.loads(asyncio.run(ns['bili_preview_vision'](BV,**{**args,**updates})))
+            for invalid in [dict(part=True),dict(part=3),dict(expected_cid='123'),dict(capture_for_gallery=False),
+                            dict(perception_source='adaptive'),dict(focus_start_seconds=200,focus_end_seconds=210)]:
+                self.assertFalse(call(**invalid)['ok'])
+            pages.append(dict(page))
+            self.assertFalse(call()['ok'])
+            pages.pop()
+            self.assertFalse(shots)
+            data=call()
+            self.assertEqual(data.get('status'),'analyzed',data)
+            self.assertEqual(data['sampling']['part'],2)
+            self.assertEqual(data['sampling']['part_duration'],180)
+            self.assertEqual(model.call_count,1)
+            self.assertTrue(all(30<=t<=41 for t in data['times']))
+            self.assertFalse(list((home/'vision-cache').glob('*.json')))
+            js="""import {verifyStudyPreview} from './lib/life-episode-video-visual.mjs'
+import {readFileSync} from 'node:fs'
+const visual=JSON.parse(readFileSync(0,'utf8'))
+const proof=verifyStudyPreview({visual,bvid:visual.bvid,capture:visual.debugCapture,
+ selection:{part:2,cid:'456',focus:{startSeconds:30,endSeconds:41}}})
+if(proof?.cid!=='456'||proof.firstAtMs!==30000||proof.lastAtMs!==41000)throw Error(JSON.stringify(proof))"""
+            subprocess.run(['node','--input-type=module','-e',js],cwd=root,input=json.dumps(data),
+                           text=True,check=True,timeout=12)
+
     def test_actual_adaptive_pipeline_uses_native_alias_and_original_evidence(self):
         from tempfile import TemporaryDirectory
         import adaptive_video as av

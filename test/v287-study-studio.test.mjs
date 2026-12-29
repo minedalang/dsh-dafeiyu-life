@@ -199,7 +199,9 @@ test('ordinary private planner ticks can defer, accept, search, watch, observe, 
  const store=createLifeOpportunities({stateDir:x.stateDir,getCredential:()=>null,getAccountTag:()=>account,getThoughtScope:()=>account,now})
  assert.ok(store.updateThoughts({accountTag:account,offered:[],updates:[{op:'retain',text:'想观察绘画里的明暗变化。'}],isCurrent:live}).ok)
  const forbidden=()=>{throw Error('unwanted external operation')}
- const planner=createAutonomousPlanner({dataDir:x.stateDir,getConfig:()=>cfg,now,getTodos:()=>[],executeRead:forbidden,updateTodo:forbidden,reflect:forbidden,
+ const {createLifeDecisionTrace}=await import('../lib/life-decision-trace.mjs')
+ const trace=createLifeDecisionTrace({dataDir:x.stateDir,getAccountTag:()=>account,pluginVersion:'2.8.8-dev.42',now})
+ const planner=createAutonomousPlanner({beginDecisionTrace:o=>trace.begin(o),dataDir:x.stateDir,getConfig:()=>cfg,now,getTodos:()=>[],executeRead:forbidden,updateTodo:forbidden,reflect:forbidden,
   getLifeAccountTag:()=>account,getLifeAccountGeneration:()=>1,canLifeSearchPublicTopic:live,
   getRetainedThoughts:s=>store.retainedThoughts(s),hasRetainedThoughts:s=>store.hasRetainedThoughts(s),
   updateRetainedThoughts:r=>store.updateThoughts(r),getPlatformPractice:s=>s===account?x.offer():null,
@@ -220,6 +222,12 @@ test('ordinary private planner ticks can defer, accept, search, watch, observe, 
  }
  assert.equal(x.row().artifact.version,2)
  assert.equal(x.row().frames.length,1)
+ const runs=trace.list().runs.map(r=>trace.get(r.id).run)
+ assert.ok(runs.length&&runs.every(r=>r.pluginVersion==='2.8.8-dev.42'))
+ const steps=runs.flatMap(r=>[...r.steps,...r.continuityTail])
+ for(const code of ['watch-received','observe-received','bili-received'])
+   assert.equal(steps.filter(s=>s.kind==='study-outcome'&&s.code===code).length,1)
+ assert.doesNotMatch(JSON.stringify(steps),/奶蛙|表情速写|蓝色小帽/)
  assert.doesNotMatch(JSON.stringify(planner.status()),/奶蛙|表情速写|蓝色小帽/)
 })
 
@@ -1895,4 +1903,82 @@ test('gallery part identity survives collection and rejects same-BV same-time pr
  const second=x.gallery(account,bv,undefined,'52')
  assert.ok(x.book.offerVideoStudy(scope,account,'life',live)(sampled(second),bv).ok)
  assert.deepEqual(x.row().frames.map(f=>f.cid),['51','52'])
+})
+
+test('an approved role can inspect a fresh encounter atomically and still needs a separate voluntary portrait decision',async t=>{
+ const x=setup(t);x.enable();x.grant('visualRecognition')
+ const file=x.gallery(account,bv,undefined,'552')
+ const offer=()=>x.book.offer(scope,{platform:true,account,roleNames:['示例甲'],existingOnly:true})
+ const draft={kind:'study',roleIndex:1,goal:'看帽檐',collect:1,inspect:true}
+ assert.match(offer().reminder,/roleIndex/)
+ assert.equal((await offer().study(draft,live,null,()=>false)).research,'deferred')
+ assert.equal(x.read().study.projects.length,0)
+ let used=0
+ assert.equal((await offer().study(draft,live,null,()=>++used===1)).research,'received')
+ assert.equal(used,1);assert.equal(x.row().studyCard.label,'示例甲')
+ assert.equal(x.row().studyCard.method,'vision');assert.equal(x.row().anchor,undefined)
+ assert.equal(x.row().frames[0].cid,'552')
+ assert.deepEqual(Buffer.from(x.image().jpeg,'base64'),file.bytes)
+ assert.ok((await x.save({portrait:{action:'keep',frame:1,why:'帽檐和配色清楚'}})).ok)
+ assert.equal(x.row().anchor,x.row().frames[0].hash)
+ assert.deepEqual(x.calls,[['vision',1]])
+})
+
+test('accepting a skill invitation with inspected material is atomic, stays unpracticed until real work and survives reopen',async t=>{
+ const x=setup(t);x.enable();x.grant('visualRecognition')
+ const {id}=x.book.fromSession(scope,{...proposal,learningTrack:'skill'},ask,live)
+ const overview=()=>x.book.offerStudyStart(scope,{platform:true}).overview
+ assert.equal(overview().pendingSkills,1)
+ x.gallery()
+ const decision={choice:'accept',why:'想看帽子画法'},draft={decision,collect:1,inspect:'奶蛙'}
+ for(const bad of [{...draft,decision:{choice:'defer',why:'等下'}},{...draft,collect:9},{...draft,search:{}},{...draft,inspect:true}]){
+   assert.equal((await x.save(bad)).ok,false)
+ }
+ assert.equal((await x.save(draft,()=>false)).research,'deferred')
+ assert.equal(x.calls.length,0);assert.equal(x.row().decision.choice,'pending')
+ const before=x.read().revision
+ assert.equal((await x.save(draft)).research,'received')
+ assert.equal(x.read().revision,before+1);assert.equal(x.row().step,undefined)
+ assert.equal(overview().readySkills,1);assert.equal(overview().pendingSkills,undefined)
+ const fresh=createLifeSkillLearning({stateDir:x.stateDir})
+ assert.equal(fresh.inspect(scope).study.projects[0].studyCard.cell,2)
+ assert.equal((await fresh.offer(scope,{platform:true,account}).study({kind:'study',id,...attempt},live)).ok,true)
+ assert.equal(x.row().progress.attempts,1);assert.equal(overview().readySkills,undefined)
+})
+
+test('revocation and expired original during combined inspection publish neither invitation decision nor pixels',async t=>{
+ for(const revoke of [true,false]){
+   const x=setup(t,{vision:async()=>{
+     if(revoke)x.grant('visualRecognition',false)
+     else x.expire()
+     return {features:'绿色',doubt:'边缘不明',verdict:'candidate'}
+   }})
+   x.enable();x.grant('visualRecognition');x.book.fromSession(scope,proposal,ask,live);x.gallery()
+   assert.equal((await x.save({decision:{choice:'accept',why:'试试'},collect:1,inspect:'奶蛙'})).ok,false)
+   assert.equal(x.row().decision.choice,'pending')
+   assert.equal(x.row().frames?.length||0,0);assert.equal(x.row().studyCard,undefined)
+ }
+})
+
+test('study watch pins part, caption window, current CID and actual captured times across restart',async t=>{
+ let cid='87',calls=[]
+ const x=setup(t,{readBili:async(name,args)=>name==='bili_search'?{keyword:args.keyword,videos:[{bvid:bv,title:'素材',description:'分集'}]}:
+   {bvid:bv,cid:'88',part:2,subtitle_evidence:'caption_text',text:'画法',timed_segments:[
+     {startSeconds:1.125,endSeconds:5.75,text:'线条'},{startSeconds:18,endSeconds:19,text:'配色'}]},
+   watch:async(video,current,selection)=>{assert.ok(current());calls.push(selection);return x.gallery(account,video,undefined,cid).id}})
+ x.start();await x.save({search:{provider:'bili',index:1}})
+ assert.equal((await x.save({watch:1,part:0})).ok,false)
+ await x.save({subtitle:{source:1,part:2}})
+ for(const bad of [{part:1},{segment:3},{segment:0},{segment:'1'},{cid:'88'}])
+   assert.equal((await x.save({watch:1,...bad})).ok,false)
+ assert.equal(calls.length,0)
+ assert.equal((await x.save({watch:1,segment:1})).research,'unavailable')
+ cid='88'
+ assert.equal((await x.save({watch:1,segment:2})).research,'unavailable')
+ assert.deepEqual(calls[1].focus,{startSeconds:17,endSeconds:20})
+ assert.equal(x.row().frames?.length||0,0)
+ assert.equal((await x.save({watch:1,segment:1})).research,'received')
+ assert.deepEqual(calls[2],{part:2,cid:'88',focus:{startSeconds:1.1,endSeconds:5.8}})
+ const [frame]=createLifeSkillLearning({stateDir:x.stateDir}).inspect(scope).study.projects[0].frames
+ assert.equal(frame.part,2);assert.equal(frame.cid,'88');assert.deepEqual(frame.times,[2,5])
 })
