@@ -1,5 +1,11 @@
 # 当前测试入口（2.8.7）
 
+## dev.29 移动端与升级回执
+
+- `node --test test/v288-mobile-recovery.test.mjs test/v288-issue38-host-route.test.mjs` 覆盖路线清单、当前档位、重开、来源不明、首次引导与验证独立、当前告警优先和撤权迟到响应。
+- Python Playwright 配合本地 Chromium 运行 `python tools/check-management-pocket.py --browser <浏览器路径>` 和 `python tools/check-management-appearance.py --browser <浏览器路径>`。每批单独限时，截图目录用 `--screens` 指向已创建的空目录。检查内嵌左侧导航、76px 顶部安全区、旧回执、活动排序、历史摘要展开、视图切换、表单草稿及只读无写入。受控数据仅用于渲染。
+- `python -m unittest discover -s test -p test_life_history_audit.py` 检查用量分区守恒、零值、缺报、非法字段、脱敏及轮换去重。详见[本轮审计](release/2.8.8-dev29-audit.md)。
+
 **2.8.8-dev.26**　[分批复验](release/2.8.8-dev26-audit.md)。重点验证受限模式真实注册工具、预算、翻页接续、建议撤权、同总异组、重复来源与原始诊断缺件。
 
 **2.8.8-dev.24**　[分批验证与故障复现](release/2.8.8-dev24-audit.md)。工作台单独验六种列序、重启、旧引用和撤权，规划器跑真实处理入口，Python 诊断另验重叠导出、轮换、破损行与缺快照。只有 observedLogWindow 时禁止推断现场版本。

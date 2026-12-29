@@ -57,7 +57,7 @@ test('verified B站 comment pictures preserve up to three independent images wit
  assert.equal(wrapped[0].text,'你看回放里的龙龙')
  assert.deepEqual(wrapped[0].imageUrls,[P0,P1])
  assert.match(index,/imageUrls:\[\.\.\.new Set\(\[\.\.\.\(Array\.isArray\(row\.imageUrls\)/)
- assert.match(index,/const visualReq=await addIncomingPictureObservation\(req\)/)
+ assert.match(index,/const visualReq=await addIncomingPictureObservation\(req,stickerOffer\)\s+const generated=await interactionBatcher\.generate\(\{\.\.\.visualReq,lifeCommentMessages:true/)
  assert.match(index,/const visualRow=ctx\.privacyGuard\?row:await addIncomingPictureObservation/)
 })
 

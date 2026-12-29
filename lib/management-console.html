@@ -2605,9 +2605,12 @@ dialog[open]::backdrop{opacity:1}
   <button type="button" id="local-model-task-refresh">检查任务</button>
 </details>
 <aside id="life-system-health" class="life-health-banner" role="status" aria-live="polite">
+  <details id="life-health-fold">
+  <summary id="life-health-summary"><span class="health-indicator" aria-hidden="true"></span><span id="life-health-brief">正在核对后台状态</span></summary>
   <div class="health-strip-heading"><span class="health-indicator" aria-hidden="true"></span><strong id="life-health-title">正在核对后台监听状态</strong><span id="life-health-retry" class="health-retry"></span><button id="life-health-clear-model-backoff" type="button" hidden>解除 Life 模型失败等待</button><button id="life-health-clear-network-backoff" type="button" hidden>解除网络连接失败等待</button><button id="life-health-restore-ollama" type="button" hidden>检查 Ollama 服务</button><button id="life-health-vision-models" type="button" hidden>检查视觉模型</button><button id="life-health-details" type="button">查看详情</button><button id="life-health-toggle" class="health-toggle" type="button" aria-controls="life-health-channels" aria-expanded="false" hidden>展开其他状态 ▾</button></div>
   <p id="life-health-detail">仅依据本机已有调度记录，不额外请求 B站。</p>
   <div id="life-health-channels" class="health-channel-list" aria-label="各监听渠道状态"></div>
+  </details>
 </aside>
 <div id="management-nav-marker" aria-hidden="true"></div>
 <button type="button" id="management-drawer-backdrop" aria-label="关闭管理导航" tabindex="-1" hidden></button>
@@ -3307,6 +3310,12 @@ dialog[open]::backdrop{opacity:1}
 
 
 
+<div id="pocket-memory-views" role="group" aria-label="记忆视图">
+  <button type="button" data-pocket-action data-pocket-memory="recent" aria-pressed="true" aria-controls="memory-experience-section">经历</button>
+  <button type="button" data-pocket-action data-pocket-memory="long" aria-pressed="false" aria-controls="life-lessons">长期记忆</button>
+  <button type="button" data-pocket-action data-pocket-memory="graph" aria-pressed="false" aria-controls="neural-recall-board">回忆场</button>
+  <button type="button" data-pocket-action data-pocket-memory="state" aria-pressed="false" aria-controls="life-memory-health-panel">状态</button>
+</div>
 <section id="neural-recall-board" class="neural-recall-board" aria-label="神经回忆场：只读的真实记忆关系">
   <div class="neural-recall-head"><div><span class="page-eyebrow">NEURAL RECALL · 立体记忆</span><h4>神经回忆场</h4><p id="neural-recall-diagnostic" class="muted" role="status">等待读取真实联想诊断（不调用模型）。</p><div id="neural-memory-stats" class="neural-memory-stats" aria-label="可衰减记忆账本统计" role="status"><span id="neural-fading-total">衰减副本 · 读取中</span><span id="neural-fading-new">今日新增 · 读取中</span><span id="neural-fading-forgot">今日遗忘 · 读取中</span></div></div><div class="neural-head-actions"><span id="neural-memory-count" class="neural-counter">等待读取</span><button id="neural-side-toggle" type="button" aria-controls="neural-recall-inspector" aria-expanded="true">收起详情</button><details class="neural-guidance"><summary>操作指南</summary><div class="neural-guidance-body"><p class="muted">证据线表示已核验来源，持久联想线表示模型已保存且仍有效的关系；搜索后青色连线对应本地向量余弦相似度，不是画面中的三维距离。</p><p class="muted neural-search-boundary">本地 Embedding 模型已连接时才进行语义检索，否则为标注清楚的关键词匹配。真实回忆仍需经过场景理解、回忆意图、权限与遗忘过滤、召回及核验；这个视图不是内部思考录像。</p></div></details></div></div>
   <details class="neural-guidance" id="neural-recall-activity"><summary>最近回忆活动</summary><p class="muted">记录实际返回的公开回忆，最多显示20条、最长24小时。重启后重新核验；普通回忆不一定经过联想检索。</p><label for="neural-replay-selection">选择联想</label><select id="neural-replay-selection" data-view-only style="max-width:100%;width:100%"><option value="">最近有效联想</option></select><button type="button" id="neural-history-replay" style="margin-top:6px">回放所选联想</button><p id="neural-replay-feedback" role="status" aria-live="polite" class="muted" style="overflow-wrap:anywhere">尚未回放。</p><div id="neural-recall-activity-list" style="max-height:260px;overflow:auto;overflow-wrap:anywhere"></div></details>
@@ -3317,13 +3326,14 @@ dialog[open]::backdrop{opacity:1}
 <section class="neural-edge-legend" aria-label="连线图例与筛选"><strong class="neural-legend-label">全图连线 / 联想筛选</strong><div class="neural-recall-controls neural-edge-primary"><label title="仅显示真实共享证据，数量为 0 时不会凭空画线"><input id="neural-show-interest" data-view-only type="checkbox" checked><i class="neural-line-key interest" aria-hidden="true" style="--edge-key:#2a9b7c"></i> 兴趣证据连线 <small id="neural-interest-edge-count">(0)</small></label><label><input id="neural-show-relationship" data-view-only type="checkbox" checked><i class="neural-line-key relationship" aria-hidden="true" style="--edge-key:#ca85b3"></i> 互动证据连线 <small id="neural-relationship-edge-count">(0)</small></label><label><input id="neural-show-source" data-view-only type="checkbox" checked><i class="neural-line-key source" aria-hidden="true" style="--edge-key:#789bb6"></i> 共享来源连线 <small id="neural-source-edge-count">(0)</small></label><label><input id="neural-show-emotion" data-view-only type="checkbox" checked><i class="neural-line-key emotion" aria-hidden="true" style="--edge-key:#9467cc"></i> 情绪回声（有证据时） <small id="neural-emotion-count">(0)</small></label></div><div class="neural-association-group"><label><input id="neural-show-association" data-view-only type="checkbox" checked><i class="neural-line-key association" aria-hidden="true" style="--edge-key:#16a6a0"></i> 联想记忆连线 <small id="neural-association-edge-count">(0)</small></label><details class="neural-legend-popover" id="neural-association-options"><summary>6类联想 ▾</summary><div class="neural-legend-popover-body"><strong>联想记忆 · 子类型</strong><div class="neural-recall-controls" id="neural-association-types" aria-label="联想记忆连线的子类型"><label title="不同经历中有相似特征"><input type="checkbox" data-association-type="similarity" checked><i class="neural-line-key association-subtype" aria-hidden="true"></i><span>相似 <small data-association-count="similarity">(0/0)</small><small class="neural-type-definition">不同经历中有相似特征</small></span></label><label title="不同经历共享具体场景或背景"><input type="checkbox" data-association-type="context" checked><i class="neural-line-key association-subtype" aria-hidden="true"></i><span>情境 <small data-association-count="context">(0/0)</small><small class="neural-type-definition">不同经历共享具体场景或背景</small></span></label><label title="不同经历指向共同主题或认识"><input type="checkbox" data-association-type="concept" checked><i class="neural-line-key association-subtype" aria-hidden="true"></i><span>概念 <small data-association-count="concept">(0/0)</small><small class="neural-type-definition">不同经历指向共同主题或认识</small></span></label><label title="不同经历之间有值得记住的差异"><input type="checkbox" data-association-type="contrast" checked><i class="neural-line-key association-subtype" aria-hidden="true"></i><span>对比 <small data-association-count="contrast">(0/0)</small><small class="neural-type-definition">不同经历之间有值得记住的差异</small></span></label><label title="实际先后或时间联系，不等于因果"><input type="checkbox" data-association-type="temporal" checked><i class="neural-line-key association-subtype" aria-hidden="true"></i><span>时间 <small data-association-count="temporal">(0/0)</small><small class="neural-type-definition">实际先后或时间联系，不等于因果</small></span></label><label title="两次公开互动各自记录的相同角色情绪"><input type="checkbox" data-association-type="emotion" checked><i class="neural-line-key association-subtype" aria-hidden="true"></i><span>情绪 <small data-association-count="emotion">(0/0)</small><small class="neural-type-definition">两次公开互动各自记录的相同角色情绪</small></span></label></div><small class="muted">情绪联想须有双端当时的模型情绪记录；情绪回声只连接经历与当时情绪，不是经历之间的联想。</small></div></details></div><div class="neural-recall-controls neural-query-line-key"><span><i class="neural-line-key query" aria-hidden="true"></i>青色光束 · 本次搜索相似度</span></div><details class="neural-legend-popover neural-legend-help" id="neural-legend-help"><summary>图例说明 ▾</summary><div class="neural-legend-popover-body"><strong>如何读图</strong><p class="muted" id="neural-evidence-explanation">数字：可绘制 / 本次读取有效。关闭筛选不会删除记忆；没有证据不补画。</p><p class="muted">左键旋转 · 右键平移 · 滚轮缩放 · 点击点或线查看详情。灰点表示未命中，描边表示当前选中。记忆衰减亮度图例：节点亮度表示清晰程度；联想线越粗，关系越强。情绪回声不是情绪联想。</p></div></details></section>
 
 </div></div><div class="neural-query-toolbar memory-near-canvas-search"><div id="memory-shared-search" class="toolbar memory-search-bar" role="search"><input id="main-session-history-query" type="search" maxlength="120" aria-label="搜索当前经历、长期记忆与神经回忆场" placeholder="搜索记忆，或留空看最近"><button id="main-session-history-search" class="life-action life-sky">唤起回忆</button></div>
-<div class="memory-filter-pills" role="group" aria-label="筛选记忆花园中的经历和长期认识"><button type="button" data-memory-kind="" aria-pressed="true">✨ 全部</button><button type="button" data-memory-kind="experience" aria-pressed="false">🎬 经历</button><button type="button" data-memory-kind="relationship" aria-pressed="false">💞 人物</button><button type="button" data-memory-kind="interest" aria-pressed="false">🌱 兴趣</button><button type="button" data-memory-kind="fact" aria-pressed="false">📜 事实</button><button type="button" data-memory-kind="emotion" aria-pressed="false" title="仅筛选有真实情绪证据的图谱节点">💭 情绪</button></div></div><div id="neural-memory-viewport" class="neural-memory-viewport"><div class="neural-activation-status"><span id="neural-activation-status" role="status" aria-live="polite">暂无近期核验的联想召回</span><select id="neural-view-mode" data-view-only aria-label="回忆场连线模式"><option value="recent" selected>最近联想</option><option value="search">搜索命中</option><option value="focus">聚焦阅读</option><option value="graph">关系全图</option></select><button type="button" id="neural-activation-replay" title="重新核验并回放近期真实召回路径，不调用模型">回放</button></div><div class="neural-viewport-actions"><button id="neural-memory-reset" type="button" title="回到初始视角">⟲ 重置视角</button><button id="neural-memory-fullscreen" type="button" aria-pressed="false" aria-label="全屏打开神经回忆场">⛶ 全屏</button></div><div id="neural-focus-view" class="neural-focus-view" aria-label="分页的真实记忆命中及直接关系" hidden></div><canvas id="neural-memory-canvas" aria-hidden="true"></canvas><svg id="neural-semantic-overlay" viewBox="0 0 1000 570" aria-hidden="true"><g id="neural-semantic-beams"></g><g id="neural-activation-path"></g></svg><svg id="neural-memory-svg" viewBox="0 0 1000 570" role="group" aria-label="可旋转平移的三维记忆节点空间，左键拖动旋转，右键拖动平移，滚轮缩放，点击节点或连线查看详情" tabindex="0"><defs><radialGradient id="neural-haze"><stop offset="0" stop-color="#a6dfe3" stop-opacity=".16"/><stop offset="1" stop-color="#a6dfe3" stop-opacity="0"/></radialGradient></defs><circle cx="500" cy="285" r="255" fill="url(#neural-haze)"/><g id="neural-memory-edges"></g><g id="neural-memory-signals"></g><g id="neural-memory-nodes"></g></svg><div id="neural-embedding-mask" class="neural-embedding-mask" role="status" aria-live="polite"><div class="neural-embedding-message"><strong>🔒 本地语义回忆暂未开启</strong><p id="neural-embedding-mask-hint">正在核对本地模型、运行时与向量索引。已安装并不等于当前已启动；下方真实记忆列表不受影响。</p></div></div></div><p id="neural-memory-status" class="muted" role="status" aria-live="polite">等待读取当前记忆；不会生成虚构节点。</p></div>
+<button type="button" id="pocket-memory-filter" data-pocket-action aria-expanded="false" aria-controls="memory-kind-options">筛选 · 全部</button>
+<div class="memory-filter-pills" id="memory-kind-options" role="group" aria-label="筛选记忆花园中的经历和长期认识"><button type="button" data-memory-kind="" aria-pressed="true">✨ 全部</button><button type="button" data-memory-kind="experience" aria-pressed="false">🎬 经历</button><button type="button" data-memory-kind="relationship" aria-pressed="false">💞 人物</button><button type="button" data-memory-kind="interest" aria-pressed="false">🌱 兴趣</button><button type="button" data-memory-kind="fact" aria-pressed="false">📜 事实</button><button type="button" data-memory-kind="emotion" aria-pressed="false" title="仅筛选有真实情绪证据的图谱节点">💭 情绪</button></div></div><div id="neural-memory-viewport" class="neural-memory-viewport"><div class="neural-activation-status"><span id="neural-activation-status" role="status" aria-live="polite">暂无近期核验的联想召回</span><select id="neural-view-mode" data-view-only aria-label="回忆场连线模式"><option value="recent" selected>最近联想</option><option value="search">搜索命中</option><option value="focus">聚焦阅读</option><option value="graph">关系全图</option></select><button type="button" id="neural-activation-replay" title="重新核验并回放近期真实召回路径，不调用模型">回放</button></div><div class="neural-viewport-actions"><button id="neural-memory-reset" type="button" title="回到初始视角">⟲ 重置视角</button><button id="neural-memory-fullscreen" type="button" aria-pressed="false" aria-label="全屏打开神经回忆场">⛶ 全屏</button></div><div id="neural-focus-view" class="neural-focus-view" aria-label="分页的真实记忆命中及直接关系" hidden></div><canvas id="neural-memory-canvas" aria-hidden="true"></canvas><svg id="neural-semantic-overlay" viewBox="0 0 1000 570" aria-hidden="true"><g id="neural-semantic-beams"></g><g id="neural-activation-path"></g></svg><svg id="neural-memory-svg" viewBox="0 0 1000 570" role="group" aria-label="可旋转平移的三维记忆节点空间，左键拖动旋转，右键拖动平移，滚轮缩放，点击节点或连线查看详情" tabindex="0"><defs><radialGradient id="neural-haze"><stop offset="0" stop-color="#a6dfe3" stop-opacity=".16"/><stop offset="1" stop-color="#a6dfe3" stop-opacity="0"/></radialGradient></defs><circle cx="500" cy="285" r="255" fill="url(#neural-haze)"/><g id="neural-memory-edges"></g><g id="neural-memory-signals"></g><g id="neural-memory-nodes"></g></svg><div id="neural-embedding-mask" class="neural-embedding-mask" role="status" aria-live="polite"><div class="neural-embedding-message"><strong>🔒 本地语义回忆暂未开启</strong><p id="neural-embedding-mask-hint">正在核对本地模型、运行时与向量索引。已安装并不等于当前已启动；下方真实记忆列表不受影响。</p></div></div></div><p id="neural-memory-status" class="muted" role="status" aria-live="polite">等待读取当前记忆；不会生成虚构节点。</p></div>
     <div class="neural-recall-side" id="neural-recall-inspector"><h5>被唤起的记忆</h5><div id="neural-memory-results" class="neural-memory-results"><p class="muted">输入关键词并搜索，或留空查看最近。</p></div><div id="neural-memory-detail" class="neural-memory-detail" tabindex="-1" aria-live="polite">点击节点或结果卡片查看真实来源和清晰程度。</div><section class="neural-deep-panel" aria-label="关联的深层记忆"><div class="neural-deep-head"><div><strong>深层记忆 · 证据片段</strong><small>只读 · 与选中记忆同源 · 按需展开</small></div><button id="neural-deep-expand" type="button" class="life-action life-sky" disabled>展开片段</button></div><div class="muted" id="neural-deep-hint">选择清晰视频经历后，可在独立弹窗中查看真实片段。</div></section></div>
   </div>
 
 </section>
 <section id="memory-experience-section" class="memory-experience-section" aria-labelledby="memory-experience-title"><div class="memory-subhead"><h4 id="memory-experience-title">人生经历</h4><span class="muted">当前仍记得的经历与互动线索</span></div>
-<div class="contextual-memory-group"><h5>主 Session 自动记忆状态（独立于自动汇报）</h5><p id="main-session-memory-observation" class="muted" role="status">等待读取真实会话观察状态…</p><p id="main-session-memory-observation-detail" class="setting-note"></p><p class="setting-note">此状态在刷新记忆页时读取；无需为了生成记忆反复发送消息。完成轮次可以自主决定无需新增记忆，持久结算仍以真实回执为准。</p></div><p id="main-session-history-status" class="muted" role="status">等待读取鱼鱼当前还能回忆的经历与认识…</p><div id="main-session-history" class="records records-scroll memory-search-results" aria-live="polite"></div></section>
+<div class="contextual-memory-group" id="memory-session-observation"><h5>主 Session 自动记忆状态（独立于自动汇报）</h5><p id="main-session-memory-observation" class="muted" role="status">等待读取真实会话观察状态…</p><p id="main-session-memory-observation-detail" class="setting-note"></p><p class="setting-note">此状态在刷新记忆页时读取；无需为了生成记忆反复发送消息。完成轮次可以自主决定无需新增记忆，持久结算仍以真实回执为准。</p></div><p id="main-session-history-status" class="muted" role="status">等待读取鱼鱼当前还能回忆的经历与认识…</p><div id="main-session-history" class="records records-scroll memory-search-results" aria-live="polite"></div></section>
 
 <div id="life-lessons" class="memory-lessons"><span id="memory-manage"></span><h4>长期记忆</h4><details id="memory-add-details" class="memory-quick-add"><summary>＋ 添加记忆</summary><div class="toolbar"><input id="main-memory-add-text" maxlength="1000" placeholder="输入要记住的事实或约定"><button id="main-memory-add" class="life-action life-purple">保存记忆</button></div></details><p id="memory-local-scope" class="muted" hidden>当前仅显示本地身份记忆；平台经历需完成原账号验证。</p>
 <p class="muted" id="main-memory-status" role="status">正在读取…</p><p class="muted">查看、搜索或删除已保存的记忆。</p>
@@ -5978,8 +5988,8 @@ html[data-color-mode=dark] #desk-color-mode .desk-sun{display:block;color:var(--
  #management-shell>.top{clear:both}
 }
 @media(max-width:1039px){
- #management-shell[data-mobile-drawer=true] #desk-appearance-controls{position:sticky;top:var(--management-safe-top,0px);z-index:21;float:none;margin:0 0 6px;padding:5px 0;background:var(--page);justify-content:flex-end}
- #management-shell[data-mobile-drawer=true] .manage-return-bar:not([hidden])~#desk-appearance-controls{top:calc(56px + var(--management-safe-top,0px))}
+ html:not([data-pocket]) #management-shell[data-mobile-drawer=true] #desk-appearance-controls{position:sticky;top:var(--management-safe-top,0px);z-index:21;float:none;margin:0 0 6px;padding:5px 0;background:var(--page);justify-content:flex-end}
+ html:not([data-pocket]) #management-shell[data-mobile-drawer=true] .manage-return-bar:not([hidden])~#desk-appearance-controls{top:calc(56px + var(--management-safe-top,0px))}
  #management-shell[data-mobile-drawer=true] #management-drawer-trigger{margin-right:auto;justify-content:flex-start;min-width:0;max-width:65%}
  #management-drawer-trigger:focus-visible{outline-offset:2px}
  #management-drawer-backdrop{position:fixed;inset:0;z-index:90;background:#07131fb3;border:0;border-radius:0;touch-action:none;box-shadow:none}
@@ -6159,5 +6169,142 @@ html:not([data-pocket]) #management-shell #desk-appearance-controls :is(#pocket-
  html[data-pocket] #management-shell #pocket-content .pocket-timeline span{white-space:pre-wrap}
  html[data-pocket] #management-shell #pocket-content .pocket-line button{min-height:44px}
  html[data-pocket] #management-shell #desk-appearance-controls #pocket-heading{font-size:clamp(15px,4.6vw,18px)}
+}
+/* One disclosure for the original health controls. Historical uncertainty
+   stays inspectable without presenting it as an active platform block. */
+#pocket-memory-views,#pocket-memory-filter{display:none}
+html[data-theme] #management-shell #life-system-health:not([hidden]){display:block;padding:0 12px;margin:8px 0 12px;border-radius:14px}
+#management-shell #life-system-health[hidden]{display:none!important}
+#management-shell #life-health-fold{margin:0;padding:0;border:0;background:none;box-shadow:none}
+#management-shell #life-health-summary{display:flex;align-items:center;gap:9px;min-height:44px;padding:6px 0;margin:0;font-size:13px;font-weight:600;line-height:1.5;list-style:none;cursor:pointer;background:none;color:var(--ink);overflow-wrap:anywhere}
+#life-health-summary::-webkit-details-marker{display:none}
+#management-shell #life-health-summary::after{content:"";margin:0 5px 3px auto;width:7px;height:7px;border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:rotate(45deg);flex:none}
+#management-shell #life-health-fold[open]>summary::after{transform:rotate(225deg);margin-bottom:-3px}
+#management-shell #life-health-fold[open]{padding-bottom:10px}
+#management-shell #life-health-fold .health-strip-heading{display:flex;gap:6px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--rule);padding-top:6px}
+#management-shell #life-health-fold .health-strip-heading .health-indicator{display:none}
+#management-shell #life-health-fold #life-health-detail{margin:8px 0;overflow-wrap:anywhere;line-height:1.65}
+#management-shell #life-system-health[data-history-only=true]{border-left-color:var(--rule)}
+#management-shell #life-system-health[data-history-only=true] .health-indicator{background:var(--muted)}
+#management-shell #life-system-health[data-level=critical] #life-health-summary{color:var(--bad)}
+#management-shell #life-system-health[data-level=critical] .health-indicator{background:var(--bad)}
+@media(max-width:1039px){
+ /* In pocket mode both rows participate in normal flow. The old left drawer's
+    sticky offset belongs exclusively to the original layout. */
+ html[data-pocket] #management-shell .manage-return-bar:not([hidden]){position:static;height:auto;min-height:50px;padding:3px 0;background:none}
+ html[data-pocket] #management-shell .manage-return-bar .mobile-back{min-height:44px;padding:6px 12px;font-size:13px;border-radius:14px}
+ html[data-pocket] #management-shell #desk-appearance-controls{position:static;inset:auto;margin-bottom:10px}
+ html[data-pocket] #management-shell #desk-appearance-controls #pocket-heading{word-break:normal;overflow-wrap:anywhere;line-height:1.35}
+ html[data-pocket] #management-shell #fs-warning:not([hidden]){position:static;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:12px 14px;border-radius:16px;margin:0 0 14px}
+ html[data-pocket] #management-shell #fs-warning .fs-notice-actions{width:100%;display:flex;flex-wrap:wrap;gap:6px}
+ html[data-pocket] #management-shell #fs-warning .fs-notice-actions button:not([hidden]){min-height:44px;flex:auto;margin:0}
+ html[data-pocket] #management-shell #fs-warning .fs-notice-copy{line-height:1.55;min-width:0;font-size:13px}
+ html[data-pocket] #management-shell #life-system-health .health-strip-heading button{min-height:44px;margin:0;white-space:normal}
+ html[data-pocket] #management-shell #life-system-health .health-channel-chip{min-height:44px;white-space:normal}
+ html[data-pocket] #management-shell #life-health-fold .health-strip-heading{justify-content:flex-start}
+ html[data-pocket] #management-shell #life-health-title{flex-basis:100%}
+ html[data-pocket] #management-shell #life-health-retry{margin:0}
+ html[data-pocket] #management-shell #shared-life-banner .shared-life-copy{min-width:0;gap:4px}
+ html[data-pocket] #management-shell #shared-life-banner :is(#life-now-title,#life-now-detail){line-height:1.55;overflow-wrap:anywhere}
+ html[data-pocket] #management-shell #shared-life-banner #life-integration-refresh{min-height:44px;padding:6px 12px;border-radius:14px}
+ html[data-pocket] #management-shell #pocket-recent:empty{display:none}
+ html[data-pocket] #management-shell #pocket-recent .pocket-line{margin:10px 0 3px}
+ html[data-pocket] #management-shell #pocket-content .pocket-timeline{padding:6px 14px;gap:0}
+ html[data-pocket] #management-shell #pocket-content .pocket-timeline>div{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:baseline;padding:11px 0;font-size:14px;line-height:1.6}
+ html[data-pocket] #management-shell #pocket-recent .pocket-timeline>div+div{border-top:1px solid var(--rule)}
+ html[data-pocket] #management-shell #pocket-recent .pocket-timeline small{font-size:12px;color:var(--muted);white-space:nowrap}
+ html[data-pocket] #management-shell #pocket-content .pocket-progress{margin-top:14px}
+ html[data-pocket] #management-shell #pocket-content .pocket-stats{padding:0 4px;margin-bottom:6px}
+ html[data-pocket] #management-shell #pocket-content .pocket-stats button{padding:6px 0}
+ html[data-pocket] #management-shell #pocket-content .pocket-stats b{font-size:15px}
+ html[data-pocket] #management-shell #pocket-content .pocket-study{padding:12px 14px;gap:6px}
+ html[data-pocket] #management-shell #pocket-content .pocket-study strong{font-size:15px}
+ html[data-pocket] #management-shell #pocket-content .pocket-study .pocket-line{flex-wrap:wrap}
+ html[data-pocket] #management-shell[data-pocket-page=detail] #fs-warning[data-compact=true]:not([hidden]){grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:6px 9px;gap:6px;margin-bottom:10px}
+ html[data-pocket] #management-shell[data-pocket-page=detail] #fs-warning[data-compact=true] #fs-warning-title{font-size:13px}
+ html[data-pocket] #management-shell[data-pocket-page=detail] #fs-warning[data-compact=true] #fs-warning-text{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ html[data-pocket] #management-shell[data-pocket-page=detail] #fs-warning[data-compact=true] #fs-warning-open{padding:5px 8px;font-size:13px}
+ /* A single original search field serves the lists, graph and fullscreen. */
+ html[data-pocket] #management-shell #panel-life .life-memory-hero{background:none;padding:0;margin:0 0 10px;min-height:0;border:0;box-shadow:none}
+ html[data-pocket] #management-shell #panel-life .life-memory-hero-copy{display:flex;align-items:center;flex-wrap:wrap;gap:6px;width:100%;max-width:none}
+ html[data-pocket] #management-shell #panel-life .life-memory-hero-copy>:is(h2,p,.page-eyebrow),html[data-pocket] #management-shell #panel-life .memory-garden-heading{display:none}
+ html[data-pocket] #management-shell #panel-life .life-memory-hero-copy .toolbar{gap:8px;margin:0;display:flex;align-items:center;flex-wrap:wrap}
+ html[data-pocket] #management-shell #panel-life .life-memory-hero-copy .toolbar a{color:var(--action);font-size:13px}
+ html[data-pocket] #management-shell #panel-life #life-memory-settings{margin:0 0 10px;border-radius:14px;padding:0 12px}
+ html[data-pocket] #management-shell #panel-life #life-memory-settings>summary{padding:12px 0;min-height:44px}
+ html[data-pocket] #management-shell #panel-life #life-recall-section{padding:0;margin:0;background:none;border:0;box-shadow:none}
+ html[data-pocket] #management-shell #panel-life #pocket-memory-views{display:grid;grid-template-columns:1fr 1.45fr 1.2fr 1fr;gap:3px;background:var(--tint);border-radius:15px;padding:4px;margin:0 0 10px}
+ html[data-pocket] #management-shell #panel-life #pocket-memory-views button{margin:0;padding:5px 2px;border:0;border-radius:11px;min-height:44px;min-width:0;font-size:14px;line-height:1.4;color:var(--muted);background:transparent;box-shadow:none;white-space:normal}
+ html[data-pocket] #management-shell #panel-life #pocket-memory-views [aria-pressed=true]{background:var(--panel);color:var(--action);box-shadow:0 1px 4px #18354a17;font-weight:700}
+ html[data-pocket] #management-shell #panel-life:not([data-memory-view=graph]) #neural-recall-board:not(:fullscreen):not(.is-expanded) :is(.neural-recall-head,.neural-guidance,.neural-query-toolbar:not(.memory-near-canvas-search),.neural-legend-slot,.neural-memory-viewport,#neural-memory-status,#neural-recall-inspector),
+ html[data-pocket] #management-shell #panel-life[data-memory-view=state] #neural-recall-board,
+ html[data-pocket] #management-shell #panel-life:is([data-memory-view=long],[data-memory-view=graph]) #memory-experience-section,
+ html[data-pocket] #management-shell #panel-life:not([data-memory-view=state]) :is(#memory-session-observation,#life-memory-health-panel,#life-reflection-details,#life-memory-advanced),
+ html[data-pocket] #management-shell #panel-life[data-memory-view=state] #memory-experience-section>:not(#memory-session-observation),
+ html[data-pocket] #management-shell #panel-life[data-memory-view=state] #life-lessons>:not(#life-memory-health-panel,#life-reflection-details,#life-memory-advanced),
+ html[data-pocket] #management-shell #panel-life:is([data-memory-view=graph],[data-memory-view=recent]) #life-lessons{display:none!important}
+ html[data-pocket] #management-shell #panel-life #neural-recall-board:not(:fullscreen):not(.is-expanded){margin:0 0 12px;border:1px solid var(--rule);border-radius:16px;box-shadow:none;padding:0;min-height:0;background:var(--panel)}
+ html[data-pocket] #management-shell #panel-life #neural-recall-board:not(:fullscreen):not(.is-expanded) .neural-recall-layout{display:grid;grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto!important;height:auto!important;min-height:0;gap:0}
+ html[data-pocket] #management-shell #panel-life #neural-recall-board:not(:fullscreen):not(.is-expanded) .neural-recall-field{height:auto;min-height:0;overflow:visible}
+ html[data-pocket] #management-shell #panel-life #neural-recall-board:not(:fullscreen):not(.is-expanded) #neural-memory-viewport{flex:none;height:clamp(315px,60dvh,580px);min-height:0}
+ html[data-pocket] #management-shell #panel-life #neural-recall-board:not(:fullscreen):not(.is-expanded) .memory-near-canvas-search{order:-1;display:grid;grid-template-columns:minmax(0,1fr);padding:10px;gap:8px;border:0;background:none}
+ html[data-pocket] #management-shell #panel-life #memory-shared-search{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;width:100%;padding:0;margin:0;min-width:0}
+ html[data-pocket] #management-shell #panel-life #memory-shared-search input{min-width:0;width:100%;min-height:44px;padding:7px 10px;font-size:15px}
+ html[data-pocket] #management-shell #panel-life #memory-shared-search button{padding:6px 10px;min-height:44px;min-width:0;white-space:normal;margin:0}
+ html[data-pocket] #management-shell #panel-life #life-memory-settings>summary{background:none;box-shadow:none;margin:0;padding:10px 0}
+ html[data-pocket] #management-shell #panel-life #life-memory-settings:not([open]) .contextual-hint{display:none}
+ html[data-pocket] #management-shell #panel-life #neural-recall-board:not(:fullscreen):not(.is-expanded) :is(.neural-recall-head,.neural-guidance){margin:10px 12px;overflow-wrap:anywhere}
+ html[data-pocket] #management-shell #panel-life #neural-recall-board:not(:fullscreen):not(.is-expanded) #pocket-memory-filter{display:flex;align-items:center;justify-content:space-between;min-height:44px;width:100%;padding:6px 12px;margin:0;border:0;border-radius:11px;background:var(--tint);color:var(--ink);font-size:13px}
+ html[data-pocket] #management-shell #panel-life #pocket-memory-filter::after{content:"展开 ▾";font-size:12px;color:var(--muted)}
+ html[data-pocket] #management-shell #panel-life #pocket-memory-filter[aria-expanded=true]::after{content:"收起 ▴"}
+ html[data-pocket] #management-shell #panel-life #neural-recall-board:not(:fullscreen):not(.is-expanded) #pocket-memory-filter[aria-expanded=false]+.memory-filter-pills{display:none}
+ html[data-pocket] #management-shell #panel-life .memory-filter-pills{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;gap:5px;max-width:none;padding:0;margin:0}
+ html[data-pocket] #management-shell #panel-life .memory-filter-pills button{width:100%;min-width:0;margin:0;padding:5px 0;min-height:44px;border-radius:11px;line-height:1.4;white-space:normal;font-size:13px}
+ html[data-pocket] #management-shell #panel-life :is(#memory-experience-section,#life-lessons){background:var(--panel);border:1px solid var(--rule);border-radius:16px;padding:13px;margin:0 0 12px;box-shadow:none;min-width:0}
+ html[data-pocket] #management-shell #panel-life :is(#main-session-history,#main-memory-list){display:grid;grid-template-columns:minmax(0,1fr);gap:8px;max-height:none;height:auto;overflow:visible}
+ html[data-pocket] #management-shell #panel-life .memory-experience-row{border:1px solid var(--rule);border-radius:13px;padding:0 10px;box-shadow:none;background:var(--panel)}
+ html[data-pocket] #management-shell #panel-life .memory-experience-row>summary{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center;padding:11px 0;min-height:44px}
+ html[data-pocket] #management-shell #panel-life .memory-experience-preview{grid-row:2;grid-column:1/-1;white-space:normal;line-height:1.6;font-size:14px;overflow-wrap:anywhere}
+ html[data-pocket] #management-shell #panel-life .memory-experience-date{display:inline;grid-row:1;grid-column:2;font-size:12px}
+ html[data-pocket] #management-shell #panel-life .memory-experience-tag{justify-self:start;max-width:100%;white-space:normal;font-size:12px}
+ html[data-pocket] #management-shell #panel-life .memory-experience-row>summary::after{grid-column:3;grid-row:1}
+ html[data-pocket] #management-shell #panel-life .memory-experience-detail{font-size:14px;line-height:1.65}
+ html[data-pocket] #management-shell #panel-life #life-lessons #main-memory-status+p.muted,html[data-pocket] #management-shell #panel-plans .plans-heading>div>h2{display:none}
+ html[data-pocket] #management-shell #panel-life #life-lessons>.toolbar{margin:6px 0}
+ html[data-pocket] #management-shell #panel-life #life-memory-health-panel{padding:0;background:none;box-shadow:none;border:none}
+ /* Reduce nested desktop panels and keep actions accessible without zooming. */
+ html[data-pocket] #management-shell[data-pocket-page=detail] section[id^=panel-] :is(.card,.settings-section,.studio-detail,.studio-rail,.book-head,.social-quick-card,.life-plan-hub,.life-subdetails,.settings-category,.contextual-settings,.cognition-card,.life-now-settings,.fs-step,.quota-tile,.choice-card){min-width:0;max-width:100%;border-radius:16px;box-shadow:none;padding:13px}
+ html[data-pocket] #management-shell[data-pocket-page=detail] section[id^=panel-] :is(.card,.settings-section) :is(.card,.settings-section){box-shadow:none;border-radius:12px;padding:10px}
+ html[data-pocket] #management-shell[data-pocket-page=detail] section[id^=panel-] :is(.toolbar,.actions,.life-plan-quick-actions,.model-main-actions,.studio-tabs,.cognition-tabs){gap:7px;flex-wrap:wrap;min-width:0}
+ html[data-pocket] #management-shell[data-pocket-page=detail] section[id^=panel-] :is(.toolbar,.actions,.life-plan-quick-actions,.model-main-actions,.studio-tabs,.cognition-tabs) button{min-height:44px;white-space:normal;overflow-wrap:anywhere;line-height:1.4;margin:0}
+ html[data-pocket] #management-shell[data-pocket-page=detail] section[id^=panel-] :is(.feature-intro,.social-hero,.life-hero,.plans-heading,.backup-hero,.book-head){padding:10px 0;margin:0 0 12px;min-height:0;background:none;border:0;box-shadow:none}
+ html[data-pocket] #management-shell[data-pocket-page=detail] section[id^=panel-] :is(.feature-intro,.social-hero,.plans-heading,.book-head)>h2{display:none}
+ html[data-pocket] #management-shell[data-pocket-page=detail] section[id^=panel-] :is(.feature-intro,.social-hero,.plans-heading,.book-head)>p{font-size:13px;line-height:1.65;margin:0 0 8px}
+ html[data-pocket] #management-shell #panel-life-agent .life-now-settings>summary{padding:6px 4px;font-size:15px;min-height:44px}
+ html[data-pocket] #management-shell #panel-life-agent .life-ocean-grid{grid-template-columns:minmax(0,1fr);gap:12px}
+ html[data-pocket] #management-shell #panel-meme .cognition-grid,html[data-pocket] #management-shell #panel-social .social-quick-access{grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:10px}
+ html[data-pocket] #management-shell #panel-meme .cognition-finder{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+ html[data-pocket] #management-shell #panel-meme .cognition-finder input{flex:1 1 100%;min-width:0}
+ html[data-pocket] #management-shell #panel-skills #skill-learning-panel{padding:0;background:none;border:0}
+ html[data-pocket] #management-shell #skill-learning-content .studio-hero{padding:14px;border-radius:16px;box-shadow:none}
+ html[data-pocket] #management-shell #skill-learning-content .studio-hero h3{font-size:18px}
+ html[data-pocket] #management-shell #panel-skills .studio-rail>input+.studio-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;overflow:visible}
+ html[data-pocket] #management-shell #panel-skills .studio-rail button[data-filter]{min-height:44px;min-width:0;padding:4px 2px;margin:0;white-space:normal;line-height:1.4;font-size:13px}
+ html[data-pocket] #management-shell #panel-meme #cognition-guide-head{padding:12px;border-radius:16px}
+ html[data-pocket] #management-shell #panel-quotas .quota-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:8px}
+ html[data-pocket] #management-shell #panel-quotas .quota-tile{padding:11px;overflow-wrap:anywhere}
+ html[data-pocket] #management-shell #panel-models .model-ready-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr));gap:8px}
+ html[data-pocket] #management-shell #panel-models .model-ready-card{display:flex;flex-flow:row wrap;align-items:center;gap:7px;padding:11px;border-radius:12px}
+ html[data-pocket] #management-shell #panel-models .model-ready-routes{flex-basis:100%;min-width:0;overflow-wrap:anywhere}
+ html[data-pocket] #management-shell #panel-firststart .fs-step :is(.actions,.toolbar) button{flex:1 1 125px;max-width:100%}
+ html[data-pocket] #management-shell #panel-plans .life-plan-overview{gap:6px}
+ html[data-pocket] #management-shell #panel-plans .life-plan-overview-card{min-height:44px;padding:8px;border-radius:12px}
+ html[data-pocket] #management-shell :is(#panel-comments,#panel-dm,#panel-polling) .records{max-width:100%;overflow-wrap:anywhere}
+ html[data-pocket] #management-shell :is(#panel-comments,#panel-dm,#panel-polling) .record{border-radius:12px;padding:12px;min-width:0;box-shadow:none}
+}
+@media(max-width:375px){
+ html[data-pocket] #management-shell[data-pocket-page=detail] #desk-appearance-controls{display:grid;grid-template-columns:44px minmax(0,1fr) 44px auto 44px 44px;gap:0;padding-inline:5px}
+ html[data-pocket] #management-shell[data-pocket-page=detail] #desk-appearance-controls #pocket-heading{font-size:14px;grid-column:2}
+ html[data-pocket] #management-shell #desk-appearance-controls #pocket-toggle{font-size:12px;padding-inline:5px;min-width:0}
 }
 </style>

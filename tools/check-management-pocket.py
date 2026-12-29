@@ -12,12 +12,23 @@ window.fetch=async(url,opts={})=>{
  const path=String(url).split('?')[0].split('/api/bili-duty').pop();
  if(opts.method==='POST')posts.push(path);
  const json=x=>new Response(JSON.stringify(x),{status:200,headers:{'content-type':'application/json'}});
+ if(path==='/onboarding/status'&&location.search.includes('repair=1')){
+   return json({...sample,requiredReady:false,completed:false,runtimeReady:false,biliVerified:true,
+     hostModelVerified:false,modelVerificationKind:'host',hostModelProofReason:'source-mismatch',missing:['宿主模型文字验证']});
+ }
  if(path==='/onboarding/status'&&window.localOnly){
    const local={...active,platform:false};
    return json({...sample,capabilities:{...caps,active:local,requested:local},platformReady:false,localLifePlansReady:true,localLifePlansRevision:'offline'});
  }
  if(path==='/live-activity')return json({ok:true,active:[{title:'正在看海',detail:'观察水面',since:now}],recent:[{seq:1,at:now-60000,text:'整理了观察笔记'}]});
- if(path==='/life-agent/system-health')return json({ok:true,issues:[],channels:[]});
+ if(path==='/life-agent/system-health')return json({ok:true,issues:[{id:'send',code:'send-unknown',severity:'warning',title:'历史发送回执待人工核实',counts:{dm:11,comment:11},detail:'历史发送回执待人工核实，不代表当前账号受限。'}],channels:[]});
+ if(path==='/main-session/history')return json({ok:true,rows:[
+   {at:now-65000,kind:'experience',stage:'clear',summary:'整理了关于海边鸟类的观察笔记。'},
+   {at:now-160000,kind:'watch',stage:'clear',summary:'看完一段海鸥在浅滩觅食的视频。'}]});
+ if(path==='/main-session/memory'||path==='/main-session/memory/garden')return json({ok:true,count:1,rows:[
+   {id:'example',source:'owner-manual',gardenEvidence:'identity-memory',at:now-800000,text:'下次经过海边时，记得带上望远镜。'}]});
+ if(path==='/life-memory/status')return json({ok:true,total:2,health:{capacity:{}}});
+ if(path==='/main-session/memory/neural')return json({ok:true,nodes:[],edges:[]});
  if(path==='/local-skill-learning'){
    studyReads++;
    if(window.waitStudy)await new Promise(resolve=>window.releaseStudy=resolve);
@@ -38,7 +49,11 @@ async def check(browser, args, readonly=False):
         if path not in base['ASSETS']:
             return await route.abort()
         mime,name=base['ASSETS'][path]
-        await route.fulfill(content_type=mime,body=(base['ROOT']/'lib'/name).read_bytes())
+        body=(base['ROOT']/'lib'/name).read_bytes()
+        # The production GET /manage route exposes this row only inside DSH.
+        if path=='/manage' and 'inside=1' in route.request.url:
+            body=body.replace(b'<div class="manage-return-bar" hidden>',b'<div class="manage-return-bar">')
+        await route.fulfill(content_type=mime,body=body)
     await page.route('**/*',intercept)
     await page.add_init_script(fixture)
     find=page.locator
@@ -68,6 +83,36 @@ async def check(browser, args, readonly=False):
     await find('#pocket-recent').filter(has_text='整理了观察笔记').wait_for()
     await fits('home')
     await shot('readonly-390' if readonly else 'today-390')
+    assert await page.evaluate('''()=>document.querySelector('#pocket-recent').getBoundingClientRect().top<
+        document.querySelector('.pocket-study').getBoundingClientRect().top''')
+    await find('#life-health-brief').filter(has_text='私信 11 / 评论 11').wait_for()
+    assert not await find('#life-health-detail').is_visible()
+    assert (await find('#life-system-health').bounding_box())['height']<=60
+    await click('#life-health-summary')
+    await find('#life-health-detail').wait_for()
+    await click('#life-health-summary')
+    await group('manage')
+    await click('[data-pocket-route=life]')
+    await find('#main-session-history .memory-experience-row').first.wait_for()
+    assert not await find('#neural-memory-viewport').is_visible()
+    assert not await find('#main-memory-list').is_visible()
+    if not readonly:
+        await find('#main-session-history-query').fill('海边')
+        await shot('memory-recent')
+    await click('#pocket-memory-filter')
+    assert await find('#memory-kind-options').is_visible()
+    await click('#pocket-memory-filter')
+    for key,selector in [('long','#main-memory-list'),('state','#life-memory-health-panel'),
+                         ('graph','#neural-memory-viewport'),('recent','#main-session-history')]:
+        await click('[data-pocket-memory="'+key+'"]')
+        await find(selector).wait_for()
+        assert await find('[data-pocket-memory="'+key+'"]').get_attribute('aria-pressed')=='true'
+        await fits('memory '+key)
+        if not readonly:
+            await shot('view-'+key)
+    if not readonly:
+        assert await find('#main-session-history-query').input_value()=='海边'
+    await group('today')
     await click('.pocket-study')
     await find('.studio-detail').wait_for()
     if not readonly:
@@ -169,6 +214,25 @@ async def check(browser, args, readonly=False):
     await click('#pocket-toggle')
     await width(1440)
     assert not await find('html[data-pocket]').count()
+    if not readonly:
+        await width(360)
+        await page.goto(base['ORIGIN']+'/manage?inside=1&repair=1')
+        await find('#fs-warning-title').filter(has_text='文字模型待核对').wait_for()
+        await click('#desk-appearance-toggle')
+        await click('#desk-appearance [value=left]')
+        await click('#desk-appearance-toggle')
+        await page.evaluate("document.documentElement.style.setProperty('--management-safe-top','76px')")
+        await click('#pocket-toggle')
+        await find('.manage-return-bar').wait_for()
+        await find('#fs-warning-text').filter(has_text='旧回执不匹配').wait_for()
+        header=await find('#desk-appearance-controls').bounding_box()
+        warning=await find('#fs-warning').bounding_box()
+        assert header['y']+header['height']<=warning['y'],(header,warning)
+        await shot('repair-360')
+        await click('#fs-warning-open')
+        await find('#panel-firststart').wait_for()
+        await find('#fs-headless-state').filter(has_text='旧回执不匹配').wait_for()
+        await fits('repair')
     await page.add_init_script('window.localOnly=true')
     await width(390)
     await page.goto(base['ORIGIN']+'/manage?tab=home')

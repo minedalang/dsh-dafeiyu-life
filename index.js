@@ -881,9 +881,11 @@ export function apply(ctx, config) {
   const hostTaskRoute=(task,c=cfg)=>resolveHostModelRoute(ctx.get('agentDefaultModel')?.currentSelection?.()||{},
     withDefaultModelEffort(c,task==='vision'?resolveVisionModelRoute(c,ctx.get('agentDefaultModel')?.currentSelection?.()||{}):configuredTaskModelRoute(c,task)))
   const firstStart=createFirstStart({stateDir,credentialPath:join(stateDir,'bili_credential.json'),newInstall:!legacyInstallAtEntry,
-    hostVerification:()=>{const available=!!hostLlmService(ctx);let verified=false,proofStatus=available?'unverified':'unavailable';
-      if(available)try{const route=hostDefaultRoute();verified=hostVerification.has(route);proofStatus=verified?'verified':hostVerification.describe(route)}catch{}
-      return {available,verified,proofStatus}}})
+    hostVerification:()=>{const available=!!hostLlmService(ctx);let verified=false,proofStatus=available?'unverified':'unavailable',proofReason='';
+      if(available)try{const route=hostDefaultRoute();verified=hostVerification.has(route);proofStatus=verified?'verified':hostVerification.describe(route)
+        if(!verified)proofReason=hostVerification.explainMissing(route)
+      }catch{}
+      return {available,verified,proofStatus,proofReason}}})
   /**
    * uv/pip 下载缓存默认固定在插件数据目录，允许用户安全迁移缓存；
    * uv 工具环境和下载的 Python 解释器只有在用户明确选择高级重建时才切换，

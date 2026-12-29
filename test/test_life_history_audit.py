@@ -108,6 +108,33 @@ class LifeHistoryTest(unittest.TestCase):
             self.assertNotIn('private-message',json.dumps(result))
 
 
+    def test_reconcile_missing_cost_by_result_without_guessing_or_disclosing(self):
+        with TemporaryDirectory() as root:
+            path=Path(root)/'logs.zip'
+            row=dict(coverage='host-model-call',admitted=True,scene='interaction',result='completed',
+                     tokenUsage='not-reported',at='2026-12-29T10:00:00Z')
+            data=[dict(row,usageGap='absent'),dict(row,usageGap='invalid'),
+                  dict(row,usageGap='no-callback',result='failed'),row,
+                  dict(row,tokenUsage='host-reported',totalTokens=0,result='failed'),
+                  dict(row,tokenUsage='host-reported',totalTokens=True),
+                  dict(row,tokenUsage='host-reported',totalTokens=2**53),
+                  dict(row,scene='PRIVATE',result='PRIVATE',usageGap='PRIVATE'),
+                  dict(row,admitted=False),dict(row,admitted=1),dict(row,coverage='PRIVATE')]
+            with ZipFile(path,'w') as z:
+                name='model-invocations/'+'d'*16+'.jsonl'
+                z.writestr(name+'.old',json.dumps(data[0]))
+                z.writestr(name,'\n'.join(map(json.dumps,data)))
+            result=audit([path,path])
+            groups=result['usageReconciliation']
+            self.assertEqual(groups,{'interaction':{
+                'completed':{'absent':2,'invalid':1,'malformed-report':2,'unclassified':1},
+                'failed':{'no-callback':1,'reported':1}},'other':{'unknown':{'unclassified':1}}})
+            self.assertEqual(sum(sum(r.values()) for s in groups.values() for r in s.values()),
+                             result['usageCoverage']['admitted'])
+            self.assertEqual(result['usageCoverage']['tokens'],0)
+            self.assertEqual(result['usageCoverage']['failedWithUsage'],1)
+            self.assertNotIn('PRIVATE',json.dumps(result))
+
     def test_paused_evidence_and_reported_usage_are_aggregate_only(self):
         with TemporaryDirectory() as root:
             path=Path(root)/'logs.zip'

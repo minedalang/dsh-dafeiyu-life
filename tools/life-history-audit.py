@@ -49,14 +49,40 @@ def study_code(step):
     return name+str(step.get('code'))
 
 
+def usage_evidence(row):
+    """Classify one admitted host row. A failed call may still have a real report."""
+    if row.get('tokenUsage')=='host-reported':
+        tokens=row.get('totalTokens')
+        return 'reported' if type(tokens) is int and 0<=tokens<2**53 else 'malformed-report'
+    gap=row.get('usageGap')
+    if row.get('tokenUsage')=='not-reported' and gap in ('no-callback','absent','invalid'):
+        return gap
+    return 'unclassified'
+
+
+def usage_reconciliation(scene_rows):
+    # A single partition of admitted calls. No model, scope, prompt or raw error
+    # becomes a bucket label. Missing historical reasons stay unknown.
+    result={}
+    for scene,rows in sorted(scene_rows.items()):
+        buckets=defaultdict(Counter)
+        for row in rows:
+            if row.get('coverage')!='host-model-call' or row.get('admitted') is not True:
+                continue
+            outcome=row.get('result')
+            bucket=outcome if outcome in ('completed','failed') else 'unknown'
+            buckets[bucket][usage_evidence(row)]+=1
+        if buckets:
+            result[scene]={key:dict(sorted(values.items())) for key,values in sorted(buckets.items())}
+    return result
+
+
 def usage_coverage(rows):
     valid=[r for r in rows if r.get('coverage')=='host-model-call']
     admitted=[r for r in valid if r.get('admitted') is True]
-    reports=[r for r in admitted if r.get('tokenUsage')=='host-reported' and
-             type(r.get('totalTokens')) is int and 0<=r['totalTokens']<2**53]
+    reports=[r for r in admitted if usage_evidence(r)=='reported']
     # Only explicit, non-billable diagnostics. Historical records remain unclassified.
-    gaps=Counter(r['usageGap'] for r in admitted if r.get('tokenUsage')=='not-reported'
-                 and r.get('usageGap') in ('no-callback','absent','invalid'))
+    gaps=Counter(reason for r in admitted if (reason:=usage_evidence(r)) in ('no-callback','absent','invalid'))
     denied=sum(r.get('admitted') is False for r in valid)
     return {'records':len(rows),'admitted':len(admitted),'notAdmitted':denied,
             'unknownAdmission':len(rows)-len(admitted)-denied,
@@ -578,9 +604,7 @@ def audit(paths):
         scene=row.get('scene')
         scene_rows[scene if scene in ('behaviorDecision','reflection','interaction','video-summary','vision','memory','socialDecision','expression') else 'other'].append(row)
     failed = [x for x in calls.values() if x.get('result') == 'failed']
-    usage=[r['totalTokens'] for r in calls.values() if r.get('coverage')=='host-model-call'
-           and r.get('admitted') is True and r.get('tokenUsage')=='host-reported'
-           and type(r.get('totalTokens')) is int and 0<=r['totalTokens']<2**53]
+    totals=usage_coverage(list(calls.values()))
     return {
         'snapshots': coverage, 'archiveEvents': len(events),
         'archiveWindow': window(x[0] for x in events.values()),
@@ -601,11 +625,12 @@ def audit(paths):
         'traceWindow': window(r['at'] for r in traces.values()),
         'traces': counts(traces.values(), 'state', ['finished','running']),
         'truncatedTraces': sum(r.get('detailTruncated') is True for r in traces.values()),
-        'usageCoverage':usage_coverage(list(calls.values())),
+        'usageCoverage':totals,
+        'usageReconciliation':usage_reconciliation(scene_rows),
         'usageByScene':{key:usage_coverage(group) for key,group in scene_rows.items()},
         'modelInvocations': len(calls), 'modelFailures': len(failed),
-        'retainedHostUsage': {'reported':len(usage),'unreported':len(calls)-len(usage),
-                              'reportedTokens':sum(usage) if usage else None},
+        'retainedHostUsage': {'reported':totals['reports'],'unreported':len(calls)-totals['reports'],
+                              'reportedTokens':totals['tokens']},
         'modelFailureScenes': counts(failed, 'scene', ['behaviorDecision','reflection','interaction','video-summary']),
         'reflectionWindow': window(r['at'] for r in runs.values()),
         'reflection': counts(runs.values(), 'diagnosis', ['model-no-insight','technical-failure','master-paused',
