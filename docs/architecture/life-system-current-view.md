@@ -1906,6 +1906,11 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code asrChoice37 | lib/video-dependencies.mjs | export function selectDshmAsr(
   hostNativeModel4 --> pinnedWeight37["固定模型 HF/CDN 下载 · 原字节和 SHA-256 验证"]
 %% @code pinnedWeight37 | lib/embedding-runtime-manager.mjs | export async function fetchPinnedHfWeight(
+
+  hostNativeModel4 -.->|缺少原生服务时探测| hostBinding38["宿主 Python 与 llama.cpp · 只供语义回忆"]
+%% @code hostBinding38 | lib/dshm-embedding.mjs | export function probeDshmEmbedding(
+  hostBinding38 --> hostSession38["私有管道 · 单序列 · 空闲释放 · 唤醒重验"]
+%% @code hostSession38 | lib/dshm-embedding.mjs | export function createDshmEmbeddingSession(
 ```
 
 ## 二、八类候选细目
@@ -3328,6 +3333,9 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   decoderCapability37["设备解码自测 · 仅技术能力，不是生活候选"]
 %% @code decoderCapability37 | lib/video-dependencies.mjs | export async function probeDshmDecoder(
   decoderCapability37 -.->|不代替原选择与权限| mobileCandidates23
+
+  mobileVector38["同一模型 · 只对已授权候选提供排名"] -.-> liveOwnerRankNow
+%% @code mobileVector38 | lib/dshm_embedding.py | def serve(path):
 ```
 
 ## 三、可信回执与记忆闭环
@@ -4934,6 +4942,9 @@ scopedWatch134 --> outbox
 %% @code capabilityReceipt37 | lib/video-dependencies.mjs | export async function probeDshmDecoder(
   decoderSource36 -.->|技术失败不冒充自然拒绝| asrUnavailable37["未通过环境核验 · unavailable"]
 %% @code asrUnavailable37 | vendor/bilibili-mcp/mcp_server.py | BILI_DSHM_ASR_READY
+
+  mobileIndex38["单条推理 · 全批成功后提交 · 中断复核旧代"] --> embeddingLookup
+%% @code mobileIndex38 | lib/embedding-memory-index.mjs | ready=previousReady&&!writing&&await unchangedCommit()
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6370,4 +6381,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code decodeCheck37 | lib/adaptive_video.py | def _decoder_selftest(
   hostAudio36 --> asrChoice37["已核验的实际解释器 · 不可用则技术失败"]
 %% @code asrChoice37 | lib/video-dependencies.mjs | export function selectDshmAsr(
+
+  studyProgress19 -.->|只读原课题历程| activityProjection38["开始与重开 · 区分本次练习和继承步骤 · 累计核对"]
+%% @code activityProjection38 | lib/life-study.mjs | export function studyActivityReceipt(
 ```

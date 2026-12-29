@@ -1899,3 +1899,8 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code asrChoice37 | lib/video-dependencies.mjs | export function selectDshmAsr(
   hostNativeModel4 --> pinnedWeight37["固定模型 HF/CDN 下载 · 原字节和 SHA-256 验证"]
 %% @code pinnedWeight37 | lib/embedding-runtime-manager.mjs | export async function fetchPinnedHfWeight(
+
+  hostNativeModel4 -.->|缺少原生服务时探测| hostBinding38["宿主 Python 与 llama.cpp · 只供语义回忆"]
+%% @code hostBinding38 | lib/dshm-embedding.mjs | export function probeDshmEmbedding(
+  hostBinding38 --> hostSession38["私有管道 · 单序列 · 空闲释放 · 唤醒重验"]
+%% @code hostSession38 | lib/dshm-embedding.mjs | export function createDshmEmbeddingSession(

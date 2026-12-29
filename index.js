@@ -6,6 +6,7 @@ import {hostFetch} from './lib/host-network.mjs'
 import {mobileQrPng} from './lib/dshm-qr.mjs'
 import {mobileRuntimeReady,createMobileReads,mobileTools} from './lib/dshm-bili-read.mjs'
 import {mobileGet} from './lib/dshm-https.mjs'
+import {probeDshmEmbedding} from './lib/dshm-embedding.mjs'
 import {dshmWorkerEnv,dshmPythonEnv,isDshmRuntime,verifyDshmTransport,confirmDshmPython,prepareDshmMainPython,probeDshmModules,dshmLlamaServer} from './lib/dshm-runtime.mjs'
 import {EPISODIC_MAX_EPISODES} from './lib/episodic-limits.mjs'
 import {createHostModelVerification,createHostSourceFingerprint,createHostSourceIdentity} from './lib/host-model-verification.mjs'
@@ -780,7 +781,9 @@ export function apply(ctx, config) {
 
   const dshm=isDshmRuntime()
   const dshmLlama=dshm?dshmLlamaServer({cwd:process.cwd()}):''
-  const dshmLexical=dshm&&!dshmLlama
+  const dshmEmbedding=dshm&&!dshmLlama?probeDshmEmbedding():null
+  const dshmBackend=dshmLlama?'llama-server':dshmEmbedding?'llama-cpp-stdio':'lexical'
+  const dshmLexical=dshm&&dshmBackend==='lexical'
   const storagePyEnv = (extra={})=>pyEnv({
     ...extra,
     ...sessionChildEnv(),
@@ -2121,7 +2124,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   const migrationPending=()=>{try{return ['waiting','running'].includes(readMigrationJob(stateDir).status)}catch{return true}}
   const semanticIssue=()=>{
     if(semanticRuntimeClosing)return 'embedding-model-starting'
-    if(dshmLexical)return '' // the host does not yet provide an executable native llama-server
+    if(dshmLexical)return '' // neither local embedding backend is available
     if(cfg.mainSessionMemoryEmbeddingEnabled!==true)return 'embedding-model-disabled'
     if(!embeddingRuntime)return 'embedding-model-check-pending'
     const asset=embeddingRuntime.modelAssetStatus()
@@ -8082,7 +8085,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   },logger:{warn:m=>log('人生记忆：'+m)}})
   ctx.effect(()=>()=>lifeMemory?.close(),'bili-duty: 只读内存 FTS 关闭')
   const managedModelStorage=largeDataStatus(stateDir)
-  embeddingRuntime=createEmbeddingRuntimeManager({dataDir:stateDir,hostOnly:dshm,hostRuntime:dshmLlama,cpuOnly:cfg.localModelCpuOnly===true||dshm,rootDir:storageDataPath(stateDir,'embedding-runtime'),
+  embeddingRuntime=createEmbeddingRuntimeManager({dataDir:stateDir,hostOnly:dshm,hostRuntime:dshmLlama,hostEmbedding:dshmEmbedding,cpuOnly:cfg.localModelCpuOnly===true||dshm,rootDir:storageDataPath(stateDir,'embedding-runtime'),
     modelDir:managedModelStorage.embeddingModelDir||undefined,visionModelDir:managedModelStorage.visionModelDir||undefined,
     resumeScope:[managedModelStorage.target||'',managedModelStorage.verifiedAt||''],
     assertModelStorage:()=>{
@@ -8164,7 +8167,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   // Resume only a prior explicitly requested preparation in the same storage scope.
   // Ordinary startup still does not initiate new downloads or approve a visual model.
   void instanceWork.run(async()=>{
-    if(dshmLexical){semanticBootPending=false;log('DSHM 未提供可执行的原生 llama-server，语义回忆暂不可用；B站依赖与接入独立检查。');return}
+    if(dshmLexical){semanticBootPending=false;log('DSHM 未提供可用的语义组件或原生 llama-server，语义回忆暂不可用；B站依赖与接入独立检查。');return}
     try{await embeddingIndex.initialize()}catch(error){log('本地语义索引初始化失败：'+String(error?.message||error).slice(0,160))}
     if(semanticRuntimeClosing)return
     refreshCfg()
@@ -10963,7 +10966,7 @@ logger:{warn:m=>log('社交意图：'+m)}
           watchLedger:basic?(hasWatchSqlite()?'node:sqlite':'unavailable'):venvReadyNow()?'python':'unavailable',
           platformWriteBackend:venvReadyNow()?'python':'unavailable',
           previewBackend:basic?'node-jpeg':venvReadyNow()?'python':'unavailable',
-          asrImports:asrReadyNow(),semanticRuntime:Boolean(dshmLlama)},
+          asrImports:asrReadyNow(),semanticRuntime:!dshmLexical,semanticBackend:dshmBackend},
         dshmMainRuntime:basic?'node-readonly':venvReadyNow()?(venvPython()===managedVenvPython()?'linked-venv':'host-python'):'not-ready',dshmNativeModels:Boolean(dshmLlama)}:{}),
       mainDependencyUpdate:mainDependencyUpdateStatus(),
       venvRuntimeHealth:(()=>{const r=venvRuntimeHealth();return {ok:r.ok===true,reason:r.reason||'unknown',missingModules:r.missingModules||[],...(dshm&&r.module?{module:r.module,exception:r.type||''}:{})}})(),
@@ -11175,9 +11178,12 @@ logger:{warn:m=>log('社交意图：'+m)}
             intervalSeconds:asMs(key==='dmOwner'?scheduler.ownerPriority?.intervalSeconds:check.intervalSeconds),nextAt:asMs(check.nextAt)}
         }
         const loadedVersion=myVersion()
+        const semantic=dshm&&embeddingRuntime?.status().server
         return {ok:true,schemaVersion:1,observedAt,
           pluginVersion:/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(loadedVersion)?loadedVersion:null,
           ...(dshm?{dshmRuntime:{arch:process.arch,wasm:typeof WebAssembly!=='undefined',
+            semanticBackend:dshmBackend,semanticReady:semantic?.ready===true,semanticStandby:semantic?.standby===true,
+            semanticIndexReady:embeddingIndex?.status().ready===true,
             nativeServer:Boolean(dshmLlama),basic:mobileBasic(),transport:dshmTransport,lastAttempt:lastDshmTransport,
             verifiedTools:dshmTransport==='verified'?mainMcpCatalog.length:0,nodeWatchSqlite:hasWatchSqlite(),
             ...(hostAsrCache?.python===asrPython()&&hostAsrCache.stamp===dshmRuntimeStamp(asrPython())&&Date.now()-hostAsrCache.at<120000?
@@ -13617,7 +13623,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       const origin=String(req.headers.origin||''),host=String(req.headers.host||'')
       if(!explicitManagementIntent(req)||String(req.headers['sec-fetch-site']||'').toLowerCase()==='cross-site')
         return sendJson(res,403,{ok:false,error:'本地语义模型管理只允许电脑端管理中心同源操作'})
-      if(dshmLexical)return sendJson(res,409,{ok:false,error:'DSHM 未提供可执行的原生 llama-server，请更新宿主工具链；不会安装桌面运行时。'})
+      if(dshmLexical)return sendJson(res,409,{ok:false,error:'DSHM 未提供可用的语义组件或原生 llama-server，请更新宿主工具链；不会安装桌面运行时。'})
       let releaseMaintenance=null
       try{
         if(['/delete','/import-model','/disable'].some(action=>path.endsWith(action)))releaseMaintenance=embeddingRuntime.beginEmbeddingMaintenance()

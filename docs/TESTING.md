@@ -1,5 +1,11 @@
 # 当前测试入口（2.8.7）
 
+## dev.38 本地语义和学习历程
+
+- 将 `node --jitless --test --test-concurrency=2 test/*dshm*.test.mjs test/v287-harmony-json-fallback.test.mjs`、`node --test test/v288-skill-loop-stage.test.mjs` 与下方 DSHM Python 发现分批执行，各限 120 秒。构建夹具需要带 pip 的 Python 3.12，使用本地合成 wheel 检查发布、架构拒绝和回滚。
+- 在临时宿主布局指向受信 Python 与 py-site 的情况下，限时 200 秒执行 `node --jitless tools/check-dshm-embedding.mjs <GGUF绝对路径> <桌面llama-server绝对路径>`。第二参数缺省仅验证同后端重开。预留完整模型副本及索引空间。检查向量、跨端复用、原视频时间窗、账号、遗忘和想法关联。参看[审计](release/2.8.8-dev38-audit.md)。
+- 先取无组件的引导截图，再在独立宿主身份下点击准备已有权重，检查模型与索引都就绪。分别验证 390 和 1440 宽度。课题页面用 `tools/check-management-tracks.py` 验证历史行、展开设置与窄屏。
+
 ## dev.36 鸿蒙生活回执
 
 - 按[本轮审计](release/2.8.8-dev36-audit.md)分批运行。Node 24 使用 `node --jitless --test --test-concurrency=3 test/*dshm*.test.mjs test/v287-harmony-json-fallback.test.mjs`。Node 22 需确认裸进程本身能在无 WebAssembly 时启动。每批外层限时 120 秒。

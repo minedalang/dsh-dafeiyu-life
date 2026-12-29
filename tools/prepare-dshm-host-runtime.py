@@ -42,6 +42,8 @@ def main():
     parser.add_argument("--dest", type=Path, required=True, help="new staging directory; not an installed runtime")
     parser.add_argument("--platform", required=True, help="actual OHOS AArch64 wheel platform tag from the host toolchain")
     parser.add_argument("--requirements", type=Path, default=Path(__file__).resolve().parents[1] / "vendor/bilibili-mcp/requirements-dshm.txt")
+    parser.add_argument("--with-embedding", action="store_true",
+                        help="also stage the optional host llama.cpp Python binding and its dependencies")
     args = parser.parse_args()
     if not re.fullmatch(r"(?:ohos|harmonyos)_[A-Za-z0-9_]*arm64(?:_v8a)?|(?:ohos|harmonyos)_[A-Za-z0-9_]*aarch64", args.platform):
         parser.error("provide an OHOS ARM64 platform tag verified on the target toolchain, not a desktop Linux tag")
@@ -56,9 +58,14 @@ def main():
                         "--find-links", str(args.wheelhouse.resolve()), "--only-binary=:all:",
                         "--platform", args.platform, "--python-version", "3.12",
                         "--implementation", "cp", "--abi", "cp312", "--no-compile",
-                        "--target", str(stage), "-r", str(args.requirements.resolve())],
+                        "--target", str(stage), "-r", str(args.requirements.resolve()),
+                        *(["llama-cpp-python==0.3.38"] if args.with_embedding else [])],
                        check=True)
         rows = manifest(stage)
+        if args.with_embedding and not ((stage / "llama_cpp" / "__init__.py").is_file() and
+                                        any(row["native"] and row["path"] == "llama_cpp/lib/libllama.so"
+                                            for row in rows)):
+            raise ValueError("missing bundled ARM64 llama_cpp binding or libllama")
         (stage / "DSHM-WHEEL-MANIFEST.json").write_text(
             json.dumps({"platform": args.platform, "abi": "cp312", "files": rows}, indent=2) + "\n",
             encoding="utf-8")

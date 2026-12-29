@@ -1,10 +1,14 @@
 # 鸿蒙手机的登录和平台读取
 
-## dev.37 当前入口
+## dev.38 本地语义回忆
+
+[配置、能力边界与宿主构建](2.8.8-dev38-dshm.md)。平台 Python 状态和本机语义组件独立。诊断中的 semanticBackend 可为 llama-server、llama-cpp-stdio 或 lexical。组件可发现后还需查看 semanticReady 和 semanticIndexReady。semanticStandby 表示空闲已释放。只有语义绑定不能推断已具备本地视觉。
+
+## dev.37 影音入口
 
 [真实解码、转写与模型适配](2.8.8-dev37-dshm.md)。完整 Python 分支的视频依赖状态能真实识别 FFmpeg 或 PyAV，独立转写环境失效时选择已验证宿主解释器。无完整 Python 的 25 项基础模式保持原限制。
 
-## dev.36 当前入口
+## dev.36 平台入口
 
 [分支条件与限制](2.8.8-dev36-dshm.md)。纯 Node 目录从 22 项增至 25 项。有 node:sqlite 时可登记今日真实入选产生的创作者相遇，核对作者关系和鱼自己创建的收藏夹。未获授权时不可用，仍不能发送平台动作。宿主 Python 具备平台依赖但缺 MCP SDK 时，安装入口可自行完成内部工具核验。
 

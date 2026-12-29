@@ -1415,3 +1415,6 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   decoderCapability37["设备解码自测 · 仅技术能力，不是生活候选"]
 %% @code decoderCapability37 | lib/video-dependencies.mjs | export async function probeDshmDecoder(
   decoderCapability37 -.->|不代替原选择与权限| mobileCandidates23
+
+  mobileVector38["同一模型 · 只对已授权候选提供排名"] -.-> liveOwnerRankNow
+%% @code mobileVector38 | lib/dshm_embedding.py | def serve(path):
