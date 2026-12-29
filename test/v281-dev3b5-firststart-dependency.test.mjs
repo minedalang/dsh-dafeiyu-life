@@ -204,7 +204,7 @@ async function runColdInstall({uv='uv',explicit='',base='',old=false,failProbe='
       return failProbe===(requiresMcp?'final':'initial')?{ok:false,reason:'runtime_permission_error',stage:'media_cache'}:{ok:true,reason:'healthy'}},
     spawnLogged:async(cmd,args)=>{calls.push([cmd,...args]);if(args[0]==='venv'||args[1]==='venv'){created=true;files.add(root);files.add(py);depReady=false;return failCreate?1:0}
       if(failPackages)return 1;depReady=true;return 0},persistCfg:async v=>{published.push(v);return {host:{ok:true}}},missingVenvDeps:()=>depReady?[]:['mcp'],venvReadyNow:()=>files.has(py)&&depReady&&!failReady,
-    installLogFile:'fixture.log',appendInstall:s=>logs.push(s),log:()=>{},installing:false,installOutcome:'',installFailureHint:'',installProgress:{phase:'idle',completed:0},visionPythonCache:null,mainPythonRuntimeProbe:{clear(){calls.push(['clear-main-probe'])}},asrPythonRuntimeProbe:{clear(){calls.push(['clear-asr-probe'])}},
+    installLogFile:'fixture.log',appendInstall:s=>logs.push(s),log:()=>{},installing:false,installOutcome:'',installFailureHint:'',installProgress:{phase:'idle',completed:0},visionPythonCache:null,mainPythonRuntimeProbe:{clear(){calls.push(['clear-main-probe'])}},asrPythonRuntimeProbe:{clear(){calls.push(['clear-asr-probe'])}},hostAsrCandidates:new Map(),
     installStage:(phase,completed)=>{sandbox.installProgress={phase,completed};stages.push([phase,completed])}}
   if(sandbox.dshm){
     const {prepareDshmMainPython,confirmDshmPython}=await import('../lib/dshm-runtime.mjs')

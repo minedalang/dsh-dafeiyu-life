@@ -1,8 +1,16 @@
 # 大肥鱼 · 短期开发实施方案
 
-**现行开发起点：2.8.8-dev.36（2026-12-29，UTC-8）。** 本文件由维护者提供的扩展 audit 文档重整而来，是后续审计、详细方案和实施验收的固定入口。任务范围及剩余状态见[版本台账](version-ledger.md)，每个版本的功能概要见[ROADMAP](ROADMAP.md)。既有长期规范以 [AGENTS.md](../AGENTS.md)、[架构](architecture/README.md)和[测试规范](TESTING.md)为准。
+**现行开发起点：2.8.8-dev.37（2026-12-29，UTC-8）。** 本文件由维护者提供的扩展 audit 文档重整而来，是后续审计、详细方案和实施验收的固定入口。任务范围及剩余状态见[版本台账](version-ledger.md)，每个版本的功能概要见[ROADMAP](ROADMAP.md)。既有长期规范以 [AGENTS.md](../AGENTS.md)、[架构](architecture/README.md)和[测试规范](TESTING.md)为准。
 
-## dev.36 当前进度及后续次序
+## dev.37 当前进度及最终等价门禁
+
+[现行架构](architecture/2.8.8-dev37-dshm.md) · [本批审计](release/2.8.8-dev37-audit.md)。修复完整鸿蒙路径的视频依赖识别、残留 ASR Python 遮蔽及固定模型 CDN 传输。真实受控安装与运行核验仍共用原 Life。
+
+1. 自动化同视频、同分P、同账号闭环：候选 → 自主选择 → 真实观察、转写 → 可信回执 → 课题与想法 → 重启后原回忆，比较来源和时间窗，不强制角色提出新认识。
+2. 集中核验真实签名宿主：Python/PyAV/CTranslate2/SQLite/llama-server、中文影音和语义召回、峰值内存与响应时间。没有签名 SDK 不用 Linux wheel 冒充。
+3. 连续前后台切换、断网、撤权、恢复和未知写入不重发；再由维护者与 CI 执行必要 full 与真机。基础模式依然只读；不复制上层逻辑。
+
+## dev.36 当前进度及后续次序（历史）
 
 [架构](architecture/2.8.8-dev36-dshm.md) · [开发验收](release/2.8.8-dev36-audit.md)。共用上层 Life 与桌面 Python 工具，已对照选片、聚焦、相遇和重启核验，并实测离线视频与机器转写。没有要求维护者准备设备。
 

@@ -1594,3 +1594,8 @@ scopedWatch134 --> outbox
 %% @code creatorEvidence36 | lib/dshm-video-ledger.mjs | export function creatorSnapshot(
   mobileEvidence23 --> decoderSource36["分离解码器来源、低清预览与机器转写"]
 %% @code decoderSource36 | lib/video-evidence-bundle.mjs | sample.decoder==='pyav'
+
+  decoderSource36 -.->|技术检查不产生记忆| capabilityReceipt37["独立解码自测回执 · 不证明看过任何平台视频"]
+%% @code capabilityReceipt37 | lib/video-dependencies.mjs | export async function probeDshmDecoder(
+  decoderSource36 -.->|技术失败不冒充自然拒绝| asrUnavailable37["未通过环境核验 · unavailable"]
+%% @code asrUnavailable37 | vendor/bilibili-mcp/mcp_server.py | BILI_DSHM_ASR_READY

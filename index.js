@@ -91,7 +91,7 @@ import {listBackupFiles,inspectBackupInDirectory,readBackupRestoreReference,dele
 import {pruneVideoCaches,VIDEO_CACHE_RETENTION} from './lib/video-cache-retention.mjs'
 import {settleVerifiedVideoReplay,listLifeVideoGallery,recentLifeObservations,readLifeObservationFrame,lifeObservationShareSelection,readLifeVideoGalleryImage,pruneLifeVideoGallery,LIFE_GALLERY_RETENTION_HOURS} from './lib/life-video-gallery.mjs'
 import {planOwnerGalleryRevisit} from './lib/owner-video-revisit.mjs'
-import { appendFileSync, existsSync, mkdirSync, readdirSync, lstatSync, readFileSync, renameSync, rmSync, statSync, statfsSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, lstatSync, readFileSync, renameSync, rmSync, realpathSync, statSync, statfsSync, writeFileSync } from 'node:fs'
 import { join, dirname, isAbsolute } from 'node:path'
 import { homedir, cpus, totalmem, freemem } from 'node:os'
 import { createRequire } from 'node:module'
@@ -195,7 +195,7 @@ import {videoExplorationTier} from './lib/video-exploration-budget.mjs'
 import {createOllamaHealthProbe,checkOllamaVideoReadiness,ollamaExecutable,ollamaDesktopExecutable} from './lib/ollama-service.mjs'
 import {explainVideoVisionFailure,VideoReadFailure,videoReadDiagnostic,videoWorkerFailure,videoObservationOutcome} from './lib/video-visual-failure.mjs'
 import {createHostModelImageSettings} from './lib/host-model-image-settings.mjs'
-import {ASR_MODELS,probeFFmpeg,testFFmpegDecode,readWhisperReadiness,openFFmpegInstaller,ffmpegInstallStatus,validateFFmpegSelection,inspectWhisperModelDirectory} from './lib/video-dependencies.mjs'
+import {ASR_MODELS,probeFFmpeg,testFFmpegDecode,probeDshmDecoder,selectDshmAsr,readWhisperReadiness,openFFmpegInstaller,ffmpegInstallStatus,validateFFmpegSelection,inspectWhisperModelDirectory} from './lib/video-dependencies.mjs'
 import {listWhisperModels,deleteWhisperModel} from './lib/whisper-model-cache.mjs'
 import {privacyTechnicalReport,EXTERNAL_PRIVACY_POLICY} from './lib/interaction-privacy.mjs'
 import {liveExperienceEvidence,naturalFollowupText,ownerExplorationCandidate,ownerExplorationInboxCurrent,deliverOwnerExploration,sharedContactExperience} from './lib/life-experience-continuity.mjs'
@@ -974,18 +974,44 @@ export function apply(ctx, config) {
     },'鸿蒙 MCP 本地通信核验').finally(()=>{if(dshmTransportProbe===work)dshmTransportProbe=null})
     await work.promise
   }
-  let hostAsrCache
-  const asrRuntimeHealth=()=>{
-    if(!dshm)return asrPythonRuntimeProbe(asrPython(),{cwd:stateDir})
-    const python=asrPython()
-    if(!existsSync(python))return {ok:false,reason:'python-executable-missing',missingModules:[]}
-    const stamp=dshmRuntimeStamp(python)
-    if(hostAsrCache?.stamp!==stamp||hostAsrCache.python!==python||Date.now()-hostAsrCache.at>120000)
-      hostAsrCache={stamp,python,at:Date.now(),result:probeHostAsr(python,{cwd:stateDir,env:storagePyEnv()})}
-    return hostAsrCache.result
+  let hostAsrCache,hostAsrCandidates=new Map()
+  const selectedHostAsr=()=>{
+    const chosen=selectDshmAsr({managed:managedAsrForWorker(),main:venvPython(),probe:python=>{
+      const stamp=dshmRuntimeStamp(python)
+      let cached=hostAsrCandidates.get(python)
+      if(cached?.stamp!==stamp||Date.now()-cached.at>120000){
+        cached={stamp,at:Date.now(),result:probeHostAsr(python,{cwd:stateDir,env:storagePyEnv()})}
+        hostAsrCandidates.set(python,cached)
+      }
+      return cached.result
+    }})
+    hostAsrCache={python:chosen.python,stamp:dshmRuntimeStamp(chosen.python),at:Date.now(),result:chosen.result}
+    for(const path of hostAsrCandidates.keys())if(path!==managedAsrPython()&&path!==venvPython())hostAsrCandidates.delete(path)
+    return chosen
   }
+  const asrRuntimeHealth=()=>dshm?selectedHostAsr().result:asrPythonRuntimeProbe(asrPython(),{cwd:stateDir})
   const venvReadyNow = () => existsSync(venvPython()) && missingVenvDeps().length === 0 && venvRuntimeHealth().ok===true &&
     (!dshm||dshmTransport==='verified'&&dshmTransportPath===venvPython())
+  let decoderProbe=null
+  const videoDecoderStatus=async({force=false}={})=>{
+    if(!dshm){
+      const ffmpeg=probeFFmpeg({binary:cfg.ffmpegPath||''})
+      return {...ffmpeg,backend:'ffmpeg',decodeTest:ffmpeg.available?testFFmpegDecode({binary:cfg.ffmpegPath||''}):{ok:false,reason:ffmpeg.reason||'ffmpeg-not-found'}}
+    }
+    const unavailable=reason=>({available:false,backend:null,decodeTest:{ok:false,reason}})
+    await refreshDshmTransport()
+    if(installing||instanceWork.isClosed()||!venvReadyNow()||!assertSecureMcp())return unavailable('python-runtime-not-ready')
+    const python=venvPython(),binary=cfg.ffmpegPath||'',key=JSON.stringify([dshmRuntimeStamp(python),python,binary])
+    if(decoderProbe?.key===key&&(!decoderProbe.done||!force&&Date.now()-decoderProbe.done<30000))return decoderProbe.promise
+    const job={key,done:0}
+    decoderProbe=job
+    job.promise=instanceWork.run(()=>probeDshmDecoder({python,cwd:stateDir,env:workerEnv(storagePyEnv()),binary}),'鸿蒙本地解码核验').then(result=>{
+      if(decoderProbe!==job||installing||instanceWork.isClosed()||!venvReadyNow()||!assertSecureMcp()||
+        key!==JSON.stringify([dshmRuntimeStamp(venvPython()),venvPython(),cfg.ffmpegPath||'']))return unavailable('decoder-runtime-changed')
+      return result
+    }).catch(()=>unavailable('decoder-runtime-changed')).finally(()=>{job.done=Date.now()})
+    return job.promise
+  }
   // QR and limited HTTPS reads are independent of Python. Never turn these
   // into a successful install, an MCP receipt, or a new platform grant.
   const mobileBasic=()=>dshm&&!installing&&sessionIntegration.getCapabilities()?.platform===true&&
@@ -2311,7 +2337,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   })
   const favoriteStyle=()=>favoriteStyleFromPersona(effectivePersonaPrompt(cfg.personaPrompt))
   const favoriteTopics=()=>publicFavoriteTopics(cfg.coreInterestTopics)
-  const mcpKeyNow = () => `${cfg.pythonPath}|${join(stateDir, 'mcp_server.py')}|${favoriteStyle()}|${favoriteTopics()}|${cfg.commentDailyLimit}|${cfg.commentTopCooldownMinutes}|${cfg.commentReplyCooldownMinutes}|${cfg.autoVideoLikeDailyLimit}|${cfg.diagMentionEnabled}|${cfg.diagDynamicEnabled}|${cfg.diagVisionEnabled}|${cfg.diagMemeEnabled}|${cfg.friendDirectory}|${cfg.visionEnabled}|${cfg.visionMode}|${cfg.visionFrames}|${cfg.visionBoardTiles}|${cfg.visionLocalThinking}|${cfg.ffmpegPath}|${cfg.asrModelPath}|${cfg.visionModelProvider}|${cfg.visionModelId}|${cfg.visionLocalModel}|${cfg.visionReasoningEffort}|${cfg.transcribe}|${cfg.asrModel}|${cfg.asrLanguage}|${cfg.autoFavoriteVisibility}|${cfg.autoFavoriteDelete}|${cfg.dmFollowAutonomyEnabled}|${cfg.agentFollowEnabled}|${cfg.commentMemesEnabled}`
+  const mcpKeyNow = () => `${cfg.pythonPath}|${join(stateDir, 'mcp_server.py')}|${favoriteStyle()}|${favoriteTopics()}|${cfg.commentDailyLimit}|${cfg.commentTopCooldownMinutes}|${cfg.commentReplyCooldownMinutes}|${cfg.autoVideoLikeDailyLimit}|${cfg.diagMentionEnabled}|${cfg.diagDynamicEnabled}|${cfg.diagVisionEnabled}|${cfg.diagMemeEnabled}|${cfg.friendDirectory}|${cfg.visionEnabled}|${cfg.visionMode}|${cfg.visionFrames}|${cfg.visionBoardTiles}|${cfg.visionLocalThinking}|${cfg.ffmpegPath}|${cfg.asrModelPath}|${cfg.visionModelProvider}|${cfg.visionModelId}|${cfg.visionLocalModel}|${cfg.visionReasoningEffort}|${cfg.transcribe}|${dshm&&cfg.transcribe?(asrReadyNow()?asrPython():'unavailable'):''}|${cfg.asrModel}|${cfg.asrLanguage}|${cfg.autoFavoriteVisibility}|${cfg.autoFavoriteDelete}|${cfg.dmFollowAutonomyEnabled}|${cfg.agentFollowEnabled}|${cfg.commentMemesEnabled}`
 
   const assertSecureMcp = () => {
     // 安全升级必须拒绝继续使用旧/用户自行修改但未经复核的 MCP 副本。
@@ -2378,6 +2404,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         BILI_VISION_PROVIDER: resolvedVisionMode()==='independent_local'?'ollama':cfg.visionModelProvider || '', BILI_VISION_MODEL: resolvedVisionMode()==='independent_local'?(getLocalVisionModel(cfg.visionLocalModel)?.ollama||''):cfg.visionModelId || '',
         BILI_VISION_PROMPT_B64: Buffer.from(visionObservationFocus(cfg.visionPrompt),'utf8').toString('base64'),
         BILI_DSHM_HOST_ASR:dshm&&cfg.transcribe&&asrPython()===venvPython()&&asrReadyNow()?'1':'0',
+        BILI_DSHM_ASR_READY:dshm&&cfg.transcribe&&!asrReadyNow()?'0':'1',
         BILI_ASR_ENABLED: cfg.transcribe?'1':'0', BILI_ASR_MODEL: cfg.asrModel||'small', BILI_ASR_LANGUAGE:cfg.asrLanguage||'auto',
         BILI_FFMPEG_PATH: cfg.ffmpegPath||'', BILI_ASR_MODEL_PATH: cfg.asrModelPath||'' })),
       log,
@@ -7654,7 +7681,16 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   const asrDir = storageDataPath(stateDir,'.venv-asr')
   const asrLogFile = join(stateDir, 'asr-install.log')
   const managedAsrPython=()=>join(asrDir,process.platform==='win32'?'Scripts':'bin',process.platform==='win32'?'python.exe':'python')
-  const asrPython=()=>dshm&&!existsSync(managedAsrPython())?venvPython():managedAsrPython()
+  // Python's existing execution gate resolves .venv-asr under _DUTY_HOME.
+  // A symlink leading outside cannot be reported as a usable managed runtime.
+  const managedAsrForWorker=()=>{
+    try{
+      const root=realpathSync(stateDir),path=realpathSync(managedAsrPython())
+      const worker=realpathSync(join(stateDir,'.venv-asr','bin','python'))
+      return path===worker&&path.startsWith(root+'/')?managedAsrPython():''
+    }catch{return ''}
+  }
+  const asrPython=()=>dshm?selectedHostAsr().python:managedAsrPython()
   const appendAsr = (s) => { appendRuntimeLog(stateDir,'asr-install.log',s) }
   // ⭐ 转写的临时目录必须由**宿主**预先建好：值班那一轮跑在沙箱里，
   //    而沙箱只允许写"该子进程启动前就已存在"的目录（2026-10-14 那一轮自己挖出来的规则）
@@ -10570,7 +10606,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         appendAsr(`Python 依赖已安装：${packageInstall.runner} · ${packageInstall.mirror}\n`)
         // ⭐ 顺手把模型也下好（不然第一次跑那一轮会卡在下载上 ✗）；模型走 HuggingFace 国内镜像
         }
-        asrPythonRuntimeProbe.clear();hostAsrCache=null
+        asrPythonRuntimeProbe.clear();hostAsrCache=null;hostAsrCandidates.clear()
         if(!asrReadyNow())throw Error('Python 转写环境未通过检查；请查看依赖日志')
         let assets=whisperAssets(model,modelPath)
         if(modelPath&&!assets.modelCached)throw Error('指定的 Whisper 模型目录不可用；不会改为下载其他模型')
@@ -10609,7 +10645,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         assets=whisperAssets(model,modelPath)
         let modelReady=false
         const key=whisperLoadKey(assets)
-        if(code2===0&&key){
+        if(code2===0&&key&&py===asrPython()){
           setAsrProgress('verify',{model,currentBytes:null,totalBytes:null})
           const result=await spawnPythonProbe({python:py,modelDir:assets.modelDirectory,env:dshm?dshmPythonEnv(py,storagePyEnv()):storagePyEnv()})
           if(key===whisperLoadKey(whisperAssets())){asrLoadReceipt={key,ok:result.ok===true,reason:result.ok?'本地加载及推理通过':'本地加载或推理失败，请查看日志'};modelReady=asrLoadReceipt.ok}
@@ -10625,7 +10661,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       } finally {
         if(asrProgress.phase!=='finished'&&asrProgress.phase!=='failed')
           setAsrProgress('failed',{finishedAt:new Date().toISOString(),reason:'environment-or-package-install-failed'})
-        installingAsr=false;asrPythonRuntimeProbe.clear();hostAsrCache=null
+        installingAsr=false;asrPythonRuntimeProbe.clear();hostAsrCache=null;hostAsrCandidates.clear()
       }
     },'转写依赖安装')
     return { ok: true, started: true, log: asrLogFile, hint: '正在后台装转写依赖 —— 进度显示在下面（要下几百 MB 模型，慢一点正常）' }
@@ -10839,7 +10875,7 @@ logger:{warn:m=>log('社交意图：'+m)}
           installStage('ready',4)
         }
         else {installStage('failed',installProgress.completed);appendInstall('=== 主依赖安装未完成；已结束本次任务，可查看失败原因后重试 ===\n')}
-        installing = false; visionPythonCache=null; visualHealthCheck=null; mainPythonRuntimeProbe.clear(); asrPythonRuntimeProbe.clear();hostAsrCache=null
+        installing = false; visionPythonCache=null; visualHealthCheck=null; mainPythonRuntimeProbe.clear(); asrPythonRuntimeProbe.clear();hostAsrCache=null;hostAsrCandidates.clear()
       }
     },'主依赖安装')
     return { ok: true, started: true, log: installLogFile, hint: '正在后台装依赖 —— 进度就显示在下面（走国内镜像，通常几十秒到一两分钟）' }
@@ -13398,9 +13434,8 @@ logger:{warn:m=>log('社交意图：'+m)}
       // inspect Whisper caches repeatedly; the final read checks actual readiness.
       if(ffmpegOnly&&ffmpegInstall.phase==='installing')return sendJson(res,200,{ok:true,ffmpegInstall},{'cache-control':'no-store'})
       const whisper=ffmpegOnly?undefined:whisperStatus()
-      const ffmpeg=probeFFmpeg({binary:cfg.ffmpegPath||''})
-      const decodeTest=ffmpeg.available?testFFmpegDecode({binary:cfg.ffmpegPath||''}):{ok:false,reason:ffmpeg.reason||'ffmpeg-not-found'}
-      return sendJson(res,200,{ok:true,ffmpeg:{...ffmpeg,decodeTest,selectedPath:cfg.ffmpegPath||''},ffmpegInstall,...(ffmpegOnly?{}:{whisper})},{'cache-control':'no-store'})
+      const ffmpeg=await videoDecoderStatus()
+      return sendJson(res,200,{ok:true,ffmpeg:{...ffmpeg,selectedPath:cfg.ffmpegPath||''},ffmpegInstall,...(ffmpegOnly?{}:{whisper})},{'cache-control':'no-store'})
     }
     if(req.method==='POST'&&['/api/bili-duty/video-dependencies/ffmpeg/install','/api/bili-duty/video-dependencies/ffmpeg/test'].includes(path)){
       const origin=String(req.headers.origin||''),host=String(req.headers.host||''),ip=String(req.socket?.remoteAddress||'')
@@ -13410,14 +13445,14 @@ logger:{warn:m=>log('社交意图：'+m)}
         return sendJson(res,403,{ok:false,error:'仅允许从本机 DSH 管理中心安装或验证 FFmpeg'})
       if(path.endsWith('/install')){
         if(dshm){
-          const decoded=testFFmpegDecode({binary:cfg.ffmpegPath||''})
-          return sendJson(res,decoded.ok?200:409,decoded.ok?{ok:true,alreadyInstalled:true,message:'宿主 FFmpeg 解码自测通过。'}:
-            {ok:false,error:'请通过宿主提供签名 FFmpeg，选择可执行文件后重新验证解码。'})
+          const {decodeTest:decoded}=await videoDecoderStatus({force:true})
+          return sendJson(res,decoded.ok?200:409,decoded.ok?{ok:true,alreadyInstalled:true,message:'宿主 '+(decoded.backend==='pyav'?'PyAV':'FFmpeg')+' 实际视频索引和解码自测通过。'}:
+            {ok:false,error:'请通过宿主提供可用的签名 PyAV 或 FFmpeg，再重新验证解码。'})
         }
         const launched=await openFFmpegInstaller({binary:cfg.ffmpegPath||''})
         return sendJson(res,launched.ok?200:409,launched)
       }
-      const result=testFFmpegDecode({binary:cfg.ffmpegPath||''})
+      const {decodeTest:result}=await videoDecoderStatus({force:true})
       return sendJson(res,200,{ok:true,test:result})
     }
     if(req.method==='POST'&&path==='/api/bili-duty/video-dependencies/paths'){

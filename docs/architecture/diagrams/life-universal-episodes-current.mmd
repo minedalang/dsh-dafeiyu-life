@@ -1424,3 +1424,8 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code hostVideo36 | lib/adaptive_video.py | def _pyav_worker(
   mobileScope23 --> hostAudio36["音频兼容输入 · Whisper 机器转写"]
 %% @code hostAudio36 | lib/asr.py | def _pcm16(
+
+  hostVideo36 -.->|仅本机就绪证据| decodeCheck37["固定本地 MP4 索引、取帧和聚焦自测"]
+%% @code decodeCheck37 | lib/adaptive_video.py | def _decoder_selftest(
+  hostAudio36 --> asrChoice37["已核验的实际解释器 · 不可用则技术失败"]
+%% @code asrChoice37 | lib/video-dependencies.mjs | export function selectDshmAsr(

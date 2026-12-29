@@ -23,6 +23,16 @@ class HostMedia(unittest.TestCase):
         with patch.dict(os.environ, {'BILI_DSHM_INTERNAL_STDIO': '1', 'BILI_FFMPEG_PATH': 'invalid'}):
             self.assertFalse(video._host_pyav())
 
+    @unittest.skipUnless(importlib.util.find_spec('av'), 'needs PyAV')
+    def test_shipped_decoder_fixture_works_without_cli_or_encoder(self):
+        with patch.dict(os.environ, {'BILI_DSHM_INTERNAL_STDIO': '1', 'BILI_FFMPEG_PATH': '', 'PATH': ''}):
+            self.assertEqual(video._decoder_selftest(),
+                {'ok': True, 'backend': 'pyav', 'indexed': True, 'decoded': True, 'focused': True})
+            with patch.object(video, '_DECODER_FIXTURE', 'eA=='):
+                self.assertFalse(video._decoder_selftest()['ok'])
+            with patch.dict(os.environ, {'BILI_FFMPEG_PATH': '/invalid/ffmpeg'}):
+                self.assertFalse(video._decoder_selftest()['ok'])
+
     def test_model_error_must_not_replay_inference(self):
         class Broken:
             calls = 0

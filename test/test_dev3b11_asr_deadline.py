@@ -65,3 +65,8 @@ class TestAsrDeadline(unittest.TestCase):
                     asyncio.run(ns['bili_transcribe_safe']('BV1234567890'))
                 self.assertEqual(len(calls),int(host=='1' and adapter=='1' and not allowed))
             self.assertEqual(calls[0],([sys.executable,str(root/'asr.py'),'BV1234567890','--json','--model','small'],str(root)))
+            with patch.dict(os.environ,{'BILI_ASR_ENABLED':'1','BILI_DSHM_INTERNAL_STDIO':'1',
+                'BILI_DSHM_HOST_ASR':'1','BILI_DSHM_ASR_READY':'0','BILI_JS_MCP_ADAPTER':'1'}):
+                result=json.loads(asyncio.run(ns['bili_transcribe_safe']('BV1234567890')))
+            self.assertEqual(result['reasonCode'],'unavailable')
+            self.assertEqual(len(calls),1)

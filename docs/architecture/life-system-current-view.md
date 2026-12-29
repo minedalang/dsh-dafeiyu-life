@@ -1897,6 +1897,15 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code workerRoute36 | lib/dshm-runtime.mjs | export function dshmWorkerEnv(
   workerRoute36 --> writerRuntime36["单次写入核验 · 断管未知不重发"]
 %% @code writerRuntime36 | index.js | const lifeWriteRuntimeReady=
+
+  workerRoute36 --> decoderCheck37["真实本机 MP4 索引、采样和局部像素核验 · 不创建经历"]
+%% @code decoderCheck37 | index.js | const videoDecoderStatus=
+  decoderCheck37 --> setupDecode37["同一管理状态 · 实际 FFmpeg 或 PyAV 后端"]
+%% @code setupDecode37 | lib/video-dependencies.mjs | export async function probeDshmDecoder(
+  workerRoute36 --> asrChoice37["验证转写解释器 · 健康独立环境或当前主解释器"]
+%% @code asrChoice37 | lib/video-dependencies.mjs | export function selectDshmAsr(
+  hostNativeModel4 --> pinnedWeight37["固定模型 HF/CDN 下载 · 原字节和 SHA-256 验证"]
+%% @code pinnedWeight37 | lib/embedding-runtime-manager.mjs | export async function fetchPinnedHfWeight(
 ```
 
 ## 二、八类候选细目
@@ -3315,6 +3324,10 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code folderSource36 | lib/dshm-video-ledger.mjs | export function createdFolders(
   mobileRead23 --> selectionScope36["创作者相遇只认当日自主入选"]
 %% @code selectionScope36 | lib/dshm-video-ledger.mjs | export function selectedToday(
+
+  decoderCapability37["设备解码自测 · 仅技术能力，不是生活候选"]
+%% @code decoderCapability37 | lib/video-dependencies.mjs | export async function probeDshmDecoder(
+  decoderCapability37 -.->|不代替原选择与权限| mobileCandidates23
 ```
 
 ## 三、可信回执与记忆闭环
@@ -4916,6 +4929,11 @@ scopedWatch134 --> outbox
 %% @code creatorEvidence36 | lib/dshm-video-ledger.mjs | export function creatorSnapshot(
   mobileEvidence23 --> decoderSource36["分离解码器来源、低清预览与机器转写"]
 %% @code decoderSource36 | lib/video-evidence-bundle.mjs | sample.decoder==='pyav'
+
+  decoderSource36 -.->|技术检查不产生记忆| capabilityReceipt37["独立解码自测回执 · 不证明看过任何平台视频"]
+%% @code capabilityReceipt37 | lib/video-dependencies.mjs | export async function probeDshmDecoder(
+  decoderSource36 -.->|技术失败不冒充自然拒绝| asrUnavailable37["未通过环境核验 · unavailable"]
+%% @code asrUnavailable37 | vendor/bilibili-mcp/mcp_server.py | BILI_DSHM_ASR_READY
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6347,4 +6365,9 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code hostVideo36 | lib/adaptive_video.py | def _pyav_worker(
   mobileScope23 --> hostAudio36["音频兼容输入 · Whisper 机器转写"]
 %% @code hostAudio36 | lib/asr.py | def _pcm16(
+
+  hostVideo36 -.->|仅本机就绪证据| decodeCheck37["固定本地 MP4 索引、取帧和聚焦自测"]
+%% @code decodeCheck37 | lib/adaptive_video.py | def _decoder_selftest(
+  hostAudio36 --> asrChoice37["已核验的实际解释器 · 不可用则技术失败"]
+%% @code asrChoice37 | lib/video-dependencies.mjs | export function selectDshmAsr(
 ```

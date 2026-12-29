@@ -1589,5 +1589,63 @@ def acquire_adaptive_frames(bvid, *, max_frames=24, focus=None, depth='standard'
             network_budget_bytes=network_budget_bytes,frame_budget_limit=frame_budget_limit)
 
 
-if __name__ == '__main__' and len(sys.argv) == 6 and sys.argv[1] == '--local-pyav':
+
+# A tiny, project-generated H.264 MP4: one second red, one second blue.
+# No encoder dependency or downloaded media on the target device.
+_DECODER_FIXTURE = (
+    "AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAANLbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAB9AAAQAAAQAA"
+    "AAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAA"
+    "AnZ0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAB9AAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAA"
+    "AAAAAAAAAAAAAABAAAAAACAAAAAgAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAfQAAAAAAABAAAAAAHubWRpYQAAACBtZGhk"
+    "AAAAAAAAAAAAAAAAAABAAAAAgABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABmW1p"
+    "bmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAVlzdGJsAAAAvXN0c2QA"
+    "AAAAAAAAAQAAAK1hdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAACAAIABIAAAASAAAAAAAAAABFUxhdmM2MS4xOS4xMDEgbGli"
+    "eDI2NAAAAAAAAAAAAAAAGP//AAAAM2F2Y0MBZAAK/+EAFmdkAAqsshLYCIAAAAMAgAAABAeJEyQBAAZo68PLIsD9+PgAAAAAEHBh"
+    "c3AAAAABAAAAAQAAABRidHJ0AAAAAAAADCQAAAAAAAAAGHN0dHMAAAAAAAAAAQAAAAgAABAAAAAAGHN0c3MAAAAAAAAAAgAAAAEA"
+    "AAAFAAAAHHN0c2MAAAAAAAAAAQAAAAEAAAAIAAAAAQAAADRzdHN6AAAAAAAAAAAAAAAIAAACjwAAAA0AAAAQAAAAEQAAAB4AAAAN"
+    "AAAAEAAAABEAAAAUc3RjbwAAAAAAAAABAAADewAAAGF1ZHRhAAAAWW1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAA"
+    "AAAAAAAAAAAALGlsc3QAAAAkqXRvbwAAABxkYXRhAAAAAQAAAABMYXZmNjEuNy4xMDMAAAAIZnJlZQAAAxFtZGF0AAACbQYF//9p"
+    "3EXpvebZSLeWLNgg2SPu73gyNjQgLSBjb3JlIDE2NCByMzEwOCAzMWUxOWY5IC0gSC4yNjQvTVBFRy00IEFWQyBjb2RlYyAtIENv"
+    "cHlsZWZ0IDIwMDMtMjAyMyAtIGh0dHA6Ly93d3cudmlkZW9sYW4ub3JnL3gyNjQuaHRtbCAtIG9wdGlvbnM6IGNhYmFjPTEgcmVm"
+    "PTMgZGVibG9jaz0xOjA6MCBhbmFseXNlPTB4MzoweDExMyBtZT1oZXggc3VibWU9NyBwc3k9MSBwc3lfcmQ9MS4wMDowLjAwIG1p"
+    "eGVkX3JlZj0xIG1lX3JhbmdlPTE2IGNocm9tYV9tZT0xIHRyZWxsaXM9MSA4eDhkY3Q9MSBjcW09MCBkZWFkem9uZT0yMSwxMSBm"
+    "YXN0X3Bza2lwPTEgY2hyb21hX3FwX29mZnNldD0tMiB0aHJlYWRzPTEgbG9va2FoZWFkX3RocmVhZHM9MSBzbGljZWRfdGhyZWFk"
+    "cz0wIG5yPTAgZGVjaW1hdGU9MSBpbnRlcmxhY2VkPTAgYmx1cmF5X2NvbXBhdD0wIGNvbnN0cmFpbmVkX2ludHJhPTAgYmZyYW1l"
+    "cz0wIHdlaWdodHA9MiBrZXlpbnQ9NCBrZXlpbnRfbWluPTEgc2NlbmVjdXQ9NDAgaW50cmFfcmVmcmVzaD0wIHJjX2xvb2thaGVh"
+    "ZD00IHJjPWNyZiBtYnRyZWU9MSBjcmY9MjMuMCBxY29tcD0wLjYwIHFwbWluPTAgcXBtYXg9NjkgcXBzdGVwPTQgaXBfcmF0aW89"
+    "MS40MCBhcT0xOjEuMDAAgAAAABpliIQEv/7oyfzLKy/j1DezRimzSacbsHAv4QAAAAlBmjsQS//+tcAAAAAMQZpPCGTKYQR//rXB"
+    "AAAADUGacnhDyZTAgh/+q4AAAAAaZYiCAU/+7Np+BTcMVvn10yG94AC3K4+Aln0AAAAJQZo7EEv//rXBAAAADEGaTwhkymEEf/61"
+    "wQAAAA1BmnJ4Q8mUwIIf/quB"
+)
+
+def _decoder_selftest():
+    """Exercise the actual index, overview and focused local decoder paths."""
+    import base64
+    backend = 'ffmpeg' if _ffmpeg_binary() else 'pyav' if _host_pyav() else None
+    if not backend:
+        return {'ok': False, 'backend': None, 'reason': 'decoder-unavailable'}
+    try:
+        with tempfile.TemporaryDirectory(prefix='dafeiyu-decoder-') as tmp:
+            path = Path(tmp) / 'test.mp4'
+            path.write_bytes(base64.b64decode(_DECODER_FIXTURE))
+            packets = _packet_index(path)
+            overview = _decode_samples(path, start=0, length=2)
+            focus = _decode_samples(path, start=1, length=.5, focused=True)
+            def matches(frame, channel):
+                pix = frame.getpixel((frame.width//2, frame.height//2))
+                return pix[channel] > 200 and all(v < 50 for i,v in enumerate(pix) if i != channel)
+            if (len(packets) != 8 or len(overview) != 4 or len(focus) != 1 or
+                    not matches(overview[0], 0) or not matches(overview[-1], 2) or
+                    not matches(focus[0], 2)):
+                return {'ok': False, 'backend': backend, 'reason': 'decoder-evidence-mismatch'}
+        return {'ok': True, 'backend': backend, 'indexed': True, 'decoded': True, 'focused': True}
+    except AdaptiveUnavailable as error:
+        return {'ok': False, 'backend': backend, 'reason': error.code}
+    except Exception:
+        return {'ok': False, 'backend': backend, 'reason': 'decoder-selftest-failed'}
+
+
+if __name__ == '__main__' and sys.argv[1:] == ['--decoder-selftest']:
+    print(json.dumps(_decoder_selftest()))
+elif __name__ == '__main__' and len(sys.argv) == 6 and sys.argv[1] == '--local-pyav':
     _pyav_worker(sys.argv[2], sys.argv[3], float(sys.argv[4]), float(sys.argv[5]))

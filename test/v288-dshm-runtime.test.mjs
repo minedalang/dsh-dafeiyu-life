@@ -300,3 +300,47 @@ test('无 WebAssembly 的鸿蒙扫码只访问固定 HTTPS 接口，保留多条
  await assert.rejects(loginStart(),/响应异常/)
  assert.deepEqual(calls.map(u=>u.origin),[0,1,2,3,4].map(i=>i===3?'https://api.bilibili.com':'https://passport.bilibili.com'))
 })
+
+test('decoder capability requires full production receipt, explicit binary never masked',async()=>{
+ const {probeDshmDecoder,selectDshmAsr}=await import('../lib/video-dependencies.mjs')
+ const options={python:'/signed/python',cwd:'/fixture',env:{BILI_DSHM_INTERNAL_STDIO:'1'}}
+ let calls=0
+ const execute=async(cmd,args,opts)=>{
+   calls++;assert.equal(cmd,options.python);assert.equal(args.at(-1),'--decoder-selftest')
+   assert.equal(opts.shell,false);assert.equal(opts.timeout,30000)
+   assert.equal(opts.env.BILI_DSHM_INTERNAL_STDIO,'1')
+   return {stdout:JSON.stringify({ok:true,backend:'pyav',indexed:true,decoded:true,focused:true})}
+ }
+ const result=await probeDshmDecoder({...options,execute})
+ assert.deepEqual(result.decodeTest,{ok:true,backend:'pyav',indexed:true,decoded:true,focused:true})
+ assert.equal((await probeDshmDecoder({...options,execute,binary:'/invalid/ffmpeg'})).available,false)
+ assert.equal(calls,1)
+ for(const stdout of ['{"ok":true,"backend":"pyav","decoded":true}','not-json']){
+   assert.equal((await probeDshmDecoder({...options,execute:async()=>({stdout})})).decodeTest.ok,false)
+ }
+ const paths=[]
+ const args={managed:'/stale',main:'/host',exists:()=>true,probe:python=>{paths.push(python);return {ok:python==='/host'}}}
+ assert.equal(selectDshmAsr(args).python,'/host')
+ assert.deepEqual(paths,['/stale','/host'])
+ paths.length=0
+ assert.equal(selectDshmAsr({...args,probe:()=>({ok:false})}).result.ok,false)
+ assert.equal(selectDshmAsr({...args,exists:()=>false}).result.ok,false)
+})
+
+test('pinned embedding weight follows only HF HTTPS CDN redirects with range, never business headers',async()=>{
+ const {fetchPinnedHfWeight,EMBEDDING_MODEL_ASSET}=await import('../lib/embedding-runtime-manager.mjs')
+ const calls=[]
+ const headers={Range:'bytes=8-',Cookie:'secret',Authorization:'secret'}
+ const reply=(status,location)=>({status,headers:{get:()=>location},body:{cancel:async()=>{}}})
+ const fetchImpl=async(url,opts)=>{calls.push([url,opts]);return calls.length===1?reply(302,'https://cas-bridge.xethub.hf.co/file'):reply(206,null)}
+ const result=await fetchPinnedHfWeight(EMBEDDING_MODEL_ASSET.url,{headers,fetchImpl})
+ assert.equal(result.status,206);assert.equal(calls.length,2)
+ for(const [,opts] of calls){assert.equal(opts.redirect,'manual');assert.deepEqual(opts.headers,{'Accept-Encoding':'identity',Range:'bytes=8-'})}
+ for(const url of ['http://cdn.hf.co/file','https://hf.co.invalid/file','https://secret@cas-bridge.xethub.hf.co/file','https://127.0.0.1/a']){
+   let n=0
+   await assert.rejects(fetchPinnedHfWeight(EMBEDDING_MODEL_ASSET.url,{fetchImpl:async()=>{n++;return reply(302,url)}}),/redirect refused/)
+   assert.equal(n,1)
+ }
+ const controller=new AbortController();controller.abort()
+ await assert.rejects(fetchPinnedHfWeight(EMBEDDING_MODEL_ASSET.url,{signal:controller.signal,fetchImpl:()=>assert.fail()}))
+})

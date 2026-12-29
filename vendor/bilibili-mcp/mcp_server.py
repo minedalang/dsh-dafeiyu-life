@@ -4490,6 +4490,11 @@ async def bili_transcribe_safe(bvid: str) -> str:
     worker_timings = None
     try:
         bv = _valid_bv(bvid)
+        if (os.environ.get('BILI_DSHM_INTERNAL_STDIO') == '1' and
+                os.environ.get('BILI_DSHM_ASR_READY') == '0'):
+            _record_asr_attempt('failed', model, reason='unavailable')
+            return json.dumps({'ok':False,'status':'asr_failed','reasonCode':'unavailable',
+                               'error':'本机转写环境未通过核验'}, ensure_ascii=False)
         asr = (_DUTY_HOME / "asr.py").resolve()
         python = (_DUTY_HOME / ".venv-asr" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")).resolve()
         # The host can only reuse THIS process's interpreter. No tool argument

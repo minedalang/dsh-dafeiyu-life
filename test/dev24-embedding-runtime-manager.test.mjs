@@ -992,3 +992,24 @@ test('DSHM only uses host-provided native runtime and does not remove it with mo
   assert.equal(await readFile(runtime,'utf8'),'host-owned fixture')
  }finally{await rm(root,{recursive:true,force:true})}
 })
+
+test('host-only fixed embedding download reaches HF CDN without publishing incomplete weight',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'dshm-weight-'))
+ const runtime=join(root,'llama-server')
+ await writeFile(runtime,'fixture')
+ const calls=[]
+ const manager=createRealManager({dataDir:root,hostOnly:true,hostRuntime:runtime,platform:'ohos',arch:'arm64',
+  logger:{warn(){}},fetchImpl:async(url,opts)=>{
+    calls.push({url,redirect:opts.redirect})
+    if(url.includes('/repo/files?'))return Response.json({Code:200,Data:{Files:[]}})
+    if(url.includes('/commits?'))return Response.json({Code:200,Data:{Commit:[]}})
+    if(url===__test.MODEL.url){assert.equal(opts.redirect,'manual');return new Response(null,{status:302,headers:{location:'https://cas-bridge.xethub.hf.co/weight'}})}
+    if(url==='https://cas-bridge.xethub.hf.co/weight'){assert.equal(opts.redirect,'manual');return new Response('short',{headers:{'content-length':'5'}})}
+    return new Response(null,{status:404})
+  }})
+ try{
+   await assert.rejects(manager.install())
+   assert.ok(calls.some(row=>row.url==='https://cas-bridge.xethub.hf.co/weight'))
+   assert.equal((await manager.inspect()).model.installed,false)
+ }finally{await manager.stopAndWait();await rm(root,{recursive:true,force:true})}
+})
