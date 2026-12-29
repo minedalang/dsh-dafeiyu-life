@@ -747,3 +747,23 @@ test('旧版无 progress 的真实课题头接续新练习时保留已知尝试�
  assert.equal((await stale.study({kind:'study',id:first.id,note:'迟到',next:'再试'},live)).reason,'revoked')
  assert.equal(x.read().study.projects[0].progress.attempts,2)
 })
+
+test('自定段落顺序和逐行长度按作品实测，重复意象不能复用同一处命中',async t=>{
+ const {checkStudyText}=await import('../lib/life-study.mjs')
+ const check={sequence:['雨','风','雨'],lineLengths:[2,2]}
+ const result=checkStudyText('雨声\n风雨',check)
+ assert.equal(result.passed,true);assert.deepEqual(result.actualLengths,[2,2])
+ assert.equal(checkStudyText('雨风\n风声',check).matchedParts,2)
+ assert.equal(checkStudyText('雨风雨',{sequence:['雨风','风雨']}).passed,false)
+ assert.equal(checkStudyText('雨🍃\n\n风雨',{...check,lineLengths:[2,0,2]}).passed,true)
+ assert.equal(checkStudyText('雨风雨\n',check).passed,false)
+ for(const rules of [{lineLengths:[-1]},{lineLengths:[2.2]},{sequence:[]},{sequence:['雨'],avoid:['雨']},{sequence:['雨'],matchedParts:1}])
+   assert.throws(()=>checkStudyText('雨',rules))
+ const {grant,save,read}=setup(t);grant()
+ const {id}=await save({...seed,method:'先写雨声',note:'试排两行',work:{name:'短句',body:'雨风\n风声'},check})
+ assert.equal(read().study.projects[0].step.textCheck.passed,false)
+ const retry={kind:'study',id,revise:true,method:'让结尾回到雨',note:'修正末尾',next:'换个情境',review:'补上第二个雨字',work:{name:'短句',body:'雨声\n风雨',base:1}}
+ assert.equal((await save({...retry,check:{maxChars:8}})).ok,false)
+ assert.ok((await save(retry)).ok)
+ assert.equal(read().study.projects[0].step.textCheck.passed,true)
+})

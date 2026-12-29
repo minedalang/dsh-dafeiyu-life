@@ -1416,3 +1416,5 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code privateQuestion26 | lib/autonomous-planner.mjs | if(!result.pageTurn
   privateQuestion26 --> studySlot26["首题不动 · 第二位对照目标、下一步或待决定邀请"]
 %% @code studySlot26 | lib/life-study.mjs | const comparing=reviewNew
+  practiceScope --> selfStudy34["自主归类或选择视觉候选 · 原工作台提交"]
+%% @code selfStudy34 | lib/life-skill-learning.mjs | if(entry.organize||entry.portrait){

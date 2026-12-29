@@ -305,3 +305,48 @@ test('the first actual study can explicitly choose skill without waiting for mas
   assert.equal(row.learningTrack,'skill')
   assert.equal(row.progress.attempts,1)
 })
+
+test('private organizer groups only offered goals, rejects mixed batches and preserves attempts across reopen',async t=>{
+  const {scope,live,open,inspect,manage}=durableStudy(t)
+  const ids=[]
+  for(const title of ['节奏','排练','记谱']){
+    const result=await open().offer(scope,{studyOnly:true}).study({kind:'study',interestOnly:true,title,goal:'练习'+title},live)
+    assert.ok(result.ok,JSON.stringify(result));ids.push(result.id)
+  }
+  const other=manage({op:'suggest',title:'旁题',goal:'仅供对照'}).id
+  const offer=()=>open().offer(scope,{existingOnly:true,studyOnly:true,reviewNew:true})
+  const group=ids.map((id,i)=>({id,track:i?'skill':'research',why:'核对原题目与目标'}))
+  const act=(organize,o=offer())=>o.study({kind:'study',organize},live)
+  const stale=offer(),before=inspect().revision
+  for(const wrong of [{...group[1],id:other},group[0],{...group[1],track:'other'},{...group[1],why:''}]){
+    assert.equal((await act([group[0],wrong])).ok,false)
+    assert.equal(inspect().revision,before)
+  }
+  assert.equal((await act(group)).organizedCount,3)
+  assert.equal(inspect().revision,before+1)
+  assert.equal((await act(group,stale)).ok,false)
+  for(const {id,track} of group){
+    const r=inspect().study.projects.find(r=>r.id===id)
+    assert.equal(r.learningTrack,track);assert.equal(r.progress,undefined);assert.ok(r.organized.why)
+  }
+  assert.equal(inspect().study.projects.find(r=>r.id===other).learningTrack,undefined)
+  const merged=await offer().study({kind:'study',id:ids[2],merge:{sourceId:ids[1]}},live)
+  assert.ok(merged.ok,JSON.stringify(merged))
+})
+
+test('open craft, existing idea link and a real private attempt remain distinct',async t=>{
+  const {scope,live,open,inspect}=durableStudy(t)
+  const idea={ref:'d'.repeat(16),text:'自然的声音如何影响节拍'}
+  const act=(p,ideas=[idea])=>open().offer(scope,{studyOnly:true,ideaCandidates:ideas}).study({kind:'study',...p},live)
+  const {id}=await act({interestOnly:true,title:'听雨',goal:'把雨声改编为节奏',learningTrack:'skill'})
+  const craft={field:'拟音编排',test:'对照节拍的停顿',variation:'换成风声试一遍'}
+  assert.equal((await act({id,craft:{...craft,tool:'run'}})).ok,false)
+  assert.ok((await act({id,craft})).ok)
+  assert.equal((await act({id,linkIdea:idea.ref},[])).ok,false)
+  assert.ok((await act({id,linkIdea:idea.ref})).ok)
+  assert.equal(inspect().study.projects[0].progress,undefined)
+  assert.ok((await act({id,note:'写了一个节奏',method:'用间隔标注停顿',next:'听风',work:{name:'屋檐',body:'滴、滴答、滴'}})).ok)
+  const r=inspect().study.projects[0]
+  assert.deepEqual(r.craft,craft);assert.equal(r.ideaRef,idea.ref);assert.equal(r.progress.attempts,1)
+  assert.equal(r.artifact.version,1)
+})

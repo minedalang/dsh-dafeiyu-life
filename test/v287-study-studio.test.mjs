@@ -599,7 +599,7 @@ test('日常公开分镜可自主立题，过期和撤权不留空题，跨重�
  assert.equal(x.row().recognitionView.subjects[0].features,'蓝帽')
  assert.ok((await act(attempt)).ok)
  assert.equal(x.row().progress.attempts,1);assert.equal(x.row().frames.length,1)
- assert.deepEqual(reopened.offerStudyStart(scope).overview,{open:1,invitations:0,attempts:1,questions:0,methods:0,revisitable:0,untried:0,pictured:0,works:1})
+ assert.deepEqual(reopened.offerStudyStart(scope).overview,{open:1,invitations:0,attempts:1,questions:0,methods:0,revisitable:0,untried:0,pictured:0,works:1,unsorted:1})
 })
 test('用已登记别名确认同版新主图保留名称、版本和别名',async t=>{
  const x=setup(t);const {id}=x.start()
@@ -1777,4 +1777,46 @@ test('多张分镜只写入唯一有依据的那张，两个匹配不取第一�
    assert.deepEqual([...Buffer.from(x.image().jpeg,'base64')],[255,216,1,255,217])
   }
  }
+})
+
+test('private visual selection reopens the exact board, adds a view and refuses stale, mixed and revoked choices',async t=>{
+ const x=setup(t);x.start();x.grant('visualRecognition')
+ const choose=(action,frame)=>({portrait:{action,frame,why:'眼睛位置和配色一致'}})
+ x.gallery();await x.save({collect:1});await x.save({observe:{frame:1,label:'奶蛙'}})
+ const stale=x.offer(),id=x.row().id
+ assert.equal((await x.save(choose('keep',2))).ok,false)
+ assert.equal((await x.save({...choose('keep',1),note:'跳过核对'})).ok,false)
+ const selected=await x.save(choose('keep',1))
+ assert.ok(selected.ok,JSON.stringify(selected))
+ assert.equal(x.row().anchor,x.row().frames[0].hash);assert.equal(x.row().selection.reason,'眼睛位置和配色一致')
+ assert.equal((await stale.study({kind:'study',id,...choose('keep',1)},live)).ok,false)
+ x.gallery();await x.save({collect:1});await x.save({observe:{frame:2,label:'奶蛙'}})
+ assert.equal((await x.save(choose('keep',2))).ok,false)
+ assert.ok((await x.save(choose('another',2))).ok)
+ assert.ok(x.row().frames[1].portrait)
+ await x.save({observe:{frame:2,label:'奶蛙'}})
+ const revoked=x.offer();x.grant('visualRecognition',false)
+ assert.equal((await revoked.study({kind:'study',id,...choose('dismiss',2)},live)).ok,false)
+ assert.ok(x.row().studyCard)
+})
+test('an uncertain observation never becomes an autonomous portrait',async t=>{
+ const x=setup(t,{vision:async()=>({features:'圆形',doubt:'多人遮挡',cell:1,verdict:'uncertain'})})
+ x.start();x.grant('visualRecognition');x.gallery();await x.save({collect:1});await x.save({observe:{frame:1,label:'奶蛙'}})
+ const portrait={action:'keep',frame:1,why:'尚有疑点'}
+ assert.equal((await x.save({portrait})).ok,false)
+ assert.ok((await x.save({portrait:{...portrait,action:'dismiss'}})).ok)
+ assert.equal(x.row().anchor,undefined);assert.equal(x.row().studyCard,undefined)
+})
+
+test('a self-chosen main portrait can be withdrawn without deleting the verified frame or editing owner references',async t=>{
+ const x=setup(t);x.start();x.grant('visualRecognition');x.gallery()
+ await x.save({collect:1});await x.save({observe:{frame:1,label:'奶蛙'}})
+ assert.ok((await x.save({portrait:{action:'keep',frame:1,why:'位置一致'}})).ok)
+ const undo={reconsider:{frame:1,why:'重新看发现帽檐不一致'}}
+ assert.ok((await x.save(undo)).ok)
+ assert.equal(x.row().reference,undefined);assert.equal(x.row().frames.length,1)
+ assert.equal(x.row().correction.why,undo.reconsider.why)
+ await x.save({observe:{frame:1,label:'奶蛙'}})
+ assert.ok(x.manage({op:'confirmCard',id:x.row().id}).ok)
+ assert.equal((await x.save(undo)).ok,false);assert.ok(x.row().anchor)
 })

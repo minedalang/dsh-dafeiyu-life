@@ -328,3 +328,44 @@ test('DSHM HTTPS: cancellation settles even if host request never emits an abort
  late(response)
  assert.equal(responseDestroyed,1)
 })
+
+test('mobile profile is bound to the requested UID and omits unavailable statistics',async t=>{
+ const {client,seen}=backend(t,u=>({code:0,data:u.pathname.endsWith('/nav')?nav:{mid:123,name:'公开作者',sign:'记录自然',token:'omitted'}}))
+ assert.deepEqual(await client.call('bili_user_info',{uid:123}),{uid:123,name:'公开作者',sign:'记录自然',partial:true})
+ assert.equal(seen.at(-1).u.searchParams.get('mid'),'123')
+ await assert.rejects(client.call('bili_user_info',{uid:124}))
+ await assert.rejects(client.call('bili_user_info',{uid:0}))
+})
+test('mobile thread validates the parent, charges each page and keeps anonymous proof free of cookies and text',async t=>{
+ const row=(rpid,root=20)=>({oid:view.aid,root,rpid,member:{mid:8,uname:'测试用户'},content:{message:'测试正文'}})
+ let bad=false
+ const {client,seen,budget}=backend(t,u=>({code:0,data:u.pathname.endsWith('/view')?view:
+   {root:row(20),replies:[row(20+Number(u.searchParams.get('pn')),bad?99:20)]}}))
+ const args={bvid:bv,root:20,target_rpid:22,num:1}
+ const proof=await client.call('bili_comment_thread',{...args,public_view:true})
+ assert.equal(proof.found,true);assert.equal(proof.pages_read,2);assert.equal(proof.observed.mid,'8')
+ assert.ok(seen.every(r=>!r.options.headers.Cookie));assert.doesNotMatch(JSON.stringify(proof),/测试/)
+ assert.equal(budget.length,2)
+ const ordinary=await client.call('bili_comment_thread',args)
+ assert.equal(ordinary.replies.length,2);assert.equal(ordinary.target_found,true)
+ assert.equal(ordinary.replies[0].content,'测试正文')
+ bad=true
+ await assert.rejects(client.call('bili_comment_thread',args))
+ const n=seen.length
+ await assert.rejects(client.call('bili_comment_thread',{...args,public_view:true,target_rpid:0}))
+ assert.equal(seen.length,n)
+})
+
+test('anonymous comment absence needs consistent pagination and a distinct reply count',async t=>{
+ const root={rpid:20,member:{mid:1}}
+ let page
+ const {client}=backend(t,u=>({code:0,data:u.pathname.endsWith('/view')?view:{root,replies:[],page}}))
+ const lookup=()=>client.call('bili_comment_thread',{bvid:bv,root:20,target_rpid:21,public_view:true})
+ assert.equal((await lookup()).coverage,'partial')
+ page={num:1,count:1}
+ assert.equal((await lookup()).coverage,'partial')
+ page.count=0
+ assert.equal((await lookup()).coverage,'complete')
+ page.num=2
+ await assert.rejects(lookup())
+})

@@ -1,8 +1,19 @@
 # 大肥鱼 · 短期开发实施方案
 
-**现行开发起点：2.8.8-dev.33（2026-12-28，UTC-8）。** 本文件由维护者提供的扩展 audit 文档重整而来，是后续审计、详细方案和实施验收的固定入口。任务范围及剩余状态见[版本台账](version-ledger.md)，每个版本的功能概要见[ROADMAP](ROADMAP.md)。既有长期规范以 [AGENTS.md](../AGENTS.md)、[架构](architecture/README.md)和[测试规范](TESTING.md)为准。
+**现行开发起点：2.8.8-dev.34（2026-12-28，UTC-8）。** 本文件由维护者提供的扩展 audit 文档重整而来，是后续审计、详细方案和实施验收的固定入口。任务范围及剩余状态见[版本台账](version-ledger.md)，每个版本的功能概要见[ROADMAP](ROADMAP.md)。既有长期规范以 [AGENTS.md](../AGENTS.md)、[架构](architecture/README.md)和[测试规范](TESTING.md)为准。
 
 本轮见 [dev.32 审计](release/2.8.8-dev32-audit.md) 和 [课题来源与拆分](architecture/2.8.8-dev32-study-provenance.md)。前序见 [dev.31 审计](release/2.8.8-dev31-audit.md)。前序见 [dev.30 审计](release/2.8.8-dev30-audit.md)。前序见 [dev.29 移动修复与证据复核](release/2.8.8-dev29-audit.md)。前序见 [dev.28 宿主验证与移动生活首页](release/2.8.8-dev28-audit.md)。前序 UI 专项见 [dev.27 明暗及移动导航](release/2.8.8-dev27-audit.md)。前序见 [dev.26 运行证据及复验](release/2.8.8-dev26-audit.md)。前序见 [dev.25 课题接续与权限](release/2.8.8-dev25-audit.md)。前序见 [dev.24 实施和验证](release/2.8.8-dev24-audit.md)。并行验收见 [dev.23 鸿蒙适配](release/2.8.8-dev23-audit.md)。前序见 [dev.22 实施与验证](release/2.8.8-dev22-audit.md)。前序见 [dev.21 实施与验证](release/2.8.8-dev21-audit.md)。前序见 [dev.20 实施与验证](release/2.8.8-dev20-audit.md) 和[开放技能架构决策](architecture/open-skill-learning.md)。更早见 [dev.19 实施与验证](release/2.8.8-dev19-audit.md)。原始设计与试验保存在[扩展审计历史原文](archive/dev16-expanded-audit.md)，已交付的实测细节在 [dev.18 复审记录](release/2.8.8-dev18-audit.md)。原文中的旧行号、建议字段及未来 API 不应视为现行合同。以下按当前真实状态展开，顺序可在开发中依据证据调整，不要求每个计划各占一个 dev 版本。
+
+## dev.34 自主整理、练法和角色选图
+
+本轮见[实施说明](architecture/2.8.8-dev34-autonomous-study.md)及[审计](release/2.8.8-dev34-audit.md)。先解决旧题一直等待主人、想法和现有技能分离、视觉候选无人选择的问题。沿用单一 Life 学习回合，允许跳过。主人可以补充、纠错或拆分，正常学习不依赖这些动作。
+
+后续按优先级推进：
+
+1. 用升级后的自然日志追踪“有机会 → 选择整理 → 分类 → 同轨合并或独立保留”，按课题头去重。检查前六项长期未决定是否遮住后续题，必要时按上次展示时间轮换，不按名称猜类别。
+2. 追踪提出练法后是否有实际作品、回看差异和陌生材料迁移。优先补跨日接续、图文构图和节奏的可复验成果；没有独立证据不宣称学会。
+3. 核对自找图的素材可用率、同名误认、主参考撤回及改选。进一步支持主动修订多视角关系，保留主人资料和历史来源。
+4. DSHM 真机在前后台切换、重启和断网后验证宿主 Python、读写工具、图片与升级回执。按能力表逐条缩小无 Python 时的差异。
 
 ## dev.33 课题分类纠错与想法页
 维护者已确认：旧课题缺轨道不再默认研究；根据完整原目标，由正常学习机会中的 Life 或主人显式分类，未能确认时保留待分类。新立题提供明确研究/技能选择，技能候选不要求先有作品。沿原课题头、原版本锁、合法身份和回执，保留 ID、决定、来源、资料、已完成尝试与历程；不后台批量改档、不调用额外模型、不用标题规则。缺轨道题不能作为同轨合并候选。已被旧默认值写成研究的原题仍可按目标纠正，历史不推断为曾经主动选择。想法页将研究移到一级同辈分类、分别统计；待分类指向原工作台，读失败与 0 分开。详见[本轮架构](architecture/2.8.8-dev33-study-classification.md)及[审计](release/2.8.8-dev33-audit.md)。

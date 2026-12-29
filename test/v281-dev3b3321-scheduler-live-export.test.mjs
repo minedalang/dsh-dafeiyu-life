@@ -931,7 +931,7 @@ test('study diagnostics verify nested and legacy heads without exporting private
   const folder=join(duty,'local-workbench',scope)
   mkdirSync(join(folder,'projects','2'),{recursive:true})
   const projects=[{id:1,fromInstant:true,frames:[{linkedFrom:'life',linkBasis:'PRIVATE_LABEL'}]},
-   {id:2,learningTrack:'skill',ideaRef:'b'.repeat(16),anchor:'PRIVATE_HASH',frames:[{hash:'PRIVATE_HASH',linkedFrom:'session',linkBasis:'subject'}]},
+   {id:2,learningTrack:'skill',ideaRef:'b'.repeat(16),organized:{why:'PRIVATE_WHY'},craft:{field:'PRIVATE_FIELD'},selection:{reason:'PRIVATE_REASON'},anchor:'PRIVATE_HASH',frames:[{hash:'PRIVATE_HASH',linkedFrom:'session',linkBasis:'subject'}]},
    {id:3}].map(row=>{
     const body=JSON.stringify({...row,title:'PRIVATE_TITLE',scope})
     const head=createHash('sha256').update(body).digest('hex')
@@ -944,6 +944,7 @@ test('study diagnostics verify nested and legacy heads without exporting private
  const d=read('life-continuity-diagnostics.json').skillLearningHeadCoverage
  assert.deepEqual([d.listed,d.readable,d.unreadable,d.nestedHeads],[3,2,1,1])
  assert.deepEqual([d.researchHeads,d.legacyHeads,d.skillHeads,d.instantHeads,d.ideaLinkedHeads],[0,1,1,1,1])
+ assert.deepEqual([d.autonomousTracks,d.plannedSkills,d.selectedPortraits,d.withdrawnPortraits],[1,1,1,0])
  assert.deepEqual([d.candidateFrames,d.legacyLinks,d.subjectLinks],[1,1,1])
  assert.deepEqual(d.headEvidence.map(r=>[r.id,r.candidates,r.links[0].basis]),[[1,1,'legacy'],[2,0,'subject']])
  assert.doesNotMatch(JSON.stringify(d),/PRIVATE_|aaaaaaaaaaaaaaaa|bbbbbbbbbbbbbbbb/)

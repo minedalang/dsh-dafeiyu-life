@@ -979,7 +979,7 @@ if trace_root.is_dir():
         # Include only the bounded, non-overlapping continuation receipts.
         for s in steps+tail:
             if not isinstance(s,dict):continue
-            if s.get('type')=='context-evidence' and s.get('kind')=='study-entry' and s.get('code') in ('learn','suggest','research','prepare','recall','resume','shelve','merge','setTrack','promote'):
+            if s.get('type')=='context-evidence' and s.get('kind')=='study-entry' and s.get('code') in ('learn','suggest','research','prepare','recall','resume','shelve','merge','setTrack','promote','planSkill','linkIdea','reconsider','confirmCard','dismissCard'):
                 inner_evidence['study-entry/'+s['code']]+=1
             if s.get('type')=='context-evidence':
                 kind,label=s.get('kind'),s.get('code')
@@ -1551,7 +1551,7 @@ for trigger,sizes in life_prompt_sizes.items():
 # Report coverage of the heads in the current indexes, never the contents.
 # Missing files and damaged rows stay distinct from an empty ledger.
 def study_coverage():
-    totals = dict(scopes=0, unreadableScopes=0, nestedHeads=0, skillHeads=0, researchHeads=0, legacyHeads=0,
+    totals = dict(scopes=0, unreadableScopes=0, nestedHeads=0, autonomousTracks=0, plannedSkills=0, selectedPortraits=0, withdrawnPortraits=0, skillHeads=0, researchHeads=0, legacyHeads=0,
                   mergedHeads=0, ideaLinkedHeads=0, instantHeads=0, candidateFrames=0, sourceLinks=0, subjectLinks=0, observationLinks=0,
                   legacyLinks=0, headEvidence=[], listed=0, readable=0, unreadable=0,
                   sessionSuggestions=0, pendingReview=0, textReferences=0,
@@ -1613,6 +1613,10 @@ def study_coverage():
                 continue
             totals['readable'] += 1
             totals['nestedHeads'] += int(nested)
+            totals['autonomousTracks'] += int(bool(row.get('organized')))
+            totals['plannedSkills'] += int(bool(row.get('craft')))
+            totals['selectedPortraits'] += int(bool(row.get('selection') and row.get('anchor')))
+            totals['withdrawnPortraits'] += int(bool(row.get('correction')))
             totals['legacyHeads'] += int('learningTrack' not in row)
             track = row.get('learningTrack')
             if track in ('research','skill'):

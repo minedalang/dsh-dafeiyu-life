@@ -6400,3 +6400,16 @@ html[data-theme] #management-shell #life-system-health:not([hidden]){display:blo
  #management-shell #panel-plans #life-plan-hub #life-plan-hub-filter{padding:4px 12px 10px}
 }
 </style>
+
+<style>
+#skill-learning-content .studio-craft{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px;border:1px solid var(--stroke);border-radius:14px;background:var(--panel);padding:16px;overflow-wrap:anywhere}
+#skill-learning-content .studio-craft h4{grid-column:1/-1;font-size:16px;margin:0;color:var(--ink)}
+#skill-learning-content .studio-craft p{margin:3px 0 0;line-height:1.6}
+#skill-learning-content .studio-craft>div{border-inline-start:3px solid var(--action);padding-inline-start:12px}
+#skill-learning-content .studio-topic-settings:not([open]){padding-block:4px}
+@media(max-width:680px){
+ #skill-learning-content .studio-craft{grid-template-columns:minmax(0,1fr);padding:12px;gap:10px}
+ #skill-learning-content .studio-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ #skill-learning-content .studio-tabs button{min-height:44px;margin:0;white-space:normal}
+}
+</style>

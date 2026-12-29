@@ -9067,6 +9067,11 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     return live()&&platformPracticeActive()&&platformReady()&&lifeOpportunityAccountReady()&&
       automaticSession.current()&&cfg.visionEnabled===true&&!accountBinding.status().blocked
   }
+  function studyCropPython(mode){
+    if(dshm&&venvReadyNow())return venvPython()
+    return productionVisionPython({mode,mainPython:cfg.pythonPath||'python',
+      selectedVisionPython:mode==='independent_local'?'':selectHealthyVisionPython().path})
+  }
   function beginVideoStudy(origin,live){
     try{
       const scope=platformSkillLearningScope(),account=trustedLifeAccountTag(),revision=platformSkillLearningRevision(scope)
@@ -9112,7 +9117,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const mode=resolvedVisionMode(),modelId=cfg.visionLocalModel,epoch=videoVisionState?.epoch,tag=trustedLifeAccountTag()
       const current=()=>studyVisualCurrent(live)&&videoVisionCurrent(epoch)&&resolvedVisionMode()===mode&&cfg.visionLocalModel===modelId&&tag===trustedLifeAccountTag()
       if(!current())return null
-      const python=productionVisionPython({mode,mainPython:cfg.pythonPath||'python',selectedVisionPython:mode==='independent_local'?'':selectHealthyVisionPython().path})
+      const python=studyCropPython(mode)
       if(!python)return null
       const result=await instanceWork.run(()=>pauseableHostModels.run(signal=>cropStudyImage(bytes,location,{python,cwd:stateDir,signal,env:storagePyEnv()})),'表达素材局部裁剪')
       return current()?result:null
@@ -9141,8 +9146,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         const epoch=videoVisionState?.epoch,accountTag=trustedLifeAccountTag()
         const current=()=>studyVisualCurrent(input.live)&&videoVisionCurrent(epoch)&&
           resolvedVisionMode()===mode&&cfg.visionLocalModel===modelId&&accountTag===trustedLifeAccountTag()
-        const python=productionVisionPython({mode,mainPython:cfg.pythonPath||'python',
-          selectedVisionPython:mode==='independent_local'?'':selectHealthyVisionPython().path})
+        const python=studyCropPython(mode)
         if(!python||!current())return null
         const transformed=await instanceWork.run(()=>pauseableHostModels.run(signal=>cropStudyInput(input,
           (bytes,location)=>cropStudyImage(bytes,location,{python,cwd:stateDir,signal,env:storagePyEnv()}),current)),
