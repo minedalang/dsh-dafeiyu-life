@@ -19,14 +19,14 @@ function setup(t,extra={}){
  mkdirSync(stateDir);t.after(()=>rmSync(parent,{recursive:true,force:true}))
  let clock=Date.now(),n=0
  const calls=[]
- function gallery(tag=account,video=bv,fixture){
+ function gallery(tag=account,video=bv,fixture,cid){
    const id=(++n).toString(16).padStart(32,'0'),dir=join(stateDir,'vision-perception-captures',id)
    mkdirSync(dir,{recursive:true})
    const file='storyboard-01.jpg',bytes=fixture||Buffer.from([255,216,n,255,217])
    writeFileSync(join(dir,file),bytes)
-   const result=addLifeVideoGallery(stateDir,{account:tag,bvid:video,verified:true,at:++clock,analysis:'示例画面可见蓝色小帽。',captures:[{id,kind:'storyboard',images:[{file,times:[2,5],gridCols:2,gridRows:1}]}]})
+   const result=addLifeVideoGallery(stateDir,{account:tag,bvid:video,cid,verified:true,at:++clock,analysis:'示例画面可见蓝色小帽。',captures:[{id,kind:'storyboard',images:[{file,times:[2,5],gridCols:2,gridRows:1}]}]})
    assert.equal(result.ok,true)
-   return {...result,bytes}
+   return {...result,bytes,cid}
  }
  const options={stateDir,now:()=>clock,readBili:async(name,{keyword},guard)=>{
    assert.ok(guard());calls.push([name,keyword]);return {keyword,videos:[{title:'示例',bvid:bv,description:'动画练习'}]}
@@ -1400,7 +1400,7 @@ test('主人显式视觉回忆才关联当前角色，深层只取画面，不�
 import {attachVideoObservationReceipt as observedVideo} from '../lib/life-episode-video-visual.mjs'
 import {createStudyActivity as sessionActivity} from '../lib/study-session-activity.mjs'
 const sampled=(frame,title='奶蛙祝你圣诞快乐',tag=account)=>observedVideo({ok:true,bvid:bv,info:{bvid:bv,title}},
- {proof:{bvid:bv},accountTag:tag,bvid:bv,visual:{status:'analyzed'},visualGalleryId:frame.id,frameTimesMs:[2000,5000]})
+ {proof:{bvid:bv,...(frame.cid?{cid:frame.cid}:{})},accountTag:tag,bvid:bv,visual:{status:'analyzed'},visualGalleryId:frame.id,frameTimesMs:[2000,5000]})
 function invited(x){
  x.enable();x.grant('visualRecognition');x.grant('visualPractice')
  assert.ok(x.book.fromSession(scope,{...proposal,title:'学习绘制奶蛙',reference_label:'奶蛙',reference_features:'待核轮廓'},ask,live).ok)
@@ -1883,4 +1883,16 @@ test('approved text lead opens one private research project with real pixels, no
  assert.ok(!offer().prompt.includes('["海蓝","小青"]'))
  x.grant('visualRecognition',false)
  assert.equal((await offer().study({...lead,roleIndex:1},live)).ok,false)
+})
+
+test('gallery part identity survives collection and rejects same-BV same-time proof from another part',async t=>{
+ const x=setup(t);invited(x)
+ const first=x.gallery(account,bv,undefined,'51'),wrong=sampled({...first,cid:'52'})
+ assert.equal(x.book.offerVideoStudy(scope,account,'life',live)(wrong,bv).reason,'replay-expired')
+ const saved=x.book.offerVideoStudy(scope,account,'life',live)(sampled(first),bv)
+ assert.ok(saved.ok)
+ assert.equal(x.row().frames[0].cid,'51')
+ const second=x.gallery(account,bv,undefined,'52')
+ assert.ok(x.book.offerVideoStudy(scope,account,'life',live)(sampled(second),bv).ok)
+ assert.deepEqual(x.row().frames.map(f=>f.cid),['51','52'])
 })

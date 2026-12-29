@@ -1913,6 +1913,9 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code hostSession38 | lib/dshm-embedding.mjs | export function createDshmEmbeddingSession(
   hostSession38 --> reclaim40["空闲回收后按需重验 · 排队取消隔离 · 推理中断不重放"]
 %% @code reclaim40 | lib/dshm-embedding.mjs | onIdleExit(){
+  mobileRead23 --> hostCaption41["鸿蒙基础直读与 Python MCP · 同 BV 分P核验"]
+  hostBiliRuntime4 --> hostCaption41
+%% @code hostCaption41 | lib/dshm-bili-read.mjs | const matching=pages.filter
 ```
 
 ## 二、八类候选细目
@@ -3340,6 +3343,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code mobileVector38 | lib/dshm_embedding.py | def serve(path):
   portraitLead40["同身份已审核角色名 · 私域自选核对 · 文字不作主图"] --> practiceOffer
 %% @code portraitLead40 | lib/interaction-meme-memory.mjs | async function portraitLeads(isCurrent){
+  practiceOffer --> partStudy41["原字幕来源与分P · 有界时间窗引用"]
+%% @code partStudy41 | lib/life-study.mjs | let provider,source,term,part
 ```
 
 ## 三、可信回执与记忆闭环
@@ -4951,6 +4956,8 @@ scopedWatch134 --> outbox
 %% @code mobileIndex38 | lib/embedding-memory-index.mjs | ready=previousReady&&!writing&&await unchangedCommit()
   sourceDecision40["接题和首次取材共用一次版本检查 · 取材不计练习"] --> studyTrack31
 %% @code sourceDecision40 | lib/life-study.mjs | const accepted=await execute({kind,id,decision}
+  videoReplay14 --> partGallery41["画廊 CID · 精确收录与自动归属"]
+%% @code partGallery41 | lib/life-skill-learning.mjs | const cid=videoEvidenceCid(proof.proof?.cid)
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6392,4 +6399,6 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code activityProjection38 | lib/life-study.mjs | export function studyActivityReceipt(
   activityProjection38 --> previousEntry40["同课题历程 · 按原条目回看修改前的练习"]
 %% @code previousEntry40 | lib/management-console.js | const entry=x.step.revisionOf;
+  previousEntry40 --> timedEntry41["保留原字幕节选 · 分P、CID 与毫秒窗"]
+%% @code timedEntry41 | lib/life-study.mjs | citation={...base,excerpt:segment.text,timeAnchorMs:segment.timeAnchorMs}
 ```

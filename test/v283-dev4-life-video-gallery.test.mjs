@@ -175,11 +175,12 @@ test('one replay settlement refuses stale scope, cached and unverified evidence;
   const cid='b'.repeat(32),folder=join(root,'vision-perception-captures',cid)
   mkdirSync(folder,{recursive:true});writeFileSync(join(folder,'storyboard-01.jpg'),jpeg)
   const captures=[{id:cid,kind:'storyboard',images:[{file:'storyboard-01.jpg',times:[1]}]}],published=[]
-  const args={account:tag,bvid,captures,proof:{ok:true},visual:{status:'analyzed',description:'fixture'},isCurrent:()=>true,activity:{recordGallery:r=>published.push(r)}}
+  const args={account:tag,bvid,captures,proof:{ok:true,cid:'52'},visual:{status:'analyzed',description:'fixture'},isCurrent:()=>true,activity:{recordGallery:r=>published.push(r)}}
   for(const change of [{isCurrent:()=>false},{visual:{status:'cached'}},{proof:null},{captures:[]}])assert.equal(settleVerifiedVideoReplay(root,{...args,...change}).ok,false)
   assert.equal(published.length,0);assert.equal(listLifeVideoGallery(root,tag).length,0)
   const first=settleVerifiedVideoReplay(root,args);assert.equal(first.ok,true);assert.equal(published[0].id,first.id)
   assert.equal(listLifeVideoGallery(root,tag)[0].id,first.id)
+  assert.equal(listLifeVideoGallery(root,tag)[0].cid,'52')
   const cid2='c'.repeat(32),folder2=join(root,'vision-perception-captures',cid2)
   mkdirSync(folder2);writeFileSync(join(folder2,'storyboard-01.jpg'),jpeg)
   const second=settleVerifiedVideoReplay(root,{...args,captures:[{...captures[0],id:cid2}]});assert.notEqual(first.id,second.id);assert.equal(published[1].id,second.id)

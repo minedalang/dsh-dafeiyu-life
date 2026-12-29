@@ -5583,3 +5583,23 @@ test('focused private question follows a successful page turn into recall, then 
  assert.equal(inspect().study.projects[0].progress.attempts,1)
  assert.deepEqual(r.calls,[])
 }))
+
+test('study opportunity trace separates exposure, successful classification and private result',()=>temp(async dir=>{
+ const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
+ const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),live=()=>true
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',enabled:true,revision:book.inspect(scope).revision},live).ok)
+ const row=book.offerStudyStart(scope).interest({title:'练习辨别节奏',goal:'比较不同声音的停顿时长'},live)
+ assert.ok(row.ok)
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
+   beginDecisionTrace:o=>trace.begin(o),getStudyStart:s=>book.offerStudyStart(s),getPlatformPractice:(s,o)=>book.offer(s,{...o,platform:true}),
+   invokeMotivation:async()=>JSON.stringify({current_thought:'想想旧题',next:'deepen',study_focus:true})
+ },hostReply:()=>JSON.stringify({action:'consider_inner_life',next:'rest',practice:{
+   kind:'study',organize:[{id:row.id,track:'skill',why:'按时间反复试验'}]}})})
+ await r.planner.tick()
+ const steps=trace.list().runs[0].steps
+ assert.equal(book.inspect(scope).study.projects[0].learningTrack,'skill')
+ assert.ok(steps.some(x=>x.kind==='study-coverage'&&x.code==='classification'&&x.provided===1))
+ assert.ok(steps.some(x=>x.kind==='study-selection'&&x.code==='classification-saved'))
+ assert.doesNotMatch(JSON.stringify(steps),/练习辨别节奏|按时间反复试验/)
+}))

@@ -400,3 +400,18 @@ test('anonymous comment absence needs consistent pagination and a distinct reply
  page.num=2
  await assert.rejects(lookup())
 })
+
+test('DSHM captions select only metadata-verified part and never silently use part one',async t=>{
+ const {client,seen}=backend(t,u=>{
+   if(u.pathname==='/x/web-interface/view')return {code:0,data:{...view,pages:[{page:1,cid:56789},{page:2,cid:56790}]}}
+   if(u.pathname==='/x/player/v2')return {code:0,data:{cid:56790,subtitle:{subtitles:[{lan:'ai-zh',subtitle_url:'//aisubtitle.hdslb.com/fixture'}]}}}
+   if(u.pathname==='/fixture')return {body:[{content:'第二分P',from:2,to:3}]}
+   throw Error(u.pathname)
+ })
+ const s=await client.call('bili_subtitle',{bvid:bv,part:2})
+ assert.deepEqual([s.part,s.cid,s.timed_segments[0].startSeconds],[2,'56790',2])
+ assert.equal(seen.find(x=>x.u.pathname==='/x/player/v2').u.searchParams.get('cid'),'56790')
+ const n=seen.length
+ await assert.rejects(client.call('bili_subtitle',{bvid:bv,part:3}),/响应异常/)
+ assert.ok(seen.slice(n).every(x=>x.u.pathname!=='/x/player/v2'))
+})

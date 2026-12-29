@@ -199,9 +199,9 @@
 如果你喜欢这个项目，欢迎支持项目的后续开发与维护。
 
 <p align="center">
-  <a href="assets/sponsor/afdian.webp"><img src="assets/sponsor/afdian.webp" width="220" alt="爱发电分享图"></a>
-  <a href="assets/sponsor/wechat.webp"><img src="assets/sponsor/wechat.webp" width="220" alt="微信支付收款码"></a>
-  <a href="assets/sponsor/alipay.webp"><img src="assets/sponsor/alipay.webp" width="220" alt="支付宝收款码"></a>
+  <a href="assets/sponsor/afdian.webp"><img src="assets/sponsor/afdian.webp" width="220" alt="爱发电二维码"></a>
 </p>
 
-<p align="center"><a href="https://afdian.com/u/b1012432ea5011f1961252540025c377">前往爱发电</a> · <a href="assets/sponsor/wechat.webp">微信支付</a> · <a href="assets/sponsor/alipay.webp">支付宝</a></p>
+<p align="center"><a href="https://afdian.com/u/b1012432ea5011f1961252540025c377">前往爱发电</a></p>
+
+感谢每一位支持项目的朋友。愿意留下名字的项目支持者，见 [同行者致谢](SUPPORTERS.md)。

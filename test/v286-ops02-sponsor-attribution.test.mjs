@@ -42,26 +42,24 @@ test('README 底部分享图与原生设置内嵌素材逐字节一致，npm 包
   assert.ok(JSON.parse(read('package.json')).files.includes(asset))
   const invitation='如果你喜欢这个项目，欢迎支持项目的后续开发与维护。'
   assert.ok(section.includes(invitation)&&client.includes(invitation))
-  for(const [key,label] of [['wechat','微信支付'],['alipay','支付宝']]){
+  for(const key of ['wechat','alipay']){
     const path='assets/sponsor/'+key+'.webp',symbol=key.toUpperCase()+'_IMAGE'
-    const encoded=client.split("const "+symbol+" = 'data:image/webp;base64,")[1].split("'")[0]
-    assert.deepEqual(Buffer.from(encoded,'base64'),readFileSync(new URL('../'+path,import.meta.url)))
-    assert.ok(client.includes("['"+label+"',"+symbol+","))
-    assert.ok(section.includes('src="'+path+'"')&&section.includes('href="'+path+'"'))
-    assert.ok(JSON.parse(read('package.json')).files.includes(path))
+    assert.equal(existsSync(new URL('../'+path,import.meta.url)),false)
+    assert.ok(!client.includes(symbol)&&!section.includes(path))
+    assert.ok(!JSON.parse(read('package.json')).files.includes(path))
   }
 })
 
-
-test('支持区只保留邀请和三种入口，技术贡献与第三方声明独立保留',()=>{
+test('恢复公开赞赏人致谢，技术贡献及第三方声明独立保留',()=>{
  const readme=read('README.md'),section=readme.split('### 💜 陪伴与支持')[1]
- assert.doesNotMatch(section,/自愿|核对收款人|致谢|名单|感谢|贡献者/)
- assert.equal(existsSync(new URL('../SUPPORTERS.md',import.meta.url)),false)
- assert.ok(!JSON.parse(read('package.json')).files.includes('SUPPORTERS.md'))
- for(const file of ['README.md','docs/development-workflow.md','CONTRIBUTORS.md']){
-   assert.doesNotMatch(read(file),/SUPPORTERS\.md|爱发电用户_|同行者致谢|仅按支持时间先后顺序记录/)
- }
+ assert.match(section,/\[同行者致谢\]\(SUPPORTERS\.md\)/)
+ assert.match(client,/blob\/dev\/SUPPORTERS\.md/)
+ const list=read('SUPPORTERS.md')
+ assert.match(list,/- 爱发电用户_eb57f/)
+ assert.ok(list.includes('[**爱发电用户_eef92**](https://afdian.com/u/eef92e1e034c11f28ff252540083324c)'))
+ assert.ok(JSON.parse(read('package.json')).files.includes('SUPPORTERS.md'))
  assert.match(readme,/\[贡献者\]\(CONTRIBUTORS\.md\)/)
+ assert.doesNotMatch(read('CONTRIBUTORS.md'),/爱发电用户_/)
  assert.ok(read('THIRD_PARTY_NOTICES.md').startsWith('# Third-Party Notices'))
  assert.match(read('THIRD_PARTY_NOTICES.md'),/## 历史第三方声明补充[\s\S]*### 2\.8\.1-dev\.3b\.4/)
 })

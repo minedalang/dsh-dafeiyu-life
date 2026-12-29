@@ -90,6 +90,12 @@ def read_action(tool, args):
         fallback = a.get('auto_vision_on_missing', False)
         if type(fallback) is not bool:
             raise ValueError('字幕视觉回退参数必须是布尔值')
+        if 'part' in a and a['part'] is not None:
+            if type(a['part']) is not int:
+                raise ValueError('分P必须为整数')
+            _exact_int(a['part'], minimum=1, maximum=10000)
+            if fallback:
+                raise ValueError('指定字幕分P不能组合视觉回退')
         return tool, bvid
     if tool == 'bili_danmaku':
         bvid = str(a.get('bvid', ''))

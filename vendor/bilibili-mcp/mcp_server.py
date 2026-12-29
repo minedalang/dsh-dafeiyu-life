@@ -1493,13 +1493,14 @@ def _subtitle_no_text(bvid, message, *, requested):
 
 @tool()
 @_gate_read('bili_subtitle')
-async def bili_subtitle(bvid: str, auto_vision_on_missing: bool = False) -> str:
+async def bili_subtitle(bvid: str, auto_vision_on_missing: bool = False, part: int | None = None) -> str:
     """
     获取B站视频的AI字幕（语音转文字）
 
     Args:
         bvid: 视频BV号，如"BV1uNk1YxEJQ"
         auto_vision_on_missing: 仅视频 Agent 可选，若无字幕且已授权识图则自动尝试预览帧，受原有额度约束
+        part: 可选明确分P（从1开始），只读字幕，不允许自动视觉回退
 
     Returns:
         字幕文本，或无字幕时的低清图片/受限视觉结果
@@ -1508,12 +1509,25 @@ async def bili_subtitle(bvid: str, auto_vision_on_missing: bool = False) -> str:
     v = video.Video(bvid=bvid, credential=cred)
 
     info = await v.get_info()
-    cid = info.get("cid", 0)
-    if not cid and info.get("pages"):
-        cid = info["pages"][0].get("cid", 0)
-
-    if not cid:
-        return json.dumps({"error": "无法获取cid"}, ensure_ascii=False)
+    pages = info.get('pages') if isinstance(info.get('pages'), list) else []
+    if info.get('bvid') not in (None, bvid):
+        return json.dumps({'ok': False, 'error': '视频标识不匹配'}, ensure_ascii=False)
+    cid = info.get("cid", 0) or (pages[0].get('cid', 0) if pages and isinstance(pages[0], dict) else 0)
+    if part is not None:
+        if type(part) is not int or not 1 <= part <= 10000 or auto_vision_on_missing:
+            return json.dumps({'ok': False, 'error': '分P参数无效'}, ensure_ascii=False)
+        matches = [p for p in pages if isinstance(p, dict) and type(p.get('page')) is int and p['page'] == part]
+        if len(matches) != 1 or info.get('bvid') != bvid:
+            return json.dumps({'ok': False, 'error': '分P无法核实'}, ensure_ascii=False)
+        cid = matches[0].get('cid', 0)
+    if type(cid) is not int or cid <= 0:
+        return json.dumps({'ok': False, 'error': '无法获取可信cid'}, ensure_ascii=False)
+    matching = [p for p in pages if isinstance(p, dict) and p.get('cid') == cid]
+    number = matching[0].get('page') if len(matching) == 1 else None
+    if type(number) is not int or not 1 <= number <= 10000:
+        number = None
+    if part is not None and number != part:
+        return json.dumps({'ok': False, 'error': '分P无法核实'}, ensure_ascii=False)
 
     subtitle_list = await v.get_subtitle(cid=cid)
     subtitles = subtitle_list.get("subtitles", [])
@@ -1590,6 +1604,7 @@ async def bili_subtitle(bvid: str, auto_vision_on_missing: bool = False) -> str:
     result = {
         "bvid": bvid,
         "cid": str(cid),
+        **({'part': number} if number is not None else {}),
         "title": info.get("title", ""),
         "language": target.get("lan_doc", ""),
         "segments": len(texts),
@@ -1600,7 +1615,10 @@ async def bili_subtitle(bvid: str, auto_vision_on_missing: bool = False) -> str:
         "can_claim_full_video_watched": False,
         "can_claim_audio_listened": False,
     }
-    _remember_video_context(bvid, "subtitle", result)
+    # Explicit part excerpts belong to the study receipt, not the legacy
+    # BV-wide context used by autonomous video comments and default reads.
+    if part is None:
+        _remember_video_context(bvid, "subtitle", result)
     return json.dumps(result, ensure_ascii=False)
 
 

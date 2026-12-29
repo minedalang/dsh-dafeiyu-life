@@ -10,7 +10,7 @@ d = runpy.run_path(str(p/'tools/check-management-appearance.py'))
 js=d['FIXTURE'].replace("id:'demo',text:", "id:'demo',ref:'aaaaaaaaaaaaaaaa',text:").replace("return json({ok:true,accountReady:true,", """return json({ok:true,accountReady:true,researchProjects:research,
 """).replace("retainedThoughts:empty?[]:[row]","retainedThoughts:empty?[]:[row,{...row,id:'demo2',ref:'bbbbbbbbbbbbbbbb',text:'想知道鲸鱼怎样辨认迁徙路线。'},{...row,id:'demo3',ref:'cccccccccccccccc',text:'想试试不同角度的奶蛙速写。'}],unclassifiedCount:1").replace("projects:window.mode==='empty'?[]:[project]","projects:[...research.slice().reverse().filter(r=>r.id!==window.removed),project,{...project,id:15,title:'旧的画法练习',learningTrack:undefined}]").replace("if(b.op==='shareMethod')", """if(b.op==='studyHistory'&&b.id===14){
      const first={id:14,number:1,at:now-90000000,event:'learn',activity:{number:1,attempt:true,first:true,attempts:1,outcome:'recorded'},
-       step:{at:now-90000000,note:'先记录第一版轮廓',next:'调整眼睛',citation:{type:'video',bvid:'BV1abc234567',title:'轮廓练习原资料'}}};
+       step:{at:now-90000000,note:'先记录第一版轮廓',next:'调整眼睛',citation:{type:'subtitle',bvid:'BV1abc234567',title:'轮廓练习原资料',excerpt:'第二分P的原始节选',cid:'52',part:2,timeAnchorMs:[1250,2500]}}};
      const rows=b.before===2?[{...first,id:window.wrongTopic?40:14}]:[
        {id:14,number:3,at:now,event:'learn',activity:{number:3,attempt:true,attempts:2,outcome:'recorded'},step:{at:now,note:'换成椭圆轮廓',revisionOf:1,next:'尝试侧面'}},
        {id:14,number:2,at:now-50000,event:'resume',activity:{number:2,attempt:false,attempts:1,outcome:'none'}},first];
@@ -90,7 +90,10 @@ async def main(args):
             await prior.locator('summary').first.click()
             await prior.get_by_text('跨日复练',exact=False).wait_for()
             assert '先记录第一版轮廓' in await prior.inner_text()
-            assert (await prior.locator('a').get_attribute('href')).endswith('/BV1abc234567')
+            assert (await prior.locator('a').get_attribute('href')).endswith('/BV1abc234567?p=2&t=1')
+            await prior.locator('details').get_by_text('本次引用 · 轮廓练习原资料',exact=True).click()
+            assert 'CID 52' in await prior.inner_text()
+            assert '1.250–2.500' in await prior.inner_text()
             await prior.evaluate('e=>e.scrollIntoView({block:"center"})')
             await snap('prior')
             await prior.locator('summary').first.click()

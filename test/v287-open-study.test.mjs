@@ -790,3 +790,34 @@ test('ordinary private learning can organize only visible self topics and compar
  assert.equal(book.studyHistory(scope,{id,revision,before:2},live)[0].step.note,seed.note)
  assert.doesNotMatch(ordinary().reminder,/previousAttemptAt/)
 })
+
+test('precise subtitle part and time survive multiple parts, cross-day revision and restart',async t=>{
+ let time=1_800_000_000_000, mismatch=false
+ const {book,manage,grant,read,save,offer}=setup(t,{now:()=>time,readBili:async(name,args)=>{
+   if(name==='bili_search')return {keyword:args.keyword,videos:[{bvid:bv,title:'星图',description:'多分P'}]}
+   const part=args.part||1
+   return {bvid:bv,part:mismatch?3:part,cid:String(60+part),subtitle_evidence:'caption_text',text:'分P '+part+' 的节选',
+     timed_segments:[{startSeconds:1.25,endSeconds:2.5,text:'分P '+part+' 的证据'},{startSeconds:9,endSeconds:5,text:'错误区间'}]}
+ }})
+ const {id}=manage(suggestion);grant();grant('bili')
+ assert.ok((await save({id,search:{provider:'bili',index:1}},true)).ok)
+ assert.equal((await save({id,subtitle:1},true)).research,'received')
+ assert.equal((await save({id,subtitle:{source:1,part:2}},true)).research,'received')
+ let row=read().study.projects[0]
+ assert.deepEqual(row.sources.map(s=>[s.part,s.cid]),[[2,'62'],[1,'61']])
+ assert.deepEqual(row.sources[0].segments,[{timeAnchorMs:[1250,2500],text:'分P 2 的证据'}])
+ assert.equal((await save({id,note:'测试错误序号',next:'再次查阅',cite:{source:1,segment:2}},true)).ok,false)
+ assert.equal((await save({id,note:'先练第二段',next:'再练第一段',method:'看轨迹',cite:{source:1,segment:1}},true)).ok,true)
+ time+=86400000
+ mismatch=true
+ assert.equal((await save({id,subtitle:{source:1,part:3+1}},true)).research,'unavailable')
+ row=read().study.projects[0]
+ assert.equal(row.sources.length,2)
+ assert.ok((await save({id,revise:true,note:'换成第一段',method:'比对方向',review:'方向有变化',next:'再对照',cite:{source:2,segment:1}},true)).ok)
+ const history=book.studyHistory(scope,{id,revision:read().revision},live)
+ const attempts=history.filter(r=>r.activity.attempt)
+ assert.equal(attempts.length,2)
+ assert.deepEqual(attempts.map(r=>[r.step.citation.part,r.step.citation.cid,r.step.citation.timeAnchorMs]),[[1,'61',[1250,2500]],[2,'62',[1250,2500]]])
+ assert.equal(attempts[0].step.revisionOf,attempts[1].number)
+ assert.doesNotMatch(offer(true).prompt,/错误区间/)
+})

@@ -9391,7 +9391,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(!offer)return null
       const current=()=>bound()&&(!offer.externalLeads||leads.valid())
       const usage=offer.study&&options?.studyOnly&&current()?modelInvocationJournal.privateUsageHint():''
-      return {externalLeads:offer.externalLeads,prompt:usage?offer.prompt+'\n'+usage:offer.prompt,reminder:offer.reminder,invitations:offer.invitations,authorityCurrent:current,current:()=>current()&&offer.current(),
+      return {coverage:offer.coverage,externalLeads:offer.externalLeads,prompt:usage?offer.prompt+'\n'+usage:offer.prompt,reminder:offer.reminder,invitations:offer.invitations,authorityCurrent:current,current:()=>current()&&offer.current(),
         ...(offer.study?{study:(draft,live,plan,reserve)=>offer.study(draft,()=>live()&&current(),plan,reserve)}:{}),
         save:(draft,live,mood)=>offer.save(draft,()=>live()&&current(),{},mood)}
     },

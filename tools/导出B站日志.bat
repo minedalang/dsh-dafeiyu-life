@@ -988,6 +988,10 @@ if trace_root.is_dir():
                     kind=='study-processing' and label in ('saved','unchanged','preview','cancelled','unverified','mismatch','shape','integer','capacity','empty','private') or
                     kind=='study-lookup' and label in ('busy','full','duplicate','received','empty','unavailable','deferred','declined','private')):
                     inner_evidence[kind+'/'+label]+=1
+                if kind=='study-coverage' and label in ('classification','role','unpracticed','revisit'):
+                    inner_evidence[kind+'/'+label]+=1
+                if kind=='study-selection' and label in tuple(action+suffix for action in ('classification','role','source','revisit','portrait') for suffix in ('-saved','-not-saved')):
+                    inner_evidence[kind+'/'+label]+=1
                 if kind=='study-progress' and s.get('origin') in ('self','invitation','owner') and label in ('suggest','first','practice','revision','research','recall','prepare','shelve','resume','decision'):
                     inner_evidence[kind+'/'+s['origin']+'/'+label]+=1
             if s.get('type')=='context-evidence' and s.get('kind')=='study-memory' and s.get('code') in ('created','duplicate','unavailable','not-saved','not-attempted'):

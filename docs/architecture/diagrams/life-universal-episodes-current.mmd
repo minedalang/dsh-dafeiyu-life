@@ -1434,3 +1434,5 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code activityProjection38 | lib/life-study.mjs | export function studyActivityReceipt(
   activityProjection38 --> previousEntry40["同课题历程 · 按原条目回看修改前的练习"]
 %% @code previousEntry40 | lib/management-console.js | const entry=x.step.revisionOf;
+  previousEntry40 --> timedEntry41["保留原字幕节选 · 分P、CID 与毫秒窗"]
+%% @code timedEntry41 | lib/life-study.mjs | citation={...base,excerpt:segment.text,timeAnchorMs:segment.timeAnchorMs}

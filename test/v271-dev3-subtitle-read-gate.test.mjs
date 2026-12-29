@@ -33,17 +33,18 @@ test('subtitle identity uses verified BV for both text-only and optional vision 
   assert.deepEqual(plain,{operation:'bili_subtitle',target:BV})
   assert.deepEqual(readToolAction('bili_subtitle',{bvid:BV,auto_vision_on_missing:false}),plain)
   assert.deepEqual(readToolAction('bili_subtitle',{bvid:BV,auto_vision_on_missing:true}),plain)
+  assert.deepEqual(readToolAction('bili_subtitle',{bvid:BV,part:2}),plain)
   assert.notDeepEqual(plain,readToolAction('bili_video_info',{bvid:BV}))
   assert.notDeepEqual(plain,readToolAction('bili_subtitle',{bvid:'BV1abcde9999'}))
   assert.equal(readToolAction('bili_preview_vision',{bvid:BV}),null,'vision still requires its own existing permission and quota')
-  for(const args of [{bvid:'bad'},{bvid:BV,auto_vision_on_missing:'true'},{bvid:BV,auto_vision_on_missing:1},{bvid:BV,auto_vision_on_missing:null}])
+  for(const args of [{bvid:'bad'},{bvid:BV,auto_vision_on_missing:'true'},{bvid:BV,auto_vision_on_missing:1},{bvid:BV,auto_vision_on_missing:null},{bvid:BV,part:'2'},{bvid:BV,part:0},{bvid:BV,part:2,auto_vision_on_missing:true}])
     assert.throws(()=>readToolAction('bili_subtitle',args))
 })
 
 test('Python and Node agree on subtitle identity and strictly reject invalid vision flags',()=>{
-  for(const args of [{bvid:BV},{bvid:BV,auto_vision_on_missing:false},{bvid:BV,auto_vision_on_missing:true}])
+  for(const args of [{bvid:BV},{bvid:BV,part:2},{bvid:BV,auto_vision_on_missing:false},{bvid:BV,auto_vision_on_missing:true}])
     assert.deepEqual(pyRead('bili_subtitle',args),Object.values(readToolAction('bili_subtitle',args)))
-  for(const args of [{bvid:'INVALID'},{bvid:BV,auto_vision_on_missing:'true'},{bvid:BV,auto_vision_on_missing:1},{bvid:BV,auto_vision_on_missing:null}]){
+  for(const args of [{bvid:'INVALID'},{bvid:BV,auto_vision_on_missing:'true'},{bvid:BV,auto_vision_on_missing:1},{bvid:BV,auto_vision_on_missing:null},{bvid:BV,part:'2'},{bvid:BV,part:0},{bvid:BV,part:2,auto_vision_on_missing:true}]){
     const script=`import json\nfrom read_action_gate import read_action\ntry:\n read_action('bili_subtitle',json.loads(${JSON.stringify(JSON.stringify(args))}))\nexcept ValueError:\n print('REJECTED')`
     const r=py(script)
     assert.equal(r.status,0,r.stderr||String(r.error))

@@ -911,7 +911,7 @@ test('business export excludes private pending study deltas and reports only bou
   mkdirSync(folder)
   writeFileSync(join(folder,'a'.repeat(16)+'.json'),JSON.stringify({pendingStudyThought:{updates:[{text:'PRIVATE_DELTA'}]}}))
   const step=(kind,code,origin)=>({type:'context-evidence',kind,code,origin})
-  writeFileSync(join(traces,'run.json'),JSON.stringify({steps:[step('study-processing','mismatch'),step('study-processing','preview'),step('study-processing','cancelled'),step('study-processing','unverified'),step('study-processing','PRIVATE_DELTA'),step('study-progress','first','self'),step('study-progress','first','PRIVATE_DELTA'),step('study-thought','recovered'),step('study-thought','PRIVATE_DELTA')]}))
+  writeFileSync(join(traces,'run.json'),JSON.stringify({steps:[step('study-processing','mismatch'),step('study-processing','preview'),step('study-processing','cancelled'),step('study-processing','unverified'),step('study-processing','PRIVATE_DELTA'),step('study-progress','first','self'),step('study-progress','first','PRIVATE_DELTA'),step('study-thought','recovered'),step('study-thought','PRIVATE_DELTA'),step('study-coverage','classification'),step('study-coverage','PRIVATE_DELTA'),step('study-selection','role-saved'),step('study-selection','source-not-saved'),step('study-selection','PRIVATE_DELTA')]}))
  }
  const {out}=await helper(t,'',{full:true,excludePrivate:true,prepare})
  assert.equal(existsSync(join(out,'_diagnostics','life-continuity-diagnostics.json')),false)
@@ -920,6 +920,7 @@ test('business export excludes private pending study deltas and reports only bou
  assert.equal(data.privateEvidenceOccurrences['study-progress/self/first'],1)
  for(const code of ['mismatch','preview','cancelled','unverified'])assert.equal(data.privateEvidenceOccurrences['study-processing/'+code],1)
  assert.equal(data.privateEvidenceOccurrences['study-thought/recovered'],1)
+ for(const key of ['study-coverage/classification','study-selection/role-saved','study-selection/source-not-saved'])assert.equal(data.privateEvidenceOccurrences[key],1)
  assert.doesNotMatch(JSON.stringify(data),/PRIVATE_DELTA/)
  assert.equal(existsSync(join(out,'_expanded-state','life-opportunities')),false)
 })

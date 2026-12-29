@@ -1,6 +1,8 @@
 # 发布说明与升级资料
 
-**当前开发交付 2.8.8-dev.40** · [自主学习与手机管理](../architecture/2.8.8-dev40-study.md) · [本次验证](2.8.8-dev40-audit.md) · [后续计划](../development-plan.md)
+**当前开发交付 2.8.8-dev.41** · [分 P 与复练追踪](../architecture/2.8.8-dev41-study-source.md) · [验证记录](../release/2.8.8-dev41-audit.md)
+
+**此前开发交付 2.8.8-dev.40** · [自主学习与手机管理](../architecture/2.8.8-dev40-study.md) · [本次验证](2.8.8-dev40-audit.md) · [后续计划](../development-plan.md)
 
 **此前开发交付 2.8.8-dev.39** · [移动管理体验专项验收](2.8.8-dev39-audit.md)
 
