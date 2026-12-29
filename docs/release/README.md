@@ -1,6 +1,8 @@
 # 发布说明与升级资料
 
-**当前开发交付 2.8.8-dev.38** · [鸿蒙本地语义与学习历程](../architecture/2.8.8-dev38-dshm.md) · [验收和计划](../release/2.8.8-dev38-audit.md)
+**当前开发交付 2.8.8-dev.39** · [移动管理体验专项验收](2.8.8-dev39-audit.md)
+
+**此前开发交付 2.8.8-dev.38** · [鸿蒙本地语义与学习历程](../architecture/2.8.8-dev38-dshm.md) · [验收和计划](../release/2.8.8-dev38-audit.md)
 
 **此前开发交付 2.8.8-dev.37** · [鸿蒙影音与模型入口](../architecture/2.8.8-dev37-dshm.md) · [本轮验收](../release/2.8.8-dev37-audit.md)
 

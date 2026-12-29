@@ -20,6 +20,7 @@
 ## dev.29 移动端与升级回执
 
 - `node --test test/v288-mobile-recovery.test.mjs test/v288-issue38-host-route.test.mjs` 覆盖路线清单、当前档位、重开、来源不明、首次引导与验证独立、当前告警优先和撤权迟到响应。
+- 页面导览专项：在仓库根目录运行 Python Playwright 的 tools/check-management-tour.py（参数 --browser 指向本地 Chromium，--screens 指向仓库外已创建目录）。默认巡检桌面、原版窄屏、移动完整/独立记忆、320/820 宽度、首次引导预览及移动切换；--scenario 可分批运行，--origin 仅用于隔离的实际管理路由，禁止连接真实用户宿主。未提供接口的夹具请求失败，不产生真实写入。
 - Python Playwright 配合本地 Chromium 运行 `python tools/check-management-pocket.py --browser <浏览器路径>` 和 `python tools/check-management-appearance.py --browser <浏览器路径>`。每批单独限时，截图目录用 `--screens` 指向已创建的空目录。检查内嵌左侧导航、76px 顶部安全区、旧回执、活动排序、历史摘要展开、视图切换、表单草稿及只读无写入。受控数据仅用于渲染。
 - `python -m unittest discover -s test -p test_life_history_audit.py` 检查用量分区守恒、零值、缺报、非法字段、脱敏及轮换去重。详见[本轮审计](release/2.8.8-dev29-audit.md)。
 

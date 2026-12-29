@@ -4510,7 +4510,16 @@ POST   /api/bili-duty/pet-bridge/v1/world/observations   # 面向未来 3D 世�
 @keyframes setup-tour-travel{from{background-position:200% 0}to{background-position:-200% 0}}
 @keyframes setup-tour-arrive{from{transform:translateY(5px);opacity:.85}to{transform:translateY(0);opacity:1}}
 @keyframes setup-tour-target{from{outline-offset:12px;outline-color:#50bf8c33}to{outline-offset:4px;outline-color:#50bf8c}}
-@media(max-width:620px){.setup-tour-card{max-height:38dvh}.setup-tour-host img{width:54px;height:64px}.setup-tour-card{padding:10px}.setup-tour-card p{margin:5px 0}}
+@media(max-width:1039px){html[data-pocket] #management-shell[data-setup-tour=true] #pocket-dock{display:none!important}}
+@media(max-width:620px){
+ .setup-tour-card{left:max(8px,env(safe-area-inset-left,0px));right:max(8px,env(safe-area-inset-right,0px));bottom:max(8px,env(safe-area-inset-bottom,0px));max-width:none;max-height:46dvh;box-sizing:border-box;padding:10px;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:4px;overflow:hidden}
+ .setup-tour-host{margin:0;gap:8px}.setup-tour-host img{width:38px;height:44px}.setup-tour-host small{display:none}
+ .setup-tour-card p{margin:2px 0;overflow:auto;min-height:0;overscroll-behavior:contain}
+ .setup-tour-card .toolbar{margin:0;gap:6px}.setup-tour-card .toolbar:last-child{display:flex}.setup-tour-card button{flex:1;min-height:44px;margin:0}
+ .setup-tour-card[data-phase]:after{position:absolute;bottom:0;left:10px;right:10px;margin:0}
+ #management-shell[data-setup-tour=true]{padding-bottom:calc(46dvh + 24px + env(safe-area-inset-bottom,0px))!important}
+}
+@media(max-width:620px) and (max-height:480px){.setup-tour-card{max-height:55dvh}.setup-tour-host img{display:none}#management-shell[data-setup-tour=true]{padding-bottom:calc(55dvh + 24px + env(safe-area-inset-bottom,0px))!important}}
 @media(prefers-reduced-motion:reduce){.setup-tour-card[data-phase]:after{animation:none!important}.setup-tour-card[data-phase],.setup-tour-highlight{animation:none!important;transition:none!important}}
 </style>
 <template id="setup-demo-action"><div class="setup-tour-demo" data-setup-tour-demo="action"><strong>🌳 鱼鱼的行动树 · 教程演示</strong><p>模拟：发现有趣的视频 → 决定看看 → 观察画面 → 核对回执</p><svg viewBox="0 0 680 260" role="img" aria-label="演示行动树，非真实行动"><g fill="none" stroke="var(--stroke)" stroke-width="2"><path d="M110 130H190L250 52H340M190 130L250 130H340M190 130L250 208H340M430 130H485L520 82H625M485 130L520 178H625"/><path class="setup-demo-flow" d="M110 130H190L250 130H340M430 130H485L520 82H625" stroke="#4b9e99" stroke-width="4" stroke-dasharray="10 7"/></g><g fill="var(--panel)" stroke="var(--stroke)"><rect x="12" y="105" width="100" height="50" rx="12"/><rect x="250" y="28" width="180" height="48" rx="12"/><rect x="250" y="105" width="180" height="50" rx="12" stroke="#4b9e99" stroke-width="3"/><rect x="250" y="184" width="180" height="48" rx="12"/><rect x="520" y="58" width="145" height="48" rx="12" stroke="#4b9e99" stroke-width="3"/><rect x="520" y="154" width="145" height="48" rx="12"/></g><g fill="var(--ink)" font-size="15" text-anchor="middle"><text x="62" y="135">发现机会</text><text x="340" y="58">休息一下</text><text x="340" y="135">探索视频</text><text x="340" y="214">交流互动</text><text x="592" y="88">观察画面</text><text x="592" y="184">核对回执</text></g></svg><small>仅模拟路径动画，不调用模型、不发送消息、不记录真实行动。</small></div></template>
@@ -6172,7 +6181,7 @@ html:not([data-pocket]) #management-shell #desk-appearance-controls :is(#pocket-
  html[data-pocket] #management-shell .settings-finder-results{max-height:50dvh;overflow:auto}
 }
 @media(max-width:1039px){
- html[data-pocket] #management-shell{padding-top:env(safe-area-inset-top,0px)}
+ html[data-pocket] #management-shell{padding-top:var(--management-safe-top,env(safe-area-inset-top,0px))}
  html[data-pocket] #management-shell:has(#panel-firststart:not([hidden]) #fs-guided-setup:not([hidden]))>#management-nav{display:none!important}
  html[data-pocket] #management-shell #pocket-content .pocket-next{padding-block:0;line-height:1.8;border-block:5px solid var(--tint)}
  html[data-pocket] #management-shell #pocket-content .pocket-row button{min-height:44px}

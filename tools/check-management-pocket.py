@@ -259,6 +259,8 @@ async def check(browser, args, readonly=False):
         await find('#fs-warning-text').filter(has_text='旧回执不匹配').wait_for()
         header=await find('#desk-appearance-controls').bounding_box()
         warning=await find('#fs-warning').bounding_box()
+        return_bar=await find('.manage-return-bar').bounding_box()
+        assert return_bar['y']>=76 and header['y']>=76,(return_bar,header)
         assert header['y']+header['height']<=warning['y'],(header,warning)
         await shot('repair-360')
         await click('#fs-warning-open')

@@ -46,7 +46,8 @@ test('首次配置页包含独立视觉模型流程，默认不启用、不自�
   assert.match(page,/自动修复视觉运行环境/)
   assert.match(page,/人工认可/)
   assert.match(page,/id="fs-wizard-video"/);assert.match(js,/moveWizardControl\(\$\('models-vision-shell'\)\)/)
-  assert.match(js,/await confirmAction\(\{title:'安装 FFmpeg？'/)
+  assert.match(js,/if\(!await confirmAction\(\{title:document\.documentElement\?\.dataset\?\.dshmLocalManagement==='1'\?'验证宿主视频解码？':'安装 FFmpeg？'/)
+  assert.match(js,/confirmLabel:document\.documentElement\?\.dataset\?\.dshmLocalManagement==='1'\?'确认核验':'确认安装 FFmpeg'/)
   assert.match(js,/renderFirstStartVision/)
   assert.match(js,/const needsSetup=\(state\.welcomeCompleted\?\?state\.completed\)!==true/)
   assert.match(server,/visionEnabled: z\.boolean\(\)\.default\(false\)/)
@@ -398,7 +399,15 @@ function tourFixture({pocket=false,drawer=false,local=false,reduced=true,holdTit
  };
  const doc={activeElement:get('original-focus'),documentElement:{scrollHeight:8000,hasAttribute:k=>pocket&&k==='data-pocket'},querySelector(selector){const tab=selector.match(/data-tab="([^"]+)"/)?.[1];return tab?get('nav-'+tab):null},querySelectorAll(selector){return [...elements.values()].filter(e=>selector.split(',').some(x=>x.startsWith('.')&&e.classList.contains(x.slice(1))))},addEventListener(){}};
  const nav={querySelector:selector=>doc.querySelector(selector),getBoundingClientRect:()=>({bottom:80})};
- const ctx={document:doc,window:win,nav,drawerLayout:()=>drawer,drawerTrigger:get('drawer-trigger'),returnBar:null,AbortController,Promise,setTimeout,clearTimeout,
+ const memorySubview={current:'recent'};
+ const pocketController={revealMemory(target){
+  events.push(['reveal',target.id]);
+  if(target.id==='neural-memory-viewport')memorySubview.current='graph';
+  if(target.id==='life-memory-health-panel')memorySubview.current='state';
+ }};
+ if(pocket)for(const [id,view] of [['neural-memory-viewport','graph'],['life-memory-health-panel','state']])
+  get(id).getClientRects=()=>memorySubview.current===view?[{}]:[];
+ const ctx={pocket:pocket?pocketController:null,document:doc,window:win,nav,drawerLayout:()=>drawer,drawerTrigger:get('drawer-trigger'),returnBar:null,AbortController,Promise,setTimeout,clearTimeout,
   requestAnimationFrame(fn){const id=++frameId;frames.set(id,setImmediate(()=>{frames.delete(id);fn(time+=280)}));return id},cancelAnimationFrame(id){clearImmediate(frames.get(id));frames.delete(id)},
   ResizeObserver:class{constructor(fn){this.fn=fn;this.disconnected=false;observers.push(this)}observe(){}disconnect(){this.disconnected=true}},
   $:get,active:'firststart',onboarding:{},setupTourIndex:-1,setupTourTarget:null,setupTourBusy:false,setupTourEpoch:0,setupTourDemo:null,setupTourPreviousFocus:null,setupTourMotion:null,setupTourSection:null,navExpanded:false,
@@ -408,7 +417,7 @@ function tourFixture({pocket=false,drawer=false,local=false,reduced=true,holdTit
   switchTab(tab,authority){assert.equal(authority,ctx.setupTourNavigation);ctx.active=tab;const p=new Promise((resolve,reject)=>pending.push({tab,resolve,reject}));events.push(['navigate',tab]);return p}
  };
  const api=runInNewContext(code+'\n({startSetupTour,closeSetupTour,next:()=>{setupTourIndex++;return showSetupTour()}})',ctx);
- return {api,ctx,events,pending,observers,get,win,windowHandlers};
+ return {api,ctx,events,pending,observers,get,win,windowHandlers,memorySubview};
 }
 
 test('tour jumps and enables Next while old-owner and local first-user data are still pending',async()=>{
@@ -480,3 +489,26 @@ test('tour points to the actual mobile heading or drawer control',async()=>{
   f.api.closeSetupTour();f.pending[0].resolve()
  }
 })
+
+test('mobile tour exposes both real memory subviews before checking visibility; no unavailable anchor is revealed',async()=>{
+ for(const local of [false,true]){
+  const f=tourFixture({pocket:true,local,reduced:false});
+  const anchors=[];
+  await f.api.startSetupTour();
+  while(f.ctx.setupTourIndex>=0){
+   const target=f.ctx.setupTourTarget;
+   assert.ok(target?.classList.contains('setup-tour-highlight'));
+   anchors.push(target.id);
+   if(target.id==='neural-memory-viewport')assert.equal(f.memorySubview.current,'graph');
+   if(target.id==='life-memory-health-panel')assert.equal(f.memorySubview.current,'state');
+   await f.api.next();
+  }
+  assert.ok(anchors.includes('neural-memory-viewport'));
+  assert.ok(anchors.includes('life-memory-health-panel'));
+  assert.ok(!anchors.includes(local?'life-plan-hub':'local-life-plans'));
+  assert.equal(f.get('management-shell').inert,false);
+  assert.equal(f.get('setup-tour').hidden,true);
+  assert.ok(!f.events.some(([kind,id])=>kind==='reveal'&&id===(local?'life-plan-hub':'local-life-plans')));
+  for(const p of f.pending)p.resolve();
+ }
+});

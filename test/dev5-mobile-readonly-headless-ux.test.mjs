@@ -125,6 +125,7 @@ test('mobile sticky return and tabs share the reported safe area; scroll offset 
   const block=html.slice(html.lastIndexOf('/* Keep both sticky navigation rows'))
   assert.match(block,/--management-safe-top:env\(safe-area-inset-top,0px\)/)
   assert.match(block,/\.manage-return-bar\{top:var\(--management-safe-top\)\}/)
+  assert.match(block,/html\[data-pocket\] #management-shell\{padding-top:var\(--management-safe-top,env\(safe-area-inset-top,0px\)\)\}/)
   assert.match(block,/\.manage-return-bar:not\(\[hidden\]\)~\.tabs\{top:calc\(56px \+ var\(--management-safe-top\)\)\}/)
   assert.match(js,/nav\.getBoundingClientRect\(\)\.height\+Math\.max\(0,parseFloat\(getComputedStyle\(nav\)\.top\)\|\|0\)/)
 })
