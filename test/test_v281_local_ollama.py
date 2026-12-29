@@ -1,5 +1,6 @@
 """Fixed-loopback local visual inference safety tests (no external connections)."""
 import base64
+import shutil
 import json
 import sys
 import unittest
@@ -222,6 +223,102 @@ const proof=verifyStudyPreview({visual,bvid:visual.bvid,capture:visual.debugCapt
  selection:{part:2,cid:'456',focus:{startSeconds:30,endSeconds:41}}})
 if(proof?.cid!=='456'||proof.firstAtMs!==30000||proof.lastAtMs!==41000)throw Error(JSON.stringify(proof))"""
             subprocess.run(['node','--input-type=module','-e',js],cwd=root,input=json.dumps(data),
+                           text=True,check=True,timeout=12)
+
+    def test_selected_dash_recovery_rechecks_identity_not_array_position(self):
+        import adaptive_video as av
+        from test_v281_dev3b16_preview_storyboard import BV
+        pages=[dict(page=2,cid=456,duration=16),dict(page=1,cid=123,duration=90)]
+        args=dict(force_dash=True,part=2,expected_cid=456,focus=dict(startSeconds=4,endSeconds=16))
+        with patch.object(pv,'read_video_metadata',return_value=dict(bvid=BV,pages=pages)), \
+             patch.object(pv,'_json_api',return_value=dict(cid=456)) as api, \
+             patch.object(av,'_choose_dash_video',return_value=dict(kind='dash')):
+            result=av._playurl(BV,**args)
+            self.assertEqual((result['duration'],result['cid']),(16,456))
+            self.assertIn('cid=456&',api.call_args.args[0])
+            self.assertIn('fnval=16',api.call_args.args[0])
+            pages[0]['page'],pages[1]['page']=1,2
+            with self.assertRaises(av.AdaptiveUnavailable) as error:
+                av._playurl(BV,**args)
+            self.assertEqual(error.exception.code,'video_identity_mismatch')
+            self.assertFalse(error.exception.fallback)
+            self.assertEqual(api.call_count,1)
+
+    @unittest.skipUnless(shutil.which('ffmpeg'), 'requires local ffmpeg')
+    def test_owner_part_real_decode_to_verified_focus(self):
+        import ast, asyncio, os, re, subprocess, tempfile
+        from contextlib import nullcontext
+        import adaptive_video as av
+        from test_v281_dev3b16_preview_storyboard import BV
+        root = Path(__file__).resolve().parents[1]
+        tree = ast.parse((root/'vendor/bilibili-mcp/mcp_server.py').read_text(encoding='utf8'))
+        funcs = [x for x in tree.body if getattr(x,'name','') in ('bili_preview_vision','bili_video_info')]
+        for fn in funcs:
+            fn.decorator_list=[]
+        pages=[dict(page=1,cid=123,duration=90),dict(page=2,cid=456,duration=16,part='片尾')]
+        async def metadata(video, credential=None):
+            return dict(bvid=video,pages=pages,cid=123,title='视频',duration=106)
+        def infer(frames, model, **kwargs):
+            return '分镜图1：\n'+'\n'.join(
+                f'R{k//4+1}C{k%4+1} [{pv._board_clock(t)}]：彩色图形；动作不确定；文字看不清。'
+                for k,t in enumerate(frames[0]['tile_times']))
+        env=dict(PATH=os.environ['PATH'],BILI_VISION_ENABLED='1',BILI_VISION_MODE='independent_local',
+                 BILI_VISION_PROVIDER='ollama',BILI_VISION_MODEL='qwen3.5:4b',BILI_VISION_FRAMES='12')
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ,env,clear=True):
+            home=Path(folder)
+            ns=dict(os=os,re=re,json=json,asyncio=asyncio,_guard=lambda *_:None,_DUTY_HOME=home,
+                    _VISION_BVS_PER_RUN=set(),_owner_debug_stage=lambda *_:None,
+                    public_read_reservation=lambda *a,**kw:nullcontext(),shared_read_budget=lambda *a:nullcontext(lambda _:None),
+                    _record_production_vision_attempt=lambda *_:None,_MCP_SOURCE_SHA256='0'*64,
+                    sdk_read_http_observation=nullcontext)
+            self.load_native_mcp_fixture(tree,ns,funcs)
+            ns['_read_video_metadata']=metadata
+            info=json.loads(asyncio.run(ns['bili_video_info'](BV,2,'456')))
+            self.assertEqual((info['part'],info['cid'],info['duration']),(2,'456',16))
+            mp4=home/'p2.mp4'
+            subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','testsrc2=size=320x180:rate=10',
+                            '-t','16','-c:v','mpeg4',str(mp4)],timeout=18,check=True)
+            raw=mp4.read_bytes()
+            def download(url,path,size,**kw):
+                self.assertLessEqual(size,kw['budget'])
+                av.count_bytes('original',len(raw))
+                return path.write_bytes(raw)
+            media=dict(bvid=BV,cid=456,durl=[dict(url='https://video.example.org/p2.mp4',size=len(raw))])
+            def call(**updates):
+                args=dict(part=2,expected_cid='456',capture_for_gallery=True,focus_start_seconds=4,focus_end_seconds=16,
+                          network_budget_bytes=24*1048576,frame_budget_limit=12,perception_source='adaptive',view_depth='deep')
+                return json.loads(asyncio.run(ns['bili_preview_vision'](BV,**{**args,**updates})))
+            with patch.object(pv,'_json_api',return_value=media) as api,patch.object(av,'_download_video',side_effect=download) as dl, \
+                 patch('video_heat_signal.obtain_heat_signal',return_value=None),patch.object(pv,'_call_local_ollama',side_effect=infer) as model:
+                for bad in [dict(expected_cid='123'),dict(part=1),dict(focus_end_seconds=17),dict(network_budget_bytes=1),
+                            dict(expected_cid=None),dict(capture_for_gallery=False),dict(frame_budget_limit=0)]:
+                    self.assertFalse(call(**bad)['ok'])
+                api.assert_not_called()
+                media['cid']=123
+                self.assertEqual(call()['status'],'video_identity_mismatch')
+                dl.assert_not_called()
+                media['cid']=456
+                data=call()
+                self.assertEqual(data.get('status'),'analyzed',data)
+                self.assertIn('cid=456&',api.call_args.args[0])
+                self.assertEqual(model.call_count,1)
+                self.assertEqual(dl.call_count,1)
+                self.assertFalse(list((home/'vision-cache').glob('*.json')))
+                with patch.object(av,'_ffmpeg_binary',return_value=None),patch.object(av,'_host_pyav',return_value=False):
+                    self.assertEqual(call()['status'],'ffmpeg_not_installed')
+                self.assertEqual(dl.call_count,1)
+            js="""import {verifyVideoFocusReview} from './lib/video-focus-review.mjs'
+import {buildVideoEvidenceBundle} from './lib/video-evidence-bundle.mjs'
+import {readFileSync} from 'node:fs'
+const [info,result]=JSON.parse(readFileSync(0,'utf8')),bvid=result.bvid
+const plan={part:2,cid:'456',status:'ready',durationSeconds:16,startSeconds:4,endSeconds:16,networkBudgetBytes:24*1048576}
+function verify(visual){return verifyVideoFocusReview({bvid,plan,result:visual,evidence:buildVideoEvidenceBundle({bvid,info,visual})})}
+const proof=verify(result)
+if(proof?.part!==2||proof.cid!=='456'||proof.endMs!==16000)throw Error('selected stream rejected')
+for(const delta of [{part:1},{cid:'123'},{part_duration:106},{clip_window:{startSeconds:1,endSeconds:13}}])
+ if(verify({...result,sampling:{...result.sampling,...delta}}))throw Error('wrong source accepted')
+if(verify({...result,status:'cached'}))throw Error('cached selected stream')"""
+            subprocess.run(['node','--input-type=module','-e',js],cwd=root,input=json.dumps([info,data]),
                            text=True,check=True,timeout=12)
 
     def test_actual_adaptive_pipeline_uses_native_alias_and_original_evidence(self):

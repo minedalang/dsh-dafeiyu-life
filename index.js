@@ -11972,14 +11972,17 @@ logger:{warn:m=>log('社交意图：'+m)}
       try{gallery=listLifeVideoGallery(stateDir,account).find(row=>row.id===body.galleryId&&row.bvid===body.bvid)}
       catch{return sendJson(res,409,{ok:false,reason:'gallery-unavailable'})}
       if(!gallery)return sendJson(res,404,{ok:false,reason:'gallery-not-found-or-expired'})
-      // Owner adaptive replay still targets the default stream only.
-      if(gallery.part>1)return sendJson(res,409,{ok:false,reason:'gallery-part-unsupported',error:'此分P可查看已保存分镜，原视频局部补看暂不支持非首P。'})
+      // Select from the verified gallery, never from client-supplied part fields.
       const bvid=gallery.bvid
+      const selection=gallery.part?{part:gallery.part,expected_cid:gallery.cid}:{}
       let info
-      try{info=parseMaybeJson(await call('bili_video_info',{bvid},{isCurrent:requestCurrent,beforeDispatch:requestCurrent}))}
+      try{info=parseMaybeJson(await call('bili_video_info',{bvid,...selection},{isCurrent:requestCurrent,beforeDispatch:requestCurrent}))}
       catch(error){log('主人补看预检失败：video-metadata-unavailable '+String(error?.code||'').slice(0,45));return sendJson(res,409,{ok:false,reason:'video-metadata-unavailable'})}
       if(!requestCurrent())return sendJson(res,409,{ok:false,reason:'account-changed'})
       if(ownerGalleryFocusBusy)return sendJson(res,409,{ok:false,reason:'focus-already-running',error:'当前已有视频补看正在进行'})
+      if(gallery.part&&(info?.bvid!==bvid||info.part!==gallery.part||info.cid!==gallery.cid||
+         !Number.isSafeInteger(info.duration)||info.duration<3||info.duration>10800))
+        return sendJson(res,409,{ok:false,reason:'gallery-part-changed'})
       const durationSeconds=Number(info?.duration)
       const plan=planOwnerGalleryRevisit({row:gallery,account,bvid,mode:body.mode,
         atSeconds:body.atSeconds,imageFile:body.imageFile,durationSeconds})
@@ -12000,10 +12003,10 @@ logger:{warn:m=>log('社交意图：'+m)}
           const stop=liveLifeActivity.start('video-observe',account,{maxAgeMs:8*60_000,bvid})
           let visual
           try{visual=parseMaybeJson(await call('bili_preview_vision',{
-            bvid,perception_source:'adaptive',view_depth:'deep',
+            bvid,...selection,perception_source:'adaptive',view_depth:'deep',
             focus_start_seconds:plan.startSeconds,focus_end_seconds:plan.endSeconds,
             network_budget_bytes:budget,frame_budget_limit:Math.min(12,Math.max(4,Number(cfg.visionFrames)||12)),
-            capture_for_gallery:true},{isCurrent:scope}))}
+            capture_for_gallery:true},{isCurrent:scope,beforeDispatch:scope}))}
           catch(error){visual={ok:false,readDiagnostic:videoReadDiagnostic(error)};log('主人补看视觉读取失败：'+String(error?.code||error?.message||'unknown').slice(0,120));return {ok:false,reason:'focus-tool-failed'}}
           finally{stop();if(scope())stop.recordObservation?.(visual)}
           if(!scope())return {ok:false,reason:'account-changed'}
@@ -12013,7 +12016,7 @@ logger:{warn:m=>log('社交意图：'+m)}
           const evidence=buildVideoEvidenceBundle({bvid,info,visual})
           const review=verifyVideoFocusReview({bvid,plan:{...plan,networkBudgetBytes:budget},
             result:visual,evidence})
-          if(review&&gallery.cid&&review.cid!==gallery.cid){
+          if(review&&gallery.cid&&(review.cid!==gallery.cid||gallery.part&&review.part!==gallery.part)){
             stop.recordUnverified?.()
             return {ok:false,reason:'visual-evidence-unverified'}
           }
@@ -12033,7 +12036,7 @@ logger:{warn:m=>log('社交意图：'+m)}
               purpose:'owner-manual-revisit',operationId:id,accountTag:account})
             if(event){
               event.experience.focusWindow={startMs:review.startMs,endMs:review.endMs,
-                frames:review.frameTimesMs.length,source:review.source}
+                frames:review.frameTimesMs.length,source:review.source,...(review.part?{part:review.part,cid:review.cid}:{})}
               const result=await persistFreshVideoDetail({event,bvid,info,visual,account,review,readCurrent:scope})
               memoryState=result.eventStatus
               memory=result.ok?{status:'updated',memoryId:result.memoryId,shallowVersion:result.shallowVersion,deepFragments:result.deepFragments}:

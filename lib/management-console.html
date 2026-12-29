@@ -2569,8 +2569,8 @@ dialog[open]::backdrop{opacity:1}
   <button type="button" id="pocket-back" aria-label="返回上一级" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
   <h2 tabindex="-1" id="pocket-heading" hidden>大肥鱼</h2>
   <button type="button" id="pocket-search" aria-label="搜索设置" aria-expanded="false" aria-controls="settings-finder-input"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button>
-  <button type="button" id="pocket-toggle" aria-pressed="false">切换到移动端 UI</button>
   <button type="button" id="management-drawer-trigger" aria-controls="management-nav" aria-expanded="false" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span id="management-drawer-current">管理导航</span></button>
+  <button type="button" id="pocket-toggle" aria-pressed="false" aria-label="切换到移动端 UI">移动版</button>
   <button type="button" id="desk-appearance-toggle" aria-controls="desk-appearance" aria-expanded="false" aria-label="外观与导航"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3h4l.7 2.4 2.1 1.2 2.4-.6 2 3.4-1.7 1.8v2.4l1.7 1.8-2 3.4-2.4-.6-2.1 1.2L14 21h-4l-.7-2.4-2.1-1.2-2.4.6-2-3.4 1.7-1.8v-2.4L2.8 9.4l2-3.4 2.4.6 2.1-1.2z"/><circle cx="12" cy="12" r="3"/></svg>外观与导航</button>
   <button type="button" id="desk-color-mode" data-look="colorMode" value="dark" aria-pressed="false" aria-label="夜间模式" title="切换至夜间模式">
     <svg class="desk-moon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.9 13.35A9 9 0 1 1 10.65 3.1a7 7 0 0 0 10.25 10.25Z"/></svg>
@@ -6083,8 +6083,11 @@ html[data-color-mode=dark] #desk-color-mode .desk-sun{display:block;color:var(--
 #pocket-toggle,#pocket-back,#pocket-search,#pocket-heading,#pocket-dock,#pocket-content{display:none}
 @media(max-width:1039px){
  html:not([data-guide-preview]) #management-shell #pocket-toggle{display:inline-flex;align-items:center;min-height:44px;margin:0 auto 0 0;padding:7px 12px;border-radius:14px;color:var(--action);background:var(--tint);border:1px solid var(--rule);font-size:13px;font-weight:650}
- html:not([data-pocket]) #management-shell #desk-appearance-controls{flex-wrap:wrap}
- html:not([data-pocket]) #management-shell[data-mobile-drawer=true] #pocket-toggle{flex:1 0 100%}
+ html:not([data-pocket]) #management-shell #desk-appearance-controls{flex-wrap:nowrap;gap:5px}
+ html:not([data-pocket]) #management-shell #desk-appearance-controls #pocket-toggle{flex:none;min-height:34px;margin:0;padding:4px 9px;font-size:12px;border-radius:10px}
+ html:not([data-pocket]) #management-shell #desk-appearance-controls #desk-appearance-toggle{flex:none;padding-inline:8px;white-space:nowrap}
+ html:not([data-pocket]) #management-shell #management-drawer-trigger{flex:1 1 auto;min-width:0;overflow:hidden}
+ html:not([data-pocket]) #management-shell #management-drawer-trigger svg{flex:none}
  html[data-pocket][data-theme=system][data-color-mode=light]{--page:#f4f7f7;--panel:#fff;--ink:#1d383e;--action:#166c76;--stroke:#dce7e8;--rule:#dce7e8;--tint:#e4f1f0;--muted:#576f77}
  html[data-pocket]{--dock-space:calc(74px + env(safe-area-inset-bottom,0px));scroll-padding-bottom:var(--dock-space)}
  html[data-pocket] #management-shell{padding:0 max(15px,env(safe-area-inset-right)) calc(var(--dock-space) + 24px) max(15px,env(safe-area-inset-left));max-width:760px;min-width:0;overflow-wrap:anywhere}

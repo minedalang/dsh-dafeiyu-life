@@ -331,7 +331,7 @@ flowchart LR
 %% dev.13 第五阶段：普通自动 DM 复用能力预检于节奏预约及发送事务前；可信本地阻断按技术延期结算，不解除历史未决。真实回环 WebSocket 仅测试夹具，不新增生产适配器。
   %% dev.6: owner-selected limited video focus; not autonomous Life or platform write.
   dev6OwnerFrame["主人选定真实帧或秒数：只读有限补看"]
-  dev6OwnerGate["同源、账号、BV、时间锚点、视觉核验"]
+  dev6OwnerGate["本机同源、账号、BV、时间窗和视觉回执 · 指定分 P 复核页号、CID 与时长"]
   dev6OwnerMemory["真实观察 ID；浅层与待写同提交；核验恢复深层"]
   dev6OwnerFrame --> dev6OwnerGate
   dev6OwnerGate -.->|一次性可信回执；本次新经历 ID 精确绑定| dev6OwnerMemory
@@ -1426,8 +1426,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code inspectCandidate42 | lib/life-study-studio.mjs | const checked=await inspect(
   practiceOffer --> reviewWindow43["按本轮合法目录轮换六个自选目标"]
   studySlot26 --> invitationWindow43["空余详情轮换待决定邀请 · 不挤占测验或焦点"]
-  reviewWindow43 --> windowExposure43["私域提示组装才推进展示位置 · 不提交决定"]
+  reviewWindow43 --> windowExposure43["组装私域提示才保存题号顺序 · 核对授权与修订"]
   invitationWindow43 --> windowExposure43
 %% @code reviewWindow43 | lib/life-study.mjs | const unsorted=active.filter
 %% @code invitationWindow43 | lib/life-study.mjs | waiting(pending).find
-%% @code windowExposure43 | lib/autonomous-planner.mjs | practice.recordWindow?.()
+%% @code windowExposure43 | lib/autonomous-planner.mjs | practice.recordWindow?.(current)

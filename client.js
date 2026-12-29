@@ -393,7 +393,7 @@ window.__ModuleLoader__.load({
 [data-bd-badge]{font-size:11px;padding:2px 7px;border-radius:6px;
   background:var(--dsw-alias-bg-layer-4,rgba(128,128,128,.14));color:var(--dsw-alias-label-secondary,#c9ccd1);}
 /* v2.4.83 — DSH 原生设置页，保留主题变量并提升交互辨识度 */
-[data-bd-page]{gap:19px;}
+[data-bd-page]{gap:10px;}
 [data-bd-281-intro]{display:flex;gap:6px;flex-wrap:wrap;margin:9px 0 0}
 [data-bd-281-intro] span{font-size:11px;line-height:1.45;padding:5px 8px;border:1px solid var(--dsw-alias-bg-layer-3,rgba(127,127,127,.2));border-radius:9px;background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.08));color:var(--dsw-alias-label-secondary,inherit)}
 /* Two distinct scopes: release highlights vs. the product's lasting capabilities. */
@@ -407,9 +407,19 @@ window.__ModuleLoader__.load({
 [data-bd-feature-panel]{margin-top:11px;border-radius:12px;padding:11px 12px;border:1px solid var(--dsw-alias-bg-layer-3,rgba(127,127,127,.2))}
 [data-bd-feature-panel="release"]{border-color:rgba(50,165,105,.54);background:rgba(51,168,103,.095)}
 [data-bd-feature-panel="release"] [data-bd-note]{color:var(--dsw-alias-label-secondary,inherit);line-height:1.65;font-size:12px;overflow-wrap:anywhere}
-[data-bd-feature-panel="release"] summary{font-size:12px;cursor:pointer;margin-top:8px}
+[data-bd-feature-panel="release"] details details{margin-top:8px}
 [data-bd-feature-panel="release"] [data-bd-281-intro] span{max-width:100%;overflow-wrap:anywhere}
-[data-bd-feature-panel="core"]{background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.055))}
+[data-bd-master]{border-block:1px solid rgba(125,140,150,.23);padding:6px 0}
+[data-bd-master] [data-bd-grow]{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px}
+[data-bd-master] [data-bd-note],[data-bd-build]{color:var(--dsw-alias-label-secondary,inherit)}
+[data-bd-build]{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:11px;line-height:1.45;font-variant-numeric:tabular-nums}
+[data-bd-build] span{overflow-wrap:anywhere}
+[data-bd-pace-review] summary,[data-bd-feature-panel="release"] summary{cursor:pointer;font-size:12px;line-height:1.6;margin:0}
+[data-bd-pace-review][open] summary,[data-bd-pace-review][open] [data-bd-note]{margin-bottom:6px}
+[data-bd-page] [data-bd-feature-panel]{margin-top:0;padding:8px 10px}
+[data-bd-feature-panel="core"]{background:rgba(64,130,198,.09);border-color:rgba(64,130,198,.32)}
+[data-bd-feature-panel="core"] [data-bd-281-intro]{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,148px),1fr));gap:4px 8px;margin-top:6px}
+[data-bd-feature-panel="core"] [data-bd-281-intro] span{padding:0;border:none;background:none;color:var(--dsw-alias-label-secondary,inherit);font-size:12px}
 [data-bd-feature-panel] [data-bd-feature-heading]{font-size:12px;font-weight:800;line-height:1.4}
 [data-bd-feature-panel="release"] [data-bd-feature-heading]{color:var(--dsw-alias-color-success,#36aa70)}
 [data-bd-feature-panel] [data-bd-281-intro]{margin-top:8px}
@@ -448,7 +458,7 @@ window.__ModuleLoader__.load({
 [data-bd-about] p{margin:0;font-size:12px;line-height:1.65;color:var(--dsw-alias-label-secondary,inherit);}
 [data-bd-about] [data-bd-about-meta]{font-size:11px;color:var(--dsw-alias-label-secondary,inherit);}
 [data-bd-about] [data-bd-about-block]{display:flex;flex-direction:column;gap:9px;min-width:0;}
-[data-bd-sec][data-bd-pace-review]{border-color:rgba(50,154,134,.38);border-inline-start:4px solid #329a86;background:rgba(50,154,134,.09);color:var(--dsw-alias-label-primary,inherit)}
+[data-bd-pace-review]{color:var(--dsw-alias-label-primary,inherit)}
 [data-bd-pace-review] [data-bd-note]{font-size:13px;line-height:1.65;color:inherit;overflow-wrap:anywhere}
 [data-bd-pace-review] [data-bd-btn],[data-bd-about] [data-bd-about-actions] a[data-bd-feedback]{align-self:flex-start;white-space:normal;max-width:100%;box-sizing:border-box;background:#16695b;color:white;border:1px solid transparent;font-weight:600;text-decoration:none}
 [data-bd-pace-review] [data-bd-btn]:hover,[data-bd-about] [data-bd-about-actions] a[data-bd-feedback]:hover{background:#105348;color:white}
@@ -518,9 +528,9 @@ window.__ModuleLoader__.load({
 
     /* ────────────── 小组件 ────────────── */
 
-    function Switch({ on, onChange, disabled }) {
+    function Switch({ on, onChange, disabled, label }) {
       return h('button', {
-        'data-bd-sw': '',
+        'data-bd-sw': '',...(label?{role:'switch','aria-label':label,'aria-checked':on}:{}),
         'data-on': on ? '' : undefined,
         disabled: Boolean(disabled),
         title: on ? '已开' : '已关',
@@ -578,7 +588,7 @@ window.__ModuleLoader__.load({
         h('div', { 'data-bd-grow': '' },
           h('div', { 'data-bd-label': '' }, label),
           note ? h('div', { 'data-bd-note': '' }, note) : null),
-        h(Switch, { on, onChange, disabled }))
+        h(Switch, { on, onChange, disabled, label }))
     }
 
     function useStatus(intervalMs) {
@@ -1575,6 +1585,26 @@ window.__ModuleLoader__.load({
                 newVer&&!upgradeLocked?h('span',{title:'npm 检测到更高版本',style:{display:'inline-block',position:'absolute',right:'-5px',top:'-5px',
                   width:'11px',height:'11px',borderRadius:'50%',background:'#e53935',boxShadow:'0 0 0 2px white'}}):null),
               h('button',{type:'button','data-bd-btn':'','data-primary':'',disabled:manageOpening,onClick:()=>onOpenManage(setupTab,setupAnchor)},manageOpening?'正在打开…':'打开管理中心 ↗'))),
+          /* ── 大肥鱼总开关：永久展示，不隐藏设置，不清除历史 ── */
+          h('div',{'data-bd-master':''},
+            h(ToggleRow, {
+              label: '🐳 大肥鱼总开关',
+              disabled: st?.disasterPending===true||!!busy,
+              note: st?.disasterPending===true?'恢复预约尚未结算，总开关锁定关闭；请在管理中心取消或等待恢复。':cfg.masterEnabled === false
+                ? '已暂停：不再刷视频、发私信、发评论、同步动态或收藏。设置和历史保留。'
+                : '运行中 · 关闭后暂停自动行为',
+              on: cfg.masterEnabled !== false,
+              onChange: async (v) => {
+                await patch({masterEnabled:v}, '大肥鱼总开关')
+              },
+            }),
+            cfg.masterEnabled===false?h(MasterPauseStatus,{snapshot:fails>0?null:st.pauseStatus,showCompletion:showPauseCompletion.current||wasOn.current}):null
+          ),
+          h('div',{'data-bd-build':''},
+            h('span',{},st.dshmBasic?'鸿蒙基础模式':st.installing?'正在安装环境':st.mainDependencyUpdate?.recommended?'环境待更新':st.venvReady?'环境已就绪':'环境未装'),
+            h('span',{},st.loggedIn?'B站已登录':'B站未登录'),
+            h('span',{},'v'+(st.version||'?')),
+            h('span',{title:st.pluginBuild?.fingerprint||'','aria-label':'启动时接收核心指纹：'+(st.pluginBuild?.fingerprint||'未提供')},'指纹 '+(st.pluginBuild?.fingerprint?.slice(0,12)||'未提供'))),
           upgradeConfirm?.target===newVer&&npmUpdateState.requiresConfirmation&&!upgradeActive?h('div',{'data-bd-upgrade':'','role':'group','aria-label':'确认升级正式版',style:{padding:'12px',border:'1px solid var(--dsw-alias-bg-layer-3,rgba(127,127,127,.35))',borderRadius:'10px',display:'grid',gap:'8px'}},
             h('strong',null,'确认升级到正式版 v'+upgradeConfirm.target),
             h('div',{'data-bd-note':''},'当前开发版 v'+upgradeConfirm.current+'。请先暂停自主生活，在管理中心「数据备份」保存完整业务资料和独立人生记忆，并保留原资料。更新后需要重启；不支持直接降回旧开发版。'),
@@ -1595,12 +1625,12 @@ window.__ModuleLoader__.load({
           /Android/i.test(String(window.navigator?.userAgent||''))&&st.managementEngineMode!=='dsha-local-engine'?(st.managementEngineMode==='go-local-engine'?h('details',{'data-bd-sec':''},h('summary',{},'DSH Go：如何进入管理中心'),h('div',{'data-bd-note':''},'在 DSH Go 主界面打开左侧菜单，点击「新对话」左边的双向切换图标进入 DSH 网页版，再从网页左侧菜单点击底部头像 → 设置 → 大肥鱼 → 打开管理中心。'),h('img',{src:'/api/bili-duty/go-management-guide.jpg',alt:'三步进入大肥鱼管理中心',loading:'lazy',style:{width:'100%',maxWidth:'480px',height:'auto',display:'block'}})):h('details',{'data-bd-sec':''},h('summary',{},'手机端：如何进入管理中心'),h('div',{'data-bd-note':''},'在当前 DSH 网页工作台打开设置 → 大肥鱼 → 打开管理中心；如果已经在大肥鱼设置页，直接点击上方「打开管理中心」。不同客户端进入网页工作台的入口可能不同。'))):null,
           needsSetup?h('div',{'data-bd-note':'','role':'status'},window.location?.protocol==='dsh-app:'?'首次使用：点击打开管理中心，按所需能力完成逐步配置。仅用本地记忆无需 B站登录；平台功能须完成账号与模型验证。登录遇到问题时，展开浏览器授权与故障恢复。':'首次使用：请在管理中心按所需能力完成配置。平台功能须完成 B站账号与模型验证；本地记忆不要求 B站登录。'):null,
           window.location?.protocol!=='dsh-app:' && manageError ? h('div',{'data-bd-msg':'','data-warn':''},manageError) : null,
-          st?.onboarding&&!needsSetup?h('div',{'data-bd-sec':'','data-bd-pace-review':''},
-            h('strong',null,'升级后，建议复查生活节奏'),
+          st?.onboarding&&!needsSetup?h('details',{'data-bd-pace-review':''},
+            h('summary',null,'升级后，建议复查生活节奏'),
             h('div',{'data-bd-note':''},'鱼鱼会在一轮里多次思考和查资料，普通生活预约可能更快用完。原设置已保留，请按用量调整每日上限和最短间隔。本地模式请点「选择整体生活方案」。提高上限可能增加模型费用。'),
             h('button',{type:'button','data-bd-btn':'',disabled:manageOpening,onClick:()=>onOpenManage('life-agent','life-now-settings')},'查看生活节奏与整体方案 ↗')):null,
           h('div',{'data-bd-feature-panel':'release','aria-label':'2.8.8 版本亮点'},
-            h('div',{'data-bd-feature-heading':''},'✨ 2.8.8 · 自主想法、认知与技能学习'),
+            h('details',{},h('summary',{'data-bd-feature-heading':''},'✨ 2.8.8 · 自主想法、认知与技能学习'),
             h('div',{'data-bd-note':''},'让鱼鱼的想法、认知和学习参与真实生活。当前开发预览；2.8.7 正式版仅修复主会话情绪导致的业务备份失败。原有 B站功能和旧设置保留。升级请先备份。自主技能学习默认关闭，可在「鱼鱼的技能」预选取材来源和主会话权限。'),
             h('div',{'data-bd-281-intro':''},
               h('span',null,'📱 移动端 UI 重做 · 从生活、成长、互动、管理四个入口直达常用功能，首页可看手账和即时想法'),
@@ -1613,7 +1643,13 @@ window.__ModuleLoader__.load({
               h('span',null,'🗃️ 记忆容量扩充 · 核心经历上限从 3,200 提高到 16,000 条，逻辑快照上限 24 MiB，保留自然遗忘')),
             h('div',{'data-bd-note':''},'在管理中心「鱼鱼的技能」提出建议或暂停课题。两种模式单独授权，自主关注仍需另行开启。模型调用和联网搜索可能计费；跨日学习与长期大库运行仍待实机验收。'),
             h('details',{},h('summary',{},'从 2.8.6 升级时请留意'),
-              h('div',{'data-bd-note':''},'沿用 DSH Go、DSHA、原生 Android 适配和原生宿主路线，旧 Headless 路线已退役。梗图评论仍受平台授权约束。评论、@ 逐类接收仍待实机验收。自动记忆开启且未确认结算时，暂缓插件主动压缩；DSH 自身策略不变。'))),
+              h('div',{'data-bd-note':''},'沿用 DSH Go、DSHA、原生 Android 适配和原生宿主路线，旧 Headless 路线已退役。梗图评论仍受平台授权约束。评论、@ 逐类接收仍待实机验收。自动记忆开启且未确认结算时，暂缓插件主动压缩；DSH 自身策略不变。')))),
+          h('div',{'data-bd-note':'',style:{marginTop:'0',...(newVer?{color:'inherit',fontWeight:600}:{})}},
+            upgradeActive||upgradeState?.phase==='restart-required'?null:npmUpdateState.status==='available'?h('span',null,(npmUpdateState.requiresConfirmation?'同系列正式版 v'+newVer+' 已可用；先备份，再确认升级并重启 DSH。 ':'npm 发现新版本 v'+newVer+'；点击上方按钮更新并重启 DSH。 '),h('a',{href:'https://github.com/minedalang/dsh-dafeiyu-life/releases/tag/v'+encodeURIComponent(newVer),target:'_blank',rel:'noopener noreferrer',referrerPolicy:'no-referrer'},'查看 v'+newVer+' 版本更新说明 ↗')):
+              npmUpdateState.status==='blocked'?updateBlockedText(npmUpdateState):
+              npmUpdateState.status==='checking'?'正在查询 npm 仓库版本（不会自动更新）…':
+              npmUpdateState.status==='error'?'npm 查询失败：'+npmUpdateState.error+'。请检查网络后手动重试。':
+              (npmUpdateState.registry==='registry.npmmirror.com'?'国内 npm 镜像暂未发现更高版本（镜像可能滞后；本地 v':'npm 未发现更高正式版（本地 v')+(st.version||'?')+'；仓库 v'+(npmUpdateState.latest||'?')+'）。'),
           h('div',{'data-bd-feature-panel':'core','aria-label':'大肥鱼核心能力'},
             h('div',{'data-bd-feature-heading':''},'🐳 大肥鱼的核心能力'),
             h('div',{'data-bd-281-intro':''},
@@ -1622,13 +1658,7 @@ window.__ModuleLoader__.load({
               h('span',null,'💬 关系成长与自然交流'),
               h('span',null,'🎞️ 有证据的视频理解与互动'),
               h('span',null,'📖 行动日记与经历回忆'),
-              h('span',null,'🛡️ 主人授权与安全边界'))),
-          h('div',{'data-bd-note':'',style:{marginTop:'6px',...(newVer?{color:'inherit',fontWeight:600}:{})}},
-            upgradeActive||upgradeState?.phase==='restart-required'?null:npmUpdateState.status==='available'?h('span',null,(npmUpdateState.requiresConfirmation?'同系列正式版 v'+newVer+' 已可用；先备份，再确认升级并重启 DSH。 ':'npm 发现新版本 v'+newVer+'；点击上方按钮更新并重启 DSH。 '),h('a',{href:'https://github.com/minedalang/dsh-dafeiyu-life/releases/tag/v'+encodeURIComponent(newVer),target:'_blank',rel:'noopener noreferrer',referrerPolicy:'no-referrer'},'查看 v'+newVer+' 版本更新说明 ↗')):
-              npmUpdateState.status==='blocked'?updateBlockedText(npmUpdateState):
-              npmUpdateState.status==='checking'?'正在查询 npm 仓库版本（不会自动更新）…':
-              npmUpdateState.status==='error'?'npm 查询失败：'+npmUpdateState.error+'。请检查网络后手动重试。':
-              (npmUpdateState.registry==='registry.npmmirror.com'?'国内 npm 镜像暂未发现更高版本（镜像可能滞后；本地 v':'npm 未发现更高正式版（本地 v')+(st.version||'?')+'；仓库 v'+(npmUpdateState.latest||'?')+'）。')),
+              h('span',null,'🛡️ 主人授权与安全边界')))),
 
         st.disasterOutcome&&st.disasterOutcome.verificationComplete!==true&&!st.disasterOutcome.acknowledged?h('div',{'data-bd-msg':'',role:'status'},
           h('strong',null,(st.disasterOutcome.scope==='memory'?'人生记忆回退':'灾难恢复')+' · '+({completed:'恢复完成',cancelled:'预约已取消',failed:'恢复未完成'})[st.disasterOutcome.status]),
@@ -1636,42 +1666,9 @@ window.__ModuleLoader__.load({
           h('button',{type:'button','data-bd-btn':'',onClick:()=>onOpenManage()},'查看恢复结果 ↗'),
           ['failed','cancelled'].includes(st.disasterOutcome.status)?h('button',{type:'button','data-bd-btn':'',disabled:!!busy,onClick:async()=>{try{const r=await jpost('/disaster-restore/acknowledge',{id:st.disasterOutcome.id});if(r?.ok)setSt(old=>old?.disasterOutcome?.id===st.disasterOutcome.id?({...old,disasterOutcome:{...old.disasterOutcome,acknowledged:true}}):old);else say(r?.error||'恢复提示尚不能关闭','warn')}catch(e){say(String(e?.message||e),'warn')}}},'已知悉 · 关闭提示'):null):null,
 
-        /* ── 大肥鱼总开关：永久展示，不隐藏设置，不清除历史 ── */
-        h('div', { 'data-bd-sec': '', style: {padding:'12px',border:'1px solid var(--dsw-alias-bg-layer-3,rgba(127,127,127,.24))',borderRadius:'12px'} },
-          h(ToggleRow, {
-            label: '🐳 大肥鱼总开关',
-            disabled: st?.disasterPending===true||!!busy,
-            note: st?.disasterPending===true?'恢复预约尚未结算，总开关锁定关闭；请在管理中心取消或等待恢复。':cfg.masterEnabled === false
-              ? '已暂停：不再刷视频、发私信、发评论、同步动态或收藏。设置和历史保留。'
-              : '运行中：下面各项功能仍分别受自己的开关控制；关闭总开关可一键暂停全部自动行为。',
-            on: cfg.masterEnabled !== false,
-            onChange: async (v) => {
-              await patch({masterEnabled:v}, '大肥鱼总开关')
-            },
-          }),
-          cfg.masterEnabled===false?h(MasterPauseStatus,{snapshot:fails>0?null:st.pauseStatus,showCompletion:showPauseCompletion.current||wasOn.current}):null
-        ),
-
-        /* ── 今天 ── */
-        h('div', { 'data-bd-row': '' },
-          h('span', { 'data-bd-badge': '' }, '环境' + (st.dshmBasic?' · 鸿蒙基础模式':st.installing ? '正在装' : st.mainDependencyUpdate?.recommended===true ? (st.venvReady?'已就绪 · 建议更新':'待更新／修复') : st.venvReady ? '已就绪' : '未装')),
-          h('span', { 'data-bd-badge': '' }, st.loggedIn ? 'B站已登录' : 'B站未登录'),
-            h('span', { 'data-bd-badge': '' }, 'v' + (st.version || '?')),
-          h('span',{'data-bd-note':'',title:st.pluginBuild?.fingerprint||''},'启动时接收核心指纹：'+(st.pluginBuild?.fingerprint?.slice(0,16)||'未提供')),
-          h('div', { 'data-bd-grow': '' })),
           runNote ? h('div', { 'data-bd-msg': '', 'data-good': runNote.tone === 'good' ? '' : undefined,
             'data-warn': runNote.tone === 'warn' ? '' : undefined }, runNote.t) : null,
 
-
-        h('div',{'data-bd-sec':'','data-bd-group':'daily'},
-          h('div',{'data-bd-h':''},'账号与运行环境'),
-          h('div',{'data-bd-row':''},
-            h('button',{'data-bd-btn':'',onClick:()=>onOpenManage('firststart','fs-deps-card')},'安装／修复主依赖 ↗'),
-            h('button',{'data-bd-btn':'',onClick:()=>onOpenManage('firststart')},'管理中心登录设置 ↗'),
-            h('button',{'data-bd-btn':'',disabled:busy==='check',onClick:onCheck},'检查账号'),
-            h('button',{'data-bd-btn':'',disabled:busy==='selfcheck',onClick:onSelfCheck},'环境自检')),
-          h('div',{'data-bd-note':''},'扫码登录统一由管理中心 → 首次设置管理。'),
-          h('div',{'data-bd-note':''},'主依赖安装进度和日志请前往管理中心 → 首次设置查看。')),
 
         /* ── 发言与转写 ── */
         h('div', { 'data-bd-sec': '', 'data-bd-group': 'social', 'data-bd-away': tab === 'social' ? undefined : '' },

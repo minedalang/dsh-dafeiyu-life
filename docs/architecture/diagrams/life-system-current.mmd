@@ -330,7 +330,7 @@ flowchart TB
 %% dev.13 第五阶段：普通自动 DM 复用能力预检于节奏预约及发送事务前；可信本地阻断按技术延期结算，不解除历史未决。真实回环 WebSocket 仅测试夹具，不新增生产适配器。
   %% dev.6 owner-only branch; separate from Life's autonomous decision and social action rights.
   dev6OwnerFrame["主人明确选帧或秒数：只读局部补看，非自主意愿授权"]
-  dev6OwnerGate["本机同源/当前账号/真实图片时间锚点/BV 预算/局部视觉核验"]
+  dev6OwnerGate["本机同源、当前账号、时间锚点、BV 预算与局部视觉核验 · 分 P 绑定 CID 和页内时长"]
   dev6OwnerMemory["真实观察 ID；浅层与待写同提交；核验恢复深层"]
   dev6OwnerFrame --> dev6OwnerGate
   dev6OwnerGate -.->|仅内部一次性可信回执| dev6OwnerMemory
@@ -1880,6 +1880,8 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code groupTotals26 | lib/study-table.mjs | if(table.groups){
   cognitionMaintenanceNow --> addedSources26["按实际插入记录统计补源"]
 %% @code addedSources26 | lib/meme-learning-admin.py | added_sources+=added
+  practiceLocal -.-> studyOrder44["本地工作台 · 只用题号顺序辅助展示 · 每轮按现行权限过滤"]
+%% @code studyOrder44 | lib/life-skill-learning.mjs | function studyRotation(scope,data)
   practiceLocal --> skillReview34["私域动机只补充未整理与缺图计数"]
 %% @code skillReview34 | lib/life-skill-learning.mjs | if(unsorted)overview.unsorted=unsorted
   basicRuntime23 --> network35["宿主 fetch 或 jitless HTTP 流"]

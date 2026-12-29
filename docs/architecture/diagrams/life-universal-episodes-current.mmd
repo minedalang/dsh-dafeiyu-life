@@ -330,7 +330,7 @@ flowchart TB
 %% dev.13 第五阶段：普通自动 DM 复用能力预检于节奏预约及发送事务前；可信本地阻断按技术延期结算，不解除历史未决。真实回环 WebSocket 仅测试夹具，不新增生产适配器。
   %% dev.6: owner-selected limited video focus; not autonomous Life or platform write.
   dev6OwnerFrame["主人选定真实帧或秒数：只读有限补看"]
-  dev6OwnerGate["同源、账号、BV、时间锚点、视觉核验"]
+  dev6OwnerGate["本机同源、账号、BV、时间窗和视觉回执 · 指定分 P 复核页号、CID 与时长"]
   dev6OwnerMemory["真实观察 ID；浅层与待写同提交；核验恢复深层"]
   dev6OwnerFrame --> dev6OwnerGate
   dev6OwnerGate -.->|一次性可信回执；本次新经历 ID 精确绑定| dev6OwnerMemory
@@ -1440,8 +1440,8 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code studySegment42 | lib/life-study-studio.mjs | selection.focus={startSeconds:
   activityProjection38 --> studyOutcome42["动机提示、展开、选择与取材结果分开记录"]
 %% @code studyOutcome42 | lib/autonomous-planner.mjs | kind:'study-outcome'
-  studySlot26 --> offeredWindow43["私域整理与邀请轮换 · 展示和落账分开"]
+  studySlot26 --> offeredWindow43["私域整理与邀请按作用域续排 · 展示和落账分开"]
   offeredWindow43 --> studyOutcome42
   studyOutcome42 --> studyCount43["按版本与 UTC 日区分事件次数和有证据的轨迹数"]
-%% @code offeredWindow43 | lib/life-skill-learning.mjs | const rotation={order:
+%% @code offeredWindow43 | lib/life-skill-learning.mjs | function studyRotation(scope,data)
 %% @code studyCount43 | lib/autonomous-planner.mjs | 'classificationWaiting','invitationWaiting'

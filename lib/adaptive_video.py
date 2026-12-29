@@ -324,7 +324,7 @@ class _ProgressiveSource(tuple):
         return result
 
 
-def _playurl(bvid, *, force_dash=False, expected_cid=None):
+def _playurl(bvid, *, force_dash=False, expected_cid=None, part=None, focus=None):
     """Use official public DURL first; if absent/unsupported, request indexed DASH.
 
     Never derive a CDN URL from the video title, model output or a third-party URL.
@@ -346,22 +346,37 @@ def _playurl(bvid, *, force_dash=False, expected_cid=None):
         raise failure from None
     if info.get('bvid') and info['bvid'] != bvid:
         raise AdaptiveUnavailable('video_identity_mismatch', fallback=False)
-    pages = info.get('pages') or []
-    page = pages[0] if pages else info
-    cid = page.get('cid')
-    duration = page.get('duration') or info.get('duration')
+    if part is not None:
+        from preview_vision import _preview_part
+        try:
+            cid, duration, _ = _preview_part(info, bvid, part, str(expected_cid))
+        except ValueError:
+            raise AdaptiveUnavailable('video_identity_mismatch', fallback=False) from None
+        if not focus or focus['endSeconds'] > duration:
+            raise AdaptiveUnavailable('window_outside_video', fallback=False)
+    else:
+        pages = info.get('pages') or []
+        page = pages[0] if pages else info
+        cid = page.get('cid')
+        duration = page.get('duration') or info.get('duration')
     try:
         duration = float(duration)
     except (ValueError, TypeError):
         raise AdaptiveUnavailable('video_duration_unavailable') from None
     if not cid or not math.isfinite(duration) or duration < 3 or duration > MAX_SUPPORTED_DURATION:
         raise AdaptiveUnavailable('video_duration_outside_supported_range')
-    if expected_cid is not None and int(cid) != expected_cid:
+    if expected_cid is not None and str(cid) != str(expected_cid):
         raise AdaptiveUnavailable('video_identity_mismatch',fallback=False)
     def playurl(fnval):
         try:
-            return _json_api('https://api.bilibili.com/x/player/playurl?' + parse.urlencode({
+            result = _json_api('https://api.bilibili.com/x/player/playurl?' + parse.urlencode({
                 'bvid': bvid, 'cid': cid, 'qn': 16, 'fnval': fnval, 'fourk': 0}))
+            if part is not None and (not isinstance(result, dict) or
+                    str(result.get('cid',cid)) != str(cid) or result.get('bvid',bvid) != bvid):
+                raise AdaptiveUnavailable('video_identity_mismatch', fallback=False)
+            return result
+        except AdaptiveUnavailable:
+            raise
         except ValueError as exc:
             if getattr(exc,'code',None)=='platform_rate_limited' or '-509' in str(exc) or '-412' in str(exc):
                 raise AdaptiveUnavailable('platform_rate_limited', fallback=False) from None
@@ -1356,7 +1371,7 @@ def _make_storyboards(items):
     return output
 
 
-def _acquire_adaptive_frames_impl(bvid, *, max_frames=24, focus=None, depth='standard', network_budget_bytes=None, frame_budget_limit=None):
+def _acquire_adaptive_frames_impl(bvid, *, max_frames=24, focus=None, depth='standard', network_budget_bytes=None, frame_budget_limit=None, part=None, expected_cid=None):
     """Return storyboards *of actual decoded moments* or an explicit fallback reason."""
     if not BV_RE.fullmatch(str(bvid or '')):
         raise AdaptiveUnavailable('invalid_bvid', fallback=False)
@@ -1382,7 +1397,8 @@ def _acquire_adaptive_frames_impl(bvid, *, max_frames=24, focus=None, depth='sta
     decoder = 'ffmpeg' if _ffmpeg_binary() else 'pyav'
     if decoder == 'pyav' and not _host_pyav():
         raise AdaptiveUnavailable('ffmpeg_not_installed')
-    source = _playurl(bvid)
+    selected = {'part':part, 'focus':focus} if part is not None else {}
+    source = _playurl(bvid, expected_cid=expected_cid, **selected) if selected else _playurl(bvid)
     if isinstance(source, dict):
         duration, cid = source['duration'], source['cid']
     else:
@@ -1421,10 +1437,10 @@ def _acquire_adaptive_frames_impl(bvid, *, max_frames=24, focus=None, depth='sta
             attempted.append('dash-indexed')
             try:
                 if not isinstance(source, dict):
-                    source = _playurl(bvid,force_dash=True,expected_cid=cid)
+                    source = _playurl(bvid,force_dash=True,expected_cid=cid,**selected)
                 if not isinstance(source,dict):
                     raise AdaptiveUnavailable('dash_indexed_video_unavailable')
-                if source.get('cid')!=cid:
+                if source.get('cid')!=cid or (selected and source.get('duration')!=duration):
                     raise AdaptiveUnavailable('video_identity_mismatch',fallback=False)
                 jobs_, count_, ranges_, size_, images_ = _download_dash_samples(
                     source,folder,windows,focus,remaining(),deadline=download_deadline-20,
@@ -1571,6 +1587,8 @@ def _acquire_adaptive_frames_impl(bvid, *, max_frames=24, focus=None, depth='sta
               'sample_interval_seconds':1/FRAME_RATE,
               'note':'DURL MP4 或 DASH SIDX 仅按可信时间索引和网络预算采样；未完整播放、未读取原声音轨'}
     sampling.update(info)
+    if part is not None:
+        sampling.update(part=part, part_duration=duration)
     sampling['ocr_engine'] = ocr['engine']
     sampling['ocr_attempted'] = ocr['attempted']
     return {'ok':True, 'bvid':bvid, 'status':'frames_ready', 'frames':boards,
@@ -1580,13 +1598,14 @@ def _acquire_adaptive_frames_impl(bvid, *, max_frames=24, focus=None, depth='sta
             'notice':'每张分镜拼图包含多个带时间码的公开视频采样时刻；未逐帧观看完整视频或听到音频'}
 
 
-def acquire_adaptive_frames(bvid, *, max_frames=24, focus=None, depth='standard', network_budget_bytes=None, frame_budget_limit=None):
+def acquire_adaptive_frames(bvid, *, max_frames=24, focus=None, depth='standard', network_budget_bytes=None, frame_budget_limit=None, part=None, expected_cid=None):
     # For direct entrypoints, still enforce one shared physical-byte budget;
     # nested inside the public video tool this reuses its persisted scope.
     with traffic_scope(None):
         return _acquire_adaptive_frames_impl(
             bvid,max_frames=max_frames,focus=focus,depth=depth,
-            network_budget_bytes=network_budget_bytes,frame_budget_limit=frame_budget_limit)
+            network_budget_bytes=network_budget_bytes,frame_budget_limit=frame_budget_limit,
+            part=part,expected_cid=expected_cid)
 
 
 

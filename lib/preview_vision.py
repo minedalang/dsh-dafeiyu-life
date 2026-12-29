@@ -1889,8 +1889,14 @@ def _analyze_perception_impl(bvid, home, *, perception_source='preview', enabled
     The caller chooses the source, never an auto-escalation from missing subtitles.
     All image bytes stay in-process; no decoded video goes to Life Memory.
     """
-    if (part is not None or expected_cid is not None) and perception_source != 'preview':
-        return {'ok':False,'status':'invalid_source'}
+    selection = {}
+    if (part is not None or expected_cid is not None) and perception_source == 'adaptive':
+        if (type(part) is not int or not 1 <= part <= 10000 or not isinstance(expected_cid,str)
+                or not expected_cid.isascii() or not expected_cid.isdecimal() or expected_cid.startswith('0')
+                or view_depth != 'deep' or not frame_budget_limit or not network_budget_bytes
+                or focus_start is None or focus_end is None):
+            return {'ok':False,'status':'invalid_source'}
+        selection = {'part':part,'expected_cid':expected_cid}
     if perception_source not in ('preview', 'adaptive'):
         return {'ok':False,'status':'invalid_source','error':'未知视频画面来源'}
     if view_depth not in ('standard','deep','skim'):
@@ -1930,7 +1936,7 @@ def _analyze_perception_impl(bvid, home, *, perception_source='preview', enabled
     cap_suffix='-cap'+str(network_budget_bytes) if network_budget_bytes is not None else ''
     if frame_budget_limit is not None: cap_suffix+='-frames'+str(frame_budget_limit)
     cache=Path(os.environ.get('DSH_MEDIA_CACHE_HOME') or home).resolve()/'vision-cache'/f'{bvid}-adaptive-v9-{view_depth}{suffix}{"-timecover1" if focus else ""}{cap_suffix}.json'
-    if enabled and not return_frames and not debug and _vision_cache_is_fresh(cache):
+    if not selection and enabled and not return_frames and not debug and _vision_cache_is_fresh(cache):
         try:
             saved=json.loads(cache.read_text(encoding='utf8'))
             if (_vision_cache_record_is_fresh(saved) and saved.get('vision_receipt_version')==1 and saved.get('sampler_version')==8 and saved.get('model')==model
@@ -1949,9 +1955,9 @@ def _analyze_perception_impl(bvid, home, *, perception_source='preview', enabled
         except (ValueError,OSError,KeyError,TypeError):pass
     from adaptive_video import acquire_adaptive_frames, AdaptiveUnavailable
     try:
-        result=acquire_adaptive_frames(bvid,max_frames=max_frames,focus=focus,depth=view_depth,network_budget_bytes=network_budget_bytes,frame_budget_limit=frame_budget_limit)
+        result=acquire_adaptive_frames(bvid,max_frames=max_frames,focus=focus,depth=view_depth,network_budget_bytes=network_budget_bytes,frame_budget_limit=frame_budget_limit,**selection)
     except AdaptiveUnavailable as exc:
-        if not exc.fallback:
+        if selection or not exc.fallback:
             explanations = {
                 'video_range_not_supported':'视频 CDN 不支持字节 Range；已停止，未冒认真实画面，也未降级为三张低清图。',
                 'video_range_identity_mismatch':'CDN 分段内容身份不一致；本次官方来源恢复未完成。',
@@ -2057,7 +2063,7 @@ def _analyze_perception_impl(bvid, home, *, perception_source='preview', enabled
     # Debug is a read-only verification, not a durable vision-cache commit.
     # In particular, a migrated cache directory must not block its final MCP
     # response after Ollama has produced an acceptable observation.
-    if debug and os.environ.get('DSH_OWNER_VIDEO_DEBUG_STAGE') == '1':
+    if selection or (debug and os.environ.get('DSH_OWNER_VIDEO_DEBUG_STAGE') == '1'):
         return result
     record={'model':model,'provider':provider,'frames_limit':max_frames,
             'vision_receipt_version':1,'visionBoardReceipts':[{k:v for k,v in r.items() if k!='debugRawAttempts'} for r in result.get('visionBoardReceipts',[])],

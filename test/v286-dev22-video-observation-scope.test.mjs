@@ -57,16 +57,35 @@ test('batch focus uses the same visual generation and focus review through memor
  }
 })
 
-test('the owner default-stream route cannot mix a selected part or replacement CID into an old replay',async()=>{
+test('owner replay rejects changed page identity before decode and a mismatched CID before storage',async()=>{
  const f=ownerFixture()
  f.ctx.listLifeVideoGallery=()=>[{id:GALLERY,bvid:BV,part:2,cid:'223'}]
- assert.equal((await f.post()).body.reason,'gallery-part-unsupported')
- assert.equal(f.metadata.length,0)
- f.ctx.listLifeVideoGallery=()=>[{id:GALLERY,bvid:BV,part:1,cid:'223'}]
+ const moved=f.post();await turn()
+ f.metadata.shift().resolve({bvid:BV,part:1,cid:'223',duration:50})
+ assert.equal((await moved).body.reason,'gallery-part-changed')
+ assert.equal(f.reads(),0)
  f.ctx.verifyVideoFocusReview=()=>({cid:'224',startMs:0,endMs:12000,frameTimesMs:[6000]})
  const request=f.post();await turn()
- f.metadata[0].resolve({bvid:BV,duration:50})
+ f.metadata[0].resolve({bvid:BV,part:2,cid:'223',duration:50})
  await request;await turn()
  assert.equal(f.reads(),1);assert.equal(f.settled(),0)
  assert.equal(f.ctx.ownerGalleryFocusJob.reason,'visual-evidence-unverified')
+})
+
+test('owner replay plans the selected part tail and ignores client-supplied page identity',async()=>{
+ const {planOwnerGalleryRevisit}=await import('../lib/owner-video-revisit.mjs')
+ const f=ownerFixture(),calls=[]
+ Object.assign(f.ctx,{planOwnerGalleryRevisit,
+   listLifeVideoGallery:()=>[{id:GALLERY,bvid:BV,part:2,cid:'223',at:Date.now(),verified:true}],
+   readBody:async()=>({confirm:'OWNER_READ_ONLY_REVISIT',galleryId:GALLERY,bvid:BV,mode:'time',atSeconds:49,part:1,cid:'123'}),
+   call:async(name,args,opts)=>{
+     assert.ok(opts.beforeDispatch());calls.push(args)
+     return name==='bili_video_info'?{bvid:BV,part:2,cid:'223',duration:50}:{status:'analyzed'}
+   },
+   verifyVideoFocusReview:({plan})=>({part:plan.part,cid:plan.cid,startMs:38000,endMs:50000,frameTimesMs:[49000]})})
+ await f.post();await turn()
+ assert.equal(calls.length,2)
+ for(const args of calls)assert.deepEqual([args.bvid,args.part,args.expected_cid],[BV,2,'223'])
+ assert.deepEqual([calls[1].focus_start_seconds,calls[1].focus_end_seconds],[38,50])
+ assert.equal(f.settled(),1)
 })

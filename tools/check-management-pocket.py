@@ -13,6 +13,7 @@ window.fetch=async(url,opts={})=>{
  const path=String(url).split('?')[0].split('/api/bili-duty').pop();
  if(opts.method==='POST')posts.push(path);
  const json=x=>new Response(JSON.stringify(x),{status:200,headers:{'content-type':'application/json'}});
+ if(path==='/management-appearance'&&opts.method==='POST')return json({ok:true,...JSON.parse(opts.body)});
  if(path==='/onboarding/status'&&location.search.includes('repair=1')){
    return json({...sample,requiredReady:false,completed:false,runtimeReady:false,biliVerified:true,
      hostModelVerified:false,modelVerificationKind:'host',hostModelProofReason:'source-mismatch',missing:['宿主模型文字验证']});
@@ -105,6 +106,19 @@ async def check(browser, args, readonly=False):
     await click('#pocket-toggle')
     assert not await find('#pocket-search').is_visible()
     assert not await find('#pocket-dock').is_visible()
+    await page.reload()
+    await find('#life-now-title').filter(has_text='正在看海').wait_for(state='attached')
+    assert not await find('html[data-pocket]').count()
+    for w in [320,390]:
+        await width(w)
+        compact=await find('#pocket-toggle').bounding_box()
+        look=await find('#desk-appearance-toggle').bounding_box()
+        assert compact['x']+compact['width']<=look['x']
+        assert look['y']<=compact['y']<look['y']+look['height']
+        await fits('saved original')
+    await width(1040)
+    await width(390)
+    assert not await find('html[data-pocket]').count()
     if not readonly:
         await shot('original-390')
     await click('#pocket-toggle')
@@ -254,6 +268,16 @@ async def check(browser, args, readonly=False):
     await click('#pocket-toggle')
     await click('#desk-appearance [value=left]')
     await click('#desk-appearance-toggle')
+    await click('#pocket-toggle')
+    await click('#pocket-toggle')
+    await width(320)
+    compact=await find('#pocket-toggle').bounding_box()
+    drawer=await find('#management-drawer-trigger').bounding_box()
+    look=await find('#desk-appearance-toggle').bounding_box()
+    assert drawer['x']+drawer['width']<=compact['x']<look['x']
+    assert abs(look['y']-drawer['y'])<2 and compact['height']<=look['height']
+    await fits('drawer and layout switch')
+    await width(390)
     await click('#pocket-toggle')
     await fits('left')
     if not readonly:

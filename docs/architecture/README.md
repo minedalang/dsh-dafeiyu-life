@@ -1,6 +1,8 @@
 # 技术架构索引
 
-**当前开发交付 2.8.8-dev.43** · [手机生活页与自主学习](../architecture/2.8.8-dev43-life.md) · [验证记录](../release/2.8.8-dev43-audit.md) · [下一批](../development-plan.md)
+**当前开发交付 2.8.8-dev.44** · [设置与分 P 补看](../architecture/2.8.8-dev44-layout-replay.md) · [验证记录](../release/2.8.8-dev44-audit.md) · [后续计划](../development-plan.md)
+
+**此前开发交付 2.8.8-dev.43** · [手机生活页与自主学习](../architecture/2.8.8-dev43-life.md) · [验证记录](../release/2.8.8-dev43-audit.md) · [下一批](../development-plan.md)
 
 **此前开发交付 2.8.8-dev.42** · [自主学习与分 P 视觉取材](../architecture/2.8.8-dev42-study-preview.md) · [验证记录](../release/2.8.8-dev42-audit.md) · [后续计划](../development-plan.md)
 

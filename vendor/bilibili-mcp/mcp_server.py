@@ -1809,7 +1809,7 @@ def _vision_sdk_metadata_scope():
 
 @tool()
 @_gate_read('bili_video_info')
-async def bili_video_info(bvid: str) -> str:
+async def bili_video_info(bvid: str, part: int | None = None, expected_cid: str | None = None) -> str:
     """
     获取B站视频的详细信息
 
@@ -1844,6 +1844,17 @@ async def bili_video_info(bvid: str) -> str:
         'tags': [t.get('tag_name') for t in tags if isinstance(t, dict) and t.get('tag_name')],
         'stat': {key: stat.get(key, 0) for key in ('view', 'danmaku', 'reply', 'favorite', 'coin', 'like', 'share')},
     }
+    if part is not None or expected_cid is not None:
+        # Part metadata must never replace the generic BV context.
+        from preview_vision import _preview_part
+        try:
+            cid, duration, title = _preview_part(info, bvid, part, expected_cid)
+            if not expected_cid:
+                raise ValueError()
+        except ValueError:
+            return json.dumps({'ok':False, 'failureCode':'video_identity_mismatch'})
+        result.update(part=part, cid=str(cid), duration=duration, title=title)
+        return json.dumps(result, ensure_ascii=False)
     _remember_video_context(bvid, 'info', result)
     return json.dumps(result, ensure_ascii=False)
 
@@ -2015,11 +2026,12 @@ async def bili_preview_vision(bvid: str, focus_start_seconds: float = -1.0, focu
     if (type(frame_budget_limit) is not int or frame_budget_limit<0 or frame_budget_limit>48 or
         (frame_budget_limit and (perception_source!='adaptive' or focus_start_seconds<0 or focus_end_seconds<0))):
         return json.dumps({'ok':False,'status':'invalid_frame_budget_limit'},ensure_ascii=False)
-    # Only a fresh, gallery-scoped official preview may select a part.
-    # Never pass it through the generic Agent, adaptive or BV cache paths.
+    # Selected streams require a fresh, bounded gallery read and a known CID.
     selection = {}
     if part is not None or expected_cid is not None:
-        if (type(part) is not int or not 1 <= part <= 10000 or perception_source != 'preview'
+        if (type(part) is not int or not 1 <= part <= 10000
+                or (perception_source == 'adaptive' and (not expected_cid or not network_budget_bytes
+                    or not frame_budget_limit or view_depth != 'deep'))
                 or capture_for_gallery is not True or capture_for_debug
                 or (expected_cid is not None and (not isinstance(expected_cid, str) or not expected_cid.isascii()
                     or not expected_cid.isdecimal() or expected_cid.startswith('0')))):
