@@ -282,6 +282,7 @@ test('production studio panel uses scoped preview, confirms an image and offers 
  const find=(p,test)=>test(p)?p:p.children.map(el=>find(el,test)).find(Boolean)
  const data=x.read()
  render(data.study,false,x.manage,live,'identity',data.revision)
+ find(root,e=>e.dataset.filter==='research').listeners.click()
  find(root,e=>e.dataset.section==='records').listeners.click()
  const file=find(root,e=>e.download)
  assert.equal(JSON.parse(decodeURIComponent(file.href.split(',')[1])).body,attempt.work.body)

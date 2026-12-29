@@ -49,6 +49,8 @@ test('skills filters by goal, guidance and status without searching private sour
  assert.deepEqual(matches(rows,'海边','rest'),[b,c])
  assert.deepEqual(matches(rows,'','active'),[a])
  assert.deepEqual(matches(rows,'hidden','all'),[])
+ assert.deepEqual(matches([...rows,{...a,id:5,learningTrack:'skill'}],'','skill').map(x=>x.id),[5])
+ assert.deepEqual(matches(rows,'','research').map(x=>x.id),[2,3,4])
 })
 test('desktop selection and mobile selector share numeric project identity and clear on scope changes',async()=>{
  const node=(tag,text='',kind='')=>({
@@ -62,7 +64,7 @@ test('desktop selection and mobile selector share numeric project identity and c
  const actions=[]
  const context={node,add,btn:(text,click)=>Object.assign(node('button',text),{click}),info:text=>node('p',text),skillLearningContent:mount,mobileViewOnly:false}
  const render=vm.runInNewContext(studioBlock+'\nrenderStudy',context)
- const data={projects:[51,22].map(id=>({id,status:'active',title:'学习'+id,goal:'目标',sources:[]}))}
+ const data={projects:[51,22].map(id=>({id,status:'active',learningTrack:'skill',title:'学习'+id,goal:'目标',sources:[]}))}
  const find=(root,predicate)=>predicate(root)?root:root.children.map(el=>find(el,predicate)).find(Boolean)
  const draw=scope=>{
   mount.replaceChildren();render(data,true,x=>actions.push(x),()=>true,scope,4)

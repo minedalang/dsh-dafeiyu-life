@@ -1797,6 +1797,11 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code usageHint18 | lib/model-invocation-journal.mjs | function privateUsageHint()
 %% @code usageHint18 | index.js | modelInvocationJournal.privateUsageHint()
   practiceLocal --> lifeCuriosity33
+  thoughtSkillBridge31["研究/技能分轨 · 本轮核验想法 ref · 同轨道合并保留源历史"]
+  privateInner101 --> thoughtSkillBridge31 --> practiceLocal
+%% @code thoughtSkillBridge31 | lib/life-study.mjs | const learningTracks=
+%% @code thoughtSkillBridge31 | lib/autonomous-planner.mjs | const ideaCandidates=
+%% @code thoughtSkillBridge31 | lib/life-skill-learning.mjs | function researchProjects(scope)
 %% @code lifeCuriosity33 | lib/autonomous-planner.mjs | const interestOpen=
 %% @code lifeCuriosity33 | lib/life-cognition-bridge.mjs | export function visualFamiliarity
   ownerStudyInput["主会话同轮附件回读 · 待核文字和本机图按题分存"]
@@ -3218,6 +3223,10 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code skillDirectory34 | lib/life-skill-learning.mjs | function skillRecall
   lifeSkills33["自选首题或先对照旧目标 · 独立新题由 Life 提议 · 已发布作品按语境进入原评论菜单"]
   practiceOffer --> lifeSkills33
+  ideaCandidate31["长期想法只在私域按本轮 ref 提供 · 可立技能候选/研究课题 · 非掌握"]
+  privateInner101 --> ideaCandidate31 --> lifeSkills33
+%% @code ideaCandidate31 | lib/autonomous-planner.mjs | const ideaCandidates=
+%% @code ideaCandidate31 | lib/life-study.mjs | const ideas=ideaCandidates.filter
 %% @code lifeSkills33 | lib/life-study.mjs | function interest(draft,current)
 %% @code lifeSkills33 | lib/life-extended-write.mjs | function relatedStickers
   ownerStudyInput["主会话待核参考 · 留图失败仍能考虑文字，接受或推迟由鱼鱼选择"]
@@ -3258,7 +3267,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code firstStudyAttempt | lib/life-study.mjs | if(Object.hasOwn(p,'firstAttempt'))
 
   practiceOffer --> previousInterest["引用此前想法或留念 · 当前新念头可先留下"]
-%% @code previousInterest | lib/autonomous-planner.mjs | if(source)result=curious?startOffer.interest
+%% @code previousInterest | lib/autonomous-planner.mjs | result=curious?startOffer.interest
 
   previousInterest --> quietQuestion19["无平台安静独处 · 首题可只立，非空先看原题"]
 %% @code quietQuestion19 | lib/autonomous-planner.mjs | function commitStudyQuestion(
@@ -4790,6 +4799,11 @@ scopedWatch134 --> outbox
 %% @code practiceLedger | lib/life-skill-learning.mjs | function notifyActivity
   skillImages34["无名证据保留原序号 · 方法回执绑定渠道与版本"]
   practiceLedger --> skillImages34
+  practiceLedger --> studyTrack31["原课题头和历史 · 原子提交合并的两头 · 已并入不可复活"]
+  studyTrack31 --> researchView31["研究课题投影到想法页 · 技能候选及原件只读历史"]
+%% @code studyTrack31 | lib/life-study.mjs | if(op==='merge')
+%% @code studyTrack31 | lib/life-study.mjs | check(!prior.mergedInto
+%% @code researchView31 | lib/life-skill-learning.mjs | function researchProjects(scope)
 %% @code skillImages34 | lib/study-encounters.mjs | export function recordEncounter
 %% @code skillImages34 | lib/life-skill-learning.mjs | function stickerFrame
   lifeObservations33["公开评论表情转码去重 · 讨论只存短语，原课题不迁移"]
@@ -4858,7 +4872,7 @@ scopedWatch134 --> outbox
   stepProof22 --> outputProof24["可选终表核对 · 行列、联合键、整数与合计 · 失败保留原稿"]
 %% @code outputProof24 | lib/study-table.mjs | export function tableFailures(body,table)
   stepProof22 --> previewMemory22["预览和取消均不写成已完成经历"]
-%% @code previewMemory22 | index.js | ['suggest','cancelProcessing'].includes(entry?.event)
+%% @code previewMemory22 | index.js | ['suggest','promote','merge','setTrack','cancelProcessing'].includes(entry?.event)
 
   mobileEvidence23["鸿蒙只读回执 · 字幕不证明听过或完整观看"]
 %% @code mobileEvidence23 | lib/dshm-bili-read.mjs | can_claim_full_video_watched:false
@@ -6215,6 +6229,10 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   skillReuse34["定向方法可无匹配 · 评论与私信按当版分别授权"]
 %% @code skillReuse34 | lib/skill-directory.mjs | relatedSkills(visible,query,r=>[technique(r)],true)
   practiceScope --> skillReuse34
+  practiceScope --> ideaTrack31["原想法账本 ref · 原工作台课题轨道与合并关系"]
+  ideaTrack31 --> studySlot26
+%% @code ideaTrack31 | lib/life-study.mjs | const ideaAlreadyLinked=
+%% @code ideaTrack31 | index.js | const ideaCurrent=ref=>
 %% @code skillReuse34 | lib/skill-directory.mjs | export function approvedMethod
 %% @code skillReuse34 | lib/interaction-batch.mjs | const decisionEffect=
 %% @code skillReuse34 | lib/autonomous-planner.mjs | skills=getExpressionSkills?.

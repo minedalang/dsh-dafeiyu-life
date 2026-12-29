@@ -254,6 +254,7 @@ test('真实工作台页面代码展示定位、局部裁剪、候选及清除�
   x.grant('library',false)
   const data=x.inspect()
   render(data.study,false,x.manage,live,'identity',data.revision)
+  find(root,e=>e.dataset.filter==='research').listeners.click()
   find(root,e=>e.text==='学习设置').listeners.click()
   assert.equal(find(root,e=>e.id==='study-settings').hidden,false)
   assert.equal(find(root,e=>/开启课题绘图|关闭课题绘图|看图试画与自检|关闭角色再认/.test(e.text)),undefined)

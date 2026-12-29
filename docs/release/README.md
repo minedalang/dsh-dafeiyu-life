@@ -1,6 +1,8 @@
 # 发布说明与升级资料
 
-**当前开发交付 2.8.8-dev.30** · [移动记忆、技能证据、认识与鸿蒙读取](2.8.8-dev30-audit.md) · [应用与撤销](2.8.8-user-upgrade-guide.md)
+**当前开发交付 2.8.8-dev.31** · [想法与技能课题分轨](2.8.8-dev31-audit.md) · [架构说明](../architecture/2.8.8-dev31-thought-idea-skill-bridge.md)
+
+**此前开发交付 2.8.8-dev.30** · [移动记忆、技能证据、认识与鸿蒙读取](2.8.8-dev30-audit.md) · [应用与撤销](2.8.8-user-upgrade-guide.md)
 
 **此前开发交付 2.8.8-dev.29** · [移动恢复与用量证据](2.8.8-dev29-audit.md) · [应用和撤销](2.8.8-user-upgrade-guide.md)
 

@@ -9091,7 +9091,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(result?.ok!==true||typeof longTermMemory?.recordAutonomousActivity!=='function')return 'unavailable'
       // A journal can successfully persist an empty, deferred or failed attempt.
       // Do not turn such receipts into completed activities in Life memory.
-      if((entry?.lookup&&entry.lookup.status!=='received')||['suggest','cancelProcessing'].includes(entry?.event))return 'not-attempted'
+      if((entry?.lookup&&entry.lookup.status!=='received')||['suggest','promote','merge','setTrack','cancelProcessing'].includes(entry?.event))return 'not-attempted'
       const provider=entry?.lookup?.provider||(
         proposal?.collectExpression!==undefined?'collectExpression':
         proposal?.expression!==undefined?'expression':entry?.pictureNote?'privateReference':entry?.event||'study')
@@ -11186,7 +11186,13 @@ logger:{warn:m=>log('社交意图：'+m)}
           if(local&&(body.op==='shareMethod'||body.op==='forgetSighting'||body.op==='unlinkSighting'||body.op==='excludeMatch'||body.op==='adoptView'||body.fromSubject!==undefined||body.op==='studyPermission'&&['ownerVision','archive','bili','visualPractice','visualRecognition','creativeTools','platformSources','commonPlatform','restorePlatformCreativity'].includes(body.key)))return sendJson(res,409,{ok:false,error:'本地模式未接入 B站'},headers)
           const source=!local&&body?.op==='suggest'&&body.replayToken?
             studyActivity.resolve(identity,body.replayToken,trustedLifeAccountTag()):null
-          const result=localSkillLearning.manage(scope,body,current,source)
+          const ideaCurrent=ref=>{
+            if(!current())return false
+            const thoughtScope=local||trustedLifeAccountTag()
+            const rows=local?lifeOpportunities.status({localOnly:true}).retainedThoughts:lifeOpportunities.retainedThoughts(thoughtScope)
+            return Array.isArray(rows)&&rows.some(row=>retainedThoughtReference(thoughtScope,row.id)===ref)&&current()
+          }
+          const result=localSkillLearning.manage(scope,body,current,source,ideaCurrent)
           if(result.reason==='replay-expired')return sendJson(res,409,{ok:false,error:'这次回放已过期、不可核验或授权已变化。请取消附图或重新观看。'},headers)
           if(result.cleanupPending&&!['clear','retryCleanup'].includes(body.op))return sendJson(res,409,{ok:false,error:'已移出课题，原图清理未完成。请刷新并检查本机目录权限。'},headers)
           if(!result.ok&&body.op==='resolvePreview')return sendJson(res,409,{ok:false,error:result.reason==='conflict'?
@@ -12708,6 +12714,10 @@ logger:{warn:m=>log('社交意图：'+m)}
         if(!localThoughtAccess)return sendJson(res,423,{ok:false,blocked:true,error:platformMessage()})
         try{const scope=localOwnerThoughtReadScope(),data=lifeOpportunities.status({localOnly:true})
           if(!scope||localOwnerThoughtReadScope()!==scope)return sendJson(res,409,{ok:false,error:'本地 Session 作用域已改变，请刷新'})
+          if(['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||''))){
+            data.retainedThoughts=data.retainedThoughts.map(row=>({...row,ref:retainedThoughtReference(scope,row.id)}))
+            try{data.researchProjects=localSkillLearning.researchProjects(scope)}catch{data.researchUnavailable=true}
+          }
           return sendJson(res,200,{...data,...localOwnerThoughtReadiness(scope)},{'cache-control':'no-store'})}
         catch{return sendJson(res,500,{ok:false,error:'本地自主想法读取失败'})}
       }
@@ -12719,9 +12729,10 @@ logger:{warn:m=>log('社交意图：'+m)}
           try{
             const rows=data.retainedThoughts.map(row=>({...row,ref:retainedThoughtReference(scope,row.id)}))
             const projection=thoughtOutcomes(rows,rows.length?lifeDecisionTrace.list({limit:60}).runs:[])
-            data.retainedThoughts=projection.rows
+            data.retainedThoughts=projection.rows.map(row=>({...row,ref:retainedThoughtReference(scope,row.id)}))
             data.outcomeCoverage=projection.incomplete?'partial':'recent'
           }catch{data.outcomeCoverage='unavailable'}
+          try{const workScope=platformSkillLearningScope();if(workScope)data.researchProjects=localSkillLearning.researchProjects(workScope)}catch{data.researchUnavailable=true}
           if(!platformReady()||scope!==trustedLifeAccountTag()||generation!==accountBinding.generation()||accountBinding.status().blocked)
             return sendJson(res,409,{ok:false,error:'想法作用域已变化，请刷新'},{'cache-control':'no-store'})
         }

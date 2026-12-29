@@ -1,0 +1,150 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {createHash} from 'node:crypto'
+import {studyBook} from '../lib/life-study.mjs'
+
+function fixture(){
+  const scope='a'.repeat(16), store=new Map(), now=()=>1700000000000
+  const read=(head,id)=>{
+    const row=store.get(head)
+    assert.equal(row?.id,id)
+    return structuredClone(row)
+  }
+  const publish=(row)=>{
+    const head=createHash('sha256').update(JSON.stringify(row)).digest('hex')
+    store.set(head,structuredClone(row))
+    data.revision++
+    return head
+  }
+  const data={scope,revision:0,study:{enabled:true,processSelf:true,web:true,bili:true,library:true,internet:false,
+    sketch:true,inbox:true,sessionImages:true,ownerVision:true,ownerShowcase:true,subjects:true,archive:true,
+    visualPractice:true,visualRecognition:true,projects:[]}}
+  return {book:studyBook(data,read,publish,now),live:()=>true}
+}
+
+test('legacy topics are research by default and can be promoted to the skill track',()=>{
+  const {book,live}=fixture()
+  const research=book.interest({title:'鲸鱼的季节迁移',goal:'理解迁移规律'},live)
+  assert.equal(book.rows()[0].learningTrack,'research')
+  const promoted=book.manage({op:'setTrack',id:research.id,learningTrack:'skill'},live)
+  assert.equal(promoted.id,research.id)
+  assert.equal(book.rows()[0].learningTrack,'skill')
+  assert.equal(book.history(research.id)[0].event,'setTrack')
+})
+
+test('a retained idea creates one linked skill topic and duplicate promotion is rejected',()=>{
+  const {book,live}=fixture(),ideaRef='b'.repeat(16)
+  const created=book.manage({op:'ideaToSkill',title:'绘制奶蛙',goal:'形成可复用的绘制流程',ideaRef},live)
+  const row=book.rows()[0]
+  assert.equal(created.id,row.id)
+  assert.equal(row.learningTrack,'skill')
+  assert.equal(row.ideaRef,ideaRef)
+  assert.throws(()=>book.manage({op:'ideaToSkill',title:'绘制奶蛙',goal:'再次建立',ideaRef},live),/unchanged/)
+})
+
+test('same-track merge preserves the target and marks the source with lineage',()=>{
+  const {book,live}=fixture()
+  const target=book.interest({title:'红石计算器',goal:'理解计算流程',learningTrack:'research'},live)
+  const source=book.manage({op:'suggest',title:'红石数值运算',goal:'理解数值运算',learningTrack:'research'},live)
+  const result=book.manage({op:'merge',targetId:target.id,sourceId:source.id},live)
+  assert.deepEqual(result,{mergedInto:target.id,mergedSource:source.id})
+  const rows=book.rows(),main=rows.find(row=>row.id===target.id),merged=rows.find(row=>row.id===source.id)
+  assert.deepEqual(main.mergedProjects,[source.id])
+  assert.equal(merged.status,'shelved')
+  assert.equal(merged.mergedInto,target.id)
+  assert.throws(()=>book.manage({op:'merge',targetId:target.id,sourceId:source.id},live),/conflict/)
+})
+
+test('research and skill topics cannot be merged across tracks',()=>{
+  const {book,live}=fixture()
+  const research=book.interest({title:'理解信息流',goal:'整理概念',learningTrack:'research'},live)
+  const skill=book.manage({op:'suggest',title:'制作视频',goal:'形成剪辑流程',learningTrack:'skill'},live)
+  assert.throws(()=>book.manage({op:'merge',targetId:research.id,sourceId:skill.id},live),/conflict/)
+})
+
+import {mkdtempSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {createLifeSkillLearning} from '../lib/life-skill-learning.mjs'
+
+test('private practice promotes only a currently offered retained idea, with real persisted lineage',async t=>{
+  const stateDir=mkdtempSync(join(tmpdir(),'idea-skill-'))
+  t.after(()=>rmSync(stateDir,{recursive:true,force:true}))
+  const scope='a'.repeat(16),ref='b'.repeat(16),live=()=>true
+  const open=()=>createLifeSkillLearning({stateDir})
+  const book=open(),manage=(body,ideaCurrent)=>book.manage(scope,{...body,revision:open().inspect(scope).revision},live,null,ideaCurrent)
+  assert.ok(manage({op:'studyPermission',key:'enabled',enabled:true}).ok)
+  assert.ok(manage({op:'studyPermission',key:'inbox',enabled:true}).ok)
+  const research=manage({op:'suggest',title:'潮汐',goal:'理解潮汐规律'})
+  assert.ok(research.ok)
+  const proposal={kind:'study',interestOnly:true,title:'绘制奶蛙',goal:'形成可复用画法',newReason:'不同于研究潮汐',learningTrack:'skill',ideaRef:ref}
+  assert.equal((await open().offer(scope,{existingOnly:true,studyOnly:true,reviewNew:true}).study(proposal,live)).ok,false)
+  const offer=()=>open().offer(scope,{existingOnly:true,studyOnly:true,ideaCandidates:[{ref,text:'如何画奶蛙'}]})
+  assert.match(offer().prompt,new RegExp(ref))
+  assert.equal((await offer().study({...proposal,ideaRef:'c'.repeat(16)},live)).ok,false)
+  const result=await offer().study(proposal,live)
+  assert.ok(result.ok,JSON.stringify(result))
+  const snapshot=open().inspect(scope)
+  assert.equal(snapshot.study.projects.find(x=>x.id===result.id).ideaRef,ref)
+  assert.equal(snapshot.study.projects.find(x=>x.id===result.id).learningTrack,'skill')
+  assert.equal(snapshot.study.projects.find(x=>x.id===result.id).origin,'self')
+  assert.deepEqual(open().researchProjects(scope).map(x=>x.id),[research.id])
+  assert.equal((await offer().study({...proposal,title:'再画一次'},live)).ok,false)
+  assert.equal(manage({op:'ideaToSkill',ideaRef:'c'.repeat(16),title:'未知来源',goal:'练习'}).ok,false)
+  assert.ok(manage({op:'ideaToSkill',ideaRef:'c'.repeat(16),title:'剪辑视频',goal:'形成剪辑流程'},r=>r==='c'.repeat(16)).ok)
+  assert.equal(open().inspect('d'.repeat(16)).study.projects.length,0)
+})
+
+test('model merge commits both heads together, preserves source history and prevents reopening',async t=>{
+  const stateDir=mkdtempSync(join(tmpdir(),'idea-merge-'))
+  t.after(()=>rmSync(stateDir,{recursive:true,force:true}))
+  const scope='a'.repeat(16),live=()=>true
+  const open=()=>createLifeSkillLearning({stateDir})
+  const manage=body=>open().manage(scope,{...body,revision:open().inspect(scope).revision},live)
+  assert.ok(manage({op:'studyPermission',key:'enabled',enabled:true}).ok)
+  const a=manage({op:'suggest',title:'红石计算',goal:'理解计算流程'}),b=manage({op:'suggest',title:'红石数值运算',goal:'理解逻辑门'})
+  assert.ok(a.ok&&b.ok)
+  const offer=open().offer(scope,{existingOnly:true,studyOnly:true})
+  const result=await offer.study({kind:'study',id:a.id,merge:{sourceId:b.id}},live)
+  assert.ok(result.ok,JSON.stringify(result))
+  const snapshot=open().inspect(scope)
+  assert.equal(snapshot.study.projects.find(x=>x.id===b.id).mergedInto,a.id)
+  assert.equal(snapshot.study.projects.find(x=>x.id===b.id).status,'shelved')
+  assert.equal(manage({op:'resume',id:b.id}).ok,false)
+  assert.deepEqual(open().studyHistory(scope,{id:b.id,revision:snapshot.revision},live).map(x=>x.event),['merge','suggest'])
+  assert.ok(snapshot.study.studyTrace.some(x=>x.id===b.id&&x.mergedInto===a.id))
+})
+
+test('management route revalidates retained idea against current scoped ledger, not a guessed hash',async t=>{
+  const {default:vm}=await import('node:vm')
+  const {readFileSync}=await import('node:fs')
+  const {retainedThoughtReference}=await import('../lib/life-opportunities.mjs')
+  const {explicitManagementIntent}=await import('../lib/management-host-auth.mjs')
+  const {createStudyActivity}=await import('../lib/study-session-activity.mjs')
+  const stateDir=mkdtempSync(join(tmpdir(),'idea-route-'))
+  t.after(()=>rmSync(stateDir,{recursive:true,force:true}))
+  const scope='a'.repeat(16),foreign='b'.repeat(16)
+  const book=createLifeSkillLearning({stateDir}),live=()=>true
+  for(const key of ['enabled','inbox'])assert.ok(book.manage(scope,{op:'studyPermission',key,enabled:true,revision:book.inspect(scope).revision},live).ok)
+  let rows=[{id:'local-idea',text:'想画奶蛙'}]
+  const ref=retainedThoughtReference(scope,rows[0].id)
+  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+  const start=source.indexOf("    if(path==='/api/bili-duty/local-skill-learning')"),end=source.indexOf('    const localThoughtAccess=',start)
+  const handler=vm.runInNewContext('(async(path,req,res)=>{'+source.slice(start,end)+'})',{
+    explicitManagementIntent,retainedThoughtReference,url:new URL('http://localhost/'),studyActivity:createStudyActivity(),
+    localSkillLearning:book,lifeOpportunities:{status:()=>({retainedThoughts:rows})},autonomousPlanner:{inspectLocalPractice:()=>null},
+    refreshCfg:()=>{},localOwnerThoughtReadScope:()=>scope,integrationAvailable:live,accountBinding:{generation:()=>1},
+    localOwnerThoughtReadiness:()=>({localLifePlansRevision:'scoped'}),cfg:{},isLocalLifeScope:live,readBody:req=>req.body,
+    sendJson:(_,status,body,headers)=>({status,body,headers})
+  })
+  const post=(ideaRef,ip='127.0.0.1')=>handler('/api/bili-duty/local-skill-learning',{method:'POST',headers:{host:'localhost','x-dafeiyu-management-intent':'1'},
+    socket:{remoteAddress:ip},body:{op:'ideaToSkill',ideaRef,title:'绘制奶蛙',goal:'练习画法',revision:book.inspect(scope).revision,localLifePlansRevision:'scoped'}})
+  assert.equal((await post(ref,'10.0.0.1')).status,403)
+  assert.equal((await post(retainedThoughtReference(foreign,rows[0].id))).status,409)
+  rows=[]
+  assert.equal((await post(ref)).status,409)
+  rows=[{id:'local-idea',text:'想画奶蛙'}]
+  assert.equal((await post(ref)).status,200)
+  assert.equal((await post(ref)).status,409)
+  assert.equal(book.inspect(scope).study.projects[0].ideaRef,ref)
+})

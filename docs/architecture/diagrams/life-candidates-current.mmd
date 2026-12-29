@@ -1330,6 +1330,10 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code skillDirectory34 | lib/life-skill-learning.mjs | function skillRecall
   lifeSkills33["自选首题或先对照旧目标 · 独立新题由 Life 提议 · 已发布作品按语境进入原评论菜单"]
   practiceOffer --> lifeSkills33
+  ideaCandidate31["长期想法只在私域按本轮 ref 提供 · 可立技能候选/研究课题 · 非掌握"]
+  privateInner101 --> ideaCandidate31 --> lifeSkills33
+%% @code ideaCandidate31 | lib/autonomous-planner.mjs | const ideaCandidates=
+%% @code ideaCandidate31 | lib/life-study.mjs | const ideas=ideaCandidates.filter
 %% @code lifeSkills33 | lib/life-study.mjs | function interest(draft,current)
 %% @code lifeSkills33 | lib/life-extended-write.mjs | function relatedStickers
   ownerStudyInput["主会话待核参考 · 留图失败仍能考虑文字，接受或推迟由鱼鱼选择"]
@@ -1370,7 +1374,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code firstStudyAttempt | lib/life-study.mjs | if(Object.hasOwn(p,'firstAttempt'))
 
   practiceOffer --> previousInterest["引用此前想法或留念 · 当前新念头可先留下"]
-%% @code previousInterest | lib/autonomous-planner.mjs | if(source)result=curious?startOffer.interest
+%% @code previousInterest | lib/autonomous-planner.mjs | result=curious?startOffer.interest
 
   previousInterest --> quietQuestion19["无平台安静独处 · 首题可只立，非空先看原题"]
 %% @code quietQuestion19 | lib/autonomous-planner.mjs | function commitStudyQuestion(
