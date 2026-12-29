@@ -148,3 +148,97 @@ test('management route revalidates retained idea against current scoped ledger, 
   assert.equal((await post(ref)).status,409)
   assert.equal(book.inspect(scope).study.projects[0].ideaRef,ref)
 })
+
+function durableStudy(t){
+  const stateDir=mkdtempSync(join(tmpdir(),'track-'))
+  t.after(()=>rmSync(stateDir,{recursive:true,force:true}))
+  const scope='a'.repeat(16),live=()=>true,open=()=>createLifeSkillLearning({stateDir})
+  const inspect=()=>open().inspect(scope)
+  const manage=body=>open().manage(scope,{revision:inspect().revision,...body},live)
+  assert.ok(manage({op:'studyPermission',key:'enabled',enabled:true}).ok)
+  return {scope,live,open,inspect,manage}
+}
+
+test('split detaches only a direct branch, preserves both histories and leaves the detached source paused',t=>{
+  const {scope,live,open,inspect,manage}=durableStudy(t)
+  const [a,b,c]=['计算','传递','信号'].map(title=>manage({op:'suggest',title,goal:'观察运算'}).id)
+  const edge=(op,targetId,sourceId)=>manage({op,targetId,sourceId})
+  assert.ok(edge('merge',b,c).ok)
+  const revision=inspect().revision
+  assert.ok(edge('merge',a,b).ok)
+  const before=inspect()
+  assert.equal(edge('split',a,c).ok,false)
+  assert.equal(manage({op:'split',targetId:a,sourceId:b,revision}).ok,false)
+  for(const id of [a,b,c])assert.equal(manage({op:'clear',id}).ok,false)
+  assert.equal(inspect().revision,before.revision)
+  assert.ok(edge('split',a,b).ok)
+  const get=id=>inspect().study.projects.find(p=>p.id===id)
+  assert.deepEqual(get(a).mergedProjects,[])
+  assert.equal(get(b).status,'paused')
+  assert.equal(get(c).mergedInto,b)
+  assert.deepEqual(get(b).mergedProjects,[c])
+  assert.equal(edge('split',a,b).ok,false)
+  assert.ok(manage({op:'resume',id:b}).ok)
+  assert.ok(edge('split',b,c).ok)
+  assert.deepEqual(open().studyHistory(scope,{id:c,revision:inspect().revision},live).map(r=>r.event),['split','merge','suggest'])
+})
+
+test('retained research can become a skill after an actual step without losing its journal or inventing a trial',async t=>{
+  const {scope,live,open,inspect}=durableStudy(t)
+  const ref='b'.repeat(16),ideas=[{ref,text:'想理解剪辑'}]
+  const act=(p,ideaCandidates=ideas)=>open().offer(scope,{existingOnly:true,studyOnly:true,reviewNew:true,ideaCandidates}).study({kind:'study',...p},live)
+  const draft={interestOnly:true,ideaRef:ref,learningTrack:'research',title:'了解剪辑',goal:'观察转场',newReason:'持续比较镜头'}
+  const start=await act(draft)
+  assert.ok(start.ok,JSON.stringify(start))
+  const id=start.id
+  assert.equal((await act(draft)).ok,false)
+  assert.equal((await act({...draft,ideaRef:'c'.repeat(16)},[])).ok,false)
+  assert.equal((await act({id,promoteSkill:true})).ok,false)
+  assert.equal(open().studyLinks(scope,ideas).researchProjects.length,1)
+  assert.ok((await act({id,note:'试排两个镜头',next:'再试切换'})).ok)
+  assert.equal((await act({id,promoteSkill:true,note:'混合操作'})).ok,false)
+  const promote=await act({id,promoteSkill:true})
+  assert.ok(promote.ok,JSON.stringify(promote))
+  const rows=inspect().study.projects
+  assert.equal(rows.length,1)
+  assert.equal(rows[0].learningTrack,'skill')
+  assert.equal(rows[0].progress.attempts,1)
+  assert.equal(open().studyLinks(scope,ideas).researchProjects.length,0)
+  assert.deepEqual(open().studyLinks(scope,ideas).linkedStudies,[{id,title:draft.title,ideaRef:ref}])
+  assert.deepEqual(open().studyLinks(scope,[]).linkedStudies,[])
+  assert.deepEqual(open().studyLinks('d'.repeat(16),ideas).linkedStudies,[])
+})
+
+test('only the exact current study question keeps instant origin when returning from review',async t=>{
+  const {scope,live,open,inspect,manage}=durableStudy(t)
+  manage({op:'suggest',title:'旧题',goal:'练习'})
+  const draft={title:'观察动作',goal:'重画过程',learningTrack:'skill',fromInstant:true}
+  const {question}=open().offerStudyStart(scope).interest(draft,live)
+  assert.deepEqual(question,draft)
+  const add=p=>open().offer(scope,{studyOnly:true,existingOnly:true,reviewNew:true,studyQuestion:question})
+    .study({kind:'study',interestOnly:true,title:draft.title,goal:draft.goal,newReason:'另一个动作需要单独练习',...p},live)
+  assert.equal((await add({fromInstant:true})).ok,false)
+  assert.ok((await add({title:'另一个课题'})).ok)
+  assert.equal(inspect().study.projects[0].fromInstant,undefined)
+  assert.ok((await add({})).ok)
+  assert.equal(inspect().study.projects[0].fromInstant,true)
+  assert.equal(inspect().study.projects[0].learningTrack,'skill')
+})
+
+test('manual research requires an authorized current idea and prevents duplicate skill promotion',t=>{
+  const {scope,live,open,inspect,manage}=durableStudy(t)
+  const ideaRef='d'.repeat(16),draft={op:'ideaToResearch',title:'认识海洋',goal:'观察洋流',ideaRef}
+  const propose=(body,stillCurrent=true)=>open().manage(scope,{...body,revision:inspect().revision},live,null,r=>stillCurrent&&r===ideaRef)
+  assert.ok(manage({op:'studyPermission',key:'inbox',enabled:false}).ok)
+  assert.equal(propose(draft).ok,false)
+  assert.ok(manage({op:'studyPermission',key:'inbox',enabled:true}).ok)
+  assert.equal(propose(draft,false).ok,false)
+  assert.equal(propose({...draft,learningTrack:'skill'}).ok,false)
+  assert.ok(propose(draft).ok)
+  assert.equal(propose({...draft,op:'ideaToSkill'}).ok,false)
+  const [row]=open().researchProjects(scope)
+  assert.equal(row.ideaRef,ideaRef)
+  assert.equal(row.attempts,0)
+  assert.equal(row.origin,'owner')
+  assert.equal(inspect().study.projects.length,1)
+})

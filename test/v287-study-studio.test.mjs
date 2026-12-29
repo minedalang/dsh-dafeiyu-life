@@ -1721,3 +1721,58 @@ test('主体引用只在本次展开的课题有效，跨能力裁剪、复看�
  assert.equal((await draft(before,old)).ok,false)
  assert.deepEqual(seen,['locate','expressionDraft','expressionReview'])
 })
+
+test('日常观看同名课题不足以归档画面，明确的角色线索只生成候选',t=>{
+ const x=setup(t)
+ x.enable();x.grant('visualRecognition')
+ const title='理解逻辑门如何组成计算'
+ assert.ok(x.manage({op:'suggest',title,goal:'理解门电路'}).ok)
+ const frame=x.gallery()
+ assert.equal(x.book.offerVideoStudy(scope,account,'life',live)(sampled(frame,title),bv).status,'unrelated')
+ assert.equal(x.row().frames?.length||0,0)
+ const y=setup(t);invited(y)
+ assert.ok(y.book.offerVideoStudy(scope,account,'life',live)(sampled(y.gallery()),bv).ok)
+ assert.equal(y.row().frames[0].linkBasis,'subject')
+ assert.equal(y.row().frames[0].linkedFrom,'life')
+ assert.equal(y.book.researchProjects(scope)[0].candidateCount,1)
+ assert.equal(y.row().decision.choice,'pending')
+})
+
+test('主会话明确选择技能轨道仍需角色决定，未知轨道不能写入',async t=>{
+ const x=setup(t),main=session(t,x)
+ x.enable();main.insert(ask)
+ assert.equal((await main.submit({...proposal,learningTrack:'other'})).ok,false)
+ assert.equal(x.read().study.projects.length,0)
+ main.insert(ask)
+ assert.equal((await main.submit({...proposal,learningTrack:'skill'})).status,'pending')
+ assert.equal(x.row().learningTrack,'skill')
+ assert.deepEqual(x.book.researchProjects(scope),[])
+ assert.equal(x.row().step,undefined)
+})
+
+test('多张分镜只写入唯一有依据的那张，两个匹配不取第一张',t=>{
+ for(const ambiguous of [true,false]){
+  const x=setup(t);invited(x)
+  const id='e'.repeat(32),dir=join(x.stateDir,'vision-perception-captures',id)
+  mkdirSync(dir,{recursive:true})
+  const images=[2,5].map((time,i)=>{
+   const file='storyboard-0'+i+'.jpg'
+   writeFileSync(join(dir,file),Buffer.from([255,216,i,255,217]))
+   return {file,times:[time],gridCols:1,gridRows:1}
+  })
+  const boardReceipts=images.map(({file,...grid},i)=>({...grid,index:i+1,status:'analyzed',
+   description:'R1C1 [00:0'+grid.times[0]+']：'+(ambiguous||i?'奶蛙在画面中。':'一座石桥。')}))
+  const frame=addLifeVideoGallery(x.stateDir,{account,bvid:bv,verified:true,at:Date.now()-1000,boardReceipts,
+    captures:[{id,kind:'storyboard',images}]})
+  assert.ok(frame.ok)
+  const result=x.book.offerVideoStudy(scope,account,'life',live)(sampled(frame,'动画合集'),bv)
+  if(ambiguous){
+   assert.equal(result.status,'ambiguous')
+   assert.equal(x.row().frames,undefined)
+  }else{
+   assert.equal(result.status,'linked')
+   assert.equal(x.row().frames[0].linkBasis,'observation')
+   assert.deepEqual([...Buffer.from(x.image().jpeg,'base64')],[255,216,1,255,217])
+  }
+ }
+})

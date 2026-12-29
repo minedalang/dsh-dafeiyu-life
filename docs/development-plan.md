@@ -1,10 +1,21 @@
 # 大肥鱼 · 短期开发实施方案
 
-**现行开发起点：2.8.8-dev.31（2026-12-28，UTC-8）。** 本文件由维护者提供的扩展 audit 文档重整而来，是后续审计、详细方案和实施验收的固定入口。任务范围及剩余状态见[版本台账](version-ledger.md)，每个版本的功能概要见[ROADMAP](ROADMAP.md)。既有长期规范以 [AGENTS.md](../AGENTS.md)、[架构](architecture/README.md)和[测试规范](TESTING.md)为准。
+**现行开发起点：2.8.8-dev.32（2026-12-28，UTC-8）。** 本文件由维护者提供的扩展 audit 文档重整而来，是后续审计、详细方案和实施验收的固定入口。任务范围及剩余状态见[版本台账](version-ledger.md)，每个版本的功能概要见[ROADMAP](ROADMAP.md)。既有长期规范以 [AGENTS.md](../AGENTS.md)、[架构](architecture/README.md)和[测试规范](TESTING.md)为准。
 
-本轮见 [dev.31 审计](release/2.8.8-dev31-audit.md)。前序见 [dev.30 审计](release/2.8.8-dev30-audit.md)。前序见 [dev.29 移动修复与证据复核](release/2.8.8-dev29-audit.md)。前序见 [dev.28 宿主验证与移动生活首页](release/2.8.8-dev28-audit.md)。前序 UI 专项见 [dev.27 明暗及移动导航](release/2.8.8-dev27-audit.md)。前序见 [dev.26 运行证据及复验](release/2.8.8-dev26-audit.md)。前序见 [dev.25 课题接续与权限](release/2.8.8-dev25-audit.md)。前序见 [dev.24 实施和验证](release/2.8.8-dev24-audit.md)。并行验收见 [dev.23 鸿蒙适配](release/2.8.8-dev23-audit.md)。前序见 [dev.22 实施与验证](release/2.8.8-dev22-audit.md)。前序见 [dev.21 实施与验证](release/2.8.8-dev21-audit.md)。前序见 [dev.20 实施与验证](release/2.8.8-dev20-audit.md) 和[开放技能架构决策](architecture/open-skill-learning.md)。更早见 [dev.19 实施与验证](release/2.8.8-dev19-audit.md)。原始设计与试验保存在[扩展审计历史原文](archive/dev16-expanded-audit.md)，已交付的实测细节在 [dev.18 复审记录](release/2.8.8-dev18-audit.md)。原文中的旧行号、建议字段及未来 API 不应视为现行合同。以下按当前真实状态展开，顺序可在开发中依据证据调整，不要求每个计划各占一个 dev 版本。
+本轮见 [dev.32 审计](release/2.8.8-dev32-audit.md) 和 [课题来源与拆分](architecture/2.8.8-dev32-study-provenance.md)。前序见 [dev.31 审计](release/2.8.8-dev31-audit.md)。前序见 [dev.30 审计](release/2.8.8-dev30-audit.md)。前序见 [dev.29 移动修复与证据复核](release/2.8.8-dev29-audit.md)。前序见 [dev.28 宿主验证与移动生活首页](release/2.8.8-dev28-audit.md)。前序 UI 专项见 [dev.27 明暗及移动导航](release/2.8.8-dev27-audit.md)。前序见 [dev.26 运行证据及复验](release/2.8.8-dev26-audit.md)。前序见 [dev.25 课题接续与权限](release/2.8.8-dev25-audit.md)。前序见 [dev.24 实施和验证](release/2.8.8-dev24-audit.md)。并行验收见 [dev.23 鸿蒙适配](release/2.8.8-dev23-audit.md)。前序见 [dev.22 实施与验证](release/2.8.8-dev22-audit.md)。前序见 [dev.21 实施与验证](release/2.8.8-dev21-audit.md)。前序见 [dev.20 实施与验证](release/2.8.8-dev20-audit.md) 和[开放技能架构决策](architecture/open-skill-learning.md)。更早见 [dev.19 实施与验证](release/2.8.8-dev19-audit.md)。原始设计与试验保存在[扩展审计历史原文](archive/dev16-expanded-audit.md)，已交付的实测细节在 [dev.18 复审记录](release/2.8.8-dev18-audit.md)。原文中的旧行号、建议字段及未来 API 不应视为现行合同。以下按当前真实状态展开，顺序可在开发中依据证据调整，不要求每个计划各占一个 dev 版本。
 
-## dev.31 想法、研究课题与技能课题分轨
+## dev.32 课题来源、归属和可撤销合并
+
+先看「鱼鱼的想法 → 研究课题 → 查看研究历程」。再从「鱼鱼的技能 → 待考虑」查会话建议。旧题按原记录读取，缺轨道的保留为研究。可在原题转轨，不复制练习。错误分镜在原题资料中移除。重复选题先核对目标，主课题可查看、拆分直接并入的原题。详见本轮审计。
+
+| 优先顺序 | 下一步及验收证据 |
+| --- | --- |
+| 1 · L03/L07/L09 | 对照新导出的逐题计数与真实历程，复查错误关联、同名不同题、同义目标和角色主动合并或保留的决定。补齐跨轮来源缺口，测量漏关联。 |
+| 2 · L04/L05 | 允许尚未立题的长期想法在已有授权内做小实验。分别验收查阅、草图、撤权、取消和失败的回执。没有实际尝试时保持零次。 |
+| 3 · L05/L06/L16 | 用奶蛙绘制、表情制作和视频制作验证原稿、复盘、跨日复练、换题迁移和产物回读。工具回执和方法版本分开核验。 |
+| 并行 | 保留 L01/L02/L08/L10–L14 的长期维护、身份边界、冷备、宿主和双全量发行条件。 |
+
+## 历史 · dev.31 想法、研究课题与技能课题分轨
 
 本轮把即时想法、长期想法、研究课题和技能课题分成不同层次，沿用同一课题账本。先以研究轨道承接理解、资料和验证类课题，只有需要反复调用工具并形成可复用流程的目标才进入技能轨道。长期想法可以在低风险范围内先探索，探索回执不等于技能证据。已加入长期想法转技能、同轨道合并、轨道标识和有限历史追踪。本次恢复补齐自主私域立题字段、仅本轮有效长期想法 ref 的技能候选、合并源恢复保护、同一账本研究投影；不另建想法库。按以下顺序接续（不是重新编号的正式发行承诺）：
 

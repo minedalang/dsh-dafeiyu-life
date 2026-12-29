@@ -92,6 +92,7 @@ async def check(browser, args, readonly=False):
     await page.evaluate('window.mode="mixed"')
     await click('.pocket-refresh')
     await find('.pocket-stats b').filter(has_text='≥5').wait_for()
+    assert await find('.pocket-stats b').all_inner_texts()==['2','≥5','0']
     await page.evaluate('window.mode="normal"')
     await click('.pocket-refresh')
     await find('.pocket-stats b').filter(has_text='4').wait_for()
@@ -155,7 +156,7 @@ async def check(browser, args, readonly=False):
     await find('#pocket-content').filter(has_text='暂不可读').wait_for()
     await page.evaluate('window.mode="empty"')
     await page.get_by_role('button',name='重新读取',exact=True).click()
-    await find('#pocket-content').filter(has_text='还没有学习课题').wait_for()
+    await find('#pocket-content').filter(has_text='还没有技能课题').wait_for()
     await page.evaluate('window.mode="normal";window.mismatch=true')
     await click('.pocket-refresh')
     await find('#pocket-content').filter(has_text='暂不可读').wait_for()

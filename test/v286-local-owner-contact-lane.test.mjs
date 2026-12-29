@@ -1151,6 +1151,8 @@ for(const mode of ['question','first-attempt','bad-reference','no-focus','revoke
   assert.equal(x.ownerCalls,0)
   if(list.length){
     assert.equal(list[0].origin,'self')
+    assert.equal(list[0].fromInstant,true)
+    assert.equal(list[0].ideaRef,undefined)
     assert.equal(list[0].progress?.attempts||0,mode==='first-attempt'?1:0)
     assert.ok(x.traces.some(r=>r.kind==='study-entry'&&r.code==='suggest'))
   }

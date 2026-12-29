@@ -1330,9 +1330,10 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code skillDirectory34 | lib/life-skill-learning.mjs | function skillRecall
   lifeSkills33["自选首题或先对照旧目标 · 独立新题由 Life 提议 · 已发布作品按语境进入原评论菜单"]
   practiceOffer --> lifeSkills33
-  ideaCandidate31["长期想法只在私域按本轮 ref 提供 · 可立技能候选/研究课题 · 非掌握"]
+  ideaCandidate31["本轮长期想法引用或即时来源 · 自主研究尝试后可原题转轨"]
   privateInner101 --> ideaCandidate31 --> lifeSkills33
 %% @code ideaCandidate31 | lib/autonomous-planner.mjs | const ideaCandidates=
+%% @code ideaCandidate31 | lib/life-study.mjs | if(Object.hasOwn(p,'promoteSkill'))
 %% @code ideaCandidate31 | lib/life-study.mjs | const ideas=ideaCandidates.filter
 %% @code lifeSkills33 | lib/life-study.mjs | function interest(draft,current)
 %% @code lifeSkills33 | lib/life-extended-write.mjs | function relatedStickers

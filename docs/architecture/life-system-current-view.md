@@ -1797,9 +1797,10 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code usageHint18 | lib/model-invocation-journal.mjs | function privateUsageHint()
 %% @code usageHint18 | index.js | modelInvocationJournal.privateUsageHint()
   practiceLocal --> lifeCuriosity33
-  thoughtSkillBridge31["研究/技能分轨 · 本轮核验想法 ref · 同轨道合并保留源历史"]
+  thoughtSkillBridge31["来源与研究历程 · 原题转轨 · 同轨合并与拆分保留历史"]
   privateInner101 --> thoughtSkillBridge31 --> practiceLocal
 %% @code thoughtSkillBridge31 | lib/life-study.mjs | const learningTracks=
+%% @code thoughtSkillBridge31 | lib/life-skill-learning.mjs | function studyLinks(scope,thoughts)
 %% @code thoughtSkillBridge31 | lib/autonomous-planner.mjs | const ideaCandidates=
 %% @code thoughtSkillBridge31 | lib/life-skill-learning.mjs | function researchProjects(scope)
 %% @code lifeCuriosity33 | lib/autonomous-planner.mjs | const interestOpen=
@@ -3223,9 +3224,10 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code skillDirectory34 | lib/life-skill-learning.mjs | function skillRecall
   lifeSkills33["自选首题或先对照旧目标 · 独立新题由 Life 提议 · 已发布作品按语境进入原评论菜单"]
   practiceOffer --> lifeSkills33
-  ideaCandidate31["长期想法只在私域按本轮 ref 提供 · 可立技能候选/研究课题 · 非掌握"]
+  ideaCandidate31["本轮长期想法引用或即时来源 · 自主研究尝试后可原题转轨"]
   privateInner101 --> ideaCandidate31 --> lifeSkills33
 %% @code ideaCandidate31 | lib/autonomous-planner.mjs | const ideaCandidates=
+%% @code ideaCandidate31 | lib/life-study.mjs | if(Object.hasOwn(p,'promoteSkill'))
 %% @code ideaCandidate31 | lib/life-study.mjs | const ideas=ideaCandidates.filter
 %% @code lifeSkills33 | lib/life-study.mjs | function interest(draft,current)
 %% @code lifeSkills33 | lib/life-extended-write.mjs | function relatedStickers
@@ -4799,9 +4801,11 @@ scopedWatch134 --> outbox
 %% @code practiceLedger | lib/life-skill-learning.mjs | function notifyActivity
   skillImages34["无名证据保留原序号 · 方法回执绑定渠道与版本"]
   practiceLedger --> skillImages34
-  practiceLedger --> studyTrack31["原课题头和历史 · 原子提交合并的两头 · 已并入不可复活"]
-  studyTrack31 --> researchView31["研究课题投影到想法页 · 技能候选及原件只读历史"]
+  practiceLedger --> studyTrack31["课题头双向核验 · 合并或拆分原子提交 · 拆出先暂停"]
+  studyTrack31 --> researchView31["研究页直达原题历史 · 自动分镜标注依据和待核状态"]
 %% @code studyTrack31 | lib/life-study.mjs | if(op==='merge')
+%% @code studyTrack31 | lib/life-study.mjs | if(op==='split')
+%% @code researchView31 | lib/life-skill-learning.mjs | linkedFrom:origin,linkBasis:basis
 %% @code studyTrack31 | lib/life-study.mjs | check(!prior.mergedInto
 %% @code researchView31 | lib/life-skill-learning.mjs | function researchProjects(scope)
 %% @code skillImages34 | lib/study-encounters.mjs | export function recordEncounter
@@ -6229,10 +6233,11 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   skillReuse34["定向方法可无匹配 · 评论与私信按当版分别授权"]
 %% @code skillReuse34 | lib/skill-directory.mjs | relatedSkills(visible,query,r=>[technique(r)],true)
   practiceScope --> skillReuse34
-  practiceScope --> ideaTrack31["原想法账本 ref · 原工作台课题轨道与合并关系"]
+  practiceScope --> ideaTrack31["当前想法账本与课题引用 · 即时来源标记 · 成形与行动回执分列"]
   ideaTrack31 --> studySlot26
 %% @code ideaTrack31 | lib/life-study.mjs | const ideaAlreadyLinked=
 %% @code ideaTrack31 | index.js | const ideaCurrent=ref=>
+%% @code ideaTrack31 | lib/life-decision-trace.mjs | row.formation.push(
 %% @code skillReuse34 | lib/skill-directory.mjs | export function approvedMethod
 %% @code skillReuse34 | lib/interaction-batch.mjs | const decisionEffect=
 %% @code skillReuse34 | lib/autonomous-planner.mjs | skills=getExpressionSkills?.

@@ -1,5 +1,10 @@
 # 当前测试入口（2.8.7）
 
+## dev.32 研究课题和技能追踪
+
+- 用现有 Python Playwright 与 Chromium 执行 `python tools/check-management-tracks.py --browser <浏览器路径> --screens <仓库外目录>`。夹具拦截所有外部请求，核对桌面和窄屏的分轨、取消确认、非首项历程、建议表单及目标丢失。
+- 定向执行 `node --test test/v288-idea-skill-bridge.test.mjs test/v287-study-studio.test.mjs`。另批复核本地自主立题、决策痕迹、宿主、导出和 UI，按 [审计](release/2.8.8-dev32-audit.md) 记录超时与复跑。使用 `python tools/life-history-audit.py tools` 时分别查看设备计数、归档完整性和版本来源。
+
 ## dev.29 移动端与升级回执
 
 - `node --test test/v288-mobile-recovery.test.mjs test/v288-issue38-host-route.test.mjs` 覆盖路线清单、当前档位、重开、来源不明、首次引导与验证独立、当前告警优先和撤权迟到响应。

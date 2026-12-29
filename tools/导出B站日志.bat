@@ -979,7 +979,7 @@ if trace_root.is_dir():
         # Include only the bounded, non-overlapping continuation receipts.
         for s in steps+tail:
             if not isinstance(s,dict):continue
-            if s.get('type')=='context-evidence' and s.get('kind')=='study-entry' and s.get('code') in ('learn','suggest','research','prepare','recall','resume','shelve'):
+            if s.get('type')=='context-evidence' and s.get('kind')=='study-entry' and s.get('code') in ('learn','suggest','research','prepare','recall','resume','shelve','merge','setTrack','promote'):
                 inner_evidence['study-entry/'+s['code']]+=1
             if s.get('type')=='context-evidence':
                 kind,label=s.get('kind'),s.get('code')
@@ -1551,7 +1551,9 @@ for trigger,sizes in life_prompt_sizes.items():
 # Report coverage of the heads in the current indexes, never the contents.
 # Missing files and damaged rows stay distinct from an empty ledger.
 def study_coverage():
-    totals = dict(scopes=0, unreadableScopes=0, listed=0, readable=0, unreadable=0,
+    totals = dict(scopes=0, unreadableScopes=0, nestedHeads=0, skillHeads=0, researchHeads=0, legacyHeads=0,
+                  mergedHeads=0, ideaLinkedHeads=0, instantHeads=0, candidateFrames=0, sourceLinks=0, subjectLinks=0, observationLinks=0,
+                  legacyLinks=0, headEvidence=[], listed=0, readable=0, unreadable=0,
                   sessionSuggestions=0, pendingReview=0, textReferences=0,
                   storedOwnerImages=0, missingOwnerImages=0, accepted=0, deferred=0, declined=0,
                   pendingImageRequests=0, imageIssues={}, pendingProjectCleanup=0, practiced=0, transferred=0,
@@ -1599,7 +1601,8 @@ def study_coverage():
                     raise ValueError()
                 name = digest + '.json'
                 path = folder / name
-                if not path.exists():
+                nested = not path.exists()
+                if nested:
                     path = checked_dir(folder / 'projects' / str(ident)) / name
                 row = json.loads(checked_body(path,digest,98304))
                 if row.get('id') != ident or row.get('scope') != folder.name:
@@ -1609,6 +1612,19 @@ def study_coverage():
                 totals['unreadable'] += 1
                 continue
             totals['readable'] += 1
+            totals['nestedHeads'] += int(nested)
+            totals['legacyHeads'] += int('learningTrack' not in row)
+            track = row.get('learningTrack', 'research')
+            if track in ('research','skill'):
+                totals[track+'Heads'] += 1
+            totals['mergedHeads'] += int(bool(row.get('mergedInto')))
+            totals['ideaLinkedHeads'] += int(bool(row.get('ideaRef')))
+            totals['instantHeads'] += int(row.get('fromInstant') is True)
+            # Per-head evidence has no topic, reference, scope, filenames, video or text.
+            evidence = dict(id=ident,nested=nested,track=track if track in ('research','skill') else 'unknown',
+                            legacy='learningTrack' not in row,merged=bool(row.get('mergedInto')),idea=bool(row.get('ideaRef')),
+                            instant=row.get('fromInstant') is True,practiced=isinstance(row.get('step'),dict),candidates=0,links=[])
+            totals['headEvidence'].append(evidence)
             totals['sessionSuggestions'] += int(row.get('fromSession') is True)
             totals['pendingReview'] += int(bool(row.get('sessionCandidate')))
             totals['textReferences'] += int(bool(row.get('reference')))
@@ -1621,6 +1637,13 @@ def study_coverage():
             for frame in row.get('frames') or []:
                 if isinstance(frame, dict) and frame.get('linkedFrom') in ('session','life'):
                     totals['linkedSessionFrames' if frame['linkedFrom']=='session' else 'linkedLifeFrames'] += 1
+                    basis = frame.get('linkBasis')
+                    if basis not in ('source','subject','observation'):basis='legacy'
+                    totals[basis+'Links'] += 1
+                    evidence['links'].append(dict(origin=frame['linkedFrom'],basis=basis))
+                    if not frame.get('portrait') and (not row.get('anchor') or frame.get('hash')!=row['anchor']):
+                        totals['candidateFrames'] += 1
+                        evidence['candidates'] += 1
             lookup = row.get('lookup')
             if isinstance(lookup, dict):
                 outcome = lookup.get('status')

@@ -166,3 +166,12 @@ test('保留想法按有效引用区分选择、动作和执行，重放不泄�
  assert.equal(second.outcomes.length,1);assert.deepEqual(second.outcomes[0].receipts,[])
  assert.doesNotMatch(JSON.stringify(projected),/actionRef|targetRef|retainedRef|1111111111111111|2222222222222222/)
 })
+
+test('formation only projects complete current lifecycle evidence without private references',()=>{
+ const event={type:'context-evidence',kind:'retained-thought-lifecycle',at:T,code:'retained',retainedRef:A,instantRef:B}
+ const run=(events,incomplete=false)=>({thoughtFlow:{events,incomplete}})
+ const data=thoughtOutcomes([{createdAt:T,ref:A}],[run([event,{...event,at:T-1},{...event,retainedRef:B},{...event,code:'released'}]),run([event],true)])
+ assert.equal(data.incomplete,true)
+ assert.deepEqual(data.rows[0].formation,[{at:T,code:'retained',fromInstant:true}])
+ assert.doesNotMatch(JSON.stringify(data),/1111111111111111|2222222222222222/)
+})

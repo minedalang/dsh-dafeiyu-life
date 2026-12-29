@@ -3622,6 +3622,7 @@ dialog[open]::backdrop{opacity:1}
     </button>
   </div>
   <div id="life-plan-hub-filter" class="life-plan-hub-filters" role="group" aria-label="筛选生活记录">
+    <button type="button" data-life-plan-filter="research" id="plans-research" aria-pressed="false" aria-controls="life-plan-hub-grid" hidden>研究课题</button>
     <button type="button" data-life-plan-filter="current" aria-pressed="false">全部活动</button>
     <button type="button" data-life-plan-filter="history" aria-pressed="false">历史与待核实</button>
     <input id="plans-search" type="search" data-view-only autocomplete="off" placeholder="搜索内容、来源或状态" aria-label="在当前分类中搜索内容、来源或状态">
@@ -5438,6 +5439,9 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 #panel-plans .life-plan-item-head .life-plan-stage{max-width:none;overflow-wrap:anywhere}
 #panel-plans .life-plan-item .life-plan-times{grid-column:1/-1;border:none;padding:0;font-size:12px}
 #panel-plans .life-plan-item details{grid-column:1/-1;min-width:0}
+#panel-plans .life-plan-item[data-kind=research]{border-inline-start-color:var(--action)}
+#panel-plans .life-plan-item>.research-progress{grid-column:1/-1;overflow-wrap:anywhere;margin:0;color:var(--muted);font-size:13px;line-height:1.65}
+#panel-plans .life-plan-item>button{justify-self:start;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 #panel-plans .life-plan-item summary{cursor:pointer;font-size:13px;color:var(--action);padding:4px 0}
 #panel-plans .life-plan-item .life-plan-next{margin:6px 0}
 #panel-plans #plans-context-note{margin:10px 16px 0;font-size:13px;line-height:1.65}

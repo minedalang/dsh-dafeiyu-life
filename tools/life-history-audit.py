@@ -21,7 +21,7 @@ STUDY_CODES = ('study-window/invitation-expanded','study-window/offered','study-
                                       'study-decision/decision-id','study-decision/decision-fields','study-decision/decision-format','study-decision/decision-attempt','study-decision/decision-material','study-decision/decision-state',
                                       'local-practice/invalid','local-practice/conflict','local-practice/capacity','study-entry/prepare','study-entry/research',
                                       'study-memory/created','study-memory/duplicate','study-memory/unavailable','study-memory/not-saved','study-memory/not-attempted',
-                                      'study-entry/learn','study-entry/suggest','study-entry/recall','study-entry/shelve','study-entry/resume',
+                                      'study-entry/learn','study-entry/suggest','study-entry/merge','study-entry/setTrack','study-entry/promote','study-entry/recall','study-entry/shelve','study-entry/resume',
                                       'local-practice/no-draft','local-practice/saved','local-practice/not-saved','local-practice/interrupted',
                                       'local-practice/unchanged','local-practice/review-existing','local-practice/considering')
 
@@ -557,7 +557,7 @@ def audit(paths):
                         work = d.get('skillLearningHeadCoverage', d.get('workbenchHeadCoverage'))
                         if isinstance(work, dict):
                             sample['projectCoverage'] = {k:work[k] for k in
-                                ('listed','readable','unreadable','unreadableScopes','sessionSuggestions',
+                                ('listed','readable','unreadable','unreadableScopes','sessionSuggestions','nestedHeads','researchHeads','skillHeads','legacyHeads','mergedHeads','ideaLinkedHeads','instantHeads','candidateFrames','sourceLinks','subjectLinks','observationLinks','legacyLinks',
                                  'pendingReview','textReferences','storedOwnerImages',
                                  'missingOwnerImages','accepted','deferred','declined','awaitingDecision','adjusted',
                                  'practiced','selfProjects','attempts','revisions','missingProgress','checkedText','failedTextCheck','withWork','withDrawing','withPictureObservation','withFrames','withRecognition','withSightings','linkedSessionFrames','linkedLifeFrames','pendingImageRequests','transferred','withMethod','withReview') if type(work.get(k)) is int}

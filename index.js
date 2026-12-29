@@ -11205,12 +11205,15 @@ logger:{warn:m=>log('社交意图：'+m)}
         const versions=snapshot.works.flatMap(w=>[w.latest,...w.earlier]).filter(Boolean)
         if(cfg.emotionSystemEnabled===false)for(const v of versions)delete v.mood
         const linked=versions.filter(v=>v.thoughtRef)
-        if(linked.length){
+        const ideaProjects=snapshot.study.projects.filter(r=>r.ideaRef)
+        if(linked.length||ideaProjects.length){
           // Only display the current ledger text. A release removes this join.
           let rows=[]
-          try{if(local)rows=lifeOpportunities.status({localOnly:true}).retainedThoughts||[]}catch{}
+          const ideaScope=local||trustedLifeAccountTag()
+          try{rows=(local?lifeOpportunities.status({localOnly:true}).retainedThoughts:lifeOpportunities.retainedThoughts(ideaScope))||[]}catch{}
+          for(const project of ideaProjects)project.ideaText=rows.find(row=>retainedThoughtReference(ideaScope,row.id)===project.ideaRef)?.text
           for(const v of linked){
-            v.thought=rows.find(row=>retainedThoughtReference(scope,row.id)===v.thoughtRef)?.text
+            v.thought=local?rows.find(row=>retainedThoughtReference(scope,row.id)===v.thoughtRef)?.text:undefined
             delete v.thoughtRef
           }
         }
@@ -12716,7 +12719,7 @@ logger:{warn:m=>log('社交意图：'+m)}
           if(!scope||localOwnerThoughtReadScope()!==scope)return sendJson(res,409,{ok:false,error:'本地 Session 作用域已改变，请刷新'})
           if(['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||''))){
             data.retainedThoughts=data.retainedThoughts.map(row=>({...row,ref:retainedThoughtReference(scope,row.id)}))
-            try{data.researchProjects=localSkillLearning.researchProjects(scope)}catch{data.researchUnavailable=true}
+            try{Object.assign(data,localSkillLearning.studyLinks(scope,data.retainedThoughts))}catch{data.researchUnavailable=true}
           }
           return sendJson(res,200,{...data,...localOwnerThoughtReadiness(scope)},{'cache-control':'no-store'})}
         catch{return sendJson(res,500,{ok:false,error:'本地自主想法读取失败'})}
@@ -12732,7 +12735,7 @@ logger:{warn:m=>log('社交意图：'+m)}
             data.retainedThoughts=projection.rows.map(row=>({...row,ref:retainedThoughtReference(scope,row.id)}))
             data.outcomeCoverage=projection.incomplete?'partial':'recent'
           }catch{data.outcomeCoverage='unavailable'}
-          try{const workScope=platformSkillLearningScope();if(workScope)data.researchProjects=localSkillLearning.researchProjects(workScope)}catch{data.researchUnavailable=true}
+          try{const workScope=platformSkillLearningScope();if(workScope)Object.assign(data,localSkillLearning.studyLinks(workScope,data.retainedThoughts))}catch{data.researchUnavailable=true}
           if(!platformReady()||scope!==trustedLifeAccountTag()||generation!==accountBinding.generation()||accountBinding.status().blocked)
             return sendJson(res,409,{ok:false,error:'想法作用域已变化，请刷新'},{'cache-control':'no-store'})
         }

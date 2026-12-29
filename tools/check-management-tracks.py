@@ -1,0 +1,78 @@
+"""Offline mixed research/skill navigation. No external requests or real account data."""
+import argparse
+import asyncio
+import runpy
+from pathlib import Path
+from playwright.async_api import async_playwright
+
+p = Path(__file__).resolve().parents[1]
+d = runpy.run_path(str(p/'tools/check-management-appearance.py'))
+js=d['FIXTURE'].replace("id:'demo',text:", "id:'demo',ref:'aaaaaaaaaaaaaaaa',text:").replace("return json({ok:true,accountReady:true,", """return json({ok:true,accountReady:true,researchProjects:research,
+""").replace("projects:window.mode==='empty'?[]:[project]","projects:[...research.slice().reverse().filter(r=>r.id!==window.removed),project]").replace("if(b.op==='shareMethod')", """if(b.op==='studyHistory')return json({ok:true,localLifePlansRevision:'offline',revision:10,rows:[{...research.find(r=>r.id===b.id),event:'suggest',number:1}]});
+   if(b.op==='shareMethod')""")+"""
+const research=['鲸鱼的季节迁徙','理解逻辑门如何组成计算','理解红石运算中的信息流','理解红石计算器中的数值运算','理解红石运算中的信息传递','理解编码与译码的可逆条件'].map((title,i)=>({id:40+i,title,learningTrack:'research',goal:i?'弄清信号在元件之间如何传递。':'了解不同种类的鲸鱼是否都会迁徙。',at:now+i,sourceCount:0,frameCount:i===1?1:0,candidateCount:i===1?1:0,number:1,stage:'已有兴趣',origin:'self',status:'active',sources:[],next:'查阅公开资料',attempts:0,methodChannels:[]}));
+"""
+
+
+async def main(args):
+    async with async_playwright() as pw:
+        b=await pw.chromium.launch(executable_path=args.browser)
+        for w,h in [(1440,900),(390,844)]:
+            page=await b.new_page(viewport={'width':w,'height':h},reduced_motion='reduce',service_workers='block')
+            page.set_default_timeout(5000)
+            errs=[]
+            page.on('pageerror',lambda e:errs.append(str(e)))
+            async def route(r):
+                path=r.request.url.split('?')[0].removeprefix(d['ORIGIN'])
+                if path not in d['ASSETS']:return await r.abort()
+                mime,f=d['ASSETS'][path];await r.fulfill(content_type=mime,body=(p/'lib'/f).read_bytes())
+            await page.route('**/*',route);await page.add_init_script(js)
+            async def snap(name):
+                await page.wait_for_timeout(220)
+                if args.screens:
+                    args.screens.mkdir(exist_ok=True, parents=True)
+                    await page.screenshot(path=args.screens/f'{name}-{w}.png')
+                sizes=await page.evaluate('[innerWidth,document.documentElement.scrollWidth]')
+                print(w,name,sizes,errs,flush=True);assert sizes[0]==sizes[1] and not errs
+            await page.goto(d['ORIGIN']+'/manage?tab=plans')
+            await page.locator('#life-plan-hub-grid article').first.wait_for()
+            assert await page.locator('#life-plan-hub-grid article').count()==1
+            await page.get_by_text('建立研究课题',exact=True).click()
+            await page.get_by_text('从长期想法建立研究课题？',exact=True).wait_for()
+            await snap('idea')
+            await page.keyboard.press('Escape')
+            await page.locator('[data-life-plan-filter=research]').click()
+            assert await page.locator('#life-plan-hub-grid article').count()==6
+            card=page.locator('#life-plan-hub-grid article').filter(has_text='鲸鱼').first
+            await card.evaluate('e=>e.scrollIntoView({block:"center"})')
+            await snap('plans')
+            await card.get_by_text('查看研究历程',exact=True).click()
+            await page.locator('.studio-detail h3').wait_for()
+            print('selected',await page.locator('.studio-detail h3').inner_text(),await page.locator('.studio-content').get_attribute('data-page'))
+            await page.locator('.studio-detail').evaluate('e=>e.scrollIntoView({block:"start"})')
+            await snap('history')
+            assert '鲸鱼' in await page.locator('.studio-detail h3').inner_text()
+            await page.locator('.study-history strong').first.wait_for()
+            await page.locator('[data-filter=skill]').click()
+            assert '奶蛙' in await page.locator('.studio-detail h3').inner_text()
+            await page.locator('.studio-detail').evaluate('e=>e.scrollIntoView({block:"start"})')
+            await snap('skill')
+            await page.get_by_text('＋ 提学习建议',exact=True).click()
+            await page.locator('dialog[open] select[aria-label="课题轨道"]').select_option('research')
+            await snap('editor')
+            await page.keyboard.press('Escape')
+            await page.goto(d['ORIGIN']+'/manage?tab=plans&removed=40')
+            await page.locator('#life-plan-hub-grid article').first.wait_for()
+            await page.evaluate("window.removed=40")
+            await page.locator('[data-life-plan-filter=research]').click()
+            await page.locator('#life-plan-hub-grid article').filter(has_text='鲸鱼').first.get_by_text('查看研究历程',exact=True).click()
+            await page.get_by_text('原课题暂不可用', exact=True).wait_for()
+            assert not await page.locator('.studio-detail h3').count()
+            await snap('missing')
+            await page.close()
+        await b.close()
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--browser')
+    parser.add_argument('--screens', type=Path)
+    asyncio.run(main(parser.parse_args()))

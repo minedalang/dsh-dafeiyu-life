@@ -1337,10 +1337,11 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   skillReuse34["定向方法可无匹配 · 评论与私信按当版分别授权"]
 %% @code skillReuse34 | lib/skill-directory.mjs | relatedSkills(visible,query,r=>[technique(r)],true)
   practiceScope --> skillReuse34
-  practiceScope --> ideaTrack31["原想法账本 ref · 原工作台课题轨道与合并关系"]
+  practiceScope --> ideaTrack31["当前想法账本与课题引用 · 即时来源标记 · 成形与行动回执分列"]
   ideaTrack31 --> studySlot26
 %% @code ideaTrack31 | lib/life-study.mjs | const ideaAlreadyLinked=
 %% @code ideaTrack31 | index.js | const ideaCurrent=ref=>
+%% @code ideaTrack31 | lib/life-decision-trace.mjs | row.formation.push(
 %% @code skillReuse34 | lib/skill-directory.mjs | export function approvedMethod
 %% @code skillReuse34 | lib/interaction-batch.mjs | const decisionEffect=
 %% @code skillReuse34 | lib/autonomous-planner.mjs | skills=getExpressionSkills?.
