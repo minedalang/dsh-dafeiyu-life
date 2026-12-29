@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import vm from 'node:vm'
 import {createLifeDecisionTrace,projectInnerLifeReceipt} from '../lib/life-decision-trace.mjs'
-import {createInstantThoughtRecovery} from '../lib/instant-thought-recovery.mjs'
+import {createInstantThoughtRecovery,recentInstantThoughts} from '../lib/instant-thought-recovery.mjs'
 import {createLifeOpportunities,retainedThoughtReference} from '../lib/life-opportunities.mjs'
 const A='a'.repeat(16),B='b'.repeat(16),T=Date.UTC(2026,11,18,12)
 const temp=async(fn)=>{const dir=mkdtempSync(join(tmpdir(),'inner-life-management-'));try{await fn(dir)}finally{rmSync(dir,{recursive:true,force:true})}}
@@ -258,3 +258,43 @@ test('capped receipt keeps choice and deeper instant-thought statuses and volunt
  assert.doesNotMatch(JSON.stringify(trace.list()),/PRIVATE BODY/)
  assert.equal(projectInnerLifeReceipt({steps:[{...choice,instantThought:'PRIVATE BODY'},result]}).instantThought,undefined)
 }))
+
+test('recent thought projection reads only local, active and unexpired originals, bounded and newest first',()=>temp(dir=>{
+ let identity='a'.repeat(64),now=T
+ const recovery=createInstantThoughtRecovery({dataDir:dir,getIdentity:()=>identity,now:()=>now})
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>A,now:()=>now})
+ const run=trace.begin({mode:'active'})
+ const refs=['a','b','c','d','e'].map(v=>v.repeat(16))
+ for(const [i,ref] of refs.entries()){
+   now+=1000
+   assert.ok(recovery.save({text:'雨后的声音'+i,at:now,phase:'choice',ref},{archivePrevious:true}))
+   run.step('context-evidence',{kind:'instant-thought',code:'accepted',instantRef:ref})
+ }
+ run.step('context-evidence',{kind:'instant-thought',code:'released',instantRef:refs[3]})
+ run.finish({state:'finished'})
+ const runs=trace.list().runs,view={state:'current',ref:refs[4],text:'雨后的声音4',at:now}
+ const read=state=>recentInstantThoughts(state,runs,recovery.readHistory,now)
+ const rows=read(view)
+ assert.deepEqual(rows.map(r=>r.text),['雨后的声音4','雨后的声音2','雨后的声音1'])
+ assert.doesNotMatch(JSON.stringify(rows),/instantRef|identity|phase|雨后的声音3/)
+ assert.equal(read({state:'released',restartClearPending:true}),null)
+ assert.equal(read({state:'unavailable'}),null)
+ identity='b'.repeat(64);assert.deepEqual(read({state:'none'}),[])
+ identity='a'.repeat(64);now+=7*86400000;assert.deepEqual(read({state:'none'}),[])
+}))
+test('mobile preview blocks remote history, missing intent and stale generations and does not return retained rows',()=>{
+ const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const start=source.indexOf("      const thoughtView=url.searchParams.get('view')"),end=source.indexOf("      if(thoughtView==='thought-history')",start)
+ let allowed=false,revision='one',swap=false,reads=0
+ const read=vm.runInNewContext('(url,req,res)=>{'+source.slice(start,end)+'}',{
+  recentInstantThoughts,explicitManagementIntent:()=>allowed,refreshCfg(){},lifePreviewRevision:()=>revision,
+  lifeDecisionTrace:{list:()=>({runs:[]})},autonomousPlanner:{inspectInstantThought:()=>{
+    reads++;if(swap)revision='two';return {state:'current',text:'本机想法',ref:A,at:Date.now()}}},
+  sendJson:(_res,status,body,headers)=>({status,body,headers})
+ })
+ const call=(remoteAddress='127.0.0.1')=>read(new URL('http://localhost/life-opportunities?view=recent'),{socket:{remoteAddress}},{})
+ assert.equal(call().status,403);allowed=true;assert.equal(call('10.0.0.2').status,403);assert.equal(reads,0)
+ const ok=call();assert.equal(ok.status,200);assert.equal(ok.headers['cache-control'],'no-store')
+ assert.equal(ok.body.rows[0].text,'本机想法');assert.equal(ok.body.retainedThoughts,undefined)
+ swap=true;const changed=call();assert.equal(changed.status,409);assert.equal(changed.body.rows,undefined)
+})

@@ -70,12 +70,12 @@ test('评论/私信提供记录、审批、规则分区；模型输入框只搬�
   for(const id of ['comments-configuration','comments-records','comments-settings-save'])assert.ok(c.includes(`id="${id}"`),id);
   for(const id of ['dm-settings-section','dm-requests','dm-recent-conversations','dm-settings-save'])assert.ok(dm.includes(`id="${id}"`),id);
   assert.match(js,/for\(const id of \['main-memory-model-provider','main-memory-model-id','main-memory-model-effort'\]\)/);
-  assert.match(html,/data-tab="diagnostics" aria-selected="false">开发者工具/);
+  assert.match(html,/data-tab="diagnostics" aria-selected="false">🛠️ 开发者工具/);
 });
 
 test('系统状态与日志导出各自按需读取，控件不重复',()=>{
-  for(const [tab,title] of [['reports','系统状态'],['logs','日志导出页']]){
-    assert.match(html,new RegExp('data-tab="'+tab+'"[^>]*>'+title+'</button>'))
+  for(const [tab,title,icon] of [['reports','系统状态','🩺'],['logs','日志导出页','📋']]){
+    assert.match(html,new RegExp('data-tab="'+tab+'"[^>]*>'+icon+' '+title+'</button>'))
     assert.ok(panel(tab).includes('<h2>'+title+'</h2>'))
   }
   assert.ok(panel('reports').includes('id="plugin-refresh"'))
@@ -86,3 +86,10 @@ test('系统状态与日志导出各自按需读取，控件不重复',()=>{
   assert.match(js,/reports:\(\)=>refreshPluginStatus\(\),logs:loadReport/)
   assert.match(js,/请检查「系统状态」/)
 });
+
+test('all first-level management routes have an icon and the memory title agrees with its route',()=>{
+ const tabs=[...html.matchAll(/<button data-tab="([^"]+)"[^>]*>([^<]+)/g)]
+ assert.equal(tabs.length,25)
+ for(const [,tab,label] of tabs)assert.match(label,/^\p{Extended_Pictographic}/u,tab)
+ assert.match(panel('life'),/<h2>鱼鱼的记忆<\/h2>/)
+})

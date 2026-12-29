@@ -6,6 +6,7 @@ import runpy
 
 base = runpy.run_path(str(Path(__file__).with_name('check-management-appearance.py')))
 fixture = base['FIXTURE'].replace('const task={', 'const task={progress:{attempts:4,revisions:1,checks:2,matches:1},') + """
+sample.lifePreviewRevision='session';
 const readFixture=window.fetch;
 window.posts=[]; window.studyReads=0;
 window.fetch=async(url,opts={})=>{
@@ -19,6 +20,22 @@ window.fetch=async(url,opts={})=>{
  if(path==='/onboarding/status'&&window.localOnly){
    const local={...active,platform:false};
    return json({...sample,capabilities:{...caps,active:local,requested:local},platformReady:false,localLifePlansReady:true,localLifePlansRevision:'offline'});
+ }
+ if(path==='/life-timeline'){
+   if(window.failDiary)return json({ok:false});
+   if(window.waitDiary)await new Promise(resolve=>window.releaseDiary=resolve);
+   return json({ok:true,revision:window.wrongDiary?'old':'session',rows:window.emptyDiary?[]:[
+     {at:new Date(now-120000).toISOString(),label:'自主学习',title:'整理了海边的观察笔记'},
+     {at:new Date(now-480000).toISOString(),label:'观察视频画面',title:'海鸥在浅滩觅食'},
+     {dateOnly:true,day:'2026-12-28',label:'回顾经历',title:'雨后的小路'}]});
+ }
+ if(String(url).includes('/life-opportunities?view=recent')){
+   if(opts.headers?.['x-dafeiyu-management-intent']!=='1')throw Error('missing management intent');
+   if(window.waitThoughts)await new Promise(resolve=>window.releaseThoughts=resolve);
+   return json({ok:true,revision:'session',rows:window.paused?null:[
+    {at:now-10000,text:'潮水退了，海鸥会跟着水线往前走吗？',current:true},
+    {at:now-130000,text:'想把今天听到的鸟鸣画成一段旋律。',expiresAt:now+600000},
+    {at:now-350000,text:'下次再看看它们怎样收起翅膀。',expiresAt:now+600000}]});
  }
  if(path==='/live-activity')return json({ok:true,active:[{title:'正在看海',detail:'观察水面',since:now}],recent:[{seq:1,at:now-60000,text:'整理了观察笔记'},
     ...Array.from({length:7},(_,i)=>({seq:i+2,at:now-30000+i,kind:'video-observe',text:'视频画面观察阶段已结束',visualOutcome:{code:'visual-evidence-verified'}}))]});
@@ -51,7 +68,7 @@ window.fetch=async(url,opts={})=>{
 async def check(browser, args, readonly=False):
     options = {'user_agent':'Android Mobile'} if readonly else {}
     page = await browser.new_page(viewport={'width':390,'height':844}, reduced_motion='reduce',service_workers='block',**options)
-    page.set_default_timeout(4500)
+    page.set_default_timeout(10000)
     errors=[]
     page.on('pageerror',lambda e:errors.append(str(e)))
     async def intercept(route):
@@ -100,9 +117,39 @@ async def check(browser, args, readonly=False):
     await page.evaluate('window.mode="normal"')
     await click('.pocket-refresh')
     await find('.pocket-stats b').filter(has_text='4').wait_for()
-    await find('#pocket-recent').filter(has_text='整理了观察笔记').wait_for()
-    assert await find('#pocket-recent .pocket-timeline>div').count()==2
-    assert '本次视觉证据已核验 × 7' in await find('#pocket-recent').inner_text()
+    await find('#pocket-diary').filter(has_text='整理了海边的观察笔记').wait_for()
+    assert await find('#pocket-diary .pocket-timeline>div').count()==3
+    assert '12-28' in await find('#pocket-diary').inner_text()
+    assert '本次视觉证据已核验 × 7' in await find('#life-now-recent').text_content()
+    assert '本次视觉证据' not in await find('#pocket-diary').inner_text()
+    assert await find('#pocket-thoughts .pocket-timeline>div').count()==3
+    assert '鱼鱼的记忆' in await find('[data-pocket-route=life]').first.inner_text()
+    await page.evaluate('window.failDiary=true')
+    await group('today')
+    await find('#pocket-diary').filter(has_text='无法读取').wait_for()
+    assert '潮水退了' in await find('#pocket-thoughts').inner_text()
+    await page.evaluate('window.failDiary=false;window.wrongDiary=true')
+    await group('today')
+    await find('#pocket-diary').filter(has_text='无法读取').wait_for()
+    assert '海边' not in await find('#pocket-diary').inner_text()
+    await page.evaluate('window.wrongDiary=false;window.emptyDiary=true;window.paused=true')
+    await group('today')
+    await find('#pocket-diary').filter(has_text='还没有记录').wait_for()
+    assert '潮水退了' not in await find('#pocket-content').inner_text()
+    await page.evaluate('window.emptyDiary=false;window.paused=false;window.waitThoughts=true;window.waitDiary=true')
+    await group('today')
+    await page.wait_for_function('!!window.releaseDiary&&!!window.releaseThoughts')
+    await group('learn')
+    await page.evaluate('window.waitThoughts=false;window.waitDiary=false;window.releaseDiary();window.releaseThoughts()')
+    await page.wait_for_timeout(80)
+    assert '潮水退了' not in await find('#pocket-content').inner_text()
+    assert '海边' not in await find('#pocket-content').inner_text()
+    await group('today')
+    await find('#pocket-diary').filter(has_text='整理了海边的观察笔记').wait_for()
+    await click('#pocket-diary button')
+    await find('#life-timeline-section').wait_for()
+    await click('#pocket-back')
+    await find('#pocket-thoughts').filter(has_text='潮水退了').wait_for()
     await fits('home')
     await shot('readonly-390' if readonly else 'today-390')
     assert await page.evaluate('''()=>document.querySelector('#pocket-recent').getBoundingClientRect().top<

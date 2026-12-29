@@ -1440,3 +1440,8 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code studySegment42 | lib/life-study-studio.mjs | selection.focus={startSeconds:
   activityProjection38 --> studyOutcome42["动机提示、展开、选择与取材结果分开记录"]
 %% @code studyOutcome42 | lib/autonomous-planner.mjs | kind:'study-outcome'
+  studySlot26 --> offeredWindow43["私域整理与邀请轮换 · 展示和落账分开"]
+  offeredWindow43 --> studyOutcome42
+  studyOutcome42 --> studyCount43["按版本与 UTC 日区分事件次数和有证据的轨迹数"]
+%% @code offeredWindow43 | lib/life-skill-learning.mjs | const rotation={order:
+%% @code studyCount43 | lib/autonomous-planner.mjs | 'classificationWaiting','invitationWaiting'

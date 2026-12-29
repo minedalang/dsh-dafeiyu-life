@@ -8,7 +8,7 @@ const section=(name)=>html.split(`<section id="panel-${name}"`)[1]?.split(/<sect
 test('B站生活是导航分组，视频探索、好友、评论、私信和动态创作在同一组',()=>{
  const group=html.match(/<div class="tab-cluster"><span class="tab-cluster-label">📺 B站生活<\/span>(.*?)<\/div>/s)?.[1]||''
  for(const tab of ['bili','social','comments','dm','dynamic'])assert.match(group,new RegExp(`data-tab="${tab}"`))
- assert.match(group,/data-tab="bili"[^>]*>视频探索/)
+ assert.match(group,/data-tab="bili"[^>]*>🎬 视频探索/)
  assert.match(section('bili'),/视频探索与自主行动/)
  assert.doesNotMatch(html,/data-tab="settings"/)
 })

@@ -1921,6 +1921,13 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   hostBiliRuntime4 --> studyWatch42["学习取图沿原只读预约与视觉租约 · 隔离首P语音"]
 %% @code studyWatch42 | index.js | watch:async(bvid,live,selection)
   mobileStudyPreview42 --> studyWatch42
+  innerDiary161 -.-> mobileDiary43["生活首页 · 近七天原手账前五条"]
+  liveInstantOwnerViewNow -.-> mobileInstant43["本机即时想法 · 当前与有效历史共三条"]
+  mobileDiary43 --> mobilePreview43["按账号代际和会话核对 · 失效或切页清空"]
+  mobileInstant43 --> mobilePreview43
+%% @code mobilePreview43 | lib/management-console.js | const previews=box=>{
+%% @code mobileDiary43 | index.js | rows:rows.slice(0,5).map(({at,day,dateOnly,label,title})
+%% @code mobileInstant43 | lib/instant-thought-recovery.mjs | export function recentInstantThoughts(
 ```
 
 ## 二、八类候选细目
@@ -3332,7 +3339,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   workTicket --> groupTotals26["分组键和整数值逐项核对"]
 %% @code groupTotals26 | lib/study-table.mjs | if(table.groups){
   practiceOffer --> classifySelf34["六条以内自选目标 · 未展开不带后续步骤"]
-%% @code classifySelf34 | lib/life-study.mjs | const sorting=active.filter
+%% @code classifySelf34 | lib/life-study.mjs | const sorting=(unsorted.length>6
   mobileRead23 --> social35["动态、收藏和通知 · 按账号范围读取"]
 %% @code social35 | lib/dshm-social-read.mjs | export async function readSocial(
   mobileRead23 --> folderSource36["按账号核对创建历史与当前收藏夹 · 仅供判断"]
@@ -3352,6 +3359,13 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code partStudy41 | lib/life-study.mjs | let provider,source,term,part
   portraitLead40 --> inspectCandidate42["自选近期分镜 · 原图观察后只生成候选"]
 %% @code inspectCandidate42 | lib/life-study-studio.mjs | const checked=await inspect(
+  practiceOffer --> reviewWindow43["按本轮合法目录轮换六个自选目标"]
+  studySlot26 --> invitationWindow43["空余详情轮换待决定邀请 · 不挤占测验或焦点"]
+  reviewWindow43 --> windowExposure43["私域提示组装才推进展示位置 · 不提交决定"]
+  invitationWindow43 --> windowExposure43
+%% @code reviewWindow43 | lib/life-study.mjs | const unsorted=active.filter
+%% @code invitationWindow43 | lib/life-study.mjs | waiting(pending).find
+%% @code windowExposure43 | lib/autonomous-planner.mjs | practice.recordWindow?.()
 ```
 
 ## 三、可信回执与记忆闭环
@@ -4969,6 +4983,12 @@ scopedWatch134 --> outbox
 %% @code inspectDecision42 | lib/life-study.mjs | const {kind,id,decision,collect,inspect}=p
   partProof42["BV、分P、CID、时长、逐板采样时间与视觉回执一致"] --> partGallery41
 %% @code partProof42 | lib/life-episode-video-visual.mjs | export function verifyStudyPreview(
+  innerDiary161 -.-> diaryRead43["手账摘要 · 保留日期精度及原次序"]
+  liveInstantOwnerViewNow -.-> recentRead43["仅本机 · 完整轨迹引用回读原件 · 放下或到期不补造"]
+  recentRead43 -.-> scopedView43["本机管理页只读 · 不回流模型"]
+  diaryRead43 -.-> scopedView43
+%% @code recentRead43 | lib/instant-thought-recovery.mjs | const candidates=[...refs].filter
+%% @code scopedView43 | index.js | const lifePreviewRevision=()=>
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6416,4 +6436,9 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code studySegment42 | lib/life-study-studio.mjs | selection.focus={startSeconds:
   activityProjection38 --> studyOutcome42["动机提示、展开、选择与取材结果分开记录"]
 %% @code studyOutcome42 | lib/autonomous-planner.mjs | kind:'study-outcome'
+  studySlot26 --> offeredWindow43["私域整理与邀请轮换 · 展示和落账分开"]
+  offeredWindow43 --> studyOutcome42
+  studyOutcome42 --> studyCount43["按版本与 UTC 日区分事件次数和有证据的轨迹数"]
+%% @code offeredWindow43 | lib/life-skill-learning.mjs | const rotation={order:
+%% @code studyCount43 | lib/autonomous-planner.mjs | 'classificationWaiting','invitationWaiting'
 ```

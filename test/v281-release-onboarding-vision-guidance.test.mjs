@@ -219,7 +219,7 @@ test('顶部提示栏按三种真实用户状态展示正确动作，不让新�
   assert.match(element('fs-integration-current').textContent,/当前配置已生效/)
   assert.equal(element('core-quick-links').hidden,false)
   assert.equal(element('fs-complete').hidden,true)
-  assert.match(element('fs-summary').textContent,/鱼的记忆/)
+  assert.match(element('fs-summary').textContent,/鱼鱼的记忆/)
   show({...fresh,localMemoryReady:false,capabilities:{...old.capabilities,available:false,requested:local.capabilities.active,restartRequired:true}})
   assert.equal(element('fs-integration-save').disabled,true)
   assert.equal(element('core-quick-links').hidden,true)

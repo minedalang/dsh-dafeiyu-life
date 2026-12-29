@@ -92,7 +92,7 @@ test('管理页使用生活摘要，技术回执仍留在原始诊断与事务�
  const source=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
  const timeline=readFileSync(new URL('../lib/life-timeline.mjs',import.meta.url),'utf8')
  const ledger=readFileSync(new URL('../lib/life-agent-events.mjs',import.meta.url),'utf8')
- assert.match(source,/最近 \${days} 天：挑选视频/)
+ assert.match(source,/最近 \${days} 天：视频探索 \${rounds.length} 轮/)
  assert.doesNotMatch(source,/已核验生活互动/)
  assert.match(ledger,/verifiedEvidence/) // original diagnostic evidence remains in the persistent ledger
  assert.match(timeline,/alreadyShownAsComment/)
@@ -110,4 +110,27 @@ test('only a verified fresh shared observation exposes its own gallery reference
  assert.equal(rows.filter(r=>r.visualGalleryId).length,1)
  assert.equal(rows.find(r=>r.label==='视频观察').visualGalleryId,ref)
  assert.equal(rows.find(r=>r.label==='视频回顾').visualGalleryId,undefined)
+})
+
+test('recent diary uses the same five leading entries and discloses no diagnostic or account fields',async()=>{
+ const {runInNewContext}=await import('node:vm')
+ const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const start=source.indexOf("        if(url.searchParams.get('view')==='recent'){",source.indexOf("path === '/api/bili-duty/life-timeline'"))
+ const end=source.indexOf('        const continuity=groupLifeTimeline(rows)',start)
+ assert.ok(start>0&&end>start)
+ const rows=Array.from({length:8},(_,i)=>({title:'手账'+i,label:'观察',day:'2026-12-29',at:T-i,detail:'private',uid:123,dateOnly:i===4}))
+ const preview=runInNewContext('(timelineScope)=>{'+source.slice(start,end)+'}',{
+  rows,res:{},url:new URL('http://localhost/life-timeline?days=7&view=recent'),
+  lifePreviewRevision:()=>'current',timelineCurrent:()=>available,
+  sendJson:(_,status,body,headers)=>({status,body,headers})
+ })
+ let available=true
+ const data=preview('account')
+ assert.equal(data.status,200);assert.equal(data.headers['cache-control'],'no-store')
+ assert.deepEqual(Array.from(data.body.rows,r=>r.title),rows.slice(0,5).map(r=>r.title))
+ assert.equal(data.body.rows[4].dateOnly,true)
+ assert.doesNotMatch(JSON.stringify(data.body),/private|uid|detail/)
+ rows.length=0;assert.equal(preview('account').body.rows.length,0)
+ assert.equal(preview('').status,409)
+ available=false;assert.equal(preview('account').status,409)
 })

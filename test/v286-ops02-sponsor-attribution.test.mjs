@@ -63,3 +63,10 @@ test('恢复公开赞赏人致谢，技术贡献及第三方声明独立保留',
  assert.ok(read('THIRD_PARTY_NOTICES.md').startsWith('# Third-Party Notices'))
  assert.match(read('THIRD_PARTY_NOTICES.md'),/## 历史第三方声明补充[\s\S]*### 2\.8\.1-dev\.3b\.4/)
 })
+
+test('移动端原图开放原生长按，并可直接下载同一份 WebP',()=>{
+ assert.match(client,/-webkit-touch-callout:default/)
+ assert.match(client,/href:SPONSOR_IMAGE,download:'afdian.webp'/)
+ assert.match(client,/长按图片可保存二维码/)
+ assert.equal((client.match(/src:SPONSOR_IMAGE,alt:[^,]+,width:1280,height:1760/g)||[]).length,2)
+})

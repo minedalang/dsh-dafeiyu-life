@@ -242,6 +242,7 @@ import {createSocialRelationshipIndex} from './lib/social-relationship-index.mjs
 import {currentAccountRelationshipView} from './lib/account-memory-boundary.mjs'
 import {createSocialRelationshipChannels} from './lib/social-relationship-channels.mjs'
 import {publicCommentFamiliarity} from './lib/public-comment-familiarity.mjs'
+import {recentInstantThoughts} from './lib/instant-thought-recovery.mjs'
 import { buildLifeTimeline, groupLifeTimeline } from './lib/life-timeline.mjs'
 import {ownerRecentLifeSnapshot} from './lib/owner-recent-life.mjs'
 import { videoCommentReadiness,videoCommentGateCode,classifyVideoCommentRound } from './lib/video-comment-readiness.mjs'
@@ -4603,6 +4604,16 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   const localOwnerThoughtReadScope=()=>!platformReady()&&!disasterPending()&&!migrationPending()&&cfg.mainSessionMemoryEnabled===true?(localOwnerResumeScope()||(localLifeExplicit()?localLifeResumeScope():'')):''
   const localOwnerThoughtReadiness=(scope=localOwnerThoughtReadScope())=>({localLifePlansReady:Boolean(scope),localLifePlansRevision:scope?createHash('sha256').update('local-life-plan:'+scope).digest('hex').slice(0,24):''})
 
+  // Bind previews independently of the optional skill ledger. A missing
+  // account must never prevent onboarding or the runtime controls loading.
+  const lifePreviewRevision=()=>{
+    try{
+      const tag=platformReady()&&trustedLifeAccountTag()
+      if(!tag||accountBinding.status().blocked)return ''
+      return createHash('sha256').update(JSON.stringify(['life-preview',tag,accountBinding.generation(),
+        automaticSession.capture().revision,cfg.masterEnabled,cfg.autonomousPlannerEnabled,cfg.lifeAgentMode])).digest('hex').slice(0,24)
+    }catch{return ''}
+  }
   // Same skill learning ledger, separate namespace and grants for each verified platform account. Legacy hash salt stays stable for existing records.
   const platformSkillLearningScope=()=>{
     try{
@@ -9410,7 +9421,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(!offer)return null
       const current=()=>bound()&&(!offer.externalLeads||leads.valid())
       const usage=offer.study&&options?.studyOnly&&current()?modelInvocationJournal.privateUsageHint():''
-      return {coverage:offer.coverage,externalLeads:offer.externalLeads,prompt:usage?offer.prompt+'\n'+usage:offer.prompt,reminder:offer.reminder,invitations:offer.invitations,authorityCurrent:current,current:()=>current()&&offer.current(),
+      return {recordWindow:offer.recordWindow,coverage:offer.coverage,externalLeads:offer.externalLeads,prompt:usage?offer.prompt+'\n'+usage:offer.prompt,reminder:offer.reminder,invitations:offer.invitations,authorityCurrent:current,current:()=>current()&&offer.current(),
         ...(offer.study?{study:(draft,live,plan,reserve)=>offer.study(draft,()=>live()&&current(),plan,reserve)}:{}),
         save:(draft,live,mood)=>offer.save(draft,()=>live()&&current(),{},mood)}
     },
@@ -12870,6 +12881,21 @@ logger:{warn:m=>log('社交意图：'+m)}
     }
     if(req.method==='GET'&&path==='/api/bili-duty/life-opportunities'){
       const thoughtView=url.searchParams.get('view')
+      if(thoughtView==='recent'){
+        const headers={'cache-control':'no-store'}
+        if(!explicitManagementIntent(req)||!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||'')))
+          return sendJson(res,403,{ok:false,error:'仅本机管理中心可查看即时想法'},headers)
+        try{
+          refreshCfg()
+          const revision=lifePreviewRevision()
+          if(!revision)return sendJson(res,409,{ok:false,error:'生活身份不可用'},headers)
+          const view=autonomousPlanner.inspectInstantThought({includeReference:true})
+          const runs=view.state==='unavailable'||view.restartClearPending?[]:lifeDecisionTrace.list({limit:60}).runs
+          const rows=recentInstantThoughts(view,runs,autonomousPlanner.inspectInstantThoughtHistory)
+          if(revision!==lifePreviewRevision())return sendJson(res,409,{ok:false,error:'生活身份已改变'},headers)
+          return sendJson(res,200,{ok:true,revision,rows},headers)
+        }catch{return sendJson(res,500,{ok:false,error:'即时想法暂不可读'},headers)}
+      }
       if(thoughtView==='thought-history'){
         const headers={'cache-control':'no-store'}
         if(!explicitManagementIntent(req)||!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||'')))
@@ -14017,6 +14043,11 @@ logger:{warn:m=>log('社交意图：'+m)}
         const diaryComments=comments.map(row=>({...row,commentReceiptRef:lifeEpisodeCommentReceiptRef(timelineScope,row.rpid),
           actionRef:discussionRefs.get(row.bvid+':'+row.rpid)}))
         const rows=buildLifeTimeline({watched,ownerWatches:watchSnapshot.ownerWatches||[],videoRounds,lifeDecisions,comments:diaryComments,emotionHistory:emotion.history,relationshipRows:relationships,episodes:episodeRows,explorationEvidence,sharedVideoEvidence,ownerWatchEvidence,lifeTraceRuns,ownerExpressionEvidence,days,limit:160,preloadTraceEndpoints:true,includeSelectionLedger:false})
+        if(url.searchParams.get('view')==='recent'){
+          const revision=lifePreviewRevision(),headers={'cache-control':'no-store'}
+          if(!timelineScope||!revision||!timelineCurrent())return sendJson(res,409,{ok:false,error:'生活手账身份不可用'},headers)
+          return sendJson(res,200,{ok:true,revision,rows:rows.slice(0,5).map(({at,day,dateOnly,label,title})=>({at,day,dateOnly,label,title}))},headers)
+        }
         const continuity=groupLifeTimeline(rows)
         const counts=Object.fromEntries(['video','video-round','life-read','life-write','life-reflection','life-rest','life-action','comment','life-idle','life-consider','emotion','relationship'].map(k=>[k,rows.filter(row=>row.type===k).length]))
         return sendJson(res,200,{ok:true,days,rows,continuity,counts,commentReadiness,privacy:'展示公开经历、情绪类别和当前核验主 Session 的匿名表达状态；不展示私信正文、主 Session 原话或私人画像内容。未出现的动作不能据此推断发生过。'})
@@ -14025,7 +14056,7 @@ logger:{warn:m=>log('社交意图：'+m)}
 
     if(req.method==='GET' && path==='/api/bili-duty/onboarding/status'){
       refreshCfg()
-      return sendJson(res,200,{...firstStart.status(),feedback:feedbackLink(loadedPluginBuild.version),sessionIntegration:sessionIntegration.status(),capabilities:sessionIntegration.capabilityStatus(),mainDependencyUpdate:mainDependencyUpdateStatus(),localMemoryReady:localMemoryReady(),platformReady:platformReady(),...localOwnerThoughtReadiness(),platformSkillLearningRevision:platformSkillLearningRevision(),memoryFoundationReady:memoryFoundation(),standaloneMemoryModelReady:standaloneMemoryModelReady(),memoryModelEnabled:cfg.mainSessionMemorySemanticEnabled===true,memoryModelReady:sessionMemoryCapabilityReady()})
+      return sendJson(res,200,{...firstStart.status(),feedback:feedbackLink(loadedPluginBuild.version),sessionIntegration:sessionIntegration.status(),capabilities:sessionIntegration.capabilityStatus(),mainDependencyUpdate:mainDependencyUpdateStatus(),localMemoryReady:localMemoryReady(),platformReady:platformReady(),...localOwnerThoughtReadiness(),lifePreviewRevision:lifePreviewRevision(),platformSkillLearningRevision:platformSkillLearningRevision(),memoryFoundationReady:memoryFoundation(),standaloneMemoryModelReady:standaloneMemoryModelReady(),memoryModelEnabled:cfg.mainSessionMemorySemanticEnabled===true,memoryModelReady:sessionMemoryCapabilityReady()})
     }
     if(req.method==='GET' && path==='/api/bili-duty/onboarding/capabilities'){
       refreshCfg()
@@ -14530,7 +14561,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         const localScope=!issue&&!pending?localLifeResumeScope():''
         return {issue,ready,masterAvailable,localScope,scope:String(accountBinding.generation())+':'+trustedLifeAccountTag()}
       }
-      const state=(context=controlContext())=>({...runtimeControls(cfg,context.scope,context.ready,context.masterAvailable,{localScope:context.localScope}),semanticIssue:firstStart.status().firstGuidePending?'':context.issue,disasterPending:disasterPending(),...localOwnerThoughtReadiness(),platformSkillLearningRevision:platformSkillLearningRevision(),pauseStatus:masterPauseStatus(),episodicMigration})
+      const state=(context=controlContext())=>({...runtimeControls(cfg,context.scope,context.ready,context.masterAvailable,{localScope:context.localScope}),semanticIssue:firstStart.status().firstGuidePending?'':context.issue,disasterPending:disasterPending(),...localOwnerThoughtReadiness(),lifePreviewRevision:lifePreviewRevision(),platformSkillLearningRevision:platformSkillLearningRevision(),pauseStatus:masterPauseStatus(),episodicMigration})
       if(req.method==='GET')return sendJson(res,200,{ok:true,...state()})
       try{
         const body=await readBackupBody(req,2048),context=controlContext(),current=state(context)

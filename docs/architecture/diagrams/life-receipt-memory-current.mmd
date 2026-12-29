@@ -1610,3 +1610,9 @@ scopedWatch134 --> outbox
 %% @code inspectDecision42 | lib/life-study.mjs | const {kind,id,decision,collect,inspect}=p
   partProof42["BV、分P、CID、时长、逐板采样时间与视觉回执一致"] --> partGallery41
 %% @code partProof42 | lib/life-episode-video-visual.mjs | export function verifyStudyPreview(
+  innerDiary161 -.-> diaryRead43["手账摘要 · 保留日期精度及原次序"]
+  liveInstantOwnerViewNow -.-> recentRead43["仅本机 · 完整轨迹引用回读原件 · 放下或到期不补造"]
+  recentRead43 -.-> scopedView43["本机管理页只读 · 不回流模型"]
+  diaryRead43 -.-> scopedView43
+%% @code recentRead43 | lib/instant-thought-recovery.mjs | const candidates=[...refs].filter
+%% @code scopedView43 | index.js | const lifePreviewRevision=()=>

@@ -65,8 +65,11 @@ test('target-version homepage explains the strategic shift, existing skills and 
   assert.match(doc,/跨日|跨次/);assert.match(doc,/待验收|待验证|需要宿主验证/)
  }
  assert.match(readme,/## 🌊 大肥鱼的新方向\s+> B站收紧了对大肥鱼账号评论的管控/)
- assert.doesNotMatch(readme,/作者动态|DSHM(?!arket)|HarmonyOS 7|WebGL|\d+\.\d+\.\d+-dev\./)
+ assert.doesNotMatch(readme,/作者动态|HarmonyOS 7|WebGL|\d+\.\d+\.\d+-dev\./)
  for(const term of ['只使用 DSH 本地生活','鱼鱼的技能','生活流','鱼鱼的认知','表达素材库','独立程序','普通生活预约'])assert.ok(readme.includes(term),term)
+ for(const doc of [readme,notes,read('client.js'),read('docs/近期版本新功能.md'),read('docs/release/2.8.8-user-upgrade-guide.md')]){
+   assert.match(doc,/移动端 UI 重做/);assert.match(doc,/DSHM 鸿蒙客户端/);assert.match(doc,/签名设备.*待/)
+ }
  assert.match(notes,/## 本版剩余工作/);assert.match(notes,/多项目作品管理、主人学习材料和反馈、专业工具实操/)
  const checklist=read('docs/release/2.8.7-release-checklist.md')
  if(JSON.parse(read('package.json')).version.includes('-'))assert.match(readme,/目标正式版：2\.8\.8（开发中，尚未发行签认）/)

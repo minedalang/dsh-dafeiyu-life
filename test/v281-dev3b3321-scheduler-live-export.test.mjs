@@ -914,7 +914,7 @@ test('business export excludes private pending study deltas and reports only bou
   writeFileSync(join(traces,'older.json'),JSON.stringify({pluginVersion:'PRIVATE_DELTA',at:-1,steps:[step('study-lookup','empty')]}))
   writeFileSync(join(traces,'next.json'),JSON.stringify({pluginVersion:'2.8.8-dev.42',at:Date.UTC(2026,11,30),steps:[step('study-direction','other')]}))
   writeFileSync(join(traces,'run.json'),JSON.stringify({pluginVersion:'2.8.8-dev.42',at:Date.UTC(2026,11,29),steps:[
-    step('study-outcome','watch-received'),step('study-outcome','watch-PRIVATE_DELTA'),step('study-outcome','PRIVATE_DELTA-empty'),
+    step('study-coverage','invitationWaiting'),step('study-coverage','classificationWaiting'),step('study-coverage','classificationWaiting'),step('study-outcome','watch-received'),step('study-outcome','watch-PRIVATE_DELTA'),step('study-outcome','PRIVATE_DELTA-empty'),
     step('study-coverage','collect'),step('study-selection','inspect-saved'),step('study-processing','mismatch'),step('study-processing','preview'),step('study-processing','cancelled'),step('study-processing','unverified'),step('study-processing','PRIVATE_DELTA'),step('study-progress','first','self'),step('study-progress','first','PRIVATE_DELTA'),step('study-thought','recovered'),step('study-thought','PRIVATE_DELTA'),step('study-coverage','classification'),step('study-coverage','PRIVATE_DELTA'),step('study-selection','role-saved'),step('study-selection','source-not-saved'),step('study-selection','PRIVATE_DELTA')]}))
  }
  const {out}=await helper(t,'',{full:true,excludePrivate:true,prepare})
@@ -928,6 +928,10 @@ test('business export excludes private pending study deltas and reports only bou
  for(const key of ['study-outcome/watch-received','study-coverage/collect','study-selection/inspect-saved'])
    assert.equal(today.counts[key],1)
  assert.equal(today.counts['study-direction/other'],undefined)
+ assert.equal(today.counts['study-coverage/classificationWaiting'],2)
+ assert.equal(today.tracesWithEvidence['study-coverage/classificationWaiting'],1)
+ assert.equal(today.tracesWithEvidence['study-coverage/invitationWaiting'],1)
+ assert.equal(today.tracesWithEvidence['study-direction/other'],undefined)
  assert.equal(windows.find(x=>x.day==='unknown').version,'unknown')
  assert.equal(windows.find(x=>x.day==='unknown').counts['study-lookup/empty'],1)
  assert.equal(data.privateEvidenceOccurrences['study-progress/self/first'],1)

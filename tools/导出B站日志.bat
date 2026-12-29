@@ -647,6 +647,7 @@ inner_menus=collections.Counter()
 inner_choices=collections.Counter()
 inner_evidence=collections.Counter()
 study_windows={}
+study_runs=collections.defaultdict(collections.Counter)
 def study_window(trace):
     # Do not infer an old trace's version from the currently installed plugin.
     version=trace.get('pluginVersion')
@@ -656,7 +657,7 @@ def study_window(trace):
     day='unknown'
     if type(stamp) is int and 0<stamp<253402300799000:
         day=dt.datetime.fromtimestamp(stamp/1000,dt.timezone.utc).date().isoformat()
-    return study_windows.setdefault((version,day),collections.Counter())
+    return study_windows.setdefault((version,day),collections.Counter()),study_runs[version,day]
 context_row_coverage=collections.defaultdict(collections.Counter)
 choice_summary_coverage=collections.Counter()
 summary_inner_receipts=collections.Counter()
@@ -986,7 +987,7 @@ if trace_root.is_dir():
             for key in ('provided','observations','candidateCount'):
                 value=s.get(key)
                 if isinstance(value,int) and not isinstance(value,bool) and value>=0:recall_totals[kind+'/'+label+'/'+key]+=value
-        window_counts=study_window(d)
+        window_counts,run_counts=study_window(d)
         window_counts['traces']+=1
         if not finished or capped and not complete_tail:window_counts['possiblyIncomplete']+=1
         before_study=inner_evidence.copy()
@@ -1009,7 +1010,7 @@ if trace_root.is_dir():
                     channel,_,status=label.partition('-')
                     if channel in ('bili','subtitle','watch','collect','observe','draw','critique','prepare','privateReference','public') and status in ('busy','full','duplicate','received','empty','unavailable','deferred','declined','private'):
                         inner_evidence[kind+'/'+label]+=1
-                if kind=='study-coverage' and label in ('classification','role','unpracticed','revisit','collect','watch'):
+                if kind=='study-coverage' and label in ('classification','role','unpracticed','revisit','collect','watch','classificationWaiting','invitationWaiting'):
                     inner_evidence[kind+'/'+label]+=1
                 if kind=='study-selection' and label in tuple(action+suffix for action in ('classification','role','source','revisit','portrait','collect','watch','inspect','draw') for suffix in ('-saved','-not-saved')):
                     inner_evidence[kind+'/'+label]+=1
@@ -1078,7 +1079,11 @@ if trace_root.is_dir():
         # Reuse the exact allow-listed evidence. Count occurrences, never
         # classify silence or a missing span as a refusal.
         for key,n in (inner_evidence-before_study).items():
-            if key.startswith('study-'):window_counts[key]+=n
+            if key.startswith('study-'):
+                window_counts[key]+=n
+                # One decision may show a menu or perform a lookup repeatedly.
+                # Count presence per trace separately, never infer a conversion.
+                run_counts[key]+=1
         # A capped trace may have a code-only summary of the actual emitted
         # menu/choice records. Use complete counts once, not prefix + summary.
         # Other detailed event/receipt counts remain prefix-only.
@@ -1752,7 +1757,7 @@ def study_coverage():
 
 dump('life-continuity-diagnostics.json',{
     'skillLearningHeadCoverage':study_coverage(),
-    'studyByVersionAndUtcDay':[{'version':version,'day':day,'counts':dict(counts)}
+    'studyByVersionAndUtcDay':[{'version':version,'day':day,'counts':dict(counts),'tracesWithEvidence':dict(study_runs[version,day])}
         for (version,day),counts in sorted(study_windows.items())],
     'traceFiles':len(trace_rows),'menuOccurrences':dict(inner_menus),'actualChoiceOccurrences':dict(inner_choices),
     'choiceSummaryCoverage':dict(choice_summary_coverage),'summarizedLatestInnerReceiptOccurrences':dict(summary_inner_receipts),

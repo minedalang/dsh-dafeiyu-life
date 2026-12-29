@@ -2619,13 +2619,13 @@ dialog[open]::backdrop{opacity:1}
 <button type="button" data-look="navigation" id="desk-nav-mode" value="all" aria-pressed="false" title="在分组导航和常驻全部入口之间切换">▦ 常驻全部</button>
 <div class="desk-sections" role="group" aria-label="一级分类"></div>
 <div class="management-nav-heading"><div class="management-nav-current"><small>管理导航</small><strong id="management-nav-current"></strong></div><button id="management-drawer-close" type="button" hidden aria-label="关闭管理导航">关闭 ✕</button><button id="management-nav-toggle" type="button" aria-expanded="true" hidden>收起 ▴</button></div>
-<div class="tab-cluster tab-primary"><span class="tab-cluster-label">常用</span>
+<div class="tab-cluster tab-primary"><span class="tab-cluster-label">⭐ 常用</span>
 
 <span id="management-nav-favorites" class="nav-favorites"></span>
 <button type="button" id="management-nav-customize" aria-pressed="false" title="拖动分类入口到常用栏；原入口保留，× 仅移除快捷方式">⚙ 常用设置</button></div>
 <div class="tab-cluster"><span class="tab-cluster-label">🏠 生活与成长</span>
 <button data-tab="life-agent" aria-selected="false">🐟 鱼鱼正在做</button>
-<button data-tab="life" aria-selected="false">🧠 鱼的记忆</button>
+<button data-tab="life" aria-selected="false">🧠 鱼鱼的记忆</button>
 <button data-tab="plans" aria-selected="false">💭 鱼鱼的想法</button>
 <button data-tab="skills" id="skills-open" aria-selected="false">🧭 鱼鱼的技能</button>
 <button data-tab="meme" aria-selected="false">📚 鱼鱼的认知 <span id="meme-count" class="queue-badge" hidden></span></button>
@@ -2633,27 +2633,27 @@ dialog[open]::backdrop{opacity:1}
 <button data-tab="relationships" aria-selected="false">👥 逐渐熟悉的人</button>
 <button data-tab="personality" aria-selected="false">🌱 人格成长（重构中）</button></div>
 <div class="tab-cluster"><span class="tab-cluster-label">📺 B站生活</span>
-<button data-tab="bili" aria-selected="false">视频探索</button>
-<button data-tab="social" aria-selected="false">社交互动</button>
-<button data-tab="comments" aria-selected="false">最近评论</button>
-<button data-tab="dm" aria-selected="false">后台私信 <span id="dm-count" class="queue-badge" hidden></span></button>
-<button data-tab="dynamic" aria-selected="false">动态创作</button></div>
+<button data-tab="bili" aria-selected="false">🎬 视频探索</button>
+<button data-tab="social" aria-selected="false">🤝 社交互动</button>
+<button data-tab="comments" aria-selected="false">💬 最近评论</button>
+<button data-tab="dm" aria-selected="false">📩 后台私信 <span id="dm-count" class="queue-badge" hidden></span></button>
+<button data-tab="dynamic" aria-selected="false">📝 动态创作</button></div>
 <div class="tab-cluster"><span class="tab-cluster-label">🎭 角色与系统</span>
-<button data-tab="models" aria-selected="false">AI 模型</button>
-<button data-tab="persona" aria-selected="true">角色人设</button>
-<button data-tab="growth" aria-selected="false">行为与表达改进（重构中） <span id="growth-count" class="queue-badge" hidden></span></button>
-<button data-tab="quotas" aria-selected="false">次数与额度</button>
-<button data-tab="polling" aria-selected="false">消息感知</button>
+<button data-tab="models" aria-selected="false">🤖 AI 模型</button>
+<button data-tab="persona" aria-selected="true">🎭 角色人设</button>
+<button data-tab="growth" aria-selected="false">📈 行为与表达改进（重构中） <span id="growth-count" class="queue-badge" hidden></span></button>
+<button data-tab="quotas" aria-selected="false">📊 次数与额度</button>
+<button data-tab="polling" aria-selected="false">🔔 消息感知</button>
 <button data-tab="open-platform" aria-selected="false">🧩 桌宠开放平台（开发中）</button>
-<button data-tab="home" aria-selected="false">Session 接入</button>
+<button data-tab="home" aria-selected="false">🔗 Session 接入</button>
 <button data-tab="firststart" aria-selected="false">🚀 快速设置</button></div>
 <div class="tab-cluster"><span class="tab-cluster-label">🗂️ 知识与维护</span>
 
 <button data-tab="stickers" aria-selected="false">🖼️ 表达素材库</button>
-<button data-tab="reports" aria-selected="false">系统状态</button>
-<button data-tab="logs" aria-selected="false">日志导出页</button>
-<button data-tab="diagnostics" aria-selected="false">开发者工具</button>
-<button data-tab="backup" aria-selected="false">数据备份</button></div>
+<button data-tab="reports" aria-selected="false">🩺 系统状态</button>
+<button data-tab="logs" aria-selected="false">📋 日志导出页</button>
+<button data-tab="diagnostics" aria-selected="false">🛠️ 开发者工具</button>
+<button data-tab="backup" aria-selected="false">💾 数据备份</button></div>
 </nav>
 <div id="mobile-view-banner" class="mobile-view-banner" role="note" hidden><strong>📱 手机端 · 查看模式</strong><p>当前 Android 页面沿用旧版查看限制；这不代表当前引擎一定是远程连接。配置保存、基础 B站账号绑定、模型配置与连接验证、备份恢复仍需电脑端。实时消息扫码仅在宿主确认主人操作许可时开放。你仍可切换页面、展开内容及刷新可访问的状态。</p><details><summary>管理权限诊断</summary><p id="mobile-management-access" role="status">正在核验当前宿主请求…</p><p>此诊断不授予写权限；代理也可能使用回环连接。</p></details></div>
 <p id="message" role="status" aria-live="polite"></p>
@@ -3285,7 +3285,7 @@ dialog[open]::backdrop{opacity:1}
 <p class="muted">昵称只从已认识 UID 的 B站公开资料按需查询，短期缓存，不影响关系评分或权限；不因为浏览列表就扫描所有 B站用户。</p>
 </section>
 <section id="panel-life" hidden>
-<div class="life-hero life-memory-hero acceptance-page-header"><div class="life-memory-hero-copy"><span class="page-eyebrow">MEMORY GARDEN · 逐渐长大的回忆</span><div class="status-line"><span id="life-learning-status" class="live-badge">● 正在整理真实经历</span></div><h2>鱼鱼的记忆花园</h2><p class="muted">每一次真实相遇，都可能留下些小小的印象。她会记住一些，也会慢慢忘记一些。</p><div class="toolbar"><button id="main-life-refresh" class="life-action life-indigo">↻ 刷新记忆</button><a class="autonomous-only" href="?tab=plans#life-plan-hub" data-open-tab="plans" data-open-anchor="life-plan-hub">查看鱼鱼的想法 ↗</a><a id="memory-local-attention-link" href="?tab=plans#local-life-plans" data-open-tab="plans" data-open-anchor="local-life-plans" hidden>查看本地自主想法 ↗</a></div></div></div>
+<div class="life-hero life-memory-hero acceptance-page-header"><div class="life-memory-hero-copy"><span class="page-eyebrow">MEMORY GARDEN · 逐渐长大的回忆</span><div class="status-line"><span id="life-learning-status" class="live-badge">● 正在整理真实经历</span></div><h2>鱼鱼的记忆</h2><p class="muted">每一次真实相遇，都可能留下些小小的印象。她会记住一些，也会慢慢忘记一些。</p><div class="toolbar"><button id="main-life-refresh" class="life-action life-indigo">↻ 刷新记忆</button><a class="autonomous-only" href="?tab=plans#life-plan-hub" data-open-tab="plans" data-open-anchor="life-plan-hub">查看鱼鱼的想法 ↗</a><a id="memory-local-attention-link" href="?tab=plans#local-life-plans" data-open-tab="plans" data-open-anchor="local-life-plans" hidden>查看本地自主想法 ↗</a></div></div></div>
 
 <details id="life-memory-settings" class="contextual-settings">
 <summary>⚙️ 记忆设置 <span class="contextual-hint">按需展开 · 保存后生效</span></summary>
@@ -3551,7 +3551,7 @@ dialog[open]::backdrop{opacity:1}
 <p id="life-resource-snapshot" class="muted" role="status" aria-live="polite">资源协调状态正在读取…</p>
 <p id="life-integration-warning" class="muted" role="status" aria-live="polite">各系统独立读取；失败不会被伪装为成长完成。</p>
 <nav class="life-command-links" aria-label="查看生活详情">
-<a href="?tab=life" data-open-tab="life">🧠 鱼的记忆</a>
+<a href="?tab=life" data-open-tab="life">🧠 鱼鱼的记忆</a>
 <a href="?tab=plans#life-todo-section" data-open-tab="plans" data-open-anchor="life-todo-section">📝 鱼鱼的计划</a>
 <a href="?tab=plans#life-interest-section" data-open-tab="plans" data-open-anchor="life-interest-section">💭 想法与行动线索</a>
 <a href="?tab=personality" data-open-tab="personality">🪴 人格成长证据</a>
@@ -6637,5 +6637,10 @@ html[data-theme] #management-shell #panel-personality .personality-page-heading.
  #management-shell #panel-skills #skill-learning-content .studio-evidence .studio-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
  #management-shell #panel-skills #skill-learning-content .studio-evidence .studio-metrics>div{border:0;padding:8px}
  html[data-pocket] #management-shell #pocket-recent .pocket-timeline span{overflow-wrap:anywhere}
+ html[data-pocket] #management-shell #pocket-recent .pocket-timeline small{line-height:1.45;white-space:pre-line;font-variant-numeric:tabular-nums}
+ html[data-pocket] #management-shell #pocket-recent .pocket-timeline b{display:block;color:var(--action);font-size:12px;font-weight:600}
+ html[data-pocket] #management-shell #pocket-recent .pocket-timeline .pocket-excerpt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+ html[data-pocket] #management-shell #pocket-recent .pocket-timeline>div{grid-template-columns:4.5em minmax(0,1fr);align-items:start;gap:8px}
+ html[data-pocket] #management-shell #pocket-thoughts .pocket-timeline{background:color-mix(in srgb,var(--action) 4%,var(--panel))}
 }
 </style>

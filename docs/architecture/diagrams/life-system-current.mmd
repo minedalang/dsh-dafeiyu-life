@@ -1914,3 +1914,10 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   hostBiliRuntime4 --> studyWatch42["学习取图沿原只读预约与视觉租约 · 隔离首P语音"]
 %% @code studyWatch42 | index.js | watch:async(bvid,live,selection)
   mobileStudyPreview42 --> studyWatch42
+  innerDiary161 -.-> mobileDiary43["生活首页 · 近七天原手账前五条"]
+  liveInstantOwnerViewNow -.-> mobileInstant43["本机即时想法 · 当前与有效历史共三条"]
+  mobileDiary43 --> mobilePreview43["按账号代际和会话核对 · 失效或切页清空"]
+  mobileInstant43 --> mobilePreview43
+%% @code mobilePreview43 | lib/management-console.js | const previews=box=>{
+%% @code mobileDiary43 | index.js | rows:rows.slice(0,5).map(({at,day,dateOnly,label,title})
+%% @code mobileInstant43 | lib/instant-thought-recovery.mjs | export function recentInstantThoughts(
