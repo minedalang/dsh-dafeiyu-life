@@ -41,7 +41,7 @@ def main():
     parser.add_argument("--wheelhouse", type=Path, required=True)
     parser.add_argument("--dest", type=Path, required=True, help="new staging directory; not an installed runtime")
     parser.add_argument("--platform", required=True, help="actual OHOS AArch64 wheel platform tag from the host toolchain")
-    parser.add_argument("--requirements", type=Path, default=Path(__file__).resolve().parents[1] / "vendor/bilibili-mcp/requirements.txt")
+    parser.add_argument("--requirements", type=Path, default=Path(__file__).resolve().parents[1] / "vendor/bilibili-mcp/requirements-dshm.txt")
     args = parser.parse_args()
     if not re.fullmatch(r"(?:ohos|harmonyos)_[A-Za-z0-9_]*arm64(?:_v8a)?|(?:ohos|harmonyos)_[A-Za-z0-9_]*aarch64", args.platform):
         parser.error("provide an OHOS ARM64 platform tag verified on the target toolchain, not a desktop Linux tag")

@@ -24,7 +24,7 @@ flowchart TB
   deep --> merge
   merge --> gate["逐窗口核验账号、BV、时间码、MP4/DASH来源、权限与累计预算"]
   budget -.-> gate
-  gate -->|授权与来源可用| ffmpeg["FFmpeg 有界原视频真实取帧＋视觉模型分析"]
+  gate -->|授权与来源可用| ffmpeg["FFmpeg 或鸿蒙 PyAV 有界原视频取帧＋视觉模型分析"]
   gate -->|不满足| blocked["诚实记录限制，不伪装已观看"]
   ffmpeg --> evidence["累积可信画面回执、时间缺口和历史；原始全局候选池不丢失"]
   evidence -->|剩余预算与 Life 再次自主选择| choose

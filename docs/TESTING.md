@@ -1,5 +1,11 @@
 # 当前测试入口（2.8.7）
 
+## dev.36 鸿蒙生活回执
+
+- 按[本轮审计](release/2.8.8-dev36-audit.md)分批运行。Node 24 使用 `node --jitless --test --test-concurrency=3 test/*dshm*.test.mjs test/v287-harmony-json-fallback.test.mjs`。Node 22 需确认裸进程本身能在无 WebAssembly 时启动。每批外层限时 120 秒。
+- 离线同场景对照使用 `node --jitless tools/check-dshm-life.mjs <桌面解释器绝对路径> <隔离宿主解释器绝对路径>`，外层限时 95 秒。桌面装标准依赖，隔离宿主仅装 requirements-dshm.txt，使用版本化解释器布局时由环境提供 DSHM_SANDBOX_HOME。仅操作临时账号账本。
+- 使用 `python -m unittest discover -s test -p 'test_dshm_*.py'`。媒体验收环境需有 Pillow、PyAV、NumPy 与生成测试视频的 FFmpeg。测试会清空解码路径的 PATH。转写质量另以离线音频和真实本地模型验证。
+
 ## dev.32 研究课题和技能追踪
 
 - 用现有 Python Playwright 与 Chromium 执行 `python tools/check-management-tracks.py --browser <浏览器路径> --screens <仓库外目录>`。夹具拦截所有外部请求，核对桌面和窄屏的分轨、取消确认、非首项历程、建议表单及目标丢失。

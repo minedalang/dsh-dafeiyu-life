@@ -1,0 +1,4 @@
+# Internal stdio uses the same platform dependencies as requirements.txt.
+bilibili-api-python>=17.4.1,<18
+aiohttp>=3.9.0
+qrcode[pil]>=8.0

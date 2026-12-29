@@ -21,6 +21,7 @@ import re
 import shutil
 import statistics
 import subprocess
+import sys
 
 
 def _hidden_windows_child():
@@ -856,17 +857,97 @@ def _mp4_index(media):
     media.fetch(*moov)
 
 
+def _host_pyav():
+    # No decoder override on desktop, or if the operator selected a binary.
+    if (os.environ.get('BILI_DSHM_INTERNAL_STDIO') != '1' or
+            os.environ.get('BILI_FFMPEG_PATH', '').strip()):
+        return False
+    try:
+        import av
+        return callable(av.open)
+    except Exception:
+        return False
+
+
+def _pyav_worker(filename, mode, start, length):
+    """Only local bytes. No format sniffing, external references or URL input."""
+    import av
+    path = Path(filename)
+    if not path.is_file() or path.is_symlink() or not 0 < path.stat().st_size <= MAX_REMOTE_SIZE:
+        raise ValueError('invalid media file')
+    kind = 'flv' if path.suffix == '.flv' else 'mp4'
+    with path.open('rb') as data, av.open(data, format=kind, options={
+            'protocol_whitelist': 'pipe', 'enable_drefs': '0', 'use_absolute_path': '0'}) as media:
+        stream = media.streams.video[0]
+        stream.thread_count = 1
+        base = stream.start_time or 0
+        if mode == 'index':
+            total = 0
+            for packet in media.demux(stream):
+                if packet.pts is None or packet.pos is None or packet.pos < 0:
+                    continue
+                sec = float((packet.pts - base) * stream.time_base)
+                if not math.isfinite(sec) or sec < 0:
+                    continue
+                row = f'{sec:.6f},{packet.pos},{"K" if packet.is_keyframe else "-"}\n'
+                total += len(row)
+                if total > 12*1024*1024:
+                    raise ValueError('index too large')
+                sys.stdout.write(row)
+            return
+        if mode not in ('focus', 'overview') or not 0 <= start <= MAX_SUPPORTED_DURATION or not 0 < length <= MAX_WINDOW:
+            raise ValueError('invalid sample')
+        focus = mode == 'focus'
+        w, h = (FOCUS_W, FOCUS_H) if focus else (FRAME_W, FRAME_H)
+        if start:
+            media.seek(base + int(start / stream.time_base), stream=stream, backward=True)
+        # Fragment PTS need not start at zero. SIDX supplies the outer
+        # timeline, so subtract this specific fragment's origin exactly once.
+        n = 0
+        for frame in media.decode(stream):
+            if frame.pts is None:
+                continue
+            sec = float(frame.pts * frame.time_base - base * stream.time_base)
+            target = start + n / FRAME_RATE
+            if sec < target - 1e-6:
+                continue
+            if sec >= start + length or n >= min(MAX_FRAMES, math.ceil(length * FRAME_RATE)):
+                break
+            if sec - target >= 1 / FRAME_RATE:
+                raise ValueError('discontinuous media timeline')
+            ratio = min(w / frame.width, h / frame.height)
+            if focus:
+                ratio = min(1., ratio)
+            width, height = max(1, round(frame.width * ratio)), max(1, round(frame.height * ratio))
+            image = frame.reformat(width=width, height=height, format='rgb24').to_image()
+            canvas = Image.new('RGB', (w, h))
+            canvas.paste(image, ((w-width)//2, (h-height)//2))
+            sys.stdout.buffer.write(canvas.tobytes())
+            n += 1
+
+
+def _pyav_command(filename, mode, start=0, length=0):
+    # Same trusted interpreter and staged script. Reuse FFmpeg's hard
+    # subprocess deadline, exit checks and bounded output parser.
+    return [sys.executable, '-B', str(Path(__file__).resolve()), '--local-pyav',
+            str(filename), mode, str(start), str(length)]
+
+
 def _packet_index(filename):
     """Read local MP4 sample-table positions (not frames) using matching ffprobe."""
     ffmpeg = _ffmpeg_binary()
-    if not ffmpeg: raise AdaptiveUnavailable('ffmpeg_not_installed')
-    probe_path = Path(ffmpeg).with_name('ffprobe.exe' if Path(ffmpeg).name.lower().endswith('.exe') else 'ffprobe')
-    probe = str(probe_path) if probe_path.is_file() else shutil.which('ffprobe')
-    if not probe:
-        raise AdaptiveUnavailable('ffprobe_not_installed', fallback=False)
-    args = [probe, '-v', 'error', '-protocol_whitelist', 'file,pipe',
-            '-select_streams', 'v:0', '-show_packets',
-            '-show_entries', 'packet=pts_time,pos,flags', '-of', 'csv=p=0', str(filename)]
+    if not ffmpeg:
+        if not _host_pyav():
+            raise AdaptiveUnavailable('ffmpeg_not_installed')
+        args = _pyav_command(filename, 'index')
+    else:
+        probe_path = Path(ffmpeg).with_name('ffprobe.exe' if Path(ffmpeg).name.lower().endswith('.exe') else 'ffprobe')
+        probe = str(probe_path) if probe_path.is_file() else shutil.which('ffprobe')
+        if not probe:
+            raise AdaptiveUnavailable('ffprobe_not_installed', fallback=False)
+        args = [probe, '-v', 'error', '-protocol_whitelist', 'file,pipe',
+                '-select_streams', 'v:0', '-show_packets',
+                '-show_entries', 'packet=pts_time,pos,flags', '-of', 'csv=p=0', str(filename)]
     try:
         result = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 **_hidden_windows_child(),
@@ -953,7 +1034,7 @@ def _ffmpeg_binary():
 
 def _decode_samples(filename, *, start, length, focused=False):
     exe = _ffmpeg_binary()
-    if not exe:
+    if not exe and not _host_pyav():
         raise AdaptiveUnavailable('ffmpeg_not_installed')
     # Accept ONLY a known progressive container, not playlists or remote probes.
     container = 'flv' if str(filename).endswith('.flv') else 'mp4'
@@ -971,6 +1052,8 @@ def _decode_samples(filename, *, start, length, focused=False):
            '-vf', f'fps={FRAME_RATE},scale={resize}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2',
            '-an', '-sn', '-dn', '-frames:v', str(min(MAX_FRAMES, math.ceil(length * FRAME_RATE))),
            '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1']
+    if not exe:
+        cmd = _pyav_command(filename, 'focus' if focused else 'overview', start, length)
     try:
         result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 **_hidden_windows_child(),
@@ -1296,7 +1379,8 @@ def _acquire_adaptive_frames_impl(bvid, *, max_frames=24, focus=None, depth='sta
     if network_budget_bytes is not None:
         if (type(network_budget_bytes) is not int or not 1_048_576<=network_budget_bytes<=NETWORK_BUDGETS[configured]):
             raise AdaptiveUnavailable('invalid_network_budget', fallback=False)
-    if not _ffmpeg_binary():
+    decoder = 'ffmpeg' if _ffmpeg_binary() else 'pyav'
+    if decoder == 'pyav' and not _host_pyav():
         raise AdaptiveUnavailable('ffmpeg_not_installed')
     source = _playurl(bvid)
     if isinstance(source, dict):
@@ -1469,7 +1553,7 @@ def _acquire_adaptive_frames_impl(bvid, *, max_frames=24, focus=None, depth='sta
 
     coverage=round(sum(end-start for start,end in windows),1)
     sampling={'strategy':'decoded-storyboard-stratified-2fps','sampler_version':SAMPLER_VERSION,'cid':str(cid),
-              'source_type':source_type,'input_bytes':count,
+              'source_type':source_type,'decoder':decoder,'input_bytes':count,
               'selected_track_input_bytes':selected_track_input_bytes,
               'source_attempts':attempted, 'dash_source_attempts':len(dash_attempts),
               **({'durl_attempt_stages':durl_attempts} if len(durl_attempts)>1 else {}),
@@ -1503,3 +1587,7 @@ def acquire_adaptive_frames(bvid, *, max_frames=24, focus=None, depth='standard'
         return _acquire_adaptive_frames_impl(
             bvid,max_frames=max_frames,focus=focus,depth=depth,
             network_budget_bytes=network_budget_bytes,frame_budget_limit=frame_budget_limit)
+
+
+if __name__ == '__main__' and len(sys.argv) == 6 and sys.argv[1] == '--local-pyav':
+    _pyav_worker(sys.argv[2], sys.argv[3], float(sys.argv[4]), float(sys.argv[5]))

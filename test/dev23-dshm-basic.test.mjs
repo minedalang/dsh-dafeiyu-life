@@ -272,13 +272,15 @@ test('DSHM production routes: no child Python, staged login, restart, review, ho
  const update=await request('config',{visionEnabled:true,visionMode:'independent_dsh',visionModelProvider:'fixture',visionModelId:'local'})
  assert.equal(update.http,200,update.error)
  const image=jpeg.encode({width:48,height:32,data:Buffer.from(Array(48*32).fill([240,10,10,255]).flat())}).data
+ // Node 22 jitless cannot construct Undici Response, including in fixtures.
+ const response=value=>({status:200,redirected:false,body:Readable.from([Buffer.isBuffer(value)?value:Buffer.from(JSON.stringify(value))])})
  globalThis.fetch=async(url,opts)=>{
    assert.equal(opts.credentials,'omit')
    const path=new URL(url).pathname
-   if(path==='/bfs/videoshot/a.jpg')return new Response(image)
-   if(path==='/x/web-interface/view')return Response.json({code:0,data:view})
+   if(path==='/bfs/videoshot/a.jpg')return response(image)
+   if(path==='/x/web-interface/view')return response({code:0,data:view})
    assert.equal(path,'/x/player/videoshot')
-   return Response.json({code:0,data:{index:[0,1],image:['//i0.hdslb.com/bfs/videoshot/a.jpg'],
+   return response({code:0,data:{index:[0,1],image:['//i0.hdslb.com/bfs/videoshot/a.jpg'],
      img_x_len:1,img_y_len:1,img_x_size:48,img_y_size:32}})
  }
  const watch=await invoke('bili_watch_video',{bvid:bv,view_depth:'standard',include_comments:false,include_danmaku:false})

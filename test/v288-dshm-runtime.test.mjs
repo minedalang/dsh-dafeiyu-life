@@ -38,7 +38,8 @@ test('Harmony Python honors explicit choice, excludes cwd and checks SQLite-capa
 test('real import command requires a complete successful receipt',()=>{
  const run=(cmd,args,opts)=>{
    assert.equal(opts.shell,false);assert.equal(args[0],'-I')
-   assert.match(args.at(-1),/mcp.server.*PIL.Image.*aiohttp/)
+   assert.match(args.at(-1),/bilibili_api.*PIL.Image.*aiohttp/)
+   assert.doesNotMatch(args.at(-1),/mcp.server/)
    return {status:0,stdout:'DSHM_IMPORT_OK\n'}
  }
  assert.ok(verifyDshmModules('/py',{run}))

@@ -1884,3 +1884,9 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code skillReview34 | lib/life-skill-learning.mjs | if(unsorted)overview.unsorted=unsorted
   basicRuntime23 --> network35["宿主 fetch 或 jitless HTTP 流"]
 %% @code network35 | lib/host-network.mjs | export function hostFetch(
+  hostBiliRuntime4 --> privateTransport36["插件内部标准库 stdio · 只分派已有注册工具"]
+%% @code privateTransport36 | vendor/bilibili-mcp/mcp_server.py | class _InternalStdio:
+  hostBiliRuntime4 --> workerRoute36["主进程、视觉和自主动作共用受信解释器环境"]
+%% @code workerRoute36 | lib/dshm-runtime.mjs | export function dshmWorkerEnv(
+  workerRoute36 --> writerRuntime36["单次写入核验 · 断管未知不重发"]
+%% @code writerRuntime36 | index.js | const lifeWriteRuntimeReady=

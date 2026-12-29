@@ -65,3 +65,11 @@ test('自主不看和略看不触发识图，正常/深入才申请工具',()=>{
  assert.match(mcp,/perception_source not in \('preview','adaptive'\)/)
  assert.match(mcp,/_guard\("bili_preview_vision"\)/)
 })
+
+test('PyAV sampling reports the decoder without implying playback or audio',()=>{
+ const visual={...sample,sampling:{...sample.sampling,decoder:'pyav'}}
+ const bundle=buildVideoEvidenceBundle({bvid:bv,info,visual})
+ assert.equal(bundle.sources.find(x=>x.kind==='decoded_video_frames').origin,'bili-public-playurl-pyav')
+ assert.equal(bundle.observedVideoPlayback,false)
+ assert.equal(bundle.analyzedOriginalAudio,false)
+})

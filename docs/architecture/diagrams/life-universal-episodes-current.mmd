@@ -1420,3 +1420,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code selfStudy34 | lib/life-skill-learning.mjs | if(entry.organize||entry.portrait){
   mobileScope23 --> vision35["有时标的低清分镜 · 视觉回执核验"]
 %% @code vision35 | lib/mobile-preview.mjs | export async function observePreview(
+  mobileScope23 --> hostVideo36["Python 可用时 · 原时窗内本地 PyAV 解码"]
+%% @code hostVideo36 | lib/adaptive_video.py | def _pyav_worker(
+  mobileScope23 --> hostAudio36["音频兼容输入 · Whisper 机器转写"]
+%% @code hostAudio36 | lib/asr.py | def _pcm16(

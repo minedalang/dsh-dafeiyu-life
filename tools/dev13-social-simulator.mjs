@@ -1,6 +1,6 @@
 // Developer-only simulator. No host, credentials, real Bilibili transport,
 // model API, or real memory gateway. All events and receipts are synthetic.
-import { createServer } from 'node:http'
+import { createServer } from '../lib/host-network.mjs'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdtemp, rm } from 'node:fs/promises'

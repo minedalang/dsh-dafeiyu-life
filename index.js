@@ -6,7 +6,7 @@ import {hostFetch} from './lib/host-network.mjs'
 import {mobileQrPng} from './lib/dshm-qr.mjs'
 import {mobileRuntimeReady,createMobileReads,mobileTools} from './lib/dshm-bili-read.mjs'
 import {mobileGet} from './lib/dshm-https.mjs'
-import {dshmPythonEnv,isDshmRuntime,verifyDshmTransport,confirmDshmPython,prepareDshmMainPython,probeDshmModules,dshmLlamaServer} from './lib/dshm-runtime.mjs'
+import {dshmWorkerEnv,dshmPythonEnv,isDshmRuntime,verifyDshmTransport,confirmDshmPython,prepareDshmMainPython,probeDshmModules,dshmLlamaServer} from './lib/dshm-runtime.mjs'
 import {EPISODIC_MAX_EPISODES} from './lib/episodic-limits.mjs'
 import {createHostModelVerification,createHostSourceFingerprint,createHostSourceIdentity} from './lib/host-model-verification.mjs'
 import {registerGoNativeManagement} from './lib/go-native-management.mjs'
@@ -798,7 +798,8 @@ export function apply(ctx, config) {
   // Pre-create the vision-only TEMP at host startup, before DSH/MCP sandboxing.
   // Entering the models page remains read-only and never installs dependencies.
   try{ensureVisionTempDir(stateDir,{create:true})}catch{/* health/repair will report unavailable */}
-  const visionEnv=extra=>visionPythonTempEnv({home:stateDir,env:storagePyEnv(extra),create:false})
+  const workerEnv=env=>dshm?dshmWorkerEnv(venvPython(),env):env
+  const visionEnv=extra=>visionPythonTempEnv({home:stateDir,env:workerEnv(storagePyEnv(extra)),create:false})
   // Character identity is stable; B站 UID is a replaceable, verified transport identity.
   const accountBinding = createAccountBinding({dataDir:stateDir})
   const accountRuntimeDir = accountBinding.runtimeDir()
@@ -992,7 +993,7 @@ export function apply(ctx, config) {
   const canLogin=()=>!installing&&(venvReadyNow()||mobileBasic())
   // The upgrade recommendation is informational only; do not change runtime readiness.
   const mainDependencyReceipt=createMainDependencyUpdateReceipt({
-    requirements:join(pluginDir,'vendor','bilibili-mcp','requirements.txt'),
+    requirements:join(pluginDir,'vendor','bilibili-mcp',dshm?'requirements-dshm.txt':'requirements.txt'),
     environment:()=>dshm?stateDir:storageDataPath(stateDir,'.venv'),
   })
   const mainDependencyUpdateStatus=()=>mainDependencyReceipt.status({
@@ -2338,7 +2339,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     if (!existsSync(script)) throw new Error(`家里没有 mcp_server.py（应有 ${script}）—— 装上插件后重启一次 dsh 会自动铺好`)
     mcpKey = mcpKeyNow()
     if(basic){
-      const client=createMobileReads({binding:accountBinding,acquire:biliReadBudget.acquire,
+      const client=createMobileReads({binding:accountBinding,acquire:biliReadBudget.acquire,home:stateDir,config:()=>cfg,
         active:()=>{refreshCfg();return mcp===client&&mcpKey===mcpKeyNow()&&!installing&&
           !instanceShutdown.isStopping()&&cfg.masterEnabled===true&&platformReady()&&integrationAvailable()}})
       mcp=client
@@ -2357,7 +2358,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       cwd: stateDir,                     // 凭证落在家里 ✓
       // ⭐ 这个内置的 Python MCP 会往 stdout 打中文（ensure_ascii=False）；
       //    Windows 默认 GBK 的话，中文/emoji 一进管道就可能炸 ⇒ 钉死 UTF-8
-      env: dshmPythonEnv(dshm?venvPython():'',uvEnv({ BILI_DUTY_HOME: stateDir, BILI_SHARED_READ_MINUTE_LIMIT:String(cfg.biliReadMinuteLimit), BILI_SHARED_READ_HOUR_LIMIT:String(cfg.biliReadHourLimit), BILI_JS_MCP_ADAPTER: '1', BILI_OBSERVATION_OWNER_UID:String(cfg.dmOwnerUid||''), BILI_JS_READ_GATE_TOKEN: readAdapterToken, BILI_MCP_TOOLS: '', BILI_DUTY_VIDEO_PICK_FLOW:'0', BILI_DYNAMIC_INBOX_REPLY_ENABLED:'1', BILI_DYNAMIC_AT_REPLY_ENABLED:'1', BILI_COMMENT_DAILY_LIMIT: String(cfg.commentDailyLimit), BILI_COMMENT_TOP_COOLDOWN_MINUTES:String(cfg.commentTopCooldownMinutes), BILI_COMMENT_REPLY_COOLDOWN_MINUTES:String(cfg.commentReplyCooldownMinutes),
+      env: workerEnv(uvEnv({ BILI_DUTY_HOME: stateDir, BILI_SHARED_READ_MINUTE_LIMIT:String(cfg.biliReadMinuteLimit), BILI_SHARED_READ_HOUR_LIMIT:String(cfg.biliReadHourLimit), BILI_JS_MCP_ADAPTER: '1', BILI_OBSERVATION_OWNER_UID:String(cfg.dmOwnerUid||''), BILI_JS_READ_GATE_TOKEN: readAdapterToken, BILI_MCP_TOOLS: '', BILI_DUTY_VIDEO_PICK_FLOW:'0', BILI_DYNAMIC_INBOX_REPLY_ENABLED:'1', BILI_DYNAMIC_AT_REPLY_ENABLED:'1', BILI_COMMENT_DAILY_LIMIT: String(cfg.commentDailyLimit), BILI_COMMENT_TOP_COOLDOWN_MINUTES:String(cfg.commentTopCooldownMinutes), BILI_COMMENT_REPLY_COOLDOWN_MINUTES:String(cfg.commentReplyCooldownMinutes),
         BILI_MENTION_DIAG_ENABLED: cfg.diagMentionEnabled?'1':'0', BILI_DYNAMIC_DIAG_ENABLED: cfg.diagDynamicEnabled?'1':'0',
         BILI_VISION_DIAG_ENABLED: cfg.diagVisionEnabled?'1':'0', BILI_MEME_DIAG_ENABLED: cfg.diagMemeEnabled?'1':'0',
         BILI_SESSION_MANUAL_LIKE_ENABLED: '1', BILI_SESSION_MANUAL_ACTIONS_ENABLED: '1', BILI_SESSION_MANUAL_RELATIONS_ENABLED: '1',
@@ -3321,7 +3322,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     if(focusReview&&videoEvidence&&perceptionHandoff){
       // The focus pass is separately validated against the same BV, sampled
       // decoded frames, actual model answer, exact window and remaining bytes.
-      videoEvidence.sources.push({kind:'focused_visual_analysis',origin:'bili-public-playurl-ffmpeg',
+      videoEvidence.sources.push({kind:'focused_visual_analysis',origin:focusReview.decoder==='pyav'?'bili-public-playurl-pyav':'bili-public-playurl-ffmpeg',
         status:'analyzed',coverage:'sampled-focused-video-frames',
         timePointsMs:focusReview.frameTimesMs,window:{startMs:focusReview.startMs,endMs:focusReview.endMs}})
       perceptionHandoff.video.focusReviews=[focusReview]
@@ -8825,6 +8826,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   const recordSharedBiliLinkFailure=(id,code,expectedScope)=>lifeSharedBiliLinks.recordFailure(id,code,expectedScope)
   const recordSharedBiliLinkDeferral=(id,retryAt,expectedScope,reason='read-budget-blocked')=>
     lifeSharedBiliLinks.recordDeferral(id,{nextAt:Number(retryAt)||Number(biliReadBudget.status().retryAt)||0,reason},expectedScope)
+  // These two one-shot writers bypass ensureMcp. Never send through an
+  // unchecked interpreter when the read adapter has fallen back to Node.
+  const lifeWriteRuntimeReady=()=>!dshm||(!installing&&venvReadyNow()&&assertSecureMcp())
   const executeSharedDynamicWrite=async({id,action,reason,text='',expectedAccount,decisionCurrent=()=>true}={})=>{
     refreshCfg()
     const scope=trustedLifeAccountTag(),row=lifeSharedBiliLinks.get(id,scope),uid=String(accountBinding.status().activeUid||'')
@@ -8838,6 +8842,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       !/^[1-9]\d{0,18}$/.test(uid)||uid===row.authorUid||
       row.interactions?.some(a=>a.action===action&&['verified','accepted-unverified','uncertain'].includes(a.status)))
       return {ok:false,status:'not-sent',attempted:false,reason:'dynamic-action-not-authorized'}
+    if(!lifeWriteRuntimeReady())return {ok:false,status:'not-sent',attempted:false,reason:'platform-write-unavailable'}
     const fresh=await readSharedDynamicInfo(row.dynamicId,scope,{includeVision:false})
     if(!current()||fresh?.ok!==true||fresh.authorUid!==row.authorUid||comment&&fresh.commentable!==true)return {ok:false,status:'not-sent',attempted:false,reason:'dynamic-author-or-type-changed'}
     const kind=like?'dynamic_like':'dynamic_comment',commentText=comment?String(text||''):''
@@ -8853,25 +8858,31 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     const sealed=lifeWillingness.verify(proof,kind,payload,{requireSealed:true})
     if(sealed?.ok!==true){lifeWillingness.receipt(proof,{status:'not-sent',kind});return {ok:false,status:'not-sent',attempted:false,reason:'life-proof-invalid'}}
     if(!current()){lifeWillingness.receipt(proof,{status:'not-sent',kind});return {ok:false,status:'not-sent',attempted:false,reason:'dynamic-action-not-authorized'}}
+    if(!lifeWriteRuntimeReady()){
+      lifeWillingness.receipt(proof,{status:'not-sent',kind})
+      return {ok:false,status:'not-sent',attempted:false,reason:'platform-write-unavailable'}
+    }
     const tool=like?'bili_dynamic_like_life':'bili_dynamic_comment_life'
     const body=JSON.stringify({action,dynamicId:row.dynamicId,expectedAuthorUid:row.authorUid,reason:exactReason,...(comment?{text:commentText}:{})})
     let child,out='',done=false,timedOut=false
     let result
     try{
-      child=spawn(cfg.pythonPath||'python',[join(pluginDir,'lib','life-shared-dynamic-write.py')],{
-        cwd:stateDir,windowsHide:true,shell:false,stdio:['pipe','pipe','ignore'],env:storagePyEnv({
+      child=spawn(dshm?venvPython():(cfg.pythonPath||'python'),[join(pluginDir,'lib','life-shared-dynamic-write.py')],{
+        cwd:stateDir,windowsHide:true,shell:false,stdio:['pipe','pipe','ignore'],env:workerEnv(storagePyEnv({
           BILI_DUTY_HOME:stateDir,BILI_MCP_TOOLS:tool,BILI_LIFE_SHARED_DYNAMIC_RUNNER:'1',
           BILI_LIFE_SHARED_DYNAMIC_ACTION_ENABLED:'1',BILI_LIFE_EXPECT_UID:uid,
           BILI_LIFE_PUBLIC_INTERACTION_ENABLED:cfg.lifePublicInteractionEnabled?'1':'0',
           BILI_LIFE_DYNAMIC_LIKE_DAILY_LIMIT:'10',BILI_LIFE_DYNAMIC_COMMENT_DAILY_LIMIT:'10',
-          BILI_COMMENT_DAILY_LIMIT:String(cfg.commentDailyLimit),BILI_COMMENT_TOP_COOLDOWN_MINUTES:String(cfg.commentTopCooldownMinutes),BILI_COMMENT_REPLY_COOLDOWN_MINUTES:String(cfg.commentReplyCooldownMinutes)})})
+          BILI_COMMENT_DAILY_LIMIT:String(cfg.commentDailyLimit),BILI_COMMENT_TOP_COOLDOWN_MINUTES:String(cfg.commentTopCooldownMinutes),BILI_COMMENT_REPLY_COOLDOWN_MINUTES:String(cfg.commentReplyCooldownMinutes)}))})
       result=await new Promise(resolve=>{
         const timer=setTimeout(()=>{if(done)return;done=true;timedOut=true;try{child.kill()}catch{};resolve({ok:false,attempted:true,status:'uncertain'})},45_000)
         timer.unref?.();child.stdout.on('data',chunk=>{out=(out+String(chunk)).slice(0,500)})
         child.on('error',()=>{if(done)return;done=true;clearTimeout(timer);resolve({ok:false,attempted:false,status:'not-sent'})})
         child.on('close',code=>{if(done)return;done=true;clearTimeout(timer);let parsed=null;try{parsed=JSON.parse(out.trim())}catch{}
           resolve(!timedOut&&code===0&&parsed&&typeof parsed==='object'?parsed:{ok:false,attempted:true,status:'uncertain'})})
-        try{child.stdin.end(body)}catch{if(!done){done=true;clearTimeout(timer);try{child.kill()}catch{};resolve({ok:false,attempted:true,status:'uncertain'})}}
+        const brokenPipe=()=>{if(!done){done=true;clearTimeout(timer);try{child.kill()}catch{};resolve({ok:false,attempted:true,status:'uncertain'})}}
+        child.stdin.once('error',brokenPipe)
+        try{child.stdin.end(body)}catch{brokenPipe()}
       })
     }catch{result={ok:false,attempted:false,status:'not-sent'}}
     if(!result||result.ok!==true){
@@ -8917,10 +8928,10 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       comment_meme:cfg.autoComment===true&&cfg.commentMemesEnabled===true&&Number(cfg.commentMemesPerDay)>0&&Number(cfg.commentMemesPerRound)>0&&Number(cfg.commentPerRound)>0&&Number(cfg.commentDailyLimit)>0,
       comment_video:cfg.autoComment===true&&Number(cfg.commentPerRound)>0&&Number(cfg.commentDailyLimit)>0
     }
-    if(!permitted[action]||cfg.masterEnabled!==true)return resolve({ok:false,status:'unavailable',attempted:false})
+    if(!permitted[action]||cfg.masterEnabled!==true||!lifeWriteRuntimeReady())return resolve({ok:false,status:'unavailable',attempted:false})
     let child
-    try{child=spawn(cfg.pythonPath||'python',[join(pluginDir,'lib','life-continuation-write.py')],{
-      cwd:stateDir,windowsHide:true,shell:false,stdio:['pipe','pipe','ignore'],env:storagePyEnv({
+    try{child=spawn(dshm?venvPython():(cfg.pythonPath||'python'),[join(pluginDir,'lib','life-continuation-write.py')],{
+      cwd:stateDir,windowsHide:true,shell:false,stdio:['pipe','pipe','ignore'],env:workerEnv(storagePyEnv({
         BILI_DUTY_HOME:stateDir,BILI_MCP_TOOLS:tool,BILI_LIFE_CONTINUATION_RUNNER:'1',
         BILI_LIFE_EXPECT_UID:accountUid,BILI_JS_MCP_ADAPTER:'0',BILI_DUTY_TOP_LEVEL_ONLY:'1',
         BILI_SYNC_DYNAMIC:'0',BILI_MENTION_MODE:'off',BILI_DM_TARGET_UID:'0',
@@ -8931,7 +8942,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         BILI_COMMENT_DAILY_LIMIT:String(cfg.commentDailyLimit),BILI_COMMENT_TOP_COOLDOWN_MINUTES:String(cfg.commentTopCooldownMinutes),BILI_COMMENT_REPLY_COOLDOWN_MINUTES:String(cfg.commentReplyCooldownMinutes),BILI_FISH_FOLDER_VISIBILITY:'private',BILI_FISH_FOLDER_DELETE:cfg.autoFavoriteDelete?'1':'0',
         BILI_COMMENT_MEMES_ENABLED:cfg.commentMemesEnabled?'1':'0',BILI_COMMENT_MEMES_PER_DAY:String(cfg.commentMemesPerDay),BILI_COMMENT_MEMES_PER_ROUND:String(cfg.commentMemesPerRound),
         BILI_COMMENT_MEMES_DEBUG:cfg.commentMemesDebug?'1':'0',BILI_MEME_DIAG_ENABLED:cfg.diagMemeEnabled?'1':'0'
-      })})}catch{return resolve({ok:false,status:'unavailable',attempted:false})}
+      }))})}catch{return resolve({ok:false,status:'unavailable',attempted:false})}
     let done=false,out='',timedOut=false
     const finish=result=>{if(done)return;done=true;clearTimeout(timer);resolve(result)}
     const timer=setTimeout(()=>{timedOut=true;try{child.kill()}catch{};finish({ok:false,status:'unconfirmed',attempted:true})},65_000)
@@ -8947,7 +8958,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(result?.status==='unavailable'&&result?.attempted===false)return finish({ok:false,status:'unavailable',attempted:false})
       finish({ok:false,status:'unconfirmed',attempted:true})
     })
-    try{child.stdin.end(payload)}catch{try{child.kill()}catch{};finish({ok:false,status:'unconfirmed',attempted:true})}
+    const brokenPipe=()=>{if(!done){try{child.kill()}catch{};finish({ok:false,status:'unconfirmed',attempted:true})}}
+    child.stdin.once('error',brokenPipe)
+    try{child.stdin.end(payload)}catch{brokenPipe()}
   })
   // Both an explicit Life watch choice and an approved Episode write use
   // the original Python selection ledger, not a new interest/selection store.
@@ -10629,7 +10642,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     void instanceWork.run(async () => {
       let rollbackRepair=()=>{}
       try {
-        const reqFile = join(pluginDir, 'vendor', 'bilibili-mcp', 'requirements.txt')
+        const reqFile = join(pluginDir, 'vendor', 'bilibili-mcp', dshm?'requirements-dshm.txt':'requirements.txt')
         const mirror = process.env.BILI_DUTY_PIP_MIRROR || 'https://pypi.tuna.tsinghua.edu.cn/simple'
         const venvPy = dshm?managedVenvPython():venvPython()
         const py = String(cfg.pythonPath || 'python')
@@ -10909,7 +10922,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       activityFeed:activityFeed.list({limit:8}),
       dshm,venvReady: venvReadyNow(),
       ...(dshm?{dshmTransport,biliLoginReady:canLogin(),dshmBasic:basic,dshmReadTools:basic?mobileTools:[],
-        dshmCapabilities:{verifiedTools:venvReadyNow()?mainMcpCatalog.length:0,
+        dshmCapabilities:{internalStdio:venvReadyNow(),verifiedTools:venvReadyNow()?mainMcpCatalog.length:0,
           readBackend:basic?'node':venvReadyNow()?'python':'unavailable',
           watchLedger:basic?(hasWatchSqlite()?'node:sqlite':'unavailable'):venvReadyNow()?'python':'unavailable',
           platformWriteBackend:venvReadyNow()?'python':'unavailable',

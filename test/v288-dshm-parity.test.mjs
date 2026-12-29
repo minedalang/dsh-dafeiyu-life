@@ -4,9 +4,9 @@ import {mkdtempSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {once} from 'node:events'
-import http from 'node:http'
+import {Readable} from 'node:stream'
 import jpeg from 'jpeg-js'
-import {hostFetch,streamFetch} from '../lib/host-network.mjs'
+import {hostFetch,streamFetch,createServer} from '../lib/host-network.mjs'
 import {createMobileReads,mobileTools} from '../lib/dshm-bili-read.mjs'
 import {parseBiliJson} from '../lib/dshm-https.mjs'
 import {normalizeReplyNotifications,normalizeAtNotifications} from '../lib/comment-inbox.mjs'
@@ -29,7 +29,7 @@ function fixture(t){
 
 test('loopback reads, streaming POST, redirect policy and cancellation',async t=>{
   let calls=0
-  const server=http.createServer(async(req,res)=>{
+  const server=createServer(async(req,res)=>{
     calls++
     if(req.url==='/redirect'){res.writeHead(302,{location:'/target'});res.end();return}
     if(req.url==='/hang'){res.writeHead(200);res.write('partial');return}
@@ -83,7 +83,7 @@ test('account notice identities survive JSON and the production inbox normalizer
   const row=parseBiliJson('{"id":912345678912345678,"user":{"mid":40001},"item":{"business":"评论","subject_id":12345,"source_id":912345678912345679,"source_content":"你好","uri":"https://www.bilibili.com/video/BV1ab411c7mD","at_details":[{"mid":12345}]}}')
   assert.equal(row.item.source_id,'912345678912345679')
   const {client,requests,charges}=phone(u=>u.pathname.endsWith('unread')?{reply:2,at:1,unknown:'redact'}:{items:[row]})
-  assert.equal(mobileTools.length,22)
+  assert.equal(mobileTools.length,25)
   assert.deepEqual(await client.call('bili_unread_messages'),{reply:2,at:1})
   const replies=await client.call('bili_received_replies')
   assert.equal(normalizeReplyNotifications(replies,uid)[0].rpid,row.item.source_id)
@@ -142,8 +142,9 @@ function preview(overrides={}){
   const args={bvid,capture_for_gallery:true}
   const options={args,frames:12,tiles:4,current:()=>true,guard:fn=>fn(),request:async(url,opts)=>{
     assert.equal(opts.redirect,'error');assert.equal(opts.credentials,'omit')
-    return new Response(url.endsWith('.jpg')?image:url.endsWith('.bin')?Buffer.from([0,0,0,1,0,12]):
-      JSON.stringify({code:0,data:url.includes('web-interface')?info:data}))
+    const raw=url.endsWith('.jpg')?image:url.endsWith('.bin')?Buffer.from([0,0,0,1,0,12]):
+      Buffer.from(JSON.stringify({code:0,data:url.includes('web-interface')?info:data}))
+    return {status:200,redirected:false,body:Readable.from([raw])}
   }}
   return options
 }
@@ -232,4 +233,25 @@ test('idle stdio loss invalidates the original worker, never repeats a call',{ti
     })`]})
   try{await client.start();assert.equal(await closed,client);assert.equal(client.running,false)}
   finally{await client.stopAndWait()}
+})
+
+test('streaming transport preserves header lookup, empty and single-consumer bodies without Undici',async t=>{
+  const server=createServer((req,res)=>{
+    if(req.url==='/empty'){res.writeHead(204);res.end();return}
+    res.setHeader('X-Fixture',req.headers['x-fixture']||'unknown')
+    res.end(Buffer.from([9,8,7]))
+  })
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(()=>{server.closeAllConnections();server.close()})
+  const url='http://127.0.0.1:'+server.address().port
+  const binary=await streamFetch(url,{headers:{'X-Fixture':'exact'}})
+  assert.equal(binary.headers.get('x-FIXTURE'),'exact')
+  assert.equal(binary.headers.get('missing'),null)
+  assert.deepEqual([...new Uint8Array(await binary.arrayBuffer())],[9,8,7])
+  await assert.rejects(binary.text())
+  const empty=await streamFetch(url+'/empty')
+  assert.equal(empty.body,null)
+  assert.equal(await empty.text(),'')
+  await assert.rejects(streamFetch(url,{headers:{'bad name':'invalid'}}))
 })

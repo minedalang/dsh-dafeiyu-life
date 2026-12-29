@@ -14,6 +14,7 @@ asr.py —— 把一条 B站 视频（或本地音视频文件）转成文字。
   ① **模型走国内镜像**（HF_ENDPOINT=hf-mirror.com）—— 否则 HuggingFace 拉不动
   ② **音频不落盘到别处**：yt-dlp 下到临时目录，转写完就随系统清理
 """
+from contextlib import contextmanager
 import argparse
 import json
 import math
@@ -238,6 +239,80 @@ def _clip_windows(duration):
     return list(dict.fromkeys(windows))
 
 
+@contextmanager
+def _open_audio(src):
+    """Open local bytes only. No external references or URL protocols."""
+    import av
+    with open(src, 'rb') as data, av.open(data, options={'protocol_whitelist': 'pipe',
+            'enable_drefs': '0', 'use_absolute_path': '0'}) as media:
+        yield media
+
+
+def _pcm16(src, *, start=0, length=None):
+    """Mono 16 kHz PCM. Preserve the first sample's position after a keyframe seek."""
+    import av
+    from io import BytesIO
+    with _open_audio(src) as media:
+        stream = media.streams.audio[0]
+        origin = stream.start_time or 0
+        if start:
+            media.seek(origin + int(start / stream.time_base), stream=stream, backward=True)
+        converter = av.AudioResampler(format='s16', layout='mono', rate=16000)
+        output = BytesIO()
+        skip = None
+        limit = None if length is None else round(length * 16000) * 2
+
+        def append(frame):
+            nonlocal skip
+            for block in converter.resample(frame):
+                raw = bytes(block.planes[0])[:block.samples * 2]
+                drop = min(len(raw), skip)
+                skip -= drop
+                output.write(raw[drop:])
+
+        for frame in media.decode(stream):
+            if skip is None:
+                skip = 0
+                if start:
+                    if frame.pts is None:
+                        raise ValueError('missing audio timeline')
+                    offset = float(frame.pts * frame.time_base - origin * stream.time_base)
+                    skip = round((start - offset) * 16000) * 2
+                    if skip < 0:
+                        raise ValueError('incomplete audio window')
+            frame.pts = None
+            append(frame)
+            if limit and output.tell() >= limit:
+                break
+        if skip is None:
+            raise ValueError('empty audio stream')
+        append(None)
+        if limit and output.tell() < limit:
+            raise ValueError('incomplete audio window')
+        return output.getbuffer()[:limit]
+
+
+def _pyav_audio_windows(src, tmp, tag):
+    import av
+    import wave
+    with _open_audio(src) as media:
+        stream = media.streams.audio[0]
+        duration = (float(stream.duration * stream.time_base) if stream.duration
+                    else (media.duration or 0) / av.time_base)
+    windows = _clip_windows(duration)
+    if not windows or duration > 4 * 3600:
+        return None
+    samples = []
+    for i, (start, length) in enumerate(windows):
+        out = os.path.join(tmp, tag + '.sample%d.wav' % i)
+        pcm = _pcm16(src, start=start, length=length)
+        with wave.open(out, 'wb') as writer:
+            writer.setparams((1, 2, 16000, 0, 'NONE', ''))
+            writer.writeframes(pcm)
+        samples.append((out, start, length))
+    return {'duration':duration, 'samples':samples, 'windows':windows}
+
+
 def _sample_audio_windows(src, tmp, tag):
     """Return safe local WAV excerpts, or None if sampling cannot be used.
 
@@ -248,6 +323,11 @@ def _sample_audio_windows(src, tmp, tag):
     if os.environ.get('BILI_ASR_LONG_VIDEO_MODE', 'full').strip().lower() != 'sample':
         return None
     ffmpeg = shutil.which('ffmpeg')
+    if os.environ.get('BILI_DSHM_INTERNAL_STDIO') == '1' and (not ffmpeg or not shutil.which('ffprobe')):
+        try:
+            return _pyav_audio_windows(src, tmp, tag)
+        except (ImportError, OSError, ValueError, TypeError, IndexError, RuntimeError):
+            return None  # Original full-audio fallback, never partial sample evidence.
     duration = _audio_duration(src)
     windows = _clip_windows(duration)
     if not ffmpeg or not windows:
@@ -418,9 +498,20 @@ def _load_whisper_auto(model_source, factory, *, ctranslate2_module=None):
 
 
 def _whisper_segments(model, source, lang):
-    return model.transcribe(source,
-        language=None if lang == 'auto' else lang,
-        vad_filter=True, beam_size=1, condition_on_previous_text=False)[0]
+    options = dict(language=None if lang == 'auto' else lang,
+                   vad_filter=True, beam_size=1, condition_on_previous_text=False)
+    try:
+        return model.transcribe(source, **options)[0]
+    except TypeError as exc:
+        # faster-whisper 1.2.1 passes metadata_errors to av.open. PyAV 19
+        # removed that keyword. Only this pre-inference API mismatch may
+        # switch to local PCM input. Other model errors must propagate.
+        if "unexpected keyword argument 'metadata_errors'" not in str(exc):
+            raise
+        import numpy as np
+        audio = np.frombuffer(_pcm16(source), dtype='<i2').astype(np.float32)
+        audio /= 32768.0
+        return model.transcribe(audio, **options)[0]
 
 
 def _run_whisper_segments(model, sources, lang, *, sampling=None):
@@ -441,7 +532,7 @@ def _run_whisper_segments(model, sources, lang, *, sampling=None):
     return collect(model)
 
 
-def main() -> int:
+def main(*, receipt_output=None) -> int:
     ap = argparse.ArgumentParser(description='把一条视频转成文字（默认自动检测语种）')
     ap.add_argument('target', help='BV 号 / B站链接 / 本地音视频文件')
     ap.add_argument('-o', '--out', help='写到这个文件（不给就打到标准输出）')
@@ -459,7 +550,7 @@ def main() -> int:
     if args.json and os.environ.get('BILI_ASR_CACHE','1')!='0':
         cached=_read_asr_cache(args.target,args.model,args.lang)
         if cached is not None:
-            print(json.dumps(cached,ensure_ascii=False))
+            print(json.dumps(cached,ensure_ascii=False), file=receipt_output)
             return 0
     src = args.target
     # ⚠️ 不用 mkdtemp：沙箱只允许写"子进程启动前就存在"的目录，新建的会被拒 ✗
@@ -562,16 +653,20 @@ def main() -> int:
             pass
 
     if args.json:
-        print(json.dumps(receipt, ensure_ascii=False))
+        print(json.dumps(receipt, ensure_ascii=False), file=receipt_output)
         return 0
     if args.out:
         with open(args.out, 'w', encoding='utf-8') as f:
             f.write(text)
         print('[asr] 已写入：' + args.out, file=sys.stderr)
     else:
-        print(text)
+        print(text, file=receipt_output)
     return 0
 
 
 if __name__ == '__main__':
-    raise SystemExit(main())
+    # Native dependencies can log directly to fd 1, corrupting the single
+    # JSON document. Keep only explicit result writes on the parent pipe.
+    with os.fdopen(os.dup(sys.stdout.fileno()), 'w', encoding='utf-8') as receipt:
+        os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
+        raise SystemExit(main(receipt_output=receipt))

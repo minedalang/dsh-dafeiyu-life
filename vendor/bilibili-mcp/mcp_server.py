@@ -61,8 +61,129 @@ def _detached_windows_ffmpeg_child():
                                     or getattr(subprocess, 'CREATE_NO_WINDOW', 0))
     return options
 
-from mcp.server.fastmcp import FastMCP
-from mcp.types import CallToolResult, TextContent, ImageContent
+# Private Node <-> Python transport only. External MCP hosts still use FastMCP
+# and its complete schemas. Keep this in the integrity-checked server itself.
+if os.environ.get('BILI_DSHM_INTERNAL_STDIO') != '1':
+    from mcp.server.fastmcp import FastMCP
+    from mcp.types import CallToolResult, TextContent, ImageContent
+else:
+    import math
+    from dataclasses import dataclass
+
+    @dataclass
+    class TextContent:
+        type: str
+        text: str
+
+    @dataclass
+    class ImageContent:
+        type: str
+        mimeType: str
+        data: str
+
+    @dataclass
+    class CallToolResult:
+        content: list
+        isError: bool = False
+
+    def _internal_argument(hint, value):
+        # Long platform identifiers travel as decimal strings. Never convert
+        # "false", non-empty text or numeric flags into an affirmative consent.
+        if hint in (str, bool) and type(value) is hint:
+            return value
+        if hint is int:
+            if type(value) is int:
+                return value
+            if type(value) is str and re.fullmatch(r'-?[0-9]+', value):
+                return int(value)
+        if hint is float and type(value) in (int, float) and math.isfinite(value):
+            return float(value)
+        for item in (dict, str):
+            if hint == (list[item] | None) and (value is None or
+                    (type(value) is list and all(type(x) is item for x in value))):
+                return value
+        raise ValueError('invalid argument')
+
+    class _InternalStdio:
+        def __init__(self, name):
+            self.name = name
+            self.tools = {}
+
+        def tool(self):
+            def register(fn):
+                if fn.__name__ in self.tools:
+                    raise ValueError('duplicate tool')
+                self.tools[fn.__name__] = fn
+                return fn
+            return register
+
+        async def _call(self, params):
+            fn = self.tools.get(params.get('name'))
+            values = params.get('arguments', {})
+            if fn is None or not isinstance(values, dict):
+                raise ValueError('unknown tool or invalid arguments')
+            signature = inspect.signature(fn)
+            bound = signature.bind(**values)
+            args = {k: _internal_argument(signature.parameters[k].annotation, v)
+                    for k, v in bound.arguments.items()}
+            result = await fn(**args)
+            if isinstance(result, CallToolResult):
+                return dict(content=[vars(x) for x in result.content], isError=result.isError)
+            text = result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
+            return dict(content=[dict(type='text', text=text)], isError=False)
+
+        async def _serve(self):
+            # Use a single event loop for the platform SDK, independent tasks
+            # for overlapping reads and the same response ids as the Node client.
+            pending = {}
+            phase = 'new'
+
+            def send(key, **body):
+                print(json.dumps(dict(jsonrpc='2.0', id=key, **body), allow_nan=False), flush=True)
+
+            async def invoke(key, params):
+                try:
+                    send(key, result=await self._call(params))
+                except Exception:
+                    send(key, error=dict(code=-32603, message='工具调用失败，未取得可核实回执'))
+                finally:
+                    pending.pop(key, None)
+
+            while True:
+                line = await asyncio.to_thread(sys.stdin.buffer.readline)
+                if not line:
+                    break
+                try:
+                    msg = json.loads(line)
+                except (ValueError, RecursionError):
+                    continue
+                if not isinstance(msg, dict) or msg.get('jsonrpc') != '2.0':
+                    continue
+                key, method, params = msg.get('id'), msg.get('method'), msg.get('params', {})
+                if method == 'notifications/initialized' and 'id' not in msg and phase == 'init':
+                    phase = 'ready'
+                    continue
+                if type(key) is not int or key in pending:
+                    continue
+                if method == 'initialize' and phase == 'new' and isinstance(params, dict):
+                    phase = 'init'
+                    send(key, result=dict(protocolVersion='2024-11-05', capabilities={'tools': {}},
+                                          serverInfo=dict(name=self.name, version='1')))
+                elif phase == 'ready' and method == 'tools/list':
+                    send(key, result=dict(tools=[dict(name=n) for n in self.tools]))
+                elif phase == 'ready' and method == 'tools/call' and isinstance(params, dict):
+                    pending[key] = asyncio.create_task(invoke(key, params))
+                else:
+                    send(key, error=dict(code=-32601, message='通信尚未就绪或方法不可用'))
+            if pending:
+                await asyncio.gather(*pending.values(), return_exceptions=True)
+
+        def run(self, *, transport):
+            if transport != 'stdio':
+                raise ValueError('stdio required')
+            asyncio.run(self._serve())
+
+    FastMCP = _InternalStdio
 
 from read_action_gate import public_read_reservation, ReadReservationHeld
 from shared_read_budget import shared_read_budget, ReadBudgetDeferred, begin_media_http_observation, sdk_read_http_observation

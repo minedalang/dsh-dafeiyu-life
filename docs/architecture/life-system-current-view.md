@@ -1891,6 +1891,12 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code skillReview34 | lib/life-skill-learning.mjs | if(unsorted)overview.unsorted=unsorted
   basicRuntime23 --> network35["宿主 fetch 或 jitless HTTP 流"]
 %% @code network35 | lib/host-network.mjs | export function hostFetch(
+  hostBiliRuntime4 --> privateTransport36["插件内部标准库 stdio · 只分派已有注册工具"]
+%% @code privateTransport36 | vendor/bilibili-mcp/mcp_server.py | class _InternalStdio:
+  hostBiliRuntime4 --> workerRoute36["主进程、视觉和自主动作共用受信解释器环境"]
+%% @code workerRoute36 | lib/dshm-runtime.mjs | export function dshmWorkerEnv(
+  workerRoute36 --> writerRuntime36["单次写入核验 · 断管未知不重发"]
+%% @code writerRuntime36 | index.js | const lifeWriteRuntimeReady=
 ```
 
 ## 二、八类候选细目
@@ -3305,6 +3311,10 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code classifySelf34 | lib/life-study.mjs | const sorting=reviewNew?
   mobileRead23 --> social35["动态、收藏和通知 · 按账号范围读取"]
 %% @code social35 | lib/dshm-social-read.mjs | export async function readSocial(
+  mobileRead23 --> folderSource36["按账号核对创建历史与当前收藏夹 · 仅供判断"]
+%% @code folderSource36 | lib/dshm-video-ledger.mjs | export function createdFolders(
+  mobileRead23 --> selectionScope36["创作者相遇只认当日自主入选"]
+%% @code selectionScope36 | lib/dshm-video-ledger.mjs | export function selectedToday(
 ```
 
 ## 三、可信回执与记忆闭环
@@ -4902,6 +4912,10 @@ scopedWatch134 --> outbox
 %% @code threadRead34 | lib/dshm-bili-read.mjs | async function thread(api,info,args){
   mobileEvidence23 --> ledger35["内部已授权记账 · 沿用原 SQLite 事务"]
 %% @code ledger35 | lib/dshm-video-ledger.mjs | export function markMobileWatch(
+  ledger35 --> creatorEvidence36["同一账号与作者 · 相遇去重和关系核验"]
+%% @code creatorEvidence36 | lib/dshm-video-ledger.mjs | export function creatorSnapshot(
+  mobileEvidence23 --> decoderSource36["分离解码器来源、低清预览与机器转写"]
+%% @code decoderSource36 | lib/video-evidence-bundle.mjs | sample.decoder==='pyav'
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6329,4 +6343,8 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code selfStudy34 | lib/life-skill-learning.mjs | if(entry.organize||entry.portrait){
   mobileScope23 --> vision35["有时标的低清分镜 · 视觉回执核验"]
 %% @code vision35 | lib/mobile-preview.mjs | export async function observePreview(
+  mobileScope23 --> hostVideo36["Python 可用时 · 原时窗内本地 PyAV 解码"]
+%% @code hostVideo36 | lib/adaptive_video.py | def _pyav_worker(
+  mobileScope23 --> hostAudio36["音频兼容输入 · Whisper 机器转写"]
+%% @code hostAudio36 | lib/asr.py | def _pcm16(
 ```
