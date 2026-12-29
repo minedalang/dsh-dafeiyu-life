@@ -307,14 +307,14 @@ test('platform skills uses the real account projection, independent grants and s
  assert.equal(initial.body.localLifePlansRevision,api.revision())
  assert.equal(initial.body.works[0].latest,null)
  assert.equal(initial.body.works[0].enabled,false)
- assert.equal(api.getPlatformPractice(account,{}),null)
+ assert.equal(await api.getPlatformPractice(account,{isCurrent:live}),null)
  assert.equal((await call(null,'10.0.0.2')).status,403)
  const enable={kind:'text',op:'permission',revision:0,enabled:true,localLifePlansRevision:api.revision()}
  assert.equal((await call(()=>enable)).status,200)
- const first=api.getPlatformPractice(account,{})
+ const first=await api.getPlatformPractice(account,{isCurrent:live})
  assert.ok(first.current());assert.ok(!first.prompt.includes(draft.body))
  assert.ok(first.save({...draft,body:'秋日里一只小船。'},live).ok)
- const next=api.getPlatformPractice(account,{})
+ const next=await api.getPlatformPractice(account,{isCurrent:live})
  assert.ok(next.prompt.includes('一只小船'))
  assert.equal((await call(()=>{account=other;return {...enable,revision:2}})).status,409)
  assert.equal(next.current(),false)
@@ -324,7 +324,7 @@ test('platform skills uses the real account projection, independent grants and s
  account=scope;epoch++
  assert.equal((await call(()=>({...enable,revision:2}))).status,409)
  assert.equal((await call()).body.works[0].latest.body,'秋日里一只小船。')
- const active=api.getPlatformPractice(account,{})
+ const active=await api.getPlatformPractice(account,{isCurrent:live})
  revision++
  assert.equal(active.current(),false)
  const permission={op:'studyPermission',key:'enabled',enabled:true,localLifePlansRevision:api.revision(),revision:2}

@@ -1357,7 +1357,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code platformPracticeNow | lib/main-session-bridge.mjs | const sticker=choice&&Object.hasOwn(choice,'showSticker')
   platformPracticeNow --> practiceOffer
 %% @code platformPracticeNow | index.js | const platformSkillLearningScope=
-%% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=getPlatformPractice(
+%% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=await getPlatformPractice(
   actionFeelingNow["已核验行动的自愿感受 · 精确来源复查与行动去重"]
   actionFeelingNow --> lifeFeeling166
 %% @code actionFeelingNow | lib/autonomous-planner.mjs | const settleActionImprint=
@@ -1404,7 +1404,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   workTicket --> groupTotals26["分组键和整数值逐项核对"]
 %% @code groupTotals26 | lib/study-table.mjs | if(table.groups){
   practiceOffer --> classifySelf34["自选旧题带完整目标 · 自行分类或保留"]
-%% @code classifySelf34 | lib/life-study.mjs | const sorting=reviewNew?
+%% @code classifySelf34 | lib/life-study.mjs | const sorting=(reviewNew?active
   mobileRead23 --> social35["动态、收藏和通知 · 按账号范围读取"]
 %% @code social35 | lib/dshm-social-read.mjs | export async function readSocial(
   mobileRead23 --> folderSource36["按账号核对创建历史与当前收藏夹 · 仅供判断"]
@@ -1418,3 +1418,5 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 
   mobileVector38["同一模型 · 只对已授权候选提供排名"] -.-> liveOwnerRankNow
 %% @code mobileVector38 | lib/dshm_embedding.py | def serve(path):
+  portraitLead40["同身份已审核角色名 · 私域自选核对 · 文字不作主图"] --> practiceOffer
+%% @code portraitLead40 | lib/interaction-meme-memory.mjs | async function portraitLeads(isCurrent){

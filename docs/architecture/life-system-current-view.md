@@ -1823,7 +1823,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code platformPracticeNow | lib/main-session-bridge.mjs | const sticker=choice&&Object.hasOwn(choice,'showSticker')
   platformPracticeNow --> practiceLocal
 %% @code platformPracticeNow | index.js | const platformSkillLearningScope=
-%% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=getPlatformPractice(
+%% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=await getPlatformPractice(
   actionFeelingNow["已核验行动的自愿感受 · 精确来源复查与行动去重"]
   actionFeelingNow --> lifeFeeling166
 %% @code actionFeelingNow | lib/autonomous-planner.mjs | const settleActionImprint=
@@ -1911,6 +1911,8 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code hostBinding38 | lib/dshm-embedding.mjs | export function probeDshmEmbedding(
   hostBinding38 --> hostSession38["私有管道 · 单序列 · 空闲释放 · 唤醒重验"]
 %% @code hostSession38 | lib/dshm-embedding.mjs | export function createDshmEmbeddingSession(
+  hostSession38 --> reclaim40["空闲回收后按需重验 · 排队取消隔离 · 推理中断不重放"]
+%% @code reclaim40 | lib/dshm-embedding.mjs | onIdleExit(){
 ```
 
 ## 二、八类候选细目
@@ -3275,7 +3277,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code platformPracticeNow | lib/main-session-bridge.mjs | const sticker=choice&&Object.hasOwn(choice,'showSticker')
   platformPracticeNow --> practiceOffer
 %% @code platformPracticeNow | index.js | const platformSkillLearningScope=
-%% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=getPlatformPractice(
+%% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=await getPlatformPractice(
   actionFeelingNow["已核验行动的自愿感受 · 精确来源复查与行动去重"]
   actionFeelingNow --> lifeFeeling166
 %% @code actionFeelingNow | lib/autonomous-planner.mjs | const settleActionImprint=
@@ -3322,7 +3324,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   workTicket --> groupTotals26["分组键和整数值逐项核对"]
 %% @code groupTotals26 | lib/study-table.mjs | if(table.groups){
   practiceOffer --> classifySelf34["自选旧题带完整目标 · 自行分类或保留"]
-%% @code classifySelf34 | lib/life-study.mjs | const sorting=reviewNew?
+%% @code classifySelf34 | lib/life-study.mjs | const sorting=(reviewNew?active
   mobileRead23 --> social35["动态、收藏和通知 · 按账号范围读取"]
 %% @code social35 | lib/dshm-social-read.mjs | export async function readSocial(
   mobileRead23 --> folderSource36["按账号核对创建历史与当前收藏夹 · 仅供判断"]
@@ -3336,6 +3338,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 
   mobileVector38["同一模型 · 只对已授权候选提供排名"] -.-> liveOwnerRankNow
 %% @code mobileVector38 | lib/dshm_embedding.py | def serve(path):
+  portraitLead40["同身份已审核角色名 · 私域自选核对 · 文字不作主图"] --> practiceOffer
+%% @code portraitLead40 | lib/interaction-meme-memory.mjs | async function portraitLeads(isCurrent){
 ```
 
 ## 三、可信回执与记忆闭环
@@ -4872,7 +4876,7 @@ scopedWatch134 --> outbox
 %% @code platformPracticeNow | lib/main-session-bridge.mjs | const sticker=choice&&Object.hasOwn(choice,'showSticker')
   platformPracticeNow --> practiceLedger
 %% @code platformPracticeNow | index.js | const platformSkillLearningScope=
-%% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=getPlatformPractice(
+%% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=await getPlatformPractice(
   actionFeelingNow["已核验行动的自愿感受 · 精确来源复查与行动去重"]
   actionFeelingNow --> lifeFeeling166
 %% @code actionFeelingNow | lib/autonomous-planner.mjs | const settleActionImprint=
@@ -4945,6 +4949,8 @@ scopedWatch134 --> outbox
 
   mobileIndex38["单条推理 · 全批成功后提交 · 中断复核旧代"] --> embeddingLookup
 %% @code mobileIndex38 | lib/embedding-memory-index.mjs | ready=previousReady&&!writing&&await unchangedCommit()
+  sourceDecision40["接题和首次取材共用一次版本检查 · 取材不计练习"] --> studyTrack31
+%% @code sourceDecision40 | lib/life-study.mjs | const accepted=await execute({kind,id,decision}
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6321,7 +6327,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code platformPracticeNow | lib/main-session-bridge.mjs | const sticker=choice&&Object.hasOwn(choice,'showSticker')
   platformPracticeNow --> practiceScope
 %% @code platformPracticeNow | index.js | const platformSkillLearningScope=
-%% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=getPlatformPractice(
+%% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=await getPlatformPractice(
   actionFeelingNow["已核验行动的自愿感受 · 精确来源复查与行动去重"]
   actionFeelingNow --> lifeFeeling166
 %% @code actionFeelingNow | lib/autonomous-planner.mjs | const settleActionImprint=
@@ -6384,4 +6390,6 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 
   studyProgress19 -.->|只读原课题历程| activityProjection38["开始与重开 · 区分本次练习和继承步骤 · 累计核对"]
 %% @code activityProjection38 | lib/life-study.mjs | export function studyActivityReceipt(
+  activityProjection38 --> previousEntry40["同课题历程 · 按原条目回看修改前的练习"]
+%% @code previousEntry40 | lib/management-console.js | const entry=x.step.revisionOf;
 ```

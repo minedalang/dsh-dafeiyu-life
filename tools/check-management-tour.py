@@ -34,8 +34,10 @@ async def check(browser, args, width, mobile, local=False, dark=False, height=84
     label=f'{width}x{height}-{"pocket" if mobile else "classic"}-{"local" if local else "full"}-{"dark" if dark else "light"}'
     await page.goto(origin+'/manage?tab=firststart&inside=1')
     await f('#setup-tour-replay').wait_for()
+    if width<1040:
+        await f('html[data-pocket]').wait_for()
+        if not mobile: await click('#pocket-toggle')
     if mobile:
-        await click('#pocket-toggle')
         await click('[data-pocket-section=manage]')
         await click('[data-pocket-route=firststart]')
     if dark: await click('#desk-color-mode')

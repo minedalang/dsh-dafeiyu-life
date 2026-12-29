@@ -164,6 +164,15 @@ test('real owner moderation route cannot return a previously approved snapshot a
   const pending=lookup.forBatch([{text:'鱼来'}]);await began;
   const result=await route({method:'POST'},{},'/api/bili-duty/meme-memory/delete');assert.equal(result.status,200,JSON.stringify(result));assert.equal(result.body.deleted,true);
   release();assert.deepEqual(await pending,['']);assert.deepEqual(await lookup.forBatch([{text:'鱼来'}]),['']);assert.equal(call('list','鱼来').entries.length,0);
+  const role=call('add',JSON.stringify({name:'蓝帽小鱼',meaning:'虚构角色',kind:'角色',confidence:'有文字依据'}))
+  assert.ok(role.ok)
+  const leads=await lookup.portraitLeads(()=>true)
+  assert.deepEqual(leads.names,['蓝帽小鱼'])
+  rows[0].id=role.id
+  const removed=await route({method:'POST'},{},'/api/bili-duty/meme-memory/delete')
+  assert.equal(removed.body.deleted,true)
+  assert.equal(leads.valid(),false)
+  assert.deepEqual((await lookup.portraitLeads(()=>true)).names,[])
   assert.deepEqual(logs.info,[]);assert.deepEqual(logs.warnings,[]);
  }finally{await rm(dir,{recursive:true,force:true})}
 });
@@ -183,4 +192,22 @@ test('private cognition reuses approved culture snapshot, no logging owner query
   current=false;assert.equal(fresh.validateRecall(),false);assert.deepEqual(await lookup.recallCognition('鱼来',()=>current),[])
   current=true;enabled=false;assert.equal(fresh.validateRecall(),false)
  }finally{await rm(dir,{recursive:true,force:true})}
+})
+
+test('portrait leads expose only approved role names, moderation invalidates the pending selection',async t=>{
+ const dataDir=await mkdtemp(join(tmpdir(),'portrait-'))
+ t.after(()=>rm(dataDir,{recursive:true,force:true}))
+ await writeFile(join(dataDir,'meme-memory.sqlite3'),'fixture')
+ const lookup=createInteractionMemeLookup({dataDir,readEntries:async()=>[
+  {kind:'角色',name:'海蓝',meaning:'不能进入菜单',review_status:'approved'},
+  {kind:'角色',name:'待复核',review_status:'pending'},
+  {kind:'系列',name:'同名作品',review_status:'approved'}]})
+ const offered=await lookup.portraitLeads(()=>true)
+ assert.deepEqual(offered.names,['海蓝'])
+ const done=lookup.beginMutation()
+ assert.equal(offered.valid(),false)
+ assert.equal(await lookup.portraitLeads(()=>true),null)
+ done()
+ assert.equal(offered.valid(),false)
+ assert.equal(await lookup.portraitLeads(()=>false),null)
 })

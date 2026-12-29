@@ -24,7 +24,7 @@ test('Life overview has single primary navigation with technical cards collapsed
   assert.match(js,/syncLifeChoiceCards/)
 })
 test('memory and whitelist have illustrated, responsive cards without replacing real data IDs',()=>{
-  assert.match(html,/class="life-hero life-memory-hero"/)
+  assert.match(html,/class="life-hero life-memory-hero acceptance-page-header"/)
   assert.doesNotMatch(html,/class="life-memory-character" src=/)
   assert.match(html,/<div id="shared-life-banner"[^\r\n]+src="\/api\/bili-duty\/life-character\.png"/)
   assert.match(html,/id="memory-now-title">此刻还记得的事/)

@@ -1628,6 +1628,15 @@ def study_coverage():
             evidence = dict(id=ident,nested=nested,track=track if track in ('research','skill') else 'unknown',
                             legacy='learningTrack' not in row,merged=bool(row.get('mergedInto')),idea=bool(row.get('ideaRef')),
                             instant=row.get('fromInstant') is True,practiced=isinstance(row.get('step'),dict),candidates=0,links=[])
+            # Nested projects need a text-free, per-head record too. Do not
+            # copy titles, names, search terms, filenames or raw source ids.
+            evidence.update(
+                decision=choice if choice in ('pending','accept','adjust','defer','decline') else 'none',
+                roleLead=bool(row.get('roleLead')), selected=bool(row.get('selection') and row.get('anchor')),
+                classified=bool(row.get('organized')), observed=bool(row.get('pictureNote') or row.get('studyCard')),
+                sourceCount=len(row['sources']) if isinstance(row.get('sources'),list) else None,
+                frameCount=len(row['frames']) if isinstance(row.get('frames'),list) else 0,
+                drawing=bool(isinstance(row.get('artifact'),dict) and row['artifact'].get('lines')))
             totals['headEvidence'].append(evidence)
             totals['sessionSuggestions'] += int(row.get('fromSession') is True)
             totals['pendingReview'] += int(bool(row.get('sessionCandidate')))

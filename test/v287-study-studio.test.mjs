@@ -266,12 +266,12 @@ test('production studio panel uses scoped preview, confirms an image and offers 
  await x.save({...attempt,sketch:undefined})
  const src=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
  const block=src.slice(src.indexOf('  let skillLearningView='),src.indexOf('  const loadSkillLearning='))
- const node=(tag,text='',kind='')=>({tag,text,kind,isConnected:true,children:[],dataset:{},classList:{add(){}},listeners:{},
+ const node=(tag,text='',kind='')=>({tag,text,kind,isConnected:true,children:[],dataset:{},classList:{add(){}},listeners:{},get options(){return this.children},prepend(el){this.children.unshift(el)},
    appendChild(el){this.children.push(el)},replaceChildren(...items){this.children=items},
    setAttribute(key,value){this[key]=value},addEventListener(name,fn){this.listeners[name]=fn},querySelector(){return null}})
  const add=(el,...items)=>{for(const item of items)if(item)el.appendChild(item);return el}
  const root=node('main')
- const ctx={node,add,btn:(text,run)=>Object.assign(node('button',text),{run}),info:text=>node('p',text),
+ const ctx={$:id=>node('div',id),node,add,btn:(text,run)=>Object.assign(node('button',text),{run}),info:text=>node('p',text),
   skillLearningContent:root,mobileViewOnly:false,formatLocalTime:String,confirmAction:async()=>true,
   request:async(path,body)=>{
    assert.equal(path,'/local-skill-learning');assert.equal(body.localLifePlansRevision,'identity')
@@ -282,7 +282,7 @@ test('production studio panel uses scoped preview, confirms an image and offers 
  const find=(p,test)=>test(p)?p:p.children.map(el=>find(el,test)).find(Boolean)
  const data=x.read()
  render(data.study,false,x.manage,live,'identity',data.revision)
- find(root,e=>e.dataset.filter==='unclassified').listeners.click()
+ const filter=find(root,e=>e['aria-label']==='更多课题筛选');filter.value='unclassified';filter.listeners.change()
  find(root,e=>e.dataset.section==='records').listeners.click()
  const file=find(root,e=>e.download)
  assert.equal(JSON.parse(decodeURIComponent(file.href.split(',')[1])).body,attempt.work.body)
@@ -1819,4 +1819,68 @@ test('a self-chosen main portrait can be withdrawn without deleting the verified
  await x.save({observe:{frame:1,label:'奶蛙'}})
  assert.ok(x.manage({op:'confirmCard',id:x.row().id}).ok)
  assert.equal((await x.save(undo)).ok,false);assert.ok(x.row().anchor)
+})
+
+test('a voluntary decision can bind one authorized search, then watch, inspect and actually draw after reopening',async t=>{
+ const x=setup(t);x.enable()
+ const {id}=x.book.fromSession(scope,proposal,ask,live)
+ const decision={choice:'accept',why:'想先看清轮廓'},search={provider:'bili',index:1}
+ for(const bad of [{decision:{choice:'defer',why:'以后再试'},search},{decision,search,firstAttempt:attempt},
+   {decision,search:{...search,index:9}},{decision,search:{...search,keyword:'别的内容'}}]){
+   assert.equal((await x.save(bad)).ok,false)
+ }
+ assert.deepEqual(x.calls,[])
+ const old=x.offer()
+ const result=await x.save({decision,search})
+ assert.equal(result.research,'received');assert.equal(x.row().decision.choice,'accept')
+ assert.equal(x.row().progress,undefined);assert.equal(x.row().sources[0].bvid,bv)
+ assert.equal((await old.study({kind:'study',id,decision,search},live)).ok,false)
+ assert.deepEqual(x.calls,[['bili_search','奶蛙']])
+ assert.equal((await x.save({watch:1})).research,'received')
+ assert.equal((await x.save({observe:{frame:1,label:'奶蛙'}})).research,'received')
+ const fresh=createLifeSkillLearning({stateDir:x.stateDir})
+ const offer=fresh.offer(scope,{existingOnly:true,platform:true,account})
+ assert.equal((await offer.study({kind:'study',id,...attempt,cite:1},live)).ok,true)
+ assert.deepEqual(x.row().artifact.lines,attempt.sketch)
+ assert.equal(x.row().progress.attempts,1)
+ assert.equal(x.row().step.citation.bvid,bv)
+})
+test('revocation during the first lookup discards both the proposed acceptance and the response',async t=>{
+ const x=setup(t,{readBili:async(name,{keyword})=>{
+   x.grant('subjects',false)
+   return {keyword,videos:[{title:'无效结果',bvid:bv}]}
+ }})
+ x.enable();x.book.fromSession(scope,proposal,ask,live)
+ const result=await x.save({decision:{choice:'accept',why:'看看'},search:{provider:'bili',index:1}})
+ assert.equal(result.ok,false)
+ assert.equal(x.row().decision.choice,'pending')
+ assert.deepEqual(x.row().sources,[])
+})
+test('approved text lead opens one private research project with real pixels, no automatic identification or public query',async t=>{
+ const x=setup(t);x.enable();x.grant('visualRecognition')
+ const roleNames=['海蓝','小青']
+ const offer=()=>x.book.offer(scope,{platform:true,account,roleNames,existingOnly:true})
+ const lead={kind:'study',roleIndex:1,goal:'核对蓝帽与侧面轮廓',collect:1}
+ assert.equal((await offer().study(lead,live)).ok,false)
+ assert.equal(x.read().study.projects.length,0)
+ const source=x.gallery()
+ assert.doesNotMatch(x.book.offer(scope,{roleNames}).prompt,/海蓝/)
+ assert.match(offer().prompt,/海蓝/)
+ for(const bad of [{roleIndex:3},{roleIndex:0},{title:'假名'},{term:'额外词'}])
+   assert.equal((await offer().study({...lead,...bad},live)).ok,false)
+ const held=offer()
+ assert.equal((await held.study(lead,live)).ok,true)
+ assert.equal((await held.study(lead,live)).ok,false)
+ assert.equal(x.row().roleLead,'海蓝')
+ assert.equal(x.row().anchor,undefined)
+ assert.deepEqual(Buffer.from(x.image().jpeg,'base64'),source.bytes)
+ assert.equal((await x.save({search:{provider:'bili',index:1}})).ok,false)
+ assert.deepEqual(x.calls,[])
+ assert.equal((await x.save({observe:{frame:1,label:'海蓝'}})).research,'received')
+ assert.ok((await x.save({portrait:{action:'keep',frame:1,why:'核对了帽子和轮廓'}})).ok)
+ const row=createLifeSkillLearning({stateDir:x.stateDir}).inspect(scope).study.projects[0]
+ assert.equal(row.reference.label,'海蓝');assert.equal(row.anchor,row.frames[0].hash)
+ assert.ok(!offer().prompt.includes('["海蓝","小青"]'))
+ x.grant('visualRecognition',false)
+ assert.equal((await offer().study({...lead,roleIndex:1},live)).ok,false)
 })

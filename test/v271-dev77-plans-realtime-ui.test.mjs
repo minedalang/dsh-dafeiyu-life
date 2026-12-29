@@ -122,7 +122,7 @@ test('A10 local plans read the exact private view, never invoke platform loaders
  elements['plans-search'].value='旧的查询'
  const {allowed,load,control}=runInNewContext(js.slice(from,to)+skills+js.slice(a,b)+`\n({allowed:tabAvailable,load:${loader},control:syncLocalPlanControl})`,env)
  assert.equal(allowed('plans',state),true);assert.equal(allowed('life-agent',state),false);assert.equal(allowed('plans',{...state,localLifePlansReady:false}),false)
- await load({check(){}});assert.deepEqual(requests,[['/life-opportunities',undefined]]);assert.equal(elements['local-life-plans-list'].children[0].children[0].textContent,'合成本地想法')
+ await load({check(){}});assert.deepEqual(requests,[['/life-opportunities',undefined]]);assert.equal(elements['local-life-plans-list'].children.find(x=>x.dataset.kind==='thought').children[0].textContent,'合成本地想法')
  response={ok:true,accountReady:true,localOnly:false,retainedThoughts:[{id:'old',text:'不应显示的平台记录'}]}
  await load({check(){}});assert.deepEqual(elements['local-life-plans-list'].children,[]);assert.match(elements['local-life-plans-status'].textContent,/暂不可用/)
  response={ok:true,accountReady:false,localOnly:true,localLifePlansRevision:'old',retainedThoughts:[{id:'t-2',text:'当前 Session 的想法',createdAt:1000,updatedAt:2000}]};await load({check(){}})

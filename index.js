@@ -9375,15 +9375,23 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const skills=localSkillLearning.skillRecall(scope,query,current)
       return privateCognitionContext({roles,skills,culture,current})
     },
-    getPlatformPractice:(tag,options)=>{
+    getPlatformPractice:async(tag,options)=>{
       const scope=platformSkillLearningScope()
       if(!scope||tag!==trustedLifeAccountTag()||!platformPracticeActive())return null
       const revision=platformSkillLearningRevision(scope)
-      const offer=localSkillLearning.offer(scope,{...options,platform:true,account:tag})
+      const bound=()=>tag===trustedLifeAccountTag()&&scope===platformSkillLearningScope()&&platformPracticeActive()&&
+        revision===platformSkillLearningRevision(scope)&&automaticSession.current()
+      const live=()=>bound()&&options.isCurrent()
+      let leads=null
+      if(live()&&localSkillLearning.canExplorePortraits(scope)){
+        leads=await interactionMemeLookup.portraitLeads(bound)
+      }
+      if(!live())return null
+      const offer=localSkillLearning.offer(scope,{...options,platform:true,account:tag,roleNames:leads?.names})
       if(!offer)return null
-      const current=()=>platformPracticeActive()&&revision===platformSkillLearningRevision()&&automaticSession.current()
+      const current=()=>bound()&&(!offer.externalLeads||leads.valid())
       const usage=offer.study&&options?.studyOnly&&current()?modelInvocationJournal.privateUsageHint():''
-      return {prompt:usage?offer.prompt+'\n'+usage:offer.prompt,reminder:offer.reminder,invitations:offer.invitations,authorityCurrent:current,current:()=>current()&&offer.current(),
+      return {externalLeads:offer.externalLeads,prompt:usage?offer.prompt+'\n'+usage:offer.prompt,reminder:offer.reminder,invitations:offer.invitations,authorityCurrent:current,current:()=>current()&&offer.current(),
         ...(offer.study?{study:(draft,live,plan,reserve)=>offer.study(draft,()=>live()&&current(),plan,reserve)}:{}),
         save:(draft,live,mood)=>offer.save(draft,()=>live()&&current(),{},mood)}
     },

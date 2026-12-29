@@ -55,7 +55,7 @@ test('skills filters by goal, guidance and status without searching private sour
 })
 test('desktop selection and mobile selector share numeric project identity and clear on scope changes',async()=>{
  const node=(tag,text='',kind='')=>({
-  tag,text,kind,children:[],dataset:{},classList:{add(){}},listeners:{},
+  tag,text,kind,children:[],dataset:{},classList:{add(){}},listeners:{},get options(){return this.children},prepend(el){this.children.unshift(el)},
   appendChild(el){this.children.push(el)},replaceChildren(...items){this.children=items},
   setAttribute(key,value){this[key]=value},addEventListener(name,fn){this.listeners[name]=fn},
   querySelector(){return null}
@@ -63,13 +63,13 @@ test('desktop selection and mobile selector share numeric project identity and c
  const add=(el,...items)=>{for(const item of items)if(item)el.appendChild(item);return el}
  const mount=node('main')
  const actions=[]
- const context={node,add,btn:(text,click)=>Object.assign(node('button',text),{click}),info:text=>node('p',text),skillLearningContent:mount,mobileViewOnly:false}
+ const context={$:id=>node('div',id),node,add,btn:(text,click)=>Object.assign(node('button',text),{click}),info:text=>node('p',text),skillLearningContent:mount,mobileViewOnly:false}
  const render=vm.runInNewContext(studioBlock+'\nrenderStudy',context)
  const data={projects:[51,22].map(id=>({id,status:'active',learningTrack:'skill',title:'学习'+id,goal:'目标',sources:[]}))}
  const find=(root,predicate)=>predicate(root)?root:root.children.map(el=>find(el,predicate)).find(Boolean)
  const draw=scope=>{
   mount.replaceChildren();render(data,true,x=>actions.push(x),()=>true,scope,4)
-  const choices=find(mount,el=>el.tag==='select')
+  const choices=find(mount,el=>el.tag==='select'&&el['aria-label']==='选择课题')
   const list=find(mount,el=>el.kind==='studio-list')
   return {choices,list}
  }
@@ -96,14 +96,14 @@ test('desktop selection and mobile selector share numeric project identity and c
 
 test('主会话回执在零课题时可见，临时自述需明确提交，带图建议仅传服务端令牌',async()=>{
  const node=(tag,text='',kind='')=>({
-   tag,text,kind,children:[],dataset:{},classList:{add(){}},listeners:{},
+   tag,text,kind,children:[],dataset:{},classList:{add(){}},listeners:{},get options(){return this.children},prepend(el){this.children.unshift(el)},
    appendChild(e){this.children.push(e)},replaceChildren(...items){this.children=items},
    setAttribute(k,v){this[k]=v},addEventListener(k,fn){this.listeners[k]=fn},
    focus(){},removeAttribute(){},showModal(){this.open=true},querySelector(){return null}
  })
  const add=(e,...items)=>{items.filter(Boolean).forEach(x=>e.appendChild(x));return e}
  const root=node('main')
- const context={node,add,btn:(text,run)=>Object.assign(node('button',text),{run}),info:text=>node('p',text),
+ const context={$:id=>node('div',id),node,add,btn:(text,run)=>Object.assign(node('button',text),{run}),info:text=>node('p',text),
    formatLocalTime:String,skillLearningContent:root,mobileViewOnly:false}
  const render=vm.runInNewContext(studioBlock+'\nObject.assign(renderStudy,{role:()=>{skillLearningView.draft={kind:\"role\"}}})',context)
  const find=(el,p)=>p(el)?el:el.children.map(x=>find(x,p)).find(Boolean)

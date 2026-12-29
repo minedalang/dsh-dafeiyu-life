@@ -1369,7 +1369,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code platformPracticeNow | lib/main-session-bridge.mjs | const sticker=choice&&Object.hasOwn(choice,'showSticker')
   platformPracticeNow --> practiceScope
 %% @code platformPracticeNow | index.js | const platformSkillLearningScope=
-%% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=getPlatformPractice(
+%% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=await getPlatformPractice(
   actionFeelingNow["已核验行动的自愿感受 · 精确来源复查与行动去重"]
   actionFeelingNow --> lifeFeeling166
 %% @code actionFeelingNow | lib/autonomous-planner.mjs | const settleActionImprint=
@@ -1432,3 +1432,5 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 
   studyProgress19 -.->|只读原课题历程| activityProjection38["开始与重开 · 区分本次练习和继承步骤 · 累计核对"]
 %% @code activityProjection38 | lib/life-study.mjs | export function studyActivityReceipt(
+  activityProjection38 --> previousEntry40["同课题历程 · 按原条目回看修改前的练习"]
+%% @code previousEntry40 | lib/management-console.js | const entry=x.step.revisionOf;

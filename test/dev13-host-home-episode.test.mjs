@@ -5320,8 +5320,8 @@ for(const mode of ['no-recall','method','unchanged','clock','unrelated','revise'
    studyThoughtSettlement:createStudyThoughtSettlement({workbench:book,opportunities:createLifeOpportunities({stateDir:dir,getCredential:()=>cred,now:()=>clock}),
      resolve:()=>active?{scope,identity:[generation,revision]}:null}),
    getStudyStart:s=>book.offerStudyStart(s),
-   getPlatformPractice:(s,o)=>{
-    const offer=adapter.getPlatformPractice(s,o)
+   getPlatformPractice:async(s,o)=>{
+    const offer=await adapter.getPlatformPractice(s,o)
     return {...offer,study:async(...args)=>{
      const result=await offer.study(...args)
      if(mode==='scope')active=false

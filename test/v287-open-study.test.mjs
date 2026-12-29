@@ -767,3 +767,26 @@ test('自定段落顺序和逐行长度按作品实测，重复意象不能复�
  assert.ok((await save(retry)).ok)
  assert.equal(read().study.projects[0].step.textCheck.passed,true)
 })
+
+test('ordinary private learning can organize only visible self topics and compares real attempts across local dates',async t=>{
+ let time=new Date(2026,10,3,23,50).getTime()
+ const {book,grant,save,manage,read}=setup(t,{now:()=>time})
+ grant()
+ const {id}=await save(seed)
+ const ordinary=()=>book.offer(scope,{existingOnly:true})
+ const classify={kind:'study',organize:[{id,track:'skill',why:'用时长记录来反复分辨'}]}
+ assert.equal((await ordinary().study(classify,live)).organizedCount,1)
+ assert.doesNotMatch(ordinary().reminder,/previousAttemptAt/)
+ time+=20*60000
+ manage({op:'pause',id});assert.doesNotMatch(ordinary()?.reminder||'',/previousAttemptAt/)
+ manage({op:'resume',id})
+ assert.match(ordinary().reminder,/previousAttemptAt/)
+ assert.equal((await save({id,revise:true,method:'量相邻间隔',review:'按节奏更清楚',note:'短短长',next:'对照第二段'})).ok,true)
+ const revision=read().revision
+ const rows=book.studyHistory(scope,{id,revision},live)
+ assert.equal(rows[0].step.revisionOf,1)
+ assert.deepEqual(rows.filter(r=>r.activity.attempt).map(r=>r.number),[5,1])
+ assert.equal(rows[0].progress.revisions,1)
+ assert.equal(book.studyHistory(scope,{id,revision,before:2},live)[0].step.note,seed.note)
+ assert.doesNotMatch(ordinary().reminder,/previousAttemptAt/)
+})

@@ -20,7 +20,8 @@ window.fetch=async(url,opts={})=>{
    const local={...active,platform:false};
    return json({...sample,capabilities:{...caps,active:local,requested:local},platformReady:false,localLifePlansReady:true,localLifePlansRevision:'offline'});
  }
- if(path==='/live-activity')return json({ok:true,active:[{title:'正在看海',detail:'观察水面',since:now}],recent:[{seq:1,at:now-60000,text:'整理了观察笔记'}]});
+ if(path==='/live-activity')return json({ok:true,active:[{title:'正在看海',detail:'观察水面',since:now}],recent:[{seq:1,at:now-60000,text:'整理了观察笔记'},
+    ...Array.from({length:7},(_,i)=>({seq:i+2,at:now-30000+i,kind:'video-observe',text:'视频画面观察阶段已结束',visualOutcome:{code:'visual-evidence-verified'}}))]});
  if(path==='/life-agent/system-health')return json({ok:true,issues:[{id:'send',code:'send-unknown',severity:'warning',title:'历史发送回执待人工核实',counts:{dm:11,comment:11},detail:'历史发送回执待人工核实，不代表当前账号受限。'}],channels:[]});
  if(path==='/main-session/history')return json({ok:true,rows:[
    {at:now-65000,kind:'experience',stage:'clear',summary:'整理了关于海边鸟类的观察笔记。'},
@@ -80,8 +81,11 @@ async def check(browser, args, readonly=False):
         sizes=await page.evaluate('''()=>[document.documentElement.scrollWidth,innerWidth]''')
         assert sizes[0]<=sizes[1],(context,sizes)
     await page.goto(base['ORIGIN']+'/manage?tab=life-agent')
-    await find('#life-now-title').filter(has_text='正在看海').wait_for()
+    await find('#life-now-title').filter(has_text='正在看海').wait_for(state='attached')
     assert await page.evaluate('studyReads===0')
+    assert await find('html[data-pocket]').count()
+    assert await find('#panel-life-agent').is_visible()
+    await click('#pocket-toggle')
     assert not await find('#pocket-search').is_visible()
     assert not await find('#pocket-dock').is_visible()
     if not readonly:
@@ -97,6 +101,8 @@ async def check(browser, args, readonly=False):
     await click('.pocket-refresh')
     await find('.pocket-stats b').filter(has_text='4').wait_for()
     await find('#pocket-recent').filter(has_text='整理了观察笔记').wait_for()
+    assert await find('#pocket-recent .pocket-timeline>div').count()==2
+    assert '本次视觉证据已核验 × 7' in await find('#pocket-recent').inner_text()
     await fits('home')
     await shot('readonly-390' if readonly else 'today-390')
     assert await page.evaluate('''()=>document.querySelector('#pocket-recent').getBoundingClientRect().top<
@@ -219,8 +225,8 @@ async def check(browser, args, readonly=False):
         await click('#pocket-toggle')
         assert await field.input_value()=='73'
         await page.reload()
-        await find('#life-now-title').filter(has_text='正在看海').wait_for()
-        await click('#pocket-toggle')
+        await find('#life-now-title').filter(has_text='正在看海').wait_for(state='attached')
+        await find('html[data-pocket]').wait_for()
     for w in ([390] if readonly else [320,390,820]):
         await width(w)
         await group('manage')
@@ -231,6 +237,15 @@ async def check(browser, args, readonly=False):
             await find('#panel-'+tab).wait_for(state='visible')
             await page.wait_for_timeout(110)
             await fits((w,tab))
+            assert await find('#panel-'+tab+' .acceptance-page-header:visible').count()==1,(w,tab)
+            if tab=='skills':
+                await click('[data-filter=all]')
+                for selector in ('.studio-track-filters', '.studio-tabs'):
+                    assert await find(selector).first.evaluate('''e=>{
+                      const items=[...e.children].filter(b=>b.offsetWidth).map(b=>b.getBoundingClientRect());
+                      return items.length>0&&items.every((a,i)=>items.slice(i+1).every(b=>
+                        a.bottom<=b.top||a.top>=b.bottom||a.right<=b.left||a.left>=b.right))
+                    }'''),(w,selector)
             await group('manage')
         print('view-only' if readonly else 'owner',w,len(tabs),flush=True)
     await group('today')
@@ -239,22 +254,24 @@ async def check(browser, args, readonly=False):
     await click('#pocket-toggle')
     await page.reload()
     await find('#pocket-toggle').wait_for()
-    assert not await find('html[data-pocket]').count()
+    await find('html[data-pocket]').wait_for()
     await width(1040)
     assert not await find('#pocket-toggle').is_visible()
     await width(390)
-    await click('#pocket-toggle')
+    await find('html[data-pocket]').wait_for()
     await width(1440)
     assert not await find('html[data-pocket]').count()
     if not readonly:
         await width(360)
         await page.goto(base['ORIGIN']+'/manage?inside=1&repair=1')
         await find('#fs-warning-title').filter(has_text='文字模型待核对').wait_for()
+        await click('#pocket-toggle')
         await click('#desk-appearance-toggle')
         await click('#desk-appearance [value=left]')
         await click('#desk-appearance-toggle')
         await page.evaluate("document.documentElement.style.setProperty('--management-safe-top','76px')")
         await click('#pocket-toggle')
+        await find('html[data-pocket]').wait_for()
         await find('.manage-return-bar').wait_for()
         await find('#fs-warning-text').filter(has_text='旧回执不匹配').wait_for()
         header=await find('#desk-appearance-controls').bounding_box()
@@ -271,7 +288,7 @@ async def check(browser, args, readonly=False):
     await width(390)
     await page.goto(base['ORIGIN']+'/manage?tab=home')
     await find('#panel-home').wait_for(state='visible')
-    await click('#pocket-toggle')
+    await group('today')
     await find('.pocket-study').wait_for()
     assert not await find('[data-pocket-section=social]').is_visible()
     assert not await find('#shared-life-banner').is_visible()

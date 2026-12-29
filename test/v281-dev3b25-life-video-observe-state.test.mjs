@@ -99,3 +99,32 @@ test('IP rejection guidance follows the actual sampling receipt, never a success
  assert.equal(render({visualOutcome:{status:'analyzed',stage:'evidence',code:'visual-evidence-verified'}}),'本次视觉证据已核验')
  assert.equal(render({}),'观察阶段已结束 · 结果未记录')
 })
+
+test('activity summary retains prior decisions without leaking gallery data, expired phases or other accounts',()=>{
+ let now=1_800_000_000_000
+ const live=createLiveLifeActivity({now:()=>now}),scope='0123456789abcdef'
+ const bvid='BV1234567890'
+ for(const read of [true,false]){
+   const stop=live.start('video-observe',scope,{maxAgeMs:1000,bvid})
+   now+=1001
+   if(read)live.snapshot(scope)
+   stop()
+   assert.equal(stop.recordGallery({ok:true,id:'c'.repeat(32)}),false)
+ }
+ assert.deepEqual(live.snapshot(scope).summary,[])
+ live.start('dm','other')()
+ live.start('life',scope)()
+ for(let i=0;i<12;i++){
+   const done=live.start('video-observe',scope,{bvid})
+   done()
+   assert.ok(done.recordGallery({ok:true,id:'a'.repeat(32)}))
+ }
+ const {summary,recent}=live.snapshot(scope)
+ assert.equal(recent.length,8)
+ assert.equal(summary.length,13)
+ assert.equal(summary[0].kind,'life')
+ assert.ok(summary.every(x=>!x.bvid&&!x.visualGalleryId&&!x.visualCaptures&&!x.scope))
+ assert.deepEqual(live.snapshot('').summary,[])
+ now+=48*3600_000
+ assert.deepEqual(live.snapshot(scope).summary,[])
+})

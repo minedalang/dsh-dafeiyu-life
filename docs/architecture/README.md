@@ -1,6 +1,8 @@
 # 技术架构索引
 
-**当前开发交付 2.8.8-dev.38** · [鸿蒙本地语义与学习历程](../architecture/2.8.8-dev38-dshm.md) · [验收和计划](../release/2.8.8-dev38-audit.md)
+**当前开发交付 2.8.8-dev.40** · [自主学习与手机管理](../architecture/2.8.8-dev40-study.md) · [本次验证](../release/2.8.8-dev40-audit.md) · [后续计划](../development-plan.md)
+
+**此前开发交付 2.8.8-dev.38** · [鸿蒙本地语义与学习历程](../architecture/2.8.8-dev38-dshm.md) · [验收和计划](../release/2.8.8-dev38-audit.md)
 
 **此前开发交付 2.8.8-dev.37** · [鸿蒙影音与模型入口](2.8.8-dev37-dshm.md) · [本轮验收](../release/2.8.8-dev37-audit.md)
 

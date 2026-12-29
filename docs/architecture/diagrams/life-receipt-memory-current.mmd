@@ -1529,7 +1529,7 @@ scopedWatch134 --> outbox
 %% @code platformPracticeNow | lib/main-session-bridge.mjs | const sticker=choice&&Object.hasOwn(choice,'showSticker')
   platformPracticeNow --> practiceLedger
 %% @code platformPracticeNow | index.js | const platformSkillLearningScope=
-%% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=getPlatformPractice(
+%% @code platformPracticeNow | lib/autonomous-planner.mjs | practice=await getPlatformPractice(
   actionFeelingNow["已核验行动的自愿感受 · 精确来源复查与行动去重"]
   actionFeelingNow --> lifeFeeling166
 %% @code actionFeelingNow | lib/autonomous-planner.mjs | const settleActionImprint=
@@ -1602,3 +1602,5 @@ scopedWatch134 --> outbox
 
   mobileIndex38["单条推理 · 全批成功后提交 · 中断复核旧代"] --> embeddingLookup
 %% @code mobileIndex38 | lib/embedding-memory-index.mjs | ready=previousReady&&!writing&&await unchangedCommit()
+  sourceDecision40["接题和首次取材共用一次版本检查 · 取材不计练习"] --> studyTrack31
+%% @code sourceDecision40 | lib/life-study.mjs | const accepted=await execute({kind,id,decision}

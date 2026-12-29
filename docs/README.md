@@ -1,6 +1,8 @@
 # 大肥鱼 · 文档导航
 
-**当前开发入口（2.8.8-dev.28，尚未发行）**
+**当前开发入口（2.8.8-dev.40，尚未发行）**
+
+- [升级和回退](release/2.8.8-user-upgrade-guide.md) · [本次变化与证据](release/2.8.8-dev40-audit.md) · [学习及手机架构](architecture/2.8.8-dev40-study.md) · [下一步](development-plan.md)
 
 - [宿主模型验证与移动生活首页](release/2.8.8-dev28-audit.md) · [升级与恢复](release/2.8.8-user-upgrade-guide.md)
 
