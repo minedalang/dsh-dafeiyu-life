@@ -22,10 +22,10 @@ function fixture(){
   return {book:studyBook(data,read,publish,now),live:()=>true}
 }
 
-test('legacy topics are research by default and can be promoted to the skill track',()=>{
+test('legacy topics stay unclassified until explicitly classified without inventing attempts',()=>{
   const {book,live}=fixture()
   const research=book.interest({title:'鲸鱼的季节迁移',goal:'理解迁移规律'},live)
-  assert.equal(book.rows()[0].learningTrack,'research')
+  assert.equal(book.rows()[0].learningTrack,undefined)
   const promoted=book.manage({op:'setTrack',id:research.id,learningTrack:'skill'},live)
   assert.equal(promoted.id,research.id)
   assert.equal(book.rows()[0].learningTrack,'skill')
@@ -75,7 +75,7 @@ test('private practice promotes only a currently offered retained idea, with rea
   const book=open(),manage=(body,ideaCurrent)=>book.manage(scope,{...body,revision:open().inspect(scope).revision},live,null,ideaCurrent)
   assert.ok(manage({op:'studyPermission',key:'enabled',enabled:true}).ok)
   assert.ok(manage({op:'studyPermission',key:'inbox',enabled:true}).ok)
-  const research=manage({op:'suggest',title:'潮汐',goal:'理解潮汐规律'})
+  const research=manage({op:'suggest',title:'潮汐',goal:'理解潮汐规律',learningTrack:'research'})
   assert.ok(research.ok)
   const proposal={kind:'study',interestOnly:true,title:'绘制奶蛙',goal:'形成可复用画法',newReason:'不同于研究潮汐',learningTrack:'skill',ideaRef:ref}
   assert.equal((await open().offer(scope,{existingOnly:true,studyOnly:true,reviewNew:true}).study(proposal,live)).ok,false)
@@ -102,7 +102,7 @@ test('model merge commits both heads together, preserves source history and prev
   const open=()=>createLifeSkillLearning({stateDir})
   const manage=body=>open().manage(scope,{...body,revision:open().inspect(scope).revision},live)
   assert.ok(manage({op:'studyPermission',key:'enabled',enabled:true}).ok)
-  const a=manage({op:'suggest',title:'红石计算',goal:'理解计算流程'}),b=manage({op:'suggest',title:'红石数值运算',goal:'理解逻辑门'})
+  const a=manage({op:'suggest',title:'红石计算',goal:'理解计算流程',learningTrack:'research'}),b=manage({op:'suggest',title:'红石数值运算',goal:'理解逻辑门',learningTrack:'research'})
   assert.ok(a.ok&&b.ok)
   const offer=open().offer(scope,{existingOnly:true,studyOnly:true})
   const result=await offer.study({kind:'study',id:a.id,merge:{sourceId:b.id}},live)
@@ -161,7 +161,7 @@ function durableStudy(t){
 
 test('split detaches only a direct branch, preserves both histories and leaves the detached source paused',t=>{
   const {scope,live,open,inspect,manage}=durableStudy(t)
-  const [a,b,c]=['计算','传递','信号'].map(title=>manage({op:'suggest',title,goal:'观察运算'}).id)
+  const [a,b,c]=['计算','传递','信号'].map(title=>manage({op:'suggest',title,goal:'观察运算',learningTrack:'research'}).id)
   const edge=(op,targetId,sourceId)=>manage({op,targetId,sourceId})
   assert.ok(edge('merge',b,c).ok)
   const revision=inspect().revision
@@ -204,7 +204,7 @@ test('retained research can become a skill after an actual step without losing i
   assert.equal(rows[0].learningTrack,'skill')
   assert.equal(rows[0].progress.attempts,1)
   assert.equal(open().studyLinks(scope,ideas).researchProjects.length,0)
-  assert.deepEqual(open().studyLinks(scope,ideas).linkedStudies,[{id,title:draft.title,ideaRef:ref}])
+  assert.deepEqual(open().studyLinks(scope,ideas).linkedStudies,[{id,title:draft.title,ideaRef:ref,learningTrack:'skill'}])
   assert.deepEqual(open().studyLinks(scope,[]).linkedStudies,[])
   assert.deepEqual(open().studyLinks('d'.repeat(16),ideas).linkedStudies,[])
 })
@@ -241,4 +241,67 @@ test('manual research requires an authorized current idea and prevents duplicate
   assert.equal(row.attempts,0)
   assert.equal(row.origin,'owner')
   assert.equal(inspect().study.projects.length,1)
+})
+
+test('the model can classify the original expanded goal before any attempt, not another topic or a stale offer',async t=>{
+  const {scope,live,open,inspect,manage}=durableStudy(t)
+  const a=manage({op:'suggest',title:'绘制奶蛙',goal:'练习画出轮廓和神态'})
+  const b=manage({op:'suggest',title:'潮汐',goal:'理解月球引力'})
+  assert.ok(a.ok&&b.ok)
+  assert.equal(open().studyLinks(scope,[]).unclassifiedCount,2)
+  assert.equal(open().researchProjects(scope).length,0)
+  assert.equal(manage({op:'merge',targetId:a.id,sourceId:b.id}).ok,false)
+  const offer=()=>open().offer(scope,{existingOnly:true,studyOnly:true,reviewNew:true})
+  const before=inspect().study.projects.find(x=>x.id===a.id)
+  const stale=offer()
+  assert.equal((await offer().study({kind:'study',id:999,classifyTrack:'skill'},live)).ok,false)
+  assert.equal((await offer().study({kind:'study',id:a.id,classifyTrack:'skill',note:'假练习'},live)).ok,false)
+  assert.equal((await offer().study({kind:'study',id:a.id,classifyTrack:'skill'},()=>false)).ok,false)
+  const receipt=await offer().study({kind:'study',id:a.id,classifyTrack:'skill'},live)
+  assert.ok(receipt.ok,JSON.stringify(receipt))
+  const after=inspect().study.projects.find(x=>x.id===a.id)
+  assert.equal(after.learningTrack,'skill')
+  for(const key of ['id','title','goal','status','origin','step','progress','artifact','decision','reference','sources','ideaRef'])assert.deepEqual(after[key],before[key],key)
+  assert.equal((await stale.study({kind:'study',id:b.id,classifyTrack:'research'},live)).ok,false)
+  assert.ok((await offer().study({kind:'study',id:b.id,classifyTrack:'research'},live)).ok)
+  assert.deepEqual(open().researchProjects(scope).map(x=>x.id),[b.id])
+  assert.equal(open().studyLinks(scope,[]).unclassifiedCount,0)
+  assert.equal(inspect().study.projects.length,2)
+  assert.equal(open().studyHistory(scope,{id:a.id,revision:inspect().revision},live)[0].event,'setTrack')
+})
+
+test('an existing research label can be corrected to a skill candidate without a fabricated attempt',async t=>{
+  const {scope,live,open,inspect,manage}=durableStudy(t)
+  const {id}=manage({op:'suggest',title:'做动画',goal:'练习镜头节奏',learningTrack:'research'})
+  const act=p=>open().offer(scope,{existingOnly:true,studyOnly:true}).study({kind:'study',id,...p},live)
+  assert.ok((await act({classifyTrack:'skill'})).ok)
+  assert.equal(inspect().study.projects[0].learningTrack,'skill')
+  assert.equal(inspect().study.projects[0].progress,undefined)
+  assert.equal((await act({classifyTrack:'research'})).ok,false)
+})
+
+test('classification of a pending main-session suggestion preserves the original invitation and reference',async t=>{
+  const {scope,live,open,inspect,manage}=durableStudy(t)
+  assert.ok(manage({op:'studyPermission',key:'inbox',enabled:true}).ok)
+  const proposed=open().fromSession(scope,{title:'学习绘制奶蛙',goal:'实际练习轮廓与神态'},'希望学习绘制奶蛙',live)
+  assert.ok(proposed.ok,JSON.stringify(proposed))
+  const before=inspect().study.projects[0]
+  assert.equal(before.decision.choice,'pending')
+  const act=await open().offer(scope,{reviewNew:true,existingOnly:true,studyOnly:true}).study({kind:'study',id:before.id,classifyTrack:'skill'},live)
+  assert.ok(act.ok,JSON.stringify(act))
+  const after=inspect().study.projects[0]
+  assert.equal(after.learningTrack,'skill')
+  assert.deepEqual(after.decision,before.decision)
+  assert.deepEqual(after.progress,before.progress)
+  assert.equal(after.id,before.id)
+  assert.equal(inspect().study.projects.length,1)
+})
+
+test('the first actual study can explicitly choose skill without waiting for mastery',t=>{
+  const {scope,live,open,inspect}=durableStudy(t)
+  const result=open().offerStudyStart(scope).save({title:'做动画',goal:'尝试复用镜头顺序',learningTrack:'skill',note:'实际排列三个镜头',next:'试一个新排列'},live)
+  assert.ok(result.ok,JSON.stringify(result))
+  const row=inspect().study.projects[0]
+  assert.equal(row.learningTrack,'skill')
+  assert.equal(row.progress.attempts,1)
 })

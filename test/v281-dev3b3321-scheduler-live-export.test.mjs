@@ -943,7 +943,7 @@ test('study diagnostics verify nested and legacy heads without exporting private
  const {read}=await helper(t,'',{full:true,prepare})
  const d=read('life-continuity-diagnostics.json').skillLearningHeadCoverage
  assert.deepEqual([d.listed,d.readable,d.unreadable,d.nestedHeads],[3,2,1,1])
- assert.deepEqual([d.researchHeads,d.legacyHeads,d.skillHeads,d.instantHeads,d.ideaLinkedHeads],[1,1,1,1,1])
+ assert.deepEqual([d.researchHeads,d.legacyHeads,d.skillHeads,d.instantHeads,d.ideaLinkedHeads],[0,1,1,1,1])
  assert.deepEqual([d.candidateFrames,d.legacyLinks,d.subjectLinks],[1,1,1])
  assert.deepEqual(d.headEvidence.map(r=>[r.id,r.candidates,r.links[0].basis]),[[1,1,'legacy'],[2,0,'subject']])
  assert.doesNotMatch(JSON.stringify(d),/PRIVATE_|aaaaaaaaaaaaaaaa|bbbbbbbbbbbbbbbb/)

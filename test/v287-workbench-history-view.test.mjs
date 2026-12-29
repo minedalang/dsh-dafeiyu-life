@@ -50,7 +50,8 @@ test('skills filters by goal, guidance and status without searching private sour
  assert.deepEqual(matches(rows,'','active'),[a])
  assert.deepEqual(matches(rows,'hidden','all'),[])
  assert.deepEqual(matches([...rows,{...a,id:5,learningTrack:'skill'}],'','skill').map(x=>x.id),[5])
- assert.deepEqual(matches(rows,'','research').map(x=>x.id),[2,3,4])
+ assert.deepEqual(matches(rows,'','research').map(x=>x.id),[])
+ assert.deepEqual(matches(rows,'','unclassified').map(x=>x.id),[2,3,4])
 })
 test('desktop selection and mobile selector share numeric project identity and clear on scope changes',async()=>{
  const node=(tag,text='',kind='')=>({
@@ -98,7 +99,7 @@ test('主会话回执在零课题时可见，临时自述需明确提交，带�
    tag,text,kind,children:[],dataset:{},classList:{add(){}},listeners:{},
    appendChild(e){this.children.push(e)},replaceChildren(...items){this.children=items},
    setAttribute(k,v){this[k]=v},addEventListener(k,fn){this.listeners[k]=fn},
-   removeAttribute(){},showModal(){this.open=true},querySelector(){return null}
+   focus(){},removeAttribute(){},showModal(){this.open=true},querySelector(){return null}
  })
  const add=(e,...items)=>{items.filter(Boolean).forEach(x=>e.appendChild(x));return e}
  const root=node('main')
@@ -124,12 +125,15 @@ test('主会话回执在零课题时可见，临时自述需明确提交，带�
  await byText('转为学习建议').run()
  assert.equal(saved.length,0)
  await byText('提交建议').listeners.click()
- assert.equal(saved[0].title,'轮廓');assert.equal(saved[0].goal,'没有清晰的画面')
+ assert.equal(saved.length,0)
+ find(root,x=>x.tag==='select'&&x['aria-label']==='课题轨道').value='skill'
+ await byText('提交建议').listeners.click()
+ assert.equal(saved[0].learningTrack,'skill');assert.equal(saved[0].title,'轮廓');assert.equal(saved[0].goal,'没有清晰的画面')
  draw(true)
  await byText('带图提学习建议').run()
  const dialog=find(root,x=>x.tag==='dialog')
  const label=text=>find(dialog,x=>x.tag==='label'&&x.children[0]?.text===text).children[1]
- label('想学什么').value='视角';label('希望她能解决什么问题').value='对照两张图'
+ label('想学什么').value='视角';label('希望她能解决什么问题').value='对照两张图';label('课题轨道').value='research'
  await byText('提交建议',dialog).listeners.click()
  assert.equal(saved[1].replayToken,'opaque')
  assert.equal(JSON.stringify(saved).includes('BV1'),false)
@@ -164,7 +168,7 @@ test('主会话回执在零课题时可见，临时自述需明确提交，带�
  await save.listeners.click()
  assert.equal(saved.length,2)
  const fill=(label,value)=>{find(roleDialog,x=>x.tag==='label'&&x.children[0]?.text===label).children[1].value=value}
- fill('角色名或自定义代号','小白蛙');fill('辨识特征与画法','戴一顶蓝帽')
+ fill('角色名或自定义代号','小白蛙');fill('辨识特征与画法','戴一顶蓝帽');fill('课题轨道','skill')
  await save.listeners.click()
  assert.equal(saved[2].title,'小白蛙');assert.match(saved[2].goal,/辨认/)
  assert.equal(saved[2].term,'');assert.equal(saved[2].reference.features,'戴一顶蓝帽')

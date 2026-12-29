@@ -1614,7 +1614,7 @@ def study_coverage():
             totals['readable'] += 1
             totals['nestedHeads'] += int(nested)
             totals['legacyHeads'] += int('learningTrack' not in row)
-            track = row.get('learningTrack', 'research')
+            track = row.get('learningTrack')
             if track in ('research','skill'):
                 totals[track+'Heads'] += 1
             totals['mergedHeads'] += int(bool(row.get('mergedInto')))

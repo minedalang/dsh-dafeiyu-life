@@ -1,6 +1,8 @@
 # 技术架构索引
 
-**当前开发交付 2.8.8-dev.32** · [课题来源和资料归属](../release/2.8.8-dev32-audit.md) · [架构说明](2.8.8-dev32-study-provenance.md)
+**当前开发交付 2.8.8-dev.33** · [课题分类与想法页](2.8.8-dev33-study-classification.md) · [审计](../release/2.8.8-dev33-audit.md)
+
+**此前开发交付 2.8.8-dev.32** · [课题来源和资料归属](../release/2.8.8-dev32-audit.md) · [架构说明](2.8.8-dev32-study-provenance.md)
 
 **此前开发交付 2.8.8-dev.31** · [想法与技能课题分轨](../release/2.8.8-dev31-audit.md) · [架构说明](2.8.8-dev31-thought-idea-skill-bridge.md)
 

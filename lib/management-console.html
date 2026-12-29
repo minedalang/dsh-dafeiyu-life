@@ -3598,7 +3598,7 @@ dialog[open]::backdrop{opacity:1}
   <div id="local-life-plans-list" class="life-plan-hub-grid" aria-live="polite"></div>
 </div>
 <div class="plans-heading">
-  <div><h2>💭 鱼鱼的想法</h2><p id="life-plan-hub-total" role="status">正在读取…</p></div>
+  <div><h2>💭 鱼鱼的想法</h2><p>查看保留的念头、探索与正在发展的课题。</p></div>
   <div class="life-plan-quick-actions"><button type="button" data-open-tab="life-agent">查看生活动态</button><button type="button" data-open-tab="skills">鱼鱼的技能</button></div>
 </div>
 
@@ -3606,7 +3606,11 @@ dialog[open]::backdrop{opacity:1}
   <div class="life-plan-overview" role="group" aria-label="生活记录分类彼此独立、可以并存，点击查看">
     <button type="button" class="life-plan-overview-card" data-life-plan-overview="thought" data-life-plan-filter="thought" aria-pressed="true" aria-controls="life-plan-hub-grid">
       <span class="life-plan-overview-head"><span class="life-plan-overview-symbol" aria-hidden="true">💭</span><span class="life-plan-overview-title">自主想法</span><span class="life-plan-overview-count" id="life-flow-thoughts">读取中</span></span>
-      <span class="life-plan-overview-lead">展开看看鱼鱼后来做了什么</span>
+      <span class="life-plan-overview-lead">自己愿意长期保留的念头</span>
+    </button>
+    <button type="button" class="life-plan-overview-card" data-life-plan-overview="research" data-life-plan-filter="research" id="plans-research" aria-pressed="false" aria-controls="life-plan-hub-grid">
+      <span class="life-plan-overview-head"><span class="life-plan-overview-symbol" aria-hidden="true">🔬</span><span class="life-plan-overview-title">研究课题</span><span class="life-plan-overview-count" id="life-flow-research">读取中</span></span>
+      <span class="life-plan-overview-lead">想要理解和验证的问题</span>
     </button>
     <button type="button" class="life-plan-overview-card" data-life-plan-overview="intention" data-life-plan-filter="intention" aria-pressed="false" aria-controls="life-plan-hub-grid">
       <span class="life-plan-overview-head"><span class="life-plan-overview-symbol" aria-hidden="true">🧭</span><span class="life-plan-overview-title">自主探索</span><span class="life-plan-overview-count" id="life-flow-intentions">读取中</span></span>
@@ -3618,11 +3622,14 @@ dialog[open]::backdrop{opacity:1}
     </button>
     <button type="button" class="life-plan-overview-card" data-life-plan-overview="materials" data-life-plan-filter="materials" aria-pressed="false" aria-controls="life-plan-hub-grid">
       <span class="life-plan-overview-head"><span class="life-plan-overview-symbol" aria-hidden="true">💡</span><span class="life-plan-overview-title">生活材料</span><span class="life-plan-overview-count" id="life-flow-materials">读取中</span></span>
-      <span class="life-plan-overview-lead">从已有经历中发现的视频、分享与读过的资料</span>
+      <span class="life-plan-overview-lead">从已有经历中发现的视频、分享和资料</span>
     </button>
   </div>
+  <div class="plans-list-heading">
+    <h3 id="life-plan-hub-total" role="status">正在读取…</h3>
+    <button type="button" id="plans-unclassified" hidden></button>
+  </div>
   <div id="life-plan-hub-filter" class="life-plan-hub-filters" role="group" aria-label="筛选生活记录">
-    <button type="button" data-life-plan-filter="research" id="plans-research" aria-pressed="false" aria-controls="life-plan-hub-grid" hidden>研究课题</button>
     <button type="button" data-life-plan-filter="current" aria-pressed="false">全部活动</button>
     <button type="button" data-life-plan-filter="history" aria-pressed="false">历史与待核实</button>
     <input id="plans-search" type="search" data-view-only autocomplete="off" placeholder="搜索内容、来源或状态" aria-label="在当前分类中搜索内容、来源或状态">
@@ -5412,7 +5419,7 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 #panel-plans #local-life-plans #skill-learning-panel{margin:12px 16px}
 #panel-plans #local-life-plans-status{padding:0 18px}
 #panel-plans #life-plan-hub{border:1px solid var(--stroke);border-radius:16px;box-shadow:none}
-#panel-plans #life-plan-hub .life-plan-overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:16px;gap:10px}
+#panel-plans #life-plan-hub .life-plan-overview{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:18px;gap:10px}
 #panel-plans #life-plan-hub .life-plan-overview-card{gap:6px;padding:12px;transform:none;box-shadow:none;background:var(--panel);border:1px solid var(--stroke);border-radius:12px}
 #panel-plans #life-plan-hub .life-plan-overview-card:is(:hover,[aria-pressed=true]){background:var(--tint);border-color:var(--action)}
 #panel-plans .life-plan-overview-card[data-life-plan-overview=intention]{--plan-accent:#447fbf}
@@ -6352,5 +6359,44 @@ html[data-theme] #management-shell #life-system-health:not([hidden]){display:blo
  html[data-pocket] #management-shell[data-pocket-page=detail] #desk-appearance-controls{display:grid;grid-template-columns:44px minmax(0,1fr) 44px auto 44px 44px;gap:0;padding-inline:5px}
  html[data-pocket] #management-shell[data-pocket-page=detail] #desk-appearance-controls #pocket-heading{font-size:14px;grid-column:2}
  html[data-pocket] #management-shell #desk-appearance-controls #pocket-toggle{font-size:12px;padding-inline:5px;min-width:0}
+}
+
+/* Thoughts desk: peer categories and one matching result heading. */
+#management-shell #panel-plans #life-plan-hub{padding:0;overflow:hidden}
+#management-shell #panel-plans #life-plan-hub .life-plan-overview{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:stretch;gap:12px;padding:18px;background:color-mix(in srgb,var(--action) 4%,var(--panel))}
+#management-shell #panel-plans #life-plan-hub .life-plan-overview-card{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;width:100%;min-height:128px;height:auto;grid-column:auto;padding:13px 14px;gap:9px;border:1px solid var(--stroke);border-radius:14px;background:var(--panel);color:var(--ink);text-align:left;box-shadow:none;transform:none}
+#management-shell #panel-plans #life-plan-hub .life-plan-overview-card[data-life-plan-overview=research]{--plan-accent:#5686ad}
+#management-shell #panel-plans #life-plan-hub .life-plan-overview-card[data-life-plan-overview=thought]{--plan-accent:#329386}
+#management-shell #panel-plans #life-plan-hub .life-plan-overview-card[data-life-plan-overview=todo]{--plan-accent:#8e76b8}
+#management-shell #panel-plans #life-plan-hub .life-plan-overview-card:is(:hover,[aria-pressed=true]){border-color:var(--action);background:color-mix(in srgb,var(--action) 9%,var(--panel))}
+#management-shell #panel-plans #life-plan-hub .life-plan-overview-card[aria-pressed=true]{box-shadow:inset 0 -3px var(--action)}
+#management-shell #panel-plans #life-plan-hub .life-plan-overview-head{display:grid;grid-template-columns:28px minmax(0,1fr);gap:5px 8px;align-items:center;justify-content:initial;text-align:left;width:100%}
+#management-shell #panel-plans #life-plan-hub .life-plan-overview-symbol{display:grid;width:28px;height:28px;font-size:17px;border-radius:8px;background:color-mix(in srgb,var(--plan-accent) 14%,var(--panel))}
+#management-shell #panel-plans #life-plan-hub .life-plan-overview-title{font-size:14px;font-weight:700;color:var(--ink);overflow-wrap:anywhere}
+#management-shell #panel-plans #life-plan-hub .life-plan-overview-count{grid-column:1/-1;margin:4px 0 0;padding:0;background:none;color:var(--ink);font-size:clamp(17px,1.7vw,25px);line-height:1.3;font-weight:760;overflow-wrap:anywhere}
+#management-shell #panel-plans #life-plan-hub .life-plan-overview-card .life-plan-overview-lead{display:block;background:none;color:var(--muted);font-size:12px;line-height:1.5;font-weight:450;overflow-wrap:anywhere}
+#management-shell #panel-plans #life-plan-hub .life-plan-overview-card[aria-pressed=true] :is(.life-plan-overview-title,.life-plan-overview-count){color:var(--ink);background:none}
+#management-shell #panel-plans #life-plan-hub .life-plan-overview-card[aria-pressed=true] .life-plan-overview-lead{color:var(--muted);background:none}
+#management-shell #panel-plans #life-plan-hub .plans-list-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:18px 18px 8px;border-top:1px solid var(--stroke)}
+#management-shell #panel-plans #life-plan-hub .plans-list-heading h3{margin:0;color:var(--ink);font-size:18px;line-height:1.5}
+#management-shell #panel-plans #life-plan-hub #plans-unclassified{max-width:100%;white-space:normal;font-size:12px;color:var(--action)}
+#management-shell #panel-plans #life-plan-hub #plans-context-note{margin:8px 18px 0}
+#management-shell #panel-plans #life-plan-hub .life-plan-hub-grid{padding:16px 18px 18px}
+#management-shell #panel-plans #life-plan-hub .life-plan-item[data-kind=thought]{border-inline-start-color:#329386}
+#panel-plans .life-plan-actions{display:flex;grid-column:1/-1;flex-wrap:wrap;gap:8px;align-items:center;min-width:0}
+#panel-plans .life-plan-actions button{max-width:100%;white-space:normal}
+#management-shell #panel-plans #life-plan-hub #life-plan-hub-filter{padding:4px 18px 12px}
+@media(max-width:1100px){
+ #management-shell #panel-plans #life-plan-hub .life-plan-overview{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #management-shell #panel-plans #life-plan-hub .life-plan-overview-card:last-child{grid-column:1/-1;min-height:0}
+}
+@media(max-width:680px){
+ #management-shell #panel-plans #life-plan-hub .life-plan-overview{padding:10px;gap:8px}
+ #management-shell #panel-plans #life-plan-hub .life-plan-overview-card{min-height:100px;padding:10px;gap:6px}
+ #management-shell #panel-plans #life-plan-hub .life-plan-overview-count{font-size:19px}
+ #management-shell #panel-plans #life-plan-hub .life-plan-overview-card .life-plan-overview-lead{font-size:11px}
+ #management-shell #panel-plans #life-plan-hub .plans-list-heading{padding:13px 12px 8px}
+ #management-shell #panel-plans #life-plan-hub .life-plan-hub-grid{padding:12px}
+ #management-shell #panel-plans #life-plan-hub #life-plan-hub-filter{padding:4px 12px 10px}
 }
 </style>

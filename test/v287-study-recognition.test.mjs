@@ -254,7 +254,7 @@ test('真实工作台页面代码展示定位、局部裁剪、候选及清除�
   x.grant('library',false)
   const data=x.inspect()
   render(data.study,false,x.manage,live,'identity',data.revision)
-  find(root,e=>e.dataset.filter==='research').listeners.click()
+  find(root,e=>e.dataset.filter==='unclassified').listeners.click()
   find(root,e=>e.text==='学习设置').listeners.click()
   assert.equal(find(root,e=>e.id==='study-settings').hidden,false)
   assert.equal(find(root,e=>/开启课题绘图|关闭课题绘图|看图试画与自检|关闭角色再认/.test(e.text)),undefined)
@@ -273,6 +273,7 @@ test('真实工作台页面代码展示定位、局部裁剪、候选及清除�
   assert.ok(modal.open)
   const field=label=>find(modal,e=>e.tag==='label'&&e.children[0].text===label).children[1]
   assert.equal(field('辨识特征与画法').value,second.features)
+  field('课题轨道').value='skill'
   field('想学什么').value='第二个主体'
   field('希望她能解决什么问题').value='观察耳朵'
   field('角色名或自定义代号').value='长耳'
