@@ -67,3 +67,14 @@ test('自主首次练习与复测回执实际写入身份记忆，重放去重�
  const id=rows.find(r=>r.text.includes('遗漏')).id
  assert.ok(open().remove(id));record(events[0]);assert.equal(open().list('',10).length,1)
 })
+
+test('未练习的兴趣不会污染尝试统计；旧课题头已有步骤至少能证明一次尝试',async()=>{
+ const {recordedStudyAttempts}=await import('../lib/life-study.mjs')
+ assert.equal(recordedStudyAttempts({status:'active'}),0)
+ const legacy={status:'active',step:{note:'实际观察',next:'换个材料'}}
+ assert.equal(recordedStudyAttempts(legacy),1)
+ assert.equal(learningStage(legacy).attempts,1)
+ assert.equal(recordedStudyAttempts({...legacy,progress:{attempts:5}}),5)
+ // A retained route or pending image is not a practice receipt.
+ assert.equal(recordedStudyAttempts({routine:{method:'旧方法'},frames:[{}]}),0)
+})

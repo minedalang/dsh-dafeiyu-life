@@ -134,6 +134,8 @@ test('无需名字，分批覆盖全部开放档案，保留同名异版，真�
   assert.equal(x.book.characterRecall(scope,'示例甲',live).length,2)
   x.manage({op:'guide',id:anchor,guidance:'改版',term:'',reference:{...reference,edition:'新版本'}})
   assert.equal(x.find(id).recognitionView.stale,true)
+  assert.deepEqual(x.find(id).recognitionView.unscanned,[1,2])
+  assert.equal(x.find(id).recognitionView.scan,undefined)
   assert.equal((await x.save(id,{verifyRecognition:{id:anchor}})).ok,false)
   // Unknown or out-of-batch references cannot be injected by model output.
   x.setHandler(()=>({matches:[{id:999999,reason:'不存在的档案'}]}))
@@ -497,6 +499,7 @@ test('全档后复核漏选异版，按主体排除误认并阻止重用，保�
  const sample=x.gallery()
  await x.save(source,{collect:1});x.setHandler(()=>({subjects:[first,second]}))
  await x.save(source,{locate:{frame:1}})
+ assert.deepEqual(x.find(source).recognitionView.unscanned,[1,2])
  const scan=subject=>x.save(source,{recognize:{subject}})
  x.setHandler(()=>({matches:[{id,reason:'相似的帽檐'}]}))
  await scan(1)

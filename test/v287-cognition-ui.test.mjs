@@ -195,3 +195,18 @@ test('试读只选本机声音，不提供时不调用远程，未确认原版�
  await all(box).find(b=>b.textContent==='回放逐帧动图').click()
  assert.equal(calls[0].entry,2);assert.equal(all(box).some(n=>n.tag==='img'),false)
 })
+
+test('已确认的参考仍可检索，其自身冲突、未查完及待补视角须进入待核对',async()=>{
+ const r=rig(false),row=r.data.study.projects[0],root=r.$('cognition-cards')
+ row.recognitionView={subjects:[{features:'外形',doubt:'版本待定'}],scan:{subject:1,checked:1,total:2,matches:[{id:2,label:'另一形象',state:'conflict'}]}}
+ await r.ui.load()
+ r.$('cognition-filter').value='check';r.ui.render()
+ assert.equal(root.children.length,1)
+ assert.match(r.flat(root).join(' '),/有待复核线索/)
+ assert.match(r.flat(root).join(' '),/视角冲突/)
+ row.recognitionView.scan={subject:1,checked:2,total:2,matches:[{id:2,label:'另一形象',state:'similar',pendingViews:[2]}]}
+ r.ui.render();assert.equal(root.children.length,1)
+ row.recognitionView.scan.matches=[{id:2,label:'另一形象',state:'excluded'}]
+ r.ui.render();assert.doesNotMatch(r.flat(root).join(' '),/蓝猫/)
+ r.$('cognition-filter').value='confirmed';r.ui.render();assert.match(r.flat(root).join(' '),/蓝猫/)
+})

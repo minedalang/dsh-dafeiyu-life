@@ -20,7 +20,7 @@ class LifeHistoryTest(unittest.TestCase):
             heads=[]
             with ZipFile(path,'w') as z:
                 for i in range(1,6):
-                    body=json.dumps(dict(id=i,scope=scope if i!=4 else 'b'*16,title='private-topic')).encode()
+                    body=json.dumps(dict(id=i,scope=scope if i!=4 else 'b'*16,title='private-topic',origin='self',step={'note':'private-note','method':'private-method'},**({'progress':{'attempts':3,'revisions':1}} if i==1 else {}))).encode()
                     digest=hashlib.sha256(body).hexdigest()
                     heads.append(dict(id=i,head=digest))
                     if i!=3:z.writestr(base+('projects/2/' if i==2 else '')+digest+'.json',body if i!=5 else b'{}')
@@ -30,7 +30,8 @@ class LifeHistoryTest(unittest.TestCase):
             result=audit([path])['snapshots'][0]
             self.assertEqual(result['projectCoverage']['readable'],5)
             self.assertEqual(result['archiveHeadIntegrity'],dict(verified=2,missing=1,invalid=2,invalidIndexes=1))
-            for secret in (digest,scope,'private-topic'):self.assertNotIn(secret,json.dumps(result))
+            self.assertEqual(result['verifiedArchiveProjectCoverage'],dict(readable=2,selfProjects=2,practiced=2,attempts=4,missingProgress=1,revisions=1,withWork=0,withMethod=2,withReview=0,transferred=0,withRecognition=0))
+            for secret in (digest,scope,'private-topic','private-note','private-method'):self.assertNotIn(secret,json.dumps(result))
 
     def test_culture_commit_windows_do_not_infer_old_source_counts_or_disclose_text(self):
         with TemporaryDirectory() as root:

@@ -27,10 +27,19 @@ window.fetch=async(url,opts={})=>{
    {at:now-160000,kind:'watch',stage:'clear',summary:'看完一段海鸥在浅滩觅食的视频。'}]});
  if(path==='/main-session/memory'||path==='/main-session/memory/garden')return json({ok:true,count:1,rows:[
    {id:'example',source:'owner-manual',gardenEvidence:'identity-memory',at:now-800000,text:'下次经过海边时，记得带上望远镜。'}]});
- if(path==='/life-memory/status')return json({ok:true,total:2,health:{capacity:{}}});
+ if(path==='/life-memory/status'){
+  if(window.healthUnavailable)return json({ok:true,total:3000,health:{capacity:{}}});
+  const health={capacity:{limit:5000,used:3000,remaining:2000,utilization:.6,remembered:2245,forgotten:755,pressure:'medium'},
+    byStage:[{label:'清晰',count:1392},{label:'模糊',count:733},{label:'印象',count:120},{label:'已遗忘',count:755}],
+    topOccupants:[{label:'公开评论及社交互动',count:450}],retainedByDay:[{date:'2026-12-28',count:125}]};
+  return json({ok:true,total:3000,health});
+ }
  if(path==='/main-session/memory/neural')return json({ok:true,nodes:[],edges:[]});
  if(path==='/local-skill-learning'){
    studyReads++;
+   if(window.mode==='mixed')return json({ok:true,localLifePlansRevision:'offline',revision:1,study:{...{enabled:true},projects:[task,
+     {id:15,title:'尚未尝试的新兴趣',goal:'观察新问题',origin:'self',status:'active',number:1,sources:[]},
+     {...task,id:16,title:'历史练习',origin:'self',progress:undefined}]}});
    if(window.waitStudy)await new Promise(resolve=>window.releaseStudy=resolve);
    if(window.mismatch)return json({ok:true,localLifePlansRevision:'old',revision:1,study:{projects:[task]}});
  }
@@ -80,6 +89,12 @@ async def check(browser, args, readonly=False):
     await click('#pocket-toggle')
     await find('.pocket-study').wait_for()
     assert await find('.pocket-stats b').all_inner_texts()==['1','4','0']
+    await page.evaluate('window.mode="mixed"')
+    await click('.pocket-refresh')
+    await find('.pocket-stats b').filter(has_text='≥5').wait_for()
+    await page.evaluate('window.mode="normal"')
+    await click('.pocket-refresh')
+    await find('.pocket-stats b').filter(has_text='4').wait_for()
     await find('#pocket-recent').filter(has_text='整理了观察笔记').wait_for()
     await fits('home')
     await shot('readonly-390' if readonly else 'today-390')
@@ -108,6 +123,22 @@ async def check(browser, args, readonly=False):
         await find(selector).wait_for()
         assert await find('[data-pocket-memory="'+key+'"]').get_attribute('aria-pressed')=='true'
         await fits('memory '+key)
+        if key=='state':
+            await find('#memory-health-capacity-headline').filter(has_text='3000 / 5000').wait_for()
+            for w in (320,360,390,820):
+                await width(w)
+                sizes=await find('.memory-health-grid').first.evaluate('''e=>({cols:getComputedStyle(e).gridTemplateColumns, bars:[...e.querySelectorAll('.memory-health-bar-value')].map(v=>[v.clientWidth,v.scrollWidth,getComputedStyle(v).whiteSpace])})''')
+                assert len(sizes['cols'].split())==1,sizes
+                assert all(a>=b and wrap=='nowrap' for a,b,wrap in sizes['bars']),sizes
+                await fits('health '+str(w))
+            await width(390)
+            await page.evaluate('window.healthUnavailable=true')
+            await click('#memory-health-refresh')
+            await find('#memory-health-capacity-subline').filter(has_text='暂不可用').wait_for()
+            assert await find('#memory-health-stage-bars .memory-health-bar').count()==0
+            await page.evaluate('window.healthUnavailable=false')
+            await click('#memory-health-refresh')
+            await find('#memory-health-capacity-headline').filter(has_text='3000 / 5000').wait_for()
         if not readonly:
             await shot('view-'+key)
     if not readonly:

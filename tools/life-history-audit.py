@@ -101,7 +101,7 @@ def model_time(row):
     return None
 
 
-def verify_exported_heads(z, name, members, summary):
+def verify_exported_heads(z, name, members, summary, evidence=None):
     """Check the ZIP copy independently of the exporter-side coverage report."""
     def checked(path,limit,digest=None):
         if members[path]!=1 or z.getinfo(path).file_size>limit:raise ValueError
@@ -133,6 +133,28 @@ def verify_exported_heads(z, name, members, summary):
             row=checked(paths[0],98304,digest)
             if row.get('scope')!=scope or type(row.get('id'))!=int or row['id']!=ident:raise ValueError
             summary['verified']+=1
+            if evidence is not None:
+                evidence['readable']+=1
+                evidence['selfProjects']+=int(row.get('origin')=='self')
+                step=row.get('step') if isinstance(row.get('step'),dict) else {}
+                progress=row.get('progress') if isinstance(row.get('progress'),dict) else {}
+                evidence['practiced']+=int(bool(step))
+                attempts=progress.get('attempts')
+                if type(attempts) is int and 0<=attempts<2**53:
+                    evidence['attempts']+=max(attempts,int(bool(step)))
+                elif step:
+                    evidence['attempts']+=1
+                    evidence['missingProgress']+=1
+                revisions=progress.get('revisions')
+                if type(revisions) is int and 0<=revisions<2**53:evidence['revisions']+=revisions
+                evidence['withWork']+=int(bool(row.get('artifact')))
+                evidence['withMethod']+=int(bool(step.get('method') or row.get('routine') or row.get('processingMethod')))
+                evidence['withReview']+=int(bool(step.get('review')))
+                run=row.get('processingRun') if isinstance(row.get('processingRun'),dict) else {}
+                source=run.get('from') if isinstance(run.get('from'),dict) else {}
+                evidence['transferred']+=int(bool(step.get('transfer') or row.get('transferReview') or
+                    run.get('outcome')=='saved' and type(source.get('id')) is int and source['id']!=ident))
+                evidence['withRecognition']+=int(bool(row.get('recognition')))
         except errors:
             summary['invalid']+=1
     return len(heads)
@@ -496,7 +518,8 @@ def audit(paths):
                         sample['candidates'] = counts(d['candidates'], 'status', ['reviewed','reflected','pending'])
                     elif category == 'local-workbench' and name.endswith('/index.json'):
                         check=sample.setdefault('archiveHeadIntegrity',dict(verified=0,missing=0,invalid=0,invalidIndexes=0))
-                        sample['skillLearningHeads'] += verify_exported_heads(z,name,members,check)
+                        evidence=sample.setdefault('verifiedArchiveProjectCoverage',dict.fromkeys(('readable','selfProjects','practiced','attempts','missingProgress','revisions','withWork','withMethod','withReview','transferred','withRecognition'),0))
+                        sample['skillLearningHeads'] += verify_exported_heads(z,name,members,check,evidence)
                         sample['skillLearningIndexes'] += 1
                     elif name == '_diagnostics/instant-thought-text-evidence.json':
                         d = json.loads(z.read(name))

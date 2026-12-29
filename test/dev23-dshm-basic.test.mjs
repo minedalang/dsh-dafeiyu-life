@@ -306,3 +306,25 @@ test('DSHM catalogs reject bad input before dispatch and reject mismatched pages
  await assert.rejects(job)
  assert.equal(seen.length,n+1)
 })
+
+test('DSHM HTTPS: cancellation settles even if host request never emits an abort/error event',async t=>{
+ const original=https.get
+ t.after(()=>{https.get=original;syncBuiltinESMExports()})
+ let requestDestroyed=0,responseDestroyed=0,late
+ https.get=(url,options,callback)=>{
+   late=callback
+   const req=new EventEmitter()
+   req.destroy=()=>{requestDestroyed++}
+   return req
+ }
+ syncBuiltinESMExports()
+ const controller=new AbortController()
+ const pending=mobileGet('https://api.bilibili.com/x/fixture',{signal:controller.signal})
+ controller.abort()
+ await assert.rejects(pending,/连接失败或超时/)
+ assert.equal(requestDestroyed,1)
+ const response=new EventEmitter()
+ response.destroy=()=>{responseDestroyed++}
+ late(response)
+ assert.equal(responseDestroyed,1)
+})

@@ -1040,7 +1040,7 @@ button.mobile-locked,button.mobile-locked:disabled,input.mobile-locked,select.mo
 #panel-life .neural-recall-board .muted{color:#b9c7da}
 #panel-life .neural-recall-head{display:flex;justify-content:space-between;align-items:center;gap:15px}
 #panel-life .neural-recall-head h4{font-size:21px;margin:4px 0}.neural-memory-stats{display:flex;gap:5px;flex-wrap:wrap;align-items:center;font-size:11px}.neural-memory-stats span{border:1px solid var(--line);border-radius:999px;background:var(--surface,transparent);padding:1px 8px;color:var(--ink)}
-#panel-life .memory-health-dashboard{margin:16px 0 18px;padding:16px;border:1px solid var(--stroke);border-radius:22px;background:linear-gradient(180deg,color-mix(in srgb,var(--panel) 88%,#8ed8ff 12%),var(--panel));box-shadow:0 12px 34px rgba(19,47,68,.06)}#panel-life .memory-health-dashboard h4{margin:4px 0 6px}#panel-life .memory-health-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}#panel-life .memory-health-card{border:1px solid var(--stroke);border-radius:18px;padding:14px;background:var(--panel)}#panel-life .memory-health-card h5{margin:0 0 10px;font-size:14px}#panel-life .memory-health-topline{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}#panel-life .memory-health-topline strong{font-size:20px}#panel-life .memory-health-topline span{font-size:12px;color:var(--muted)}#panel-life .memory-health-meter{height:12px;border-radius:999px;background:color-mix(in srgb,var(--stroke) 55%,transparent);overflow:hidden;margin:12px 0 8px}#panel-life .memory-health-meter>span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#78c9c5,#90c5ff)}#panel-life .memory-health-meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}#panel-life .memory-health-meta span{border:1px solid var(--stroke);border-radius:999px;padding:2px 8px;font-size:11px;color:var(--ink)}#panel-life .memory-health-bars{display:grid;gap:8px}#panel-life .memory-health-bar{display:grid;grid-template-columns:minmax(0,1fr) minmax(30px,1fr) auto;gap:10px;align-items:center;font-size:12px}#panel-life .memory-health-bar-label{color:var(--ink);overflow-wrap:anywhere}#panel-life .memory-health-bar-track{height:10px;border-radius:999px;background:color-mix(in srgb,var(--stroke) 55%,transparent);overflow:hidden}#panel-life .memory-health-bar-track span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#8bc7ff,#76d9c7)}#panel-life .memory-health-bar-value{font-variant-numeric:tabular-nums;color:var(--muted)}#panel-life .memory-health-note{margin-top:10px}
+#panel-life .memory-health-dashboard{margin:16px 0 18px;padding:16px;border:1px solid var(--stroke);border-radius:22px;background:linear-gradient(180deg,color-mix(in srgb,var(--panel) 88%,#8ed8ff 12%),var(--panel));box-shadow:0 12px 34px rgba(19,47,68,.06)}#panel-life .memory-health-dashboard h4{margin:4px 0 6px}#panel-life .memory-health-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}#panel-life .memory-health-card{border:1px solid var(--stroke);border-radius:18px;padding:14px;background:var(--panel)}#panel-life .memory-health-card h5{margin:0 0 10px;font-size:14px}#panel-life .memory-health-topline{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}#panel-life .memory-health-topline strong{font-size:20px}#panel-life .memory-health-topline span{font-size:12px;color:var(--muted)}#panel-life .memory-health-meter{height:12px;border-radius:999px;background:color-mix(in srgb,var(--stroke) 55%,transparent);overflow:hidden;margin:12px 0 8px}#panel-life .memory-health-meter>span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#78c9c5,#90c5ff)}#panel-life .memory-health-meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}#panel-life .memory-health-meta span{border:1px solid var(--stroke);border-radius:999px;padding:2px 8px;font-size:11px;color:var(--ink)}#panel-life .memory-health-bars{display:grid;gap:8px}#panel-life .memory-health-bar{display:grid;grid-template-columns:minmax(0,1fr) minmax(30px,1fr) auto;gap:10px;align-items:center;font-size:12px}#panel-life .memory-health-bar-label{color:var(--ink);overflow-wrap:anywhere}#panel-life .memory-health-bar-track{height:10px;border-radius:999px;background:color-mix(in srgb,var(--stroke) 55%,transparent);overflow:hidden}#panel-life .memory-health-bar-track span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#8bc7ff,#76d9c7)}#panel-life .memory-health-bar-value{font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap;text-align:right}#panel-life .memory-health-note{margin-top:10px}
 #panel-life .neural-counter{background:#3b3860;border:1px solid #7c77b7;padding:5px 11px;border-radius:50px;font-size:12px}
 #panel-life .neural-recall-controls{display:flex;flex-wrap:wrap;gap:16px;margin:14px 0;font-size:12px}
 #panel-life .neural-recall-controls label{display:flex;align-items:center;gap:6px;cursor:pointer}
@@ -3333,7 +3333,7 @@ dialog[open]::backdrop{opacity:1}
 
 </section>
 <section id="memory-experience-section" class="memory-experience-section" aria-labelledby="memory-experience-title"><div class="memory-subhead"><h4 id="memory-experience-title">人生经历</h4><span class="muted">当前仍记得的经历与互动线索</span></div>
-<div class="contextual-memory-group" id="memory-session-observation"><h5>主 Session 自动记忆状态（独立于自动汇报）</h5><p id="main-session-memory-observation" class="muted" role="status">等待读取真实会话观察状态…</p><p id="main-session-memory-observation-detail" class="setting-note"></p><p class="setting-note">此状态在刷新记忆页时读取；无需为了生成记忆反复发送消息。完成轮次可以自主决定无需新增记忆，持久结算仍以真实回执为准。</p></div><p id="main-session-history-status" class="muted" role="status">等待读取鱼鱼当前还能回忆的经历与认识…</p><div id="main-session-history" class="records records-scroll memory-search-results" aria-live="polite"></div></section>
+<p id="main-session-history-status" class="muted" role="status">等待读取鱼鱼当前还能回忆的经历与认识…</p><div id="main-session-history" class="records records-scroll memory-search-results" aria-live="polite"></div></section>
 
 <div id="life-lessons" class="memory-lessons"><span id="memory-manage"></span><h4>长期记忆</h4><details id="memory-add-details" class="memory-quick-add"><summary>＋ 添加记忆</summary><div class="toolbar"><input id="main-memory-add-text" maxlength="1000" placeholder="输入要记住的事实或约定"><button id="main-memory-add" class="life-action life-purple">保存记忆</button></div></details><p id="memory-local-scope" class="muted" hidden>当前仅显示本地身份记忆；平台经历需完成原账号验证。</p>
 <p class="muted" id="main-memory-status" role="status">正在读取…</p><p class="muted">查看、搜索或删除已保存的记忆。</p>
@@ -3341,7 +3341,7 @@ dialog[open]::backdrop{opacity:1}
 <input id="main-memory-query" maxlength="120" hidden aria-label="同步搜索认识的关键词"><button id="main-memory-search" hidden>搜索认识</button>
 <div id="main-memory-list" class="records records-scroll tall"></div>
 <section id="life-memory-health-panel" class="memory-health-dashboard" aria-labelledby="life-memory-health-title">
-  <div class="memory-health-topline"><div><span class="page-eyebrow">MEMORY HEALTH · 当前可衰减经历容量</span><h4 id="life-memory-health-title">记忆健康面板</h4><p id="memory-health-overview" class="muted" role="status" aria-live="polite">正在读取记忆容量与占用情况…</p></div><button id="memory-health-refresh" type="button">刷新面板</button></div>
+  <div class="memory-health-topline memory-health-heading"><h4 id="life-memory-health-title">记忆健康面板</h4><button id="memory-health-refresh" type="button">刷新</button></div><p id="memory-health-overview" class="muted" role="status" aria-live="polite">正在读取当前可衰减经历窗口…</p>
   <div class="memory-health-grid">
     <article class="memory-health-card">
       <h5>容量压力</h5>
@@ -3350,11 +3350,11 @@ dialog[open]::backdrop{opacity:1}
       <div class="memory-health-meta" id="memory-health-capacity-meta"><span>读取中…</span></div>
     </article>
     <article class="memory-health-card">
-      <h5>阶段分布</h5>
+      <h5>阶段分布 <small class="muted">占全部容量</small></h5>
       <div id="memory-health-stage-bars" class="memory-health-bars" role="list"></div>
     </article>
     <article class="memory-health-card">
-      <h5>主要占用项</h5>
+      <h5>主要占用项 <small class="muted">占全部容量</small></h5>
       <div id="memory-health-occupancy-bars" class="memory-health-bars" role="list"></div>
     </article>
   </div>
@@ -3365,6 +3365,7 @@ dialog[open]::backdrop{opacity:1}
   </div>
   <article class="memory-health-card"><h5>最近 7 天 · 实际变动</h5><p id="memory-health-events" class="muted" role="status">尚未读取实际变动记录</p><small class="muted">从新版实际写入开始，未记录日期不补零；备份恢复可能回退统计。自然遗忘与容量淘汰是不同事件。</small></article><p id="memory-health-note" class="muted memory-health-note">衰减副本只来自当前仍可用于回忆的经历窗口；深层附件与永久归档不会自动绕过遗忘规则。</p>
 </section>
+<div class="contextual-memory-group" id="memory-session-observation"><h5>主 Session 自动记忆状态（独立于自动汇报）</h5><p id="main-session-memory-observation" class="muted" role="status">等待读取真实会话观察状态…</p><p id="main-session-memory-observation-detail" class="setting-note"></p><p class="setting-note">此状态在刷新记忆页时读取；无需为了生成记忆反复发送消息。完成轮次可以自主决定无需新增记忆，持久结算仍以真实回执为准。</p></div>
 <details class="memory-reflection-details" id="life-reflection-details"><summary>✨ 鱼鱼怎样整理这些经历？<span id="reflection-learning-status" class="live-badge">● 正在读取</span> <span id="memory-reflection-short" class="muted">自动整理</span></summary><p class="muted">反思只使用鱼鱼<strong>目前还记得的经历</strong>，从中提炼有依据的体会；不强制每次都留下新认识。这里的候选是等待分析的材料，不是另一套“反思记忆”。</p><p class="muted">统计说明：「评估后未沉淀」表示经历已成功评估，但没有形成可关联的长期认识；「因经历已遗忘跳过」表示当前可衰减记忆中已无证据，系统不会从永久档案恢复。两类都不会删除原始归档。</p>
 <p id="main-reflection-status" class="muted" role="status">正在读取整理状态…</p>
 <div id="main-reflection-list" class="records records-scroll"></div>
@@ -5667,6 +5668,11 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 #skill-learning-content .studio-metrics>div{display:flex;gap:14px;align-items:center;justify-content:center}
 #skill-learning-content .studio-metrics>div+div{border-inline-start:1px solid var(--line)}
 #skill-learning-content .studio-metrics strong{color:var(--action);font-size:22px;font-variant-numeric:tabular-nums;line-height:1.3}
+#skill-learning-content .studio-evidence{border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:12px;margin:10px 0;min-width:0}
+#skill-learning-content .studio-evidence h4{margin:0 0 7px;font-size:15px}
+#skill-learning-content .studio-evidence .studio-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+#skill-learning-content .studio-evidence .studio-metrics>div{flex-direction:column;gap:4px;text-align:center;padding:4px 8px}
+#skill-learning-content .studio-evidence p{margin:8px 0 0;font-size:12px;line-height:1.5}
 #skill-learning-content .studio-release{padding:12px 15px;border-radius:12px;background:var(--page)}
 #skill-learning-content .studio-shelf{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));gap:12px}
 #skill-learning-content .studio-shelf .studio-source p+p{margin-top:8px;color:var(--muted);font-size:14px}
@@ -6240,8 +6246,8 @@ html[data-theme] #management-shell #life-system-health:not([hidden]){display:blo
  html[data-pocket] #management-shell #panel-life[data-memory-view=state] #neural-recall-board,
  html[data-pocket] #management-shell #panel-life:is([data-memory-view=long],[data-memory-view=graph]) #memory-experience-section,
  html[data-pocket] #management-shell #panel-life:not([data-memory-view=state]) :is(#memory-session-observation,#life-memory-health-panel,#life-reflection-details,#life-memory-advanced),
- html[data-pocket] #management-shell #panel-life[data-memory-view=state] #memory-experience-section>:not(#memory-session-observation),
- html[data-pocket] #management-shell #panel-life[data-memory-view=state] #life-lessons>:not(#life-memory-health-panel,#life-reflection-details,#life-memory-advanced),
+ html[data-pocket] #management-shell #panel-life[data-memory-view=state] #memory-experience-section,
+ html[data-pocket] #management-shell #panel-life[data-memory-view=state] #life-lessons>:not(#life-memory-health-panel,#memory-session-observation,#life-reflection-details,#life-memory-advanced),
  html[data-pocket] #management-shell #panel-life:is([data-memory-view=graph],[data-memory-view=recent]) #life-lessons{display:none!important}
  html[data-pocket] #management-shell #panel-life #neural-recall-board:not(:fullscreen):not(.is-expanded){margin:0 0 12px;border:1px solid var(--rule);border-radius:16px;box-shadow:none;padding:0;min-height:0;background:var(--panel)}
  html[data-pocket] #management-shell #panel-life #neural-recall-board:not(:fullscreen):not(.is-expanded) .neural-recall-layout{display:grid;grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto!important;height:auto!important;min-height:0;gap:0}
@@ -6271,7 +6277,27 @@ html[data-theme] #management-shell #life-system-health:not([hidden]){display:blo
  html[data-pocket] #management-shell #panel-life .memory-experience-detail{font-size:14px;line-height:1.65}
  html[data-pocket] #management-shell #panel-life #life-lessons #main-memory-status+p.muted,html[data-pocket] #management-shell #panel-plans .plans-heading>div>h2{display:none}
  html[data-pocket] #management-shell #panel-life #life-lessons>.toolbar{margin:6px 0}
- html[data-pocket] #management-shell #panel-life #life-memory-health-panel{padding:0;background:none;box-shadow:none;border:none}
+ html[data-pocket] #management-shell #panel-life #life-memory-health-panel{padding:0;background:none;box-shadow:none;border:none;min-width:0}
+ /* The pocket detail width is smaller than the viewport (nested host panels).
+    Keep each section full-width; only the data within it flows horizontally. */
+ html[data-pocket] #management-shell #panel-life .memory-health-grid{grid-template-columns:minmax(0,1fr);gap:8px;margin:8px 0}
+ html[data-pocket] #management-shell #panel-life .memory-health-card{min-width:0;padding:12px;border-radius:13px}
+ html[data-pocket] #management-shell #panel-life .memory-health-heading{flex-wrap:nowrap}
+ html[data-pocket] #management-shell #panel-life .memory-health-heading button{flex:none;min-height:44px}
+ html[data-pocket] #management-shell #panel-life .memory-health-card h5{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;justify-content:space-between;margin-bottom:8px}
+ html[data-pocket] #management-shell #panel-life .memory-health-topline strong{font-size:23px;white-space:nowrap;font-variant-numeric:tabular-nums}
+ html[data-pocket] #management-shell #panel-life .memory-health-meter{margin:8px 0 10px;height:9px}
+ html[data-pocket] #management-shell #panel-life .memory-health-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+ html[data-pocket] #management-shell #panel-life .memory-health-meta span{min-width:0;border:0;border-radius:7px;background:var(--tint);padding:6px 8px;line-height:1.45;font-size:12px}
+ html[data-pocket] #management-shell #panel-life .memory-health-meta span:first-child{grid-column:1/-1}
+ html[data-pocket] #management-shell #panel-life .memory-health-bar{grid-template-columns:minmax(74px,1fr) minmax(22px,1.2fr) auto;gap:7px;min-height:23px}
+ html[data-pocket] #management-shell #panel-life .memory-health-bar-label{overflow-wrap:break-word}
+ html[data-pocket] #management-shell #panel-life .memory-health-bar-track{height:8px}
+ html[data-pocket] #management-shell #panel-life #memory-health-events>div{padding:7px 0;border-bottom:1px solid var(--stroke)}
+ html[data-pocket] #management-shell #panel-life #memory-health-overview{margin:3px 0 8px;line-height:1.5}
+ html[data-pocket] #management-shell #panel-life #life-lessons{min-width:0}
+ html[data-pocket] #management-shell #panel-life[data-memory-view=state] #life-lessons{padding:0;border:0;background:none;box-shadow:none}
+
  /* Reduce nested desktop panels and keep actions accessible without zooming. */
  html[data-pocket] #management-shell[data-pocket-page=detail] section[id^=panel-] :is(.card,.settings-section,.studio-detail,.studio-rail,.book-head,.social-quick-card,.life-plan-hub,.life-subdetails,.settings-category,.contextual-settings,.cognition-card,.life-now-settings,.fs-step,.quota-tile,.choice-card){min-width:0;max-width:100%;border-radius:16px;box-shadow:none;padding:13px}
  html[data-pocket] #management-shell[data-pocket-page=detail] section[id^=panel-] :is(.card,.settings-section) :is(.card,.settings-section){box-shadow:none;border-radius:12px;padding:10px}
@@ -6288,6 +6314,22 @@ html[data-theme] #management-shell #life-system-health:not([hidden]){display:blo
  html[data-pocket] #management-shell #panel-skills #skill-learning-panel{padding:0;background:none;border:0}
  html[data-pocket] #management-shell #skill-learning-content .studio-hero{padding:14px;border-radius:16px;box-shadow:none}
  html[data-pocket] #management-shell #skill-learning-content .studio-hero h3{font-size:18px}
+ html[data-pocket] #management-shell #skill-learning-content .studio-metrics{grid-template-columns:minmax(0,1fr);padding:5px 10px;gap:0}
+ html[data-pocket] #management-shell #skill-learning-content .studio-metrics>div{flex-direction:row;justify-content:space-between;gap:10px;padding:7px 0;min-width:0}
+ html[data-pocket] #management-shell #skill-learning-content .studio-metrics>div+div{border-inline-start:0;border-top:1px solid var(--line)}
+ html[data-pocket] #management-shell #skill-learning-content .studio-metrics strong{white-space:nowrap;font-size:18px}
+ html[data-pocket] #management-shell #skill-learning-content .studio-evidence{margin:8px 0;padding:10px;box-shadow:none}
+ html[data-pocket] #management-shell #skill-learning-content .studio-evidence .studio-metrics{grid-template-columns:repeat(2,minmax(0,1fr));padding:4px 7px}
+ html[data-pocket] #management-shell #skill-learning-content .studio-evidence .studio-metrics>div{padding:8px 5px;gap:4px;text-align:left;border-top:0}
+ html[data-pocket] #management-shell #skill-learning-content .studio-evidence .studio-metrics>div:nth-child(n+3){border-top:1px solid var(--line)}
+ html[data-pocket] #management-shell #skill-learning-content .studio-evidence .studio-metrics>div:nth-child(even){border-inline-start:1px solid var(--line)}
+ html[data-pocket] #management-shell #panel-skills .studio-hero h3{display:none}
+
+ html[data-pocket] #management-shell #panel-meme .cognition-finder select{flex:1 1 140px;min-width:0}
+ html[data-pocket] #management-shell #panel-meme .cognition-card .toolbar{gap:6px;flex-wrap:wrap}
+ html[data-pocket] #management-shell #panel-meme .cognition-card details{overflow-wrap:anywhere}
+ html[data-pocket] #management-shell #panel-quotas .quota-tiles{align-items:start}
+
  html[data-pocket] #management-shell #panel-skills .studio-rail>input+.studio-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;overflow:visible}
  html[data-pocket] #management-shell #panel-skills .studio-rail button[data-filter]{min-height:44px;min-width:0;padding:4px 2px;margin:0;white-space:normal;line-height:1.4;font-size:13px}
  html[data-pocket] #management-shell #panel-meme #cognition-guide-head{padding:12px;border-radius:16px}
