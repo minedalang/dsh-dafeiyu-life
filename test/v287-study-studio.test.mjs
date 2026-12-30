@@ -1384,8 +1384,9 @@ test('主人显式视觉回忆才关联当前角色，深层只取画面，不�
  const x=setup(t),calls=[]
  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8').split('getStudyRecognition:async')[1].split('getRecentObservations:currentRecentObservations')[0].trim().replace(/,$/,'')
  const {privateCognitionRows}=await import('../lib/life-cognition-bridge.mjs')
- const recognize=new Function('privateCognitionRows','localSkillLearning','refreshCfg','cfg','localOwnerThoughtReadScope','platformSkillLearningScope','platformReady','lifeOpportunityAccountReady','interactionMemeLookup','return (async'+source+')')(
-   privateCognitionRows,x.book,()=>{},{masterEnabled:true},()=>null,()=>scope,live,live,{recallCognition:async q=>{calls.push(q);return []}})
+ const recognize=new Function('privateCognitionRows','localSkillLearning','refreshCfg','cfg','localOwnerThoughtReadScope','platformSkillLearningScope','platformReady','lifeOpportunityAccountReady','interactionMemeLookup','trustedLifeAccountTag','accountBinding','getSessionIntegration','studyRecallIdeas','return (async'+source+')')(
+   privateCognitionRows,x.book,()=>{},{masterEnabled:true},()=>null,()=>scope,live,live,{recallCognition:async q=>{calls.push(q);return []}},
+   ()=>account,{generation:()=>1},()=>({revision:1}),()=>[])
  const main=session(t,x,null,null,{
    getStudyRecognition:recognize,
    getVideoAssociationRecall:()=>[{untrustedSceneNotes:['桥边的蓝发少女']}],

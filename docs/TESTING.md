@@ -1,5 +1,9 @@
 # 当前测试入口（2.8.8）
 
+## dev.53 主观认识来源、实际模型退出与版本诊断
+
+[本批验收](release/2.8.8-dev53-audit.md)。新增 v288-cognition-source-receipts，验证同文异版、无关项目、撤权再开、角色/场景及关联想法、更正/释放和原作品不变、公开方法独立；模型能力预检和流结束的真实限时。配合 dev13-host-home-episode、v288-study-recall、v287-study-studio、v287-study-recognition、v287-open-study 以及原宿主网关、私域与社交路线。Python 历史审计按轨迹自身版本而不是导出版本统计，未知单独分组。按测试治理筛选，最多三文件并发，每项 50 秒、每组 190 秒并有 5 秒强制退出宽限。不得以本次定向回归代替发行全量验收。
+
 ## dev.52 回忆来源与时间
 
 [验收记录](release/2.8.8-dev52-audit.md)。重点用 v288-recall-continuity 覆盖重启、旧附件未知时刻、截止时间与分页、同作品时序、资料更正、权限撤销及真实评论决策与发出前核验。再跑 dev13-host-home-episode、dev13-stranger-next-day-memory、v283-dev2-life-memory-details、v287-owner-video-recall-clusters、v271-dev25-temporal-recall 及相关社交测试。核对模型前的真实内容、没有额外动作、过期凭据和无关更新。多文件使用独立进程时限，首次失败另记。

@@ -1,6 +1,8 @@
 # 大肥鱼 · 文档导航
 
-**当前开发入口（2.8.8-dev.52，尚未发行）**
+**当前开发入口（2.8.8-dev.53，尚未发行）**
+
+- [认识、练习与真实来源](architecture/2.8.8-dev53-cognition.md) · [dev.53 验收](release/2.8.8-dev53-audit.md) · [后续计划](development-plan.md)
 
 - [回忆时间与纠正](architecture/2.8.8-dev52-recall.md) · [dev.52 验收](release/2.8.8-dev52-audit.md) · [使用变化](interaction-tools.md) · [升级回退](release/2.8.8-user-upgrade-guide.md)
 

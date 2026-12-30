@@ -7854,6 +7854,18 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       return rankOwnerExperienceRecall({index:embeddingIndex,query,limit,recall,isCurrent:current,isEmbeddingEnabled,onSemanticMatch,
         getCorpus:ids=>current()?ownerExperienceCandidates({scope:accountTag,ids,withReceipt}).filter(row=>!kind||row.memoryKind===kind):[]})
     }
+  // Only the private owner/inner-Life consumers receive the current
+  // thought joined to an explicitly linked project. Platform workbench
+  // scopes use a different salt: read the original Life ledger by its tag.
+  const studyRecallIdeas=(tag,local,current)=>{
+    if(!tag||!current())return []
+    try{
+      const rows=local?lifeOpportunities.status({localOnly:true}).retainedThoughts:lifeOpportunities.retainedThoughts(tag)
+      return current()&&Array.isArray(rows)?rows.map(({id,text,createdAt,updatedAt})=>({
+        ref:retainedThoughtReference(tag,id),text,createdAt,updatedAt
+      })):[]
+    }catch{return []}
+  }
   longTermMemory = createLongTermMemory({
     createUserMessage,
     sessionImagesEnabled:()=>{
@@ -7886,14 +7898,18 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     },
     getStudyRecognition:async(query,live,notes=[],browse=false,browseStudy=false)=>{
       refreshCfg()
-      const scope=localOwnerThoughtReadScope()||platformSkillLearningScope()
-      const current=()=>Boolean(scope&&cfg.masterEnabled===true&&live()&&scope===(localOwnerThoughtReadScope()||platformSkillLearningScope()))
+      const local=localOwnerThoughtReadScope(),tag=local||trustedLifeAccountTag(),scope=local||platformSkillLearningScope()
+      const epoch=accountBinding.generation(),integration=getSessionIntegration().revision
+      const current=()=>{refreshCfg();return Boolean(scope&&cfg.masterEnabled===true&&live()&&
+        epoch===accountBinding.generation()&&integration===getSessionIntegration().revision&&
+        local===localOwnerThoughtReadScope()&&tag===(local||trustedLifeAccountTag())&&scope===(local||platformSkillLearningScope()))}
       if(!current())return []
       const ranking=browseStudy?null:await localSkillLearning.recallHints(scope,query,current,{owner:true})
       const roles=localSkillLearning.characterRecall(scope,query,current,{hints:ranking})
       const platform=!localOwnerThoughtReadScope()&&platformReady()&&lifeOpportunityAccountReady()
       const culture=platform?await interactionMemeLookup.recallCognition(query,()=>current()&&platformReady()&&lifeOpportunityAccountReady()):[]
-      const skills=localSkillLearning.skillRecall(scope,query,current,{owner:true,stickers:platform&&cfg.commentMemesEnabled,browse,browseStudy,hints:ranking})
+      const skills=localSkillLearning.skillRecall(scope,query,current,{owner:true,stickers:platform&&cfg.commentMemesEnabled,browse,browseStudy,hints:ranking,
+        getIdeas:()=>studyRecallIdeas(tag,Boolean(local),current)})
       // No extra lookup, quota or permission. Old visual notes are local
       // matching inputs only, never terms for culture or external search.
       const scenes=platform?notes.map(note=>({source:'旧画面',note})):[]
@@ -9407,7 +9423,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const hints=await localSkillLearning.recallHints(scope,query,current)
       const roles=localSkillLearning.characterRecall(scope,query,current,{owner:false,hints})
       const culture=local?[]:await interactionMemeLookup.recallCognition(query,current)
-      const skills=localSkillLearning.skillRecall(scope,query,current,{hints})
+      const skills=localSkillLearning.skillRecall(scope,query,current,{hints,getIdeas:()=>studyRecallIdeas(tag,local,current)})
       return privateCognitionContext({roles,skills,culture,current})
     },
     getPlatformPractice:async(tag,options)=>{

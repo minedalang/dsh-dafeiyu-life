@@ -5310,6 +5310,8 @@ for(const mode of ['no-recall','method','unchanged','clock','unrelated','added-d
  const block=src.slice(src.indexOf('    getLifeCognitionContext:async'),src.indexOf('    getLocalPractice:(scope,options)'))
  const adapter=vm.runInNewContext('({'+block+'})',{
    privateCognitionContext,automaticSession,modelInvocationJournal,
+   studyRecallIdeas:new Function('lifeOpportunities','retainedThoughtReference',src.slice(src.indexOf('  const studyRecallIdeas='),src.indexOf('  longTermMemory = createLongTermMemory({'))+'\nreturn studyRecallIdeas')(
+     createLifeOpportunities({stateDir:dir,getCredential:()=>cred,now:()=>clock}),retainedThoughtReference),
    isLocalLifeScope:()=>false,platformSkillLearningScope:()=>scope,trustedLifeAccountTag:()=>scope,
    platformPracticeActive:()=>active,accountBinding:{generation:()=>generation},
    platformSkillLearningRevision:()=>generation+'-'+revision,
@@ -5700,7 +5702,7 @@ test('a private focus shortcut in the life menu and continuation keeps two exact
  assert.deepEqual(r.store.retainedThoughts(scope).map(row=>row.text),[first,second])
 }))
 
-for(const mode of ['practice','accept','adjust','defer','decline','ignore','unrelated','write-other','stale','revoke','forged','conflict','menu','experience','continue']){
+for(const mode of ['practice','accept','adjust','defer','decline','ignore','unrelated','write-other','stale','revoke','thought-revise','thought-release','thought-unrelated','forged','conflict','menu','experience','continue']){
  test('private study during ordinary life without solitude: '+mode,()=>temp(async dir=>{
   const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
   const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),live=()=>true
@@ -5728,6 +5730,12 @@ for(const mode of ['practice','accept','adjust','defer','decline','ignore','unre
     if(mode==='ignore')return JSON.stringify({next:'rest'})
     if(mode==='revoke')set('enabled',false)
     if(mode==='stale')set('inbox',false)
+    if(['thought-revise','thought-release','thought-unrelated'].includes(mode)){
+      const offered=r.store.retainedThoughts(scope),id=offered[0].id
+      const updates=mode==='thought-revise'?[{op:'revise',id,text:'想改用另一种构图'}]:
+        mode==='thought-release'?[{op:'release',id}]:[{op:'retain',text:'下次看看云层'}]
+      assert.ok(r.store.updateThoughts({accountTag:scope,offered,updates,isCurrent:live}).ok)
+    }
     const choice=['accept','adjust','defer','decline'].includes(mode)?mode:'accept'
     const firstAttempt=['accept','adjust','defer','decline'].includes(mode)?undefined:
      {note:'从密到疏画两条线',next:'换方向',sketch:[[[1,1],[4,4]],[[3,1],[6,4]]]}
@@ -5754,7 +5762,7 @@ for(const mode of ['practice','accept','adjust','defer','decline','ignore','unre
   assert.equal(menus.length,mode==='menu'?1:0)
   assert.ok([...menus,...r.prompts].every(p=>!p.includes(title)&&!p.includes(goal)&&!p.includes(seen[0].ref)))
   assert.ok(!JSON.stringify(steps).includes(title))
-  const practiced=['practice','write-other','menu','experience','continue'].includes(mode)
+  const practiced=['practice','write-other','thought-unrelated','menu','experience','continue'].includes(mode)
   assert.equal(Boolean(row.step),practiced,JSON.stringify(codes))
   assert.equal(Boolean(row.artifact),practiced)
   assert.equal(row.decision.choice,practiced?'accept':['accept','adjust','defer','decline'].includes(mode)?mode:'pending')
@@ -5762,7 +5770,7 @@ for(const mode of ['practice','accept','adjust','defer','decline','ignore','unre
   assert.ok(codes.includes('offered'))
   if(mode==='experience')assert.ok(steps.some(x=>x.kind==='study-in-life'&&x.phase==='experience'&&x.code==='practiced'))
   if(mode==='ignore')assert.deepEqual(codes,['offered'])
-  if(['revoke','stale'].includes(mode))assert.ok(codes.includes('interrupted'))
+  if(['revoke','stale','thought-revise','thought-release'].includes(mode))assert.ok(codes.includes('interrupted'))
   if(mode==='forged')assert.ok(codes.includes('invalid'))
   if(mode==='conflict')assert.ok(codes.includes('conflict'))
  }))

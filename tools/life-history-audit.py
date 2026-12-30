@@ -78,6 +78,34 @@ def archived_traces(z, sample):
             sample['unreadableTraceArchives'] = sample.get('unreadableTraceArchives',0)+1
 
 
+def trace_version(row):
+    version = row.get('pluginVersion')
+    if not isinstance(version,str) or len(version)>48 or not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-(?:dev|rc)\.[0-9]+)?',version):
+        return 'unknown'
+    return version
+
+
+def trace_version_coverage(traces):
+    # The boot/export version is not proof of the version that made a choice.
+    # Count even traces with no retained model-input. Report missing detail
+    # separately, with both event totals and distinct affected runs.
+    groups=defaultdict(list)
+    for trace in traces:
+        groups[trace_version(trace)].append(trace)
+    result={}
+    for version,rows in sorted(groups.items()):
+        events,affected=Counter(),Counter()
+        for row in rows:
+            codes=Counter(study_code(step) for step in trace_steps(row) if step.get('type')=='context-evidence')
+            codes=Counter({k:v for k,v in codes.items() if k in STUDY_CODES or k in THOUGHT_CODES})
+            events.update(codes)
+            affected.update(codes.keys())
+        result[version]={'traces':len(rows),'states':counts(rows,'state',['finished','running']),
+            'detailTruncated':sum(row.get('detailTruncated') is True for row in rows),
+            'events':dict(sorted(events.items())), 'affectedTraces':dict(sorted(affected.items()))}
+    return result
+
+
 def daily_continuity(traces):
     """Aggregate events and affected traces independently. Never emit identifiers."""
     days = defaultdict(lambda: defaultdict(list))
@@ -86,9 +114,7 @@ def daily_continuity(traces):
     for name,row in traces:
         scope = name.rsplit('/',1)[0]
         ordinal = scopes.setdefault(scope,len(scopes)+1)
-        version = row.get('pluginVersion')
-        if not isinstance(version,str) or not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-(?:dev|rc)\.[0-9]+)?',version[:49]) or len(version)>48:
-            version = 'unknown'
+        version = trace_version(row)
         for step in trace_steps(row):
             stamp = step.get('at')
             if type(stamp) is not int or not 0 < stamp < 253402214400000:
@@ -543,9 +569,7 @@ def prompt_usage(traces):
     parts=('voice','material','study','skills','menu','selection','other')
     groups=defaultdict(list)
     for trace in traces:
-        version=trace.get('pluginVersion')
-        if not isinstance(version,str) or len(version)>48 or not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-(?:dev|rc)\.[0-9]+)?',version):
-            version='unknown'
+        version=trace_version(trace)
         for step in trace_steps(trace):
             size=step.get('inputChars')
             if step.get('type')!='model-input' or type(size)!=int or not 0<size<2**53:
@@ -757,6 +781,7 @@ def audit(paths):
                 snapshot_traces.append(r)
             if scoped_traces:
                 sample['continuityByDay']=daily_continuity(scoped_traces)
+                sample['traceCoverageByVersion']=trace_version_coverage(r for _,r in scoped_traces)
             # A journal timestamp alone never establishes a running version.
             # In offline exports, the export end is merely an upper bound.
             bound=captured if captured is not None else completed
@@ -830,6 +855,7 @@ def audit(paths):
         'readRecords': counts(reads.values(), 'state', ['executing','tool-returned','tool-rejected','call-failed-or-unverified']),
         'episodeEvents': counts(sessions.values(), 'type', ['result','decision','opening']),
         'promptCharsByVersion': prompt_usage(traces.values()),
+        'traceCoverageByVersion': trace_version_coverage(traces.values()),
         'visibleFocusSteps': focus_steps(traces.values()),
         'traceWindow': window(r['at'] for r in traces.values()),
         'traces': counts(traces.values(), 'state', ['finished','running']),

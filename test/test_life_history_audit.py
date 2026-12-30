@@ -467,4 +467,12 @@ class StudyPathTest(unittest.TestCase):
             self.assertEqual(unknown['version'],'unknown')
             self.assertEqual(unknown['events'],{'study-window/life-menu':2})
             self.assertEqual(unknown['affectedTraces'],{'study-window/life-menu':1})
+            by_version=result['traceCoverageByVersion']
+            self.assertEqual(by_version,sample['traceCoverageByVersion'])
+            self.assertEqual(by_version['unknown']['traces'],1)
+            version=by_version['2.8.8-dev.47']
+            self.assertEqual(version['states'],{'finished':1})
+            self.assertEqual(version['events']['instant-thought-relation/origin-offered'],2)
+            self.assertEqual(version['affectedTraces']['instant-thought-relation/origin-offered'],1)
+            self.assertEqual(result['promptCharsByVersion'],{},'version counts do not depend on model-input')
             self.assertNotRegex(json.dumps(result),'PRIVATE|'+'b'*24)
