@@ -1,8 +1,9 @@
 # 大肥鱼 · 文档导航
 
-**当前开发入口（2.8.8-dev.44，尚未发行）**
+**当前开发入口（2.8.8-dev.45，尚未发行）**
 
-- [布局保存、学习轮换与分 P 补看](architecture/2.8.8-dev44-layout-replay.md) · [本轮验收](release/2.8.8-dev44-audit.md) · [升级与回退](release/2.8.8-user-upgrade-guide.md) · [下一批计划](development-plan.md)
+- [生活中自主学习与辨认角色](architecture/2.8.8-dev45-study.md) · [本轮验收](release/2.8.8-dev45-audit.md) · [升级与回退](release/2.8.8-user-upgrade-guide.md) · [计划](development-plan.md)
+- [布局保存、学习轮换与分 P 补看](architecture/2.8.8-dev44-layout-replay.md) · [dev.44 验收](release/2.8.8-dev44-audit.md) · [升级与回退](release/2.8.8-user-upgrade-guide.md) · [下一批计划](development-plan.md)
 - [生活页、即时想法与学习机会](architecture/2.8.8-dev43-life.md) · [dev.43 验收](release/2.8.8-dev43-audit.md) · [使用和回退](release/2.8.8-user-upgrade-guide.md) · [开发计划](development-plan.md)
 - [自主学习与分 P 视觉取材](architecture/2.8.8-dev42-study-preview.md) · [dev.42 验收](release/2.8.8-dev42-audit.md) · [升级](release/2.8.8-user-upgrade-guide.md)
 - [分 P 与练习来源](architecture/2.8.8-dev41-study-source.md) · [dev.41 验收](release/2.8.8-dev41-audit.md)

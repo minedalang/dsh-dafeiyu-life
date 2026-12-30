@@ -1,6 +1,8 @@
 # 发布说明与升级资料
 
-**当前开发交付 2.8.8-dev.44** · [设置与分 P 补看](../architecture/2.8.8-dev44-layout-replay.md) · [验证记录](../release/2.8.8-dev44-audit.md) · [后续计划](../development-plan.md)
+**当前开发交付 2.8.8-dev.45** · [学习与角色资料](../architecture/2.8.8-dev45-study.md) · [运行证据](../release/2.8.8-dev45-audit.md) · [后续计划](../development-plan.md)
+
+**此前开发交付 2.8.8-dev.44** · [设置与分 P 补看](../architecture/2.8.8-dev44-layout-replay.md) · [验证记录](../release/2.8.8-dev44-audit.md) · [后续计划](../development-plan.md)
 
 **此前开发交付 2.8.8-dev.43** · [手机生活页与自主学习](../architecture/2.8.8-dev43-life.md) · [验证记录](../release/2.8.8-dev43-audit.md) · [下一批](../development-plan.md)
 

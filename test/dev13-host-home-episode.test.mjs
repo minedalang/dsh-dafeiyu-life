@@ -5604,3 +5604,56 @@ test('study opportunity trace separates exposure, successful classification and 
  assert.ok(steps.some(x=>x.kind==='study-selection'&&x.code==='classification-saved'))
  assert.doesNotMatch(JSON.stringify(steps),/练习辨别节奏|按时间反复试验/)
 }))
+
+test('ordinary choose_life can still open focused study without leaking project data to the menu',()=>temp(async dir=>{
+ const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
+ const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),live=()=>true
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',enabled:true,revision:book.inspect(scope).revision},live).ok)
+ const row=book.offerStudyStart(scope).interest({title:'练习辨别节奏',goal:'比较不同声音的停顿时长'},live)
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T}),prompts=[]
+ const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
+   beginDecisionTrace:o=>trace.begin(o),getStudyStart:s=>book.offerStudyStart(s),studyAvailable:()=>true,
+   getPlatformPractice:(s,o)=>book.offer(s,{...o,platform:true}),
+   invokeMotivation:async()=>JSON.stringify({next:'choose_life'})
+ },hostReply:p=>{
+   prompts.push(p)
+   return JSON.stringify(prompts.length===1?{action:'consider_inner_life',deepen_inner_life:true,study_focus:true}:
+     {action:'consider_inner_life',next:'rest',practice:{kind:'study',organize:[{id:row.id,track:'skill',why:'按时间反复试验'}]}})
+ }})
+ await r.planner.tick()
+ const steps=trace.list().runs[0].steps
+ assert.equal(prompts.length,2,JSON.stringify(steps.map(x=>x.code||x.type)))
+ assert.doesNotMatch(prompts[0],/练习辨别节奏/)
+ assert.match(prompts[0],/"study_focus":true/)
+ assert.match(prompts[1],/你现在选择了专心学习/)
+ assert.equal(book.inspect(scope).study.projects[0].learningTrack,'skill')
+ for(const code of ['life-menu','life-focused','classification-saved'])assert.ok(steps.some(x=>x.code===code),code)
+}))
+
+test('continuation study requires this menu and explicit deepening',async()=>{
+ const {parseContinuationDecision}=await import('../lib/life-continuation.mjs')
+ const action='consider_inner_life',menu=[{action,deepeningAvailable:true,studyAvailable:true}]
+ const proposal={action,deepen_inner_life:true,study_focus:true}
+ assert.match(lifeDirectionContext(menu,{continuation:true}),/"study_focus":true/)
+ assert.equal(parseContinuationDecision(JSON.stringify(proposal),menu).study_focus,true)
+ for(const draft of [{...proposal,deepen_inner_life:false},{...proposal,study_focus:'yes'},{...proposal,id:1}])
+  assert.equal(parseContinuationDecision(JSON.stringify(draft),menu).action,'stop')
+ assert.equal(parseContinuationDecision(JSON.stringify(proposal),[{action,deepeningAvailable:true}]).action,'stop')
+})
+
+test('episode menu reaches private focused study and a no-draft result without another public action',()=>temp(async dir=>{
+ const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
+ const book=createLifeSkillLearning({stateDir:dir,now:()=>T})
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',enabled:true,revision:book.inspect(scope).revision},()=>true).ok)
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
+    beginDecisionTrace:o=>trace.begin(o),studyAvailable:()=>true,getPlatformPractice:(s,o)=>book.offer(s,{...o,platform:true})
+  },onContinuationPrompt:p=>p.includes('【Life 自主选择后的私域独处')?
+    {action:'consider_inner_life',next:'rest'}:{action:'consider_inner_life',deepen_inner_life:true,study_focus:true}})
+ await r.planner.tick()
+ const codes=trace.list().runs[0].steps.filter(s=>s.kind?.startsWith('study-')).map(s=>s.code)
+ assert.ok(r.prompts.some(p=>p.includes('你现在选择了专心学习')),JSON.stringify(codes))
+ for(const code of ['continuation-menu','continuation-focused','no-study-draft'])assert.ok(codes.includes(code),code)
+ assert.deepEqual(r.calls,['home'])
+ assert.equal(book.inspect(scope).study.projects.length,0)
+}))

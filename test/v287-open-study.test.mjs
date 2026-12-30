@@ -941,9 +941,25 @@ test('a quiz keeps its detail across restarts while waiting invitations remain p
    const o=createLifeSkillLearning({stateDir}).offer(scope,{existingOnly:true,studyOnly:true})
    assert.ok(o.prompt.includes('先听哪里'))
    assert.ok(!o.prompt.includes('不展示的答案'))
+   assert.equal(o.coverage.quiz,1)
    assert.equal(o.coverage.invitationWaiting,2)
    o.recordWindow(live)
  }
  assert.equal(read().revision,before.revision)
  assert.equal(read().study.projects.filter(p=>p.decision?.choice==='pending').length,3)
+})
+
+test('cross-day receipt requires a real later practice, survives reopen and ignores same-day turns',async t=>{
+ let at=new Date(2026,11,20,12).getTime()
+ const {save,grant}=setup(t,{now:()=>at})
+ grant()
+ const first=await save({...seed,learningTrack:'skill'})
+ assert.equal(first.studyProgress.crossDay,undefined)
+ const again=note=>save({id:first.id,note,next:'听另一段'})
+ at+=1000
+ assert.equal((await again('这次对照音长')).studyProgress.crossDay,undefined)
+ at+=24*60*60*1000
+ const practice=await again('隔天用拍子再试一次')
+ assert.deepEqual(practice.studyProgress,{origin:'self',step:'practice',crossDay:true})
+ assert.doesNotMatch(JSON.stringify(practice),/crossDay/)
 })

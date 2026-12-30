@@ -1982,3 +1982,96 @@ test('study watch pins part, caption window, current CID and actual captured tim
  const [frame]=createLifeSkillLearning({stateDir:x.stateDir}).inspect(scope).study.projects[0].frames
  assert.equal(frame.part,2);assert.equal(frame.cid,'88');assert.deepEqual(frame.times,[2,5])
 })
+
+test('focused review discovers an unnamed subject from a real board, with counts only before choice',async t=>{
+ const shots=[]
+ const x=setup(t,{vision:async input=>{
+   shots.push(input.images)
+   return {subjects:[{features:'两侧短翅',doubt:'尾部遮挡',cell:1,box:[20,20,800,900]}],unidentified:[1]}
+ }})
+ x.enable();x.grant('visualRecognition')
+ const roleNames=['海蓝','海蓝','小青'],options={account,platform:true,roleNames}
+ const preview=()=>x.book.offerStudyStart(scope,options).overview
+ const focus=(o={})=>x.book.offer(scope,{...options,existingOnly:true,studyOnly:true,reviewNew:true,...o})
+ const draft={kind:'study',title:'短翅',goal:'分辨翅膀的折痕',newReason:'与练习节奏无关',learningTrack:'research',collect:1,notice:true}
+ assert.equal(preview().roleLeads,2)
+ assert.equal(preview().discovery,undefined)
+ assert.equal((await focus().study(draft,live,null,live)).ok,false)
+ const board=x.gallery()
+ assert.equal(preview().discovery,1)
+ assert.doesNotMatch(JSON.stringify(preview()),/海蓝|小青|蓝色小帽|BV1/)
+ assert.equal(focus().coverage.discovery,1)
+ for(const options of [{reviewNew:false},{studyOnly:false},{account:other}]){
+   assert.equal((await focus(options).study(draft,live,null,live)).ok,false)
+ }
+ for(const fields of [{newReason:''},{notice:false},{collect:2},{title:''},{id:0},{learningTrack:'skill'},{query:'越权'}])
+   assert.equal((await focus().study({...draft,...fields},live,null,live)).ok,false)
+ assert.equal(x.read().study.projects.length,0)
+ assert.equal(shots.length,0)
+ const stored=await focus().study(draft,live,null,live)
+ assert.ok(stored.ok,JSON.stringify(stored))
+ assert.equal(stored.subjectReceipt,'located')
+ assert.deepEqual(shots,[[board.bytes]])
+ assert.equal(x.row().unidentified.length,1)
+ assert.equal(x.row().reference,undefined)
+ assert.equal(x.row().step,undefined)
+ assert.equal((await focus().study(draft,live,null,live)).ok,false)
+ assert.equal(shots.length,1)
+ const old=focus()
+ x.grant('visualRecognition',false)
+ assert.equal(preview().discovery,undefined)
+ assert.equal(preview().roleLeads,undefined)
+ assert.equal((await old.study({...draft,title:'换题'},live,null,live)).ok,false)
+ assert.equal(x.read().study.projects.length,1)
+})
+
+test('board capture survives a declined visual reservation without inventing a subject',async t=>{
+ const x=setup(t);x.enable();x.grant('visualRecognition');x.gallery()
+ const focus=()=>x.book.offer(scope,{account,platform:true,existingOnly:true,studyOnly:true,reviewNew:true})
+ const draft={kind:'study',title:'观察翅膀',goal:'看外形',newReason:'单独学习',learningTrack:'research',collect:1,notice:true}
+ const result=await focus().study(draft,live,null,()=>false)
+ assert.equal(result.subjectReceipt,'capture-only')
+ assert.equal(x.row().frames.length,1)
+ assert.equal(x.row().recognition,undefined)
+ assert.equal(x.row().anchor,undefined)
+ assert.deepEqual(x.calls,[])
+})
+
+test('practiced topics can surface a later linked frame without claiming identification',async t=>{
+ const x=setup(t);x.start();x.grant('visualRecognition')
+ assert.ok((await x.save({note:'第一次尝试画轮廓',next:'核对参考'})).ok)
+ const receipt=x.book.offerVideoStudy(scope,account,'life',live)(sampled(x.gallery()),bv)
+ assert.ok(receipt.ok)
+ const preview=()=>x.book.offerStudyStart(scope,{platform:true}).overview
+ assert.equal(preview().frameReview,1)
+ assert.equal(x.offer().coverage.frameReview,1)
+ assert.match(x.offer().prompt,/仍有待核观看分镜/)
+ assert.equal(x.row().anchor,undefined)
+ assert.ok(x.manage({op:'removeFrame',id:x.row().id,frame:1}).ok)
+ assert.equal(preview().frameReview,undefined)
+ assert.equal(x.offer().coverage.frameReview,undefined)
+})
+
+test('production study preview rechecks identity and moderation, never sends names to motivation',async t=>{
+ const x=setup(t);x.enable();x.grant('visualRecognition');x.gallery()
+ const index=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const start=index.indexOf('    getStudyStart:'),end=index.indexOf('    studyAvailable:',start)
+ let revision=1,valid=true,reads=0
+ const deps={isLocalLifeScope:()=>false,platformSkillLearningScope:()=>scope,platformSkillLearningRevision:()=>revision,
+   trustedLifeAccountTag:()=>account,platformPracticeActive:live,localSkillLearning:x.book,
+   interactionMemeLookup:{portraitLeads:async()=>{reads++;return {names:['小青'],valid:()=>valid}}}}
+ const {getStudyStart}=new Function(...Object.keys(deps),'return ({'+index.slice(start,end)+'})')(...Object.values(deps))
+ const preview=()=>getStudyStart(account,{preview:true})
+ assert.equal(getStudyStart(other,{preview:true}),null)
+ assert.equal(getStudyStart(account).overview.roleLeads,undefined)
+ assert.equal(reads,0)
+ const available=await preview()
+ assert.equal(available.overview.roleLeads,1)
+ assert.equal(available.overview.discovery,1)
+ assert.doesNotMatch(JSON.stringify(available),/小青|蓝色小帽|BV1/)
+ valid=false
+ assert.equal((await preview()).overview.roleLeads,undefined)
+ const pending=preview();revision++
+ assert.equal(await pending,null)
+ assert.equal(x.read().study.projects.length,0)
+})

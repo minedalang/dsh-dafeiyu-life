@@ -28,9 +28,21 @@ STUDY_CODES = ('study-window/invitation-expanded','study-window/offered','study-
 STUDY_CODES += tuple('study-progress/'+origin+'/'+step for origin in ('self','owner','invitation')
                     for step in ('suggest','first','practice','revision','research','recall','prepare','shelve','resume','decision'))
 STUDY_CODES += tuple('study-'+kind+'/'+code for kind,codes in (
-    ('direction','focused proposed other'),('thought','settled pending invalidated unavailable recovered'),
+    ('motivation','offered unsorted pendingSkills readySkills portraits videoTopics roleLeads discovery frameReview'),
+    ('coverage','classification role unpracticed revisit collect watch classificationWaiting invitationWaiting discovery quiz frameReview'),
+    ('window','life-menu continuation-menu no-study-draft interrupted'),
+    ('outcome','located capture-only cross-day-practice cross-day-revision'),
+    ('direction','focused proposed other life-focused continuation-focused'),('thought','settled pending invalidated unavailable recovered'),
     ('processing','saved unchanged preview cancelled unverified mismatch shape integer capacity empty private'),
     ('lookup','busy full duplicate received empty unavailable deferred declined private')) for code in codes.split())
+
+
+STUDY_CODES += tuple('study-selection/'+op+'-'+result
+                     for op in 'classification role source revisit portrait collect watch inspect draw locate recognize verifyRecognition'.split()
+                     for result in ('saved','not-saved'))
+STUDY_CODES += tuple('study-outcome/'+provider+'-'+status
+                     for provider in 'bili subtitle watch collect observe draw critique prepare privateReference public'.split()
+                     for status in 'busy full duplicate received empty unavailable deferred declined private'.split())
 
 
 def trace_steps(trace):

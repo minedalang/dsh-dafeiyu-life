@@ -1445,3 +1445,8 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   studyOutcome42 --> studyCount43["按版本与 UTC 日区分事件次数和有证据的轨迹数"]
 %% @code offeredWindow43 | lib/life-skill-learning.mjs | function studyRotation(scope,data)
 %% @code studyCount43 | lib/autonomous-planner.mjs | 'classificationWaiting','invitationWaiting'
+  solitudeChoice173 --> episodeStudy45["续章选专心学习 · 查看课题或放下"]
+  episodeStudy45 --> offeredWindow43
+  studyCount43 --> diagnosticStudy45["区分菜单、测验占位、未交学习草稿和采集结果"]
+%% @code episodeStudy45 | lib/autonomous-planner.mjs | studyFocus:choice.study_focus===true
+%% @code diagnosticStudy45 | lib/autonomous-planner.mjs | code:'no-study-draft'

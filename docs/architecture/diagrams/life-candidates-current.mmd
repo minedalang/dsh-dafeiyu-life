@@ -1431,3 +1431,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code reviewWindow43 | lib/life-study.mjs | const unsorted=active.filter
 %% @code invitationWindow43 | lib/life-study.mjs | waiting(pending).find
 %% @code windowExposure43 | lib/autonomous-planner.mjs | practice.recordWindow?.(current)
+  practiceOffer --> visualStudy45["专心学习 · 可对照旧题后自选近期分镜与无名主体"]
+  portraitLead40 -.-> studyHints45["动机只读可用数量 · 姓名和分镜留在私域"]
+  studyHints45 -.-> visualStudy45
+%% @code visualStudy45 | lib/life-study.mjs | const discovery=existingOnly
+%% @code studyHints45 | lib/life-study.mjs | export function portraitCandidates

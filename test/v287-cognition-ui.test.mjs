@@ -210,3 +210,23 @@ test('已确认的参考仍可检索，其自身冲突、未查完及待补视�
  r.ui.render();assert.doesNotMatch(r.flat(root).join(' '),/蓝猫/)
  r.$('cognition-filter').value='confirmed';r.ui.render();assert.match(r.flat(root).join(' '),/蓝猫/)
 })
+
+test('同名的文字、候选与不同版本共用标题，来源和筛选结果各自独立',async()=>{
+ const {ui,data,$,flat}=rig(true),root=$('cognition-cards')
+ data.study.projects=[
+  {id:7,title:'外形',status:'active',sessionCandidate:{label:'另一角色',features:'长尾'}},
+  {id:9,title:'绘制',status:'active',reference:{label:'另一角色',edition:'动画版',features:'短尾'}},
+  {id:10,title:'无标题',status:'active',roleLead:'其他名字'}]
+ await ui.load()
+ assert.equal(root.children.length,2)
+ const group=root.children[0],text=flat(group).join(' ')
+ assert.equal(group.children.filter(n=>n.tag==='h3').length,1)
+ for(const s of ['同名资料 · 3 份','长尾','短尾','文字认识','动画版'])assert.ok(text.includes(s))
+ assert.deepEqual(group.children.filter(n=>n.dataset.project).map(n=>n.dataset.project),['7','9'])
+ $('cognition-filter').value='confirmed';ui.render()
+ assert.doesNotMatch(flat(root).join(' '),/长尾|文字认识|同名资料/)
+ $('cognition-filter').value='text';ui.render()
+ assert.match(flat(root).join(' '),/文字认识/);assert.doesNotMatch(flat(root).join(' '),/长尾|短尾/)
+ $('cognition-filter').value='all';$('cognition-search').value='其他名字';ui.render()
+ assert.equal(root.children.length,1);assert.equal(root.children[0].dataset.project,'10')
+})

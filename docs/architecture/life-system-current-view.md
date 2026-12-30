@@ -1930,6 +1930,13 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code mobilePreview43 | lib/management-console.js | const previews=box=>{
 %% @code mobileDiary43 | index.js | rows:rows.slice(0,5).map(({at,day,dateOnly,label,title})
 %% @code mobileInstant43 | lib/instant-thought-recovery.mjs | export function recentInstantThoughts(
+  skillReview34 -.-> privateCounts45["文字角色线索与分镜机会 · 只给匿名计数"]
+  solitudeChoice173 --> studyMenu45["主选择和续章可选专心学习 · 复用独处和预算"]
+  studyMenu45 --> practiceLocal
+  practiceLocal -.-> roleDisplay45["同名资料共用标题 · 各课题身份独立"]
+%% @code privateCounts45 | index.js | if(preview&&!local&&localSkillLearning.canExplorePortraits(scope))
+%% @code studyMenu45 | lib/life-continuation.mjs | offer?.studyAvailable===true
+%% @code roleDisplay45 | lib/management-console.js | const parentFor=label=>
 ```
 
 ## 二、八类候选细目
@@ -3368,6 +3375,11 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code reviewWindow43 | lib/life-study.mjs | const unsorted=active.filter
 %% @code invitationWindow43 | lib/life-study.mjs | waiting(pending).find
 %% @code windowExposure43 | lib/autonomous-planner.mjs | practice.recordWindow?.(current)
+  practiceOffer --> visualStudy45["专心学习 · 可对照旧题后自选近期分镜与无名主体"]
+  portraitLead40 -.-> studyHints45["动机只读可用数量 · 姓名和分镜留在私域"]
+  studyHints45 -.-> visualStudy45
+%% @code visualStudy45 | lib/life-study.mjs | const discovery=existingOnly
+%% @code studyHints45 | lib/life-study.mjs | export function portraitCandidates
 ```
 
 ## 三、可信回执与记忆闭环
@@ -4991,6 +5003,10 @@ scopedWatch134 --> outbox
   diaryRead43 -.-> scopedView43
 %% @code recentRead43 | lib/instant-thought-recovery.mjs | const candidates=[...refs].filter
 %% @code scopedView43 | index.js | const lifePreviewRevision=()=>
+  practiceLedger --> laterPractice45["对照上次实际练习日 · 跨日实作或修订另记回执"]
+  practiceLedger --> captureEvidence45["收录原图与定位主体分开 · 不认定身份"]
+%% @code laterPractice45 | lib/life-skill-learning.mjs | const crossDay=previous
+%% @code captureEvidence45 | lib/life-skill-learning.mjs | Object.defineProperty(result,'subjectReceipt'
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6443,4 +6459,9 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   studyOutcome42 --> studyCount43["按版本与 UTC 日区分事件次数和有证据的轨迹数"]
 %% @code offeredWindow43 | lib/life-skill-learning.mjs | function studyRotation(scope,data)
 %% @code studyCount43 | lib/autonomous-planner.mjs | 'classificationWaiting','invitationWaiting'
+  solitudeChoice173 --> episodeStudy45["续章选专心学习 · 查看课题或放下"]
+  episodeStudy45 --> offeredWindow43
+  studyCount43 --> diagnosticStudy45["区分菜单、测验占位、未交学习草稿和采集结果"]
+%% @code episodeStudy45 | lib/autonomous-planner.mjs | studyFocus:choice.study_focus===true
+%% @code diagnosticStudy45 | lib/autonomous-planner.mjs | code:'no-study-draft'
 ```

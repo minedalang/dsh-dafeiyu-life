@@ -989,6 +989,8 @@ if trace_root.is_dir():
                 if isinstance(value,int) and not isinstance(value,bool) and value>=0:recall_totals[kind+'/'+label+'/'+key]+=value
         window_counts,run_counts=study_window(d)
         window_counts['traces']+=1
+        if capped:window_counts['detailCapped']+=1
+        if complete_tail:window_counts['completeTail']+=1
         if not finished or capped and not complete_tail:window_counts['possiblyIncomplete']+=1
         before_study=inner_evidence.copy()
         run_inner_menus=collections.Counter()
@@ -1000,19 +1002,23 @@ if trace_root.is_dir():
             if s.get('type')=='context-evidence':
                 kind,label=s.get('kind'),s.get('code')
                 if (kind=='study-thought' and label in ('settled','pending','invalidated','unavailable','recovered') or
-                    kind=='study-direction' and label in ('focused','proposed','other') or
+                    kind=='study-direction' and label in ('focused','proposed','other','life-focused','continuation-focused') or
                     kind=='study-processing' and label in ('saved','unchanged','preview','cancelled','unverified','mismatch','shape','integer','capacity','empty','private') or
                     kind=='study-lookup' and label in ('busy','full','duplicate','received','empty','unavailable','deferred','declined','private')):
                     inner_evidence[kind+'/'+label]+=1
-                if kind=='study-motivation' and label in ('unsorted','pendingSkills','readySkills','portraits','videoTopics'):
+                if kind=='study-motivation' and label in ('unsorted','pendingSkills','readySkills','portraits','videoTopics','roleLeads','frameReview','discovery','offered'):
+                    inner_evidence[kind+'/'+label]+=1
+                if kind=='study-outcome' and label in ('located','capture-only','cross-day-practice','cross-day-revision'):
+                    inner_evidence[kind+'/'+label]+=1
+                if kind=='study-window' and label in ('life-menu','continuation-menu','no-study-draft'):
                     inner_evidence[kind+'/'+label]+=1
                 if kind=='study-outcome' and isinstance(label,str):
                     channel,_,status=label.partition('-')
                     if channel in ('bili','subtitle','watch','collect','observe','draw','critique','prepare','privateReference','public') and status in ('busy','full','duplicate','received','empty','unavailable','deferred','declined','private'):
                         inner_evidence[kind+'/'+label]+=1
-                if kind=='study-coverage' and label in ('classification','role','unpracticed','revisit','collect','watch','classificationWaiting','invitationWaiting'):
+                if kind=='study-coverage' and label in ('classification','role','unpracticed','revisit','collect','watch','classificationWaiting','invitationWaiting','discovery','quiz','frameReview'):
                     inner_evidence[kind+'/'+label]+=1
-                if kind=='study-selection' and label in tuple(action+suffix for action in ('classification','role','source','revisit','portrait','collect','watch','inspect','draw') for suffix in ('-saved','-not-saved')):
+                if kind=='study-selection' and label in tuple(action+suffix for action in ('classification','role','source','revisit','portrait','collect','watch','inspect','draw','locate','recognize','verifyRecognition') for suffix in ('-saved','-not-saved')):
                     inner_evidence[kind+'/'+label]+=1
                 if kind=='study-progress' and s.get('origin') in ('self','invitation','owner') and label in ('suggest','first','practice','revision','research','recall','prepare','shelve','resume','decision'):
                     inner_evidence[kind+'/'+s['origin']+'/'+label]+=1
