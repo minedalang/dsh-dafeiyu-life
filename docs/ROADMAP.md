@@ -1,6 +1,6 @@
 # 大肥鱼 · 版本路线图
 
-当前开发交付为 **2.8.8-dev.53**，最近正式稳定线为 2.8.7 #34 备份热修。2.8.8 尚未正式发行。
+当前开发交付为 **2.8.8-dev.54**，最近正式稳定线为 2.8.7 #34 备份热修。2.8.8 尚未正式发行。
 
 本页只维护开发批次的简明功能描述及未来正式版本方向。未完成事项、状态及验收看[版本台账](version-ledger.md)，本轮实施细节看[短期开发实施方案](development-plan.md)，实际交付历史看[发布与交付索引](release/README.md)。历史路线图完整[归档](archive/roadmap-through-2.8.8-dev18.md)。
 
@@ -8,6 +8,7 @@
 
 | 批次 | 功能概要 | 开发交付依据 |
 | --- | --- | --- |
+| dev.54 | 后台模型活动的取消请求、实际流结束与等待回执分层，管理状态不再把取消请求当成已停止 | [设计](architecture/2.8.8-dev54-activity-lifecycle.md) · [验收](release/2.8.8-dev54-audit.md) |
 | dev.53 | 课题与认识原件复验、私域念头接回学习，原作品和现有理解分开，迟到模型结果保护与版本分层诊断 | [设计](architecture/2.8.8-dev53-cognition.md) · [验收](release/2.8.8-dev53-audit.md) |
 | dev.52 | 跨场景区分初看、补看与当时感受，同一作品按时间接续，主人私信与公开回忆在纠正后停用旧依据 | [设计](architecture/2.8.8-dev52-recall.md) · [验收](release/2.8.8-dev52-audit.md) |
 | dev.51 | 跨场景人格、想法来源与练习回忆接续，新增课题不打断旧题改稿 | [审计和设计](architecture/2.8.8-dev51-continuity.md) · [验收](release/2.8.8-dev51-audit.md) |

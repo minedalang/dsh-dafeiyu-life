@@ -1,6 +1,6 @@
 # 发布说明与升级资料
 
-**当前开发交付 2.8.8-dev.53** · [认识、练习与实际依据](../architecture/2.8.8-dev53-cognition.md) · [验证记录](../release/2.8.8-dev53-audit.md) · [升级与回退](../release/2.8.8-user-upgrade-guide.md)
+**当前开发交付 2.8.8-dev.54** · [活动停止与真实回执](../architecture/2.8.8-dev54-activity-lifecycle.md) · [验证记录](2.8.8-dev54-audit.md) · [升级与回退](2.8.8-user-upgrade-guide.md)
 
 **此前开发交付 2.8.8-dev.52** · [回忆时间与纠正](../architecture/2.8.8-dev52-recall.md) · [验证记录](../release/2.8.8-dev52-audit.md) · [升级与回退](../release/2.8.8-user-upgrade-guide.md)
 

@@ -10970,7 +10970,10 @@ logger:{warn:m=>log('社交意图：'+m)}
 
   const masterPauseStatus=()=>projectMasterPause({masterEnabled:cfg.masterEnabled,
     pauseConfirmed:lastPauseState===true&&existsSync(pauseFile),observations:[
-      {label:'宿主后台模型',read:()=>pauseableHostModels.activeCount()},
+      {label:'宿主后台模型',read:()=>pauseableHostModels.activeCount(),details:()=>{
+        const state=pauseableHostModels.status()
+        return [{label:'仍在运行',active:state.active},{label:'已请求取消',active:state.cancelRequested}]
+      }},
       {label:'自动生活流程',read:()=>automaticSession.inFlight()},
       {label:'主 Session 桥',read:()=>mainSessionBridge.activeCount()},
       {label:'插件发起的会话压缩',read:()=>mainSessionCompactor.activeCount()},

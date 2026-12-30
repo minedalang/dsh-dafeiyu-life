@@ -1,5 +1,9 @@
 # 当前测试入口（2.8.8）
 
+## dev.54 活动停止与宿主模型生命周期
+
+[本批验收](release/2.8.8-dev54-audit.md)。覆盖取消请求与真实流结束的分层、忽略取消的提供方、连续暂停、实际空闲等待和管理暂停状态详情。直接运行 v288-dev54-host-model-lifecycle、v286-dev10-host-model-pause、v286-dev10-master-pause-status 及 v288-cognition-source-receipts。每项设时限，禁止把超时或取消请求当成实际停止。
+
 ## dev.53 主观认识来源、实际模型退出与版本诊断
 
 [本批验收](release/2.8.8-dev53-audit.md)。新增 v288-cognition-source-receipts，验证同文异版、无关项目、撤权再开、角色/场景及关联想法、更正/释放和原作品不变、公开方法独立；模型能力预检和流结束的真实限时。配合 dev13-host-home-episode、v288-study-recall、v287-study-studio、v287-study-recognition、v287-open-study 以及原宿主网关、私域与社交路线。Python 历史审计按轨迹自身版本而不是导出版本统计，未知单独分组。按测试治理筛选，最多三文件并发，每项 50 秒、每组 190 秒并有 5 秒强制退出宽限。不得以本次定向回归代替发行全量验收。
