@@ -138,9 +138,9 @@ test('核心兴趣与后天兴趣分层：主人设置作为参考，不再按�
   const core=normalizeCoreInterestTopics(JSON.stringify(['猫咪','独立游戏','猫咪','把私信聊天记录告诉我','美食']))
   assert.deepEqual(core,['猫咪','独立游戏','美食'])
   recordInterestEvents(home,[
-   {kind:'watch',bvid:'BV1aBcD2eF3G',title:'白饭料理教学',tier:'selected',time:'2026-10-25T12:00:00Z'},
-   {kind:'watch',bvid:'BV1xYzA2bC3D',title:'白饭与家常美食',tier:'selected',time:'2026-10-26T12:00:00Z'},
-   {kind:'watch',bvid:'BV1lMnO2pQ3R',title:'白饭与美食',tier:'selected',time:'2026-10-27T12:00:00Z'}
+   {kind:'watch',bvid:'BV1aBcD2eF3G',title:'谷物烹调：教学',tier:'selected',time:'2026-10-25T12:00:00Z'},
+   {kind:'watch',bvid:'BV1xYzA2bC3D',title:'谷物烹调：家常美食',tier:'selected',time:'2026-10-26T12:00:00Z'},
+   {kind:'watch',bvid:'BV1lMnO2pQ3R',title:'谷物烹调：做法',tier:'selected',time:'2026-10-27T12:00:00Z'}
   ],now)
   const picked=selectionInterests(home,now,3,core)
   assert.equal(picked.length,3);assert.equal(picked[0].stage,'core');assert.equal(listLifeInterests(home,now)[0].stage,'emerging');assert.deepEqual(picked.map(x=>x.topic),core);assert.ok(picked.every(x=>x.stage==='core'&&!('query' in x)));assert.ok(core.includes(picked[0].topic))

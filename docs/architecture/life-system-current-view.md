@@ -8,7 +8,7 @@
 %% 2.8.8-dev.48：撤销 dev.47 的特定记录排除分支。原 v3 账本是权威；仅自主明确提议、原作用域和有效版本核验后提交。无数据迁移或指定目标筛除。
 %% 2.8.8-dev.30：原 studyOffer 提供既有尝试/复盘/作品/方法/迁移概况；不改变 Life 意愿或执行许可。旧实际 step 保留已知尝试下界，认识失效不提供旧候选。原读取取消结算、管理投影和归档审计沿既有事实源。
 %% 2.8.8-dev.14 独处决定沿原题原子校验，失败仅在自愿继续时提示。文化区分新词与补源，反思对照当批清晰同源编号，仍按真实写入结算。
-%% 当前私域想法接续仅用原有效匿名引用。独处可迁移所示方法或自愿再看，动机仅得数量和能力类别。角色核对分歧不确认身份。
+%% 当前私域想法接续仅用原有效匿名引用。独处可迁移所示方法或自愿再看，私下动机可参考授权技能，公开菜单不含原题。角色核对分歧不确认身份。
 %% 主会话与主人私信只用各自已投影片段的末尾发言。反思由模型提议、本机核验，派发前暂停不记失败。
 %% 意愿层在既有候选和回执上区分主动不行动与输出不可用，技术失败不算自愿沉默。
 %% 统一自主关注：选片证据不生成新契机或搜索席位；原私域想法、真实回忆、探索回执和主人建议各自独立。
@@ -1890,7 +1890,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code addedSources26 | lib/meme-learning-admin.py | added_sources+=added
   practiceLocal -.-> studyOrder44["本地工作台 · 只用题号顺序辅助展示 · 每轮按现行权限过滤"]
 %% @code studyOrder44 | lib/life-skill-learning.mjs | function studyRotation(scope,data)
-  practiceLocal --> skillReview34["私域动机只补充未整理与缺图计数"]
+  practiceLocal --> skillReview34["私域动机补充未整理与缺图计数"]
 %% @code skillReview34 | lib/life-skill-learning.mjs | if(unsorted)overview.unsorted=unsorted
   basicRuntime23 --> network35["宿主 fetch 或 jitless HTTP 流"]
 %% @code network35 | lib/host-network.mjs | export function hostFetch(
@@ -1948,6 +1948,11 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code focusSave47 | lib/autonomous-planner.mjs | function applyFocusSave(
 %% @code focusSave47 | lib/autonomous-planner.mjs | function focusSaveRequest(
 %% @code shortRanking47 | lib/embedding-memory-index.mjs | const targets=[],size=
+  studyRecall46 --> everyday49["私下动机与经历读原题、上次方法和自评"]
+  everyday49 --> practiceLocal
+  practiceLocal -.-> ownerText49["主人主会话按有效引用展开旧题或文字技能"]
+%% @code everyday49 | lib/autonomous-planner.mjs | const studyWindow=startOffer?.window
+%% @code ownerText49 | lib/life-skill-learning.mjs | function textPractice(
 ```
 
 ## 二、八类候选细目
@@ -1956,7 +1961,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% 2.8.8-dev.48：撤销 dev.47 的特定记录排除分支。原 v3 账本是权威；仅自主明确提议、原作用域和有效版本核验后提交。无数据迁移或指定目标筛除。
 %% 2.8.8-dev.30：原 studyOffer 提供既有尝试/复盘/作品/方法/迁移概况；不改变 Life 意愿或执行许可。旧实际 step 保留已知尝试下界，认识失效不提供旧候选。原读取取消结算、管理投影和归档审计沿既有事实源。
 %% 2.8.8-dev.14 独处决定沿原题原子校验，失败仅在自愿继续时提示。文化区分新词与补源，反思对照当批清晰同源编号，仍按真实写入结算。
-%% 当前私域想法接续仅用原有效匿名引用。独处可迁移所示方法或自愿再看，动机仅得数量和能力类别。角色核对分歧不确认身份。
+%% 当前私域想法接续仅用原有效匿名引用。独处可迁移所示方法或自愿再看，私下动机可参考授权技能，公开菜单不含原题。角色核对分歧不确认身份。
 %% 主会话与主人私信只用各自已投影片段的末尾发言。反思由模型提议、本机核验，派发前暂停不记失败。
 %% 主选择、续章、本地与独处只在已有私域上下文提供念头形成时间和沿用情况，无次数阈值，不据此准入。
 %% 统一自主关注：选片证据不生成新契机或搜索席位；原私域想法、真实回忆、探索回执和主人建议各自独立。
@@ -3388,17 +3393,23 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code invitationWindow43 | lib/life-study.mjs | waiting(pool)[0]
 %% @code windowExposure43 | lib/autonomous-planner.mjs | practice.recordWindow?.(current)
   practiceOffer --> visualStudy45["专心学习 · 可对照旧题后自选近期分镜与无名主体"]
-  portraitLead40 -.-> studyHints45["动机只读可用数量 · 姓名和分镜留在私域"]
+  portraitLead40 -.-> studyHints45["角色线索仅计数 · 姓名和分镜留在私域"]
   studyHints45 -.-> visualStudy45
 %% @code visualStudy45 | lib/life-study.mjs | const discovery=existingOnly
 %% @code studyHints45 | lib/life-study.mjs | export function portraitCandidates
   visualStudy45 --> frameReview46["沿用课题逐图核对 · 主参考不遮蔽未检分镜"]
 %% @code frameReview46 | lib/life-study.mjs | export function pendingFrameNumbers(
-  studyHints45 -.-> returnSkills47["只提示跨日可再试数量 · 不透露原题"]
+  studyHints45 -.-> returnSkills47["按原有练习日期统计跨日可再试数量"]
   returnSkills47 -.-> secondSlot47["已选学习才轮换详情 · 邀请、复练与分镜"]
   frameReview46 -.-> secondSlot47
 %% @code returnSkills47 | lib/life-study.mjs | export function revisitSkill(
 %% @code secondSlot47 | lib/life-study.mjs | const pool=[...new Set(
+  returnSkills47 --> skillCards49["经历与念头分别联想 · 最多两题 · 临时引用"]
+  skillCards49 --> voluntary49["自愿略过、决定或实际尝试"]
+  planner -.-> heading49["原选片标题段只归集证据 · 不产生任务"]
+%% @code skillCards49 | lib/study-in-life.mjs | export function createStudyAssociations(
+%% @code voluntary49 | lib/study-in-life.mjs | async apply(input,live)
+%% @code heading49 | lib/life-interests.mjs | function curiosityTopic(
 ```
 
 ## 三、可信回执与记忆闭环
@@ -3407,7 +3418,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% 2.8.8-dev.48：撤销 dev.47 的特定记录排除分支。原 v3 账本是权威；仅自主明确提议、原作用域和有效版本核验后提交。无数据迁移或指定目标筛除。
 %% 2.8.8-dev.30：原 studyOffer 提供既有尝试/复盘/作品/方法/迁移概况；不改变 Life 意愿或执行许可。旧实际 step 保留已知尝试下界，认识失效不提供旧候选。原读取取消结算、管理投影和归档审计沿既有事实源。
 %% 2.8.8-dev.14 独处决定沿原题原子校验，失败仅在自愿继续时提示。文化区分新词与补源，反思对照当批清晰同源编号，仍按真实写入结算。
-%% 当前私域想法接续仅用原有效匿名引用。独处可迁移所示方法或自愿再看，动机仅得数量和能力类别。角色核对分歧不确认身份。
+%% 当前私域想法接续仅用原有效匿名引用。独处可迁移所示方法或自愿再看，私下动机可参考授权技能，公开菜单不含原题。角色核对分歧不确认身份。
 %% 主会话与主人私信只用各自已投影片段的末尾发言。反思由模型提议、本机核验，派发前暂停不记失败。
 %% 主动保留沿用原回执并标记 focus-kept，省略不推定兴趣。运行中计数不入重启快照，原形成时间、引用及长期记忆不变。
 %% 统一自主关注：选片证据不生成新契机或搜索席位；原私域想法、真实回忆、探索回执和主人建议各自独立。
@@ -5036,6 +5047,10 @@ scopedWatch134 --> outbox
 %% @code thoughtChanges47 | index.js | activity=thoughtActivity(runs)
 %% @code methodTransfer47 | lib/autonomous-planner.mjs | code:'method-transfer'
 %% @code methodTransfer47 | lib/life-study.mjs | export const currentTransfer=
+  practiceLedger --> original49["按当前原题与来源版本提交 · 决定和首次尝试一起保存"]
+  original49 --> directReceipt49["统计练习与作品回执 · 不含正文"]
+%% @code original49 | lib/life-study.mjs | for(const target of (pinned||[])
+%% @code directReceipt49 | lib/autonomous-planner.mjs | const traceStudyReceipt=
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -5044,7 +5059,7 @@ scopedWatch134 --> outbox
 %% 2.8.8-dev.48：撤销 dev.47 的特定记录排除分支。原 v3 账本是权威；仅自主明确提议、原作用域和有效版本核验后提交。无数据迁移或指定目标筛除。
 %% 2.8.8-dev.30：原 studyOffer 提供既有尝试/复盘/作品/方法/迁移概况；不改变 Life 意愿或执行许可。旧实际 step 保留已知尝试下界，认识失效不提供旧候选。原读取取消结算、管理投影和归档审计沿既有事实源。
 %% 2.8.8-dev.14 独处决定沿原题原子校验，失败仅在自愿继续时提示。文化区分新词与补源，反思对照当批清晰同源编号，仍按真实写入结算。
-%% 当前私域想法接续仅用原有效匿名引用。独处可迁移所示方法或自愿再看，动机仅得数量和能力类别。角色核对分歧不确认身份。
+%% 当前私域想法接续仅用原有效匿名引用。独处可迁移所示方法或自愿再看，私下动机可参考授权技能，公开菜单不含原题。角色核对分歧不确认身份。
 %% 主会话与主人私信只用各自已投影片段的末尾发言。反思由模型提议、本机核验，派发前暂停不记失败。
 %% 同一份观察再次出现不构成新经历。想法的接续由本人引用，选择与执行回执独立。
 %% 统一自主关注：选片证据不生成新契机或搜索席位；原私域想法、真实回忆、探索回执和主人建议各自独立。
@@ -6502,4 +6517,8 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   continuationProof46 --> reviewChanges47["想法页折叠回看 · 行动树下移除独处回执"]
 %% @code conflictingViews47 | lib/life-cognition-bridge.mjs | const disagreement=mentioned.size
 %% @code reviewChanges47 | lib/management-console.js | const renderLifeAttention=
+  sceneHints46 -.-> association49["同轮经历可联想到技能 · 不改变公开行动"]
+  association49 -.-> feedback49["主动继续时只带上次结果 · 重新核对课题"]
+%% @code association49 | lib/autonomous-planner.mjs | const observed=actualExperience
+%% @code feedback49 | lib/autonomous-planner.mjs | priorStudy=result.inlineReceipt
 ```

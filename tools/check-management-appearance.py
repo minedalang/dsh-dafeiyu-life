@@ -23,8 +23,8 @@ const sample={ok:true,localMemoryReady:true,requiredReady:true,welcomeCompleted:
  welcomeSeen:true,guideRequired:false,runtimeReady:true,capabilities:caps,platformReady:true,platformSkillLearningRevision:'offline'};
 const control={ok:true,ready:true,localReady:true,masterEnabled:true,lifeEnabled:true,lifeReady:true,lifeRunning:true,
  lifeMode:'active',repliesEnabled:true,repliesReady:true,visionEnabled:true,visionAvailable:true,revision:1};
-const step={at:now,note:'练习观察表情',method:'先画轮廓，再调整眼睛的弧度。',review:'还可以再试',next:'换个角度'};
-const task={id:14,learningTrack:'skill',title:'学习绘制奶蛙',goal:'练习身体比例和神态',number:3,at:now,methodChannels:[],methodShareable:true,
+const step={at:now,note:'练习观察姿态',method:'先画轮廓，再调整翅膀的弧度。',review:'还可以再试',next:'换个角度'};
+const task={id:701,learningTrack:'skill',title:'学习绘制纸鹤',goal:'练习折线比例和姿态',number:3,at:now,methodChannels:[],methodShareable:true,
  step,status:'active',origin:'owner',sources:[],unidentified:[1,2].map(subject=>({subject,frame:1,features:'观察对象 '+subject,doubt:'待确认',count:1}))};
 window.fetch=async(url,opts={})=>{
  const path=String(url).split('?')[0].split('/api/bili-duty').pop();

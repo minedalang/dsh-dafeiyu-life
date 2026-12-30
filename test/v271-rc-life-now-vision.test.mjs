@@ -111,8 +111,13 @@ test('only an eligible public sticker can be normalized and collected once, with
  const book=createLifeSkillLearning({stateDir,cropExpression:(b,loc)=>cropStudyImage(b,loc,{python})})
  let live=true,calls=0,receipt
  const start=()=>book.publicStickerCollector(scope,'BV1234567890',()=>live)
+ const initial=start()
+ assert.equal(typeof initial,'function')
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',enabled:false,revision:0},()=>true).ok)
  assert.equal(start(),undefined)
- assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',enabled:true,revision:0},()=>true).ok)
+ assert.equal(await initial(data,'image/png','过期素材'),undefined)
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',enabled:true,revision:1},()=>true).ok)
+ assert.equal(await initial(data,'image/png','过期素材'),undefined)
  const collector=start()
  const run=async(sticker)=>{
   receipt=null

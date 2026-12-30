@@ -47,7 +47,7 @@ test('跨日选片不会变成检索词，无建议也能冷启动',()=>{
   try{
     assert.deepEqual(selectionInterests(tmp),[])
     const now=Date.parse('2026-10-27T12:00:00Z')
-    const titles=['美食 料理教学','做饭料理新手','今天做饭下厨']
+    const titles=['白饭与美食：教学','白饭与美食：新手','白饭与美食：下厨']
     const events=titles.map((title,i)=>({kind:'watch',bvid:'BV'+String(i+1).padStart(10,'0'),title,tier:'值得看',autonomousSelected:true,time:new Date(now-(i===0?0:86400000)).toISOString()}))
     assert.equal(recordInterestEvents(tmp,events,now).added,3)
     const selected=selectionInterests(tmp,now)

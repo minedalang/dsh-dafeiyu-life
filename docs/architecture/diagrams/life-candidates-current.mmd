@@ -1,7 +1,7 @@
 %% 2.8.8-dev.48：撤销 dev.47 的特定记录排除分支。原 v3 账本是权威；仅自主明确提议、原作用域和有效版本核验后提交。无数据迁移或指定目标筛除。
 %% 2.8.8-dev.30：原 studyOffer 提供既有尝试/复盘/作品/方法/迁移概况；不改变 Life 意愿或执行许可。旧实际 step 保留已知尝试下界，认识失效不提供旧候选。原读取取消结算、管理投影和归档审计沿既有事实源。
 %% 2.8.8-dev.14 独处决定沿原题原子校验，失败仅在自愿继续时提示。文化区分新词与补源，反思对照当批清晰同源编号，仍按真实写入结算。
-%% 当前私域想法接续仅用原有效匿名引用。独处可迁移所示方法或自愿再看，动机仅得数量和能力类别。角色核对分歧不确认身份。
+%% 当前私域想法接续仅用原有效匿名引用。独处可迁移所示方法或自愿再看，私下动机可参考授权技能，公开菜单不含原题。角色核对分歧不确认身份。
 %% 主会话与主人私信只用各自已投影片段的末尾发言。反思由模型提议、本机核验，派发前暂停不记失败。
 %% 主选择、续章、本地与独处只在已有私域上下文提供念头形成时间和沿用情况，无次数阈值，不据此准入。
 %% 统一自主关注：选片证据不生成新契机或搜索席位；原私域想法、真实回忆、探索回执和主人建议各自独立。
@@ -1433,14 +1433,20 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code invitationWindow43 | lib/life-study.mjs | waiting(pool)[0]
 %% @code windowExposure43 | lib/autonomous-planner.mjs | practice.recordWindow?.(current)
   practiceOffer --> visualStudy45["专心学习 · 可对照旧题后自选近期分镜与无名主体"]
-  portraitLead40 -.-> studyHints45["动机只读可用数量 · 姓名和分镜留在私域"]
+  portraitLead40 -.-> studyHints45["角色线索仅计数 · 姓名和分镜留在私域"]
   studyHints45 -.-> visualStudy45
 %% @code visualStudy45 | lib/life-study.mjs | const discovery=existingOnly
 %% @code studyHints45 | lib/life-study.mjs | export function portraitCandidates
   visualStudy45 --> frameReview46["沿用课题逐图核对 · 主参考不遮蔽未检分镜"]
 %% @code frameReview46 | lib/life-study.mjs | export function pendingFrameNumbers(
-  studyHints45 -.-> returnSkills47["只提示跨日可再试数量 · 不透露原题"]
+  studyHints45 -.-> returnSkills47["按原有练习日期统计跨日可再试数量"]
   returnSkills47 -.-> secondSlot47["已选学习才轮换详情 · 邀请、复练与分镜"]
   frameReview46 -.-> secondSlot47
 %% @code returnSkills47 | lib/life-study.mjs | export function revisitSkill(
 %% @code secondSlot47 | lib/life-study.mjs | const pool=[...new Set(
+  returnSkills47 --> skillCards49["经历与念头分别联想 · 最多两题 · 临时引用"]
+  skillCards49 --> voluntary49["自愿略过、决定或实际尝试"]
+  planner -.-> heading49["原选片标题段只归集证据 · 不产生任务"]
+%% @code skillCards49 | lib/study-in-life.mjs | export function createStudyAssociations(
+%% @code voluntary49 | lib/study-in-life.mjs | async apply(input,live)
+%% @code heading49 | lib/life-interests.mjs | function curiosityTopic(

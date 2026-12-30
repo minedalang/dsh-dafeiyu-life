@@ -2107,3 +2107,30 @@ test('已有主参考只遮盖自己的图，后续两张不同视频逐图核�
  assert.equal(x.row().frames[1].portrait,undefined)
  assert.equal(x.row().progress?.attempts||0,0)
 })
+
+test('主人主会话可回忆并练习两格之外的文字技能，过期引用不能重放',async t=>{
+ const x=setup(t);x.enable()
+ const title='湖面短句节奏'
+ for(const topic of [title,'木窗轮廓','木桥远近','溪谷回音']){
+  assert.ok(x.book.fromSession(scope,{title:topic,goal:'练习'+topic,learningTrack:'skill'},'有空试试'+topic,live).ok)
+ }
+ const find=()=>x.read().study.projects.find(r=>r.title===title)
+ assert.equal(x.read().study.projects.findIndex(r=>r.title===title),3)
+ assert.equal(x.book.skillRecall(scope,title,live,{publicOnly:true}).length,0)
+ const main=session(t,x,null,null,{
+   getStudyRecognition:(q,current)=>x.book.skillRecall(scope,q,current,{owner:true}),
+   practiceStudy:(target,args,current)=>x.book.practiceFromSession(scope,target,args,current)
+ })
+ main.insert('想练习'+title)
+ const result=await main.recall(title)
+ const card=result.privateRecognitions[0]
+ assert.ok(card.needsAcceptance&&card.practiceRef)
+ assert.match(card.summary,/湖面短句节奏/)
+ const args={practice_ref:card.practiceRef,accept_reason:'试一试有停顿的短句',practice_note:'风停。湖醒。',practice_next:'再试长短交替'}
+ assert.equal((await main.submit(args)).status,'practiced')
+ assert.equal((await main.submit(args)).ok,false)
+ assert.equal(find().progress.attempts,1)
+ assert.equal(find().step.note,args.practice_note)
+ assert.ok(x.read().study.projects.filter(r=>r.title!==title).every(r=>!r.step))
+ assert.deepEqual(x.calls,[])
+})

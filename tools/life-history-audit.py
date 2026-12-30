@@ -32,7 +32,8 @@ STUDY_CODES += tuple('study-'+kind+'/'+code for kind,codes in (
     ('motivation','offered unsorted pendingSkills readySkills revisits portraits videoTopics roleLeads discovery frameReview'),
     ('coverage','classification role unpracticed revisit revisitWaiting collect watch classificationWaiting invitationWaiting discovery quiz frameReview'),
     ('window','life-menu continuation-menu no-study-draft interrupted'),
-    ('outcome','located capture-only cross-day-practice cross-day-revision method-transfer'),
+    ('in-life','offered proposed conflict interrupted invalid not-saved decided practiced work-saved'),
+    ('outcome','work-saved located capture-only cross-day-practice cross-day-revision method-transfer'),
     ('direction','focused proposed other life-focused continuation-focused'),('thought','settled pending invalidated unavailable recovered'),
     ('processing','saved unchanged preview cancelled unverified mismatch shape integer capacity empty private'),
     ('lookup','busy full duplicate received empty unavailable deferred declined private')) for code in codes.split())
@@ -144,8 +145,10 @@ def study_paths(rows, inside):
              'continuation': ('study-window/continuation-menu', 'study-direction/continuation-focused')}
     paths = {k: dict(offered=0, focused=0, details=0, practiced=0) for k in gates}
     focus = Counter()
+    direct = Counter()
     for row in rows:
         seen = {}
+        inline = set()
         for step in trace_steps(row):
             if not inside(step.get('at')):
                 continue
@@ -155,6 +158,10 @@ def study_paths(rows, inside):
             if step.get('type') != 'context-evidence':
                 continue
             code = study_code(step)
+            # Direct receipts carry their own provenance. Never assign a later
+            # focused attempt or work to a previous inline suggestion.
+            if code in STUDY_CODES and code.startswith('study-in-life/'):
+                inline.add(step['code'])
             for key, (offer, choice) in gates.items():
                 stage = seen.get(key)
                 if code == offer and not stage:
@@ -165,12 +172,16 @@ def study_paths(rows, inside):
                     seen[key] = 'details'
                 elif stage == 'details' and code in ('study-progress/'+origin+'/'+action for origin in ('self','owner','invitation') for action in ('first','practice','revision')):
                     seen[key] = 'practiced'
+        direct.update(inline)
         for key, stage in seen.items():
             for name in paths[key]:
                 paths[key][name] += 1
                 if name == stage:
                     break
-    return {'studyTracePaths': {k:v for k,v in paths.items() if v['offered']}, 'focusBlockedStatus': dict(focus)}
+    result = {'studyTracePaths': {k:v for k,v in paths.items() if v['offered']}, 'focusBlockedStatus': dict(focus)}
+    if direct:
+        result['inlineStudyTraces'] = dict(sorted(direct.items()))
+    return result
 
 
 def usage_evidence(row):

@@ -13,7 +13,7 @@ import {createEmotionalState} from '../lib/emotional-state.mjs'
 const A='a'.repeat(16),B='b'.repeat(16),DAY=86400000,NOW=Date.parse('2026-11-25T10:00:00Z'),bv=i=>'BV'+String(i).padStart(10,'0')
 const cfg={mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:120,mainSessionMemoryAutoBili:true}
 const h=s=>createHash('sha256').update(s).digest('hex'),eid=k=>'e-'+h(k).slice(0,18),cid=k=>'c-'+h(k).slice(0,18)
-const selected=(i,at,tag=A)=>({kind:'watch',key:'selected:'+i,bvid:bv(i),title:'今天做白饭料理 '+i,tier:'selected',time:new Date(at).toISOString(),day:new Date(at).toISOString().slice(0,10),accountTag:tag})
+const selected=(i,at,tag=A)=>({kind:'watch',key:'selected:'+i,bvid:bv(i),title:'今天做白饭料理：'+i,tier:'selected',time:new Date(at).toISOString(),day:new Date(at).toISOString().slice(0,10),accountTag:tag})
 const social=(uid='1234',tag=A)=>({kind:'social',key:`social:${uid}:${bv(1)}:5678`,actorUid:uid,bvid:bv(1),at:NOW-1000,text:'这段评论真的很有意思',accountTag:tag})
 const setup=async fn=>{const dir=mkdtempSync(join(tmpdir(),'dsh-neural-proof-'));let time=NOW,tag=A,g;const reopen=()=>{g?.close();g=createLifeMemoryGateway({dataDir:dir,getConfig:()=>cfg,getAccountTag:()=>tag,now:()=>time,logger:{warn(){}}});return g};try{reopen();await fn({dir,get g(){return g},reopen,clock:t=>time=t,account:t=>tag=t})}finally{g?.close();rmSync(dir,{recursive:true,force:true})}}
 const rows=(g,extras={})=>g.videoRecallGroups(g.semanticCandidates({domain:'main-session',limit:3200,...extras}))

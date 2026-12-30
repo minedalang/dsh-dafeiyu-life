@@ -75,7 +75,7 @@ test('人生兴趣档案将奶娃和奶蛙作为不同的后天兴趣主题',()=
     const saved=recordInterestEvents(dir,events,now)
     assert.ok(saved.added>=6)
     const topics=new Set(listLifeInterests(dir,now).map(x=>x.topic))
-    assert.ok(topics.has('奶娃'))
-    assert.ok(topics.has('奶蛙'))
+    assert.ok(topics.has('最近的奶娃内容挺有趣'))
+    assert.ok(topics.has('奶蛙表情包真的很好笑'))
   }finally{rmSync(dir,{recursive:true,force:true})}
 })

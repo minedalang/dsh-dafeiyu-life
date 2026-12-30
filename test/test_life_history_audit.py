@@ -393,6 +393,18 @@ class LifeHistoryTest(unittest.TestCase):
             self.assertNotRegex(json.dumps(report),scope+'|'+account+'|SENSITIVE|not-for-output')
 
 class StudyPathTest(unittest.TestCase):
+    def test_direct_study_counts_only_typed_receipts_once_per_trace(self):
+        paths = audit.__globals__['study_paths']
+        def event(code):
+            return dict(type='context-evidence', kind='study-in-life', code=code, at=10)
+        rows = [dict(flowVersion=1, steps=[event('offered'),event('offered'),event('proposed')],
+                     continuityTail=[event('practiced'),event('work-saved'),event('PRIVATE')]),
+                dict(steps=[event('offered'),event('interrupted'),dict(event('practiced'), at=20)]),
+                dict(steps=[dict(event('practiced'), type='other')])]
+        result = paths(rows, lambda at:at==10)
+        self.assertEqual(result['inlineStudyTraces'],{'offered':2,'proposed':1,'interrupted':1,'practiced':1,'work-saved':1})
+        self.assertEqual(result['studyTracePaths'],{})
+
     def test_count_ordered_stages_once_per_trace_and_ignore_untyped_data(self):
         paths = audit.__globals__['study_paths']
         def event(kind, code, **kw):

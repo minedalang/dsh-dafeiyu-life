@@ -345,12 +345,26 @@ test('platform skills uses the real account projection, independent grants and s
  assert.equal((await setting('ownerShowcase',true)).status,200)
  const start=api.getStudyStart(scope)
  assert.equal(api.getStudyStart(other),null)
- const note={title:'晨雾',goal:'观察色彩',note:'近处颜色更浓',next:'再次观察'}
+ const note={title:'晨雾',goal:'观察色彩',learningTrack:'skill',note:'近处颜色更浓',next:'再次观察'}
  assert.equal(start.empty,true)
  revision++
  assert.equal(start.save(note,live).ok,false)
  assert.equal(api.getStudyStart(scope).save(note,live).ok,true)
  assert.equal((await call()).body.study.projects[0].step.note,note.note)
+ const context={thought:note.title}
+ assert.equal(api.getStudyStart(scope,{context}).window,undefined)
+ const preview=async()=> (await api.getStudyStart(scope,{preview:true,context})).window
+ const stale=await preview()
+ const submit=w=>w.apply({ref:JSON.parse(w.prompt.split('\n')[1])[0].ref,note:'远处颜色更淡',next:'对比黄昏'},live)
+ assert.equal(stale.current(),true)
+ epoch++
+ assert.equal(stale.current(),false)
+ assert.equal((await submit(stale)).ok,false)
+ const expired=await preview()
+ revision++
+ assert.equal((await submit(expired)).ok,false)
+ assert.equal((await submit(await preview())).ok,true)
+ assert.equal((await call()).body.study.projects[0].progress.attempts,2)
  ctx.cfg.mainSessionMemoryEnabled=false
  assert.equal((await call()).status,409)
  ctx.cfg.mainSessionMemoryEnabled=true;ready=false

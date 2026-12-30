@@ -48,10 +48,10 @@ test('兴趣档案使用真实不同BV和跨日门槛，不能从单次观看推
   assert.equal(listLifeInterests(dir,now).length,0)
   recordInterestEvents(dir,[make('BV1xYzA2bC3D','2026-10-25'),make('BV1lMnO2pQ3R','2026-10-26')],now)
   const rows=listLifeInterests(dir,now)
-  assert.equal(rows.find(x=>x.topic==='白饭与美食').stage,'emerging')
+  assert.equal(rows.find(x=>x.topic==='今天做白米饭料理啦').stage,'emerging')
   assert.ok(interestMemoryRows(dir,now).some(x=>x.memoryKind==='interest'))
   recordInterestEvents(dir,[make('BV1lMnO2pQ3R','2026-10-26')],now)
-  assert.equal(listLifeInterests(dir,now).find(x=>x.topic==='白饭与美食').rolling90,3)
+  assert.equal(listLifeInterests(dir,now).find(x=>x.topic==='今天做白米饭料理啦').rolling90,3)
  } finally {rmSync(dir,{force:true,recursive:true})}
 })
 test('主人已批准旧关系优先于相矛盾的自动关系，同一事实去重',()=>{

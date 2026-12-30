@@ -192,3 +192,119 @@ test('画面中的名称与外形指向不同档案时并列保留，重命名�
  assert.deepEqual(after.rows[0].candidates.map(r=>r.label),['山雀'])
  assert.match(after.rows[0].candidates[0].hint,/身份未定/)
 })
+
+function practiceFixture(t){
+ let now=Date.parse('2026-12-18T08:00:00Z')
+ const root=dir(t),open=()=>createLifeSkillLearning({stateDir:root,now:()=>now})
+ const book=open()
+ for(const key of ['enabled','inbox','sketch'])assert.ok(manage(book,{op:'studyPermission',key,enabled:true}).ok)
+ const add=(title,extra={})=>{
+   const result=book.fromSession(scope,{title,goal:'练习'+title,learningTrack:'skill',...extra},'试试'+title,live)
+   assert.ok(result.ok,JSON.stringify(result));return result.id
+ }
+ const offer=(context={})=>book.offerStudyStart(scope,{context}).window
+ const cards=w=>JSON.parse(w.prompt.split('\n')[1])
+ return {book,open,add,offer,cards,rows:()=>open().inspect(scope).study.projects,day:()=>{now+=86400000}}
+}
+test('联想分别保留经历与念头命中，旧题在本轮内可见且不会串写',async t=>{
+ const x=practiceFixture(t)
+ const id=x.add('折扇速写')
+ x.add('山泉回声');x.add('山泉节奏');x.add('天空配色')
+ const w=x.offer({experience:'听到山泉节奏和山泉回声',thought:'折扇速写'})
+ const cards=x.cards(w)
+ assert.equal(cards.length,2)
+ assert.equal(cards[1].title,'折扇速写')
+ const firstAttempt={note:'沿扇骨画出外弧',next:'尝试半开',method:'先定半径',review:'折面间距过宽',sketch:[[[1,1],[4,4]]]}
+ const draft={ref:cards[1].ref,decision:{choice:'accept',why:'想试弧线'},firstAttempt}
+ assert.equal((await w.apply(draft,live)).workSaved,true)
+ assert.equal((await w.apply(draft,live)).ok,false)
+ assert.equal(x.rows().find(r=>r.id===id).artifact.version,1)
+ assert.ok(x.rows().filter(r=>r.id!==id).every(r=>!r.step))
+ x.day()
+ const next=x.offer({retained:['还惦记折扇速写']})
+ assert.match(next.prompt,/先定半径/);assert.match(next.prompt,/折面间距过宽/)
+ const result=await next.apply({ref:x.cards(next)[0].ref,revise:true,note:'收小折面间距',review:'半开轮廓更窄',next:'改画侧面',sketch:[[[1,1],[2,4]]]},live)
+ assert.equal(result.studyProgress.crossDay,true)
+ assert.equal(result.studyProgress.step,'revision')
+ assert.equal(x.rows().find(r=>r.id===id).artifact.version,2)
+})
+test('联想只在派发后轮换，搁置不催促，已拒绝建议不能回流',async t=>{
+ const x=practiceFixture(t)
+ for(const title of ['水波造型','云朵明暗','风车结构','松针线条'])x.add(title)
+ const w=x.offer(),names=o=>x.cards(o).map(r=>r.title)
+ assert.deepEqual(names(x.offer()),names(w))
+ w.delivered()
+ assert.ok(names(x.offer()).every(s=>!names(w).includes(s)))
+ assert.ok((await w.apply({ref:x.cards(w)[0].ref,decision:{choice:'defer',why:'还想先看看别的事'}},live)).ok)
+ const title=names(w)[0]
+ assert.ok(!names(x.offer()).includes(title))
+ const revisit=x.offer({thought:title})
+ assert.equal(names(revisit)[0],title)
+ assert.ok((await revisit.apply({ref:x.cards(revisit)[0].ref,decision:{choice:'decline',why:'现在没有兴趣'}},live)).ok)
+ assert.ok(!names(x.offer({thought:title})).includes(title))
+ assert.equal(x.rows().find(r=>r.title===title).status,'shelved')
+})
+test('没有示意时不提供正文，跨轮或越权操作无效，不能将工具夹进首次尝试',async t=>{
+ const x=practiceFixture(t)
+ x.add('山风短句')
+ assert.equal(x.book.offerStudyStart(scope).window,undefined)
+ const w=x.offer(),ref=x.cards(w)[0].ref,decision={choice:'accept',why:'试试长短句'}
+ const firstAttempt={note:'雾散，山风穿过石阶',next:'练习留白'}
+ for(const draft of [{ref,decision,firstAttempt},{decision,firstAttempt:{...firstAttempt,use:{tool:'unused'}}},
+   {decision,firstAttempt:{...firstAttempt,sketch:[[]]}},{decision,search:{index:1}},{decision,id:1}]){
+  const o=x.offer()
+  assert.equal((await o.apply({ref:x.cards(o)[0].ref,...draft},live)).ok,false)
+ }
+ assert.equal(x.rows()[0].decision.choice,'pending')
+ assert.equal(x.rows()[0].step,undefined)
+ assert.ok(manage(x.book,{op:'studyPermission',key:'inbox',enabled:false}).ok)
+ assert.equal(w.current(),false)
+ assert.equal((await w.apply({ref,decision,firstAttempt},live)).ok,false)
+ assert.equal(x.offer(),undefined)
+})
+test('文字技能不能从撤权的图片建议或歧义匹配中取得主会话练习引用',t=>{
+ const x=practiceFixture(t)
+ x.add('远山明暗');x.add('远山轮廓')
+ x.add('临摹石桥',{save_image:true})
+ for(const query of ['远山','临摹石桥'])assert.ok(!x.book.skillRecall(scope,query,live,{owner:true}).some(c=>c.practice))
+})
+
+test('跨题迁移必须引用同轮另一题已提供的方法，同文新版本也不能沿用旧引用',async t=>{
+ const x=practiceFixture(t)
+ const source=x.add('拱桥间距')
+ const w=x.offer()
+ const practice=await w.apply({ref:x.cards(w)[0].ref,decision:{choice:'accept',why:'想试等分'},
+   firstAttempt:{note:'用中线等分桥面',next:'换材料',method:'先定中线再分两边'}},live)
+ assert.ok(practice.ok)
+ const destination=x.add('竹帘间距')
+ for(const name of ['屋角明暗','倒影疏密','台阶层次'])x.add(name)
+ const make=()=>x.offer({experience:'竹帘间距',thought:'拱桥间距'})
+ const submit=(o,transferRef=x.cards(o)[1].ref)=>o.apply({ref:x.cards(o)[0].ref,decision:{choice:'accept',why:'想比较密度'},
+   firstAttempt:{note:'把竹帘分成两部分后交替留空',next:'调疏密',review:'中间的留白不够均匀',transferRef}},live)
+ const old=make()
+ assert.equal(x.cards(old)[1].canTransfer,true)
+ const newer=make()
+ assert.ok((await newer.apply({ref:x.cards(newer)[1].ref,note:'重新画出中线',next:'再试',method:'先定中线再分两边'},live)).ok)
+ assert.equal((await submit(old)).ok,false)
+ assert.equal((await submit(make(),x.cards(old)[1].ref)).ok,false)
+ const result=await submit(make())
+ assert.equal(result.studyProgress.transferred,true)
+ const rows=x.rows(),transfer=rows.find(r=>r.id===destination).step.transfer
+ assert.equal(transfer.id,source)
+ assert.equal(transfer.number,rows.find(r=>r.id===source).number)
+})
+
+test('文字作品修改必须提供上版及复盘，错误版本不改变原稿',async t=>{
+ const x=practiceFixture(t)
+ x.add('纸船短句')
+ const first=x.offer()
+ const receipt=await first.apply({ref:x.cards(first)[0].ref,decision:{choice:'accept',why:'试试动词'},
+   firstAttempt:{note:'用短句写出动作',next:'改一个词',work:{name:'河面',body:'纸船过桥'}}},live)
+ assert.ok(receipt.workSaved)
+ for(const base of [2,1]){
+  const w=x.offer()
+  const result=await w.apply({ref:x.cards(w)[0].ref,note:'改成慢动作',review:'用漂更慢',next:'再试',work:{base,name:'河面',body:'纸船漂过桥'}} ,live)
+  assert.equal(result.ok,base===1)
+  assert.equal(x.rows()[0].artifact.version,base===1?2:1)
+ }
+})

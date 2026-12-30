@@ -5692,3 +5692,61 @@ test('a private focus shortcut in the life menu and continuation keeps two exact
  assert.equal(r.modelCalls,2)
  assert.deepEqual(r.store.retainedThoughts(scope).map(row=>row.text),[first,second])
 }))
+
+for(const mode of ['practice','accept','adjust','defer','decline','ignore','stale','revoke','forged','conflict','menu','experience','continue']){
+ test('private study during ordinary life without solitude: '+mode,()=>temp(async dir=>{
+  const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
+  const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),live=()=>true
+  const set=(key,enabled)=>book.manage(scope,{op:'studyPermission',key,enabled,revision:book.inspect(scope).revision},live)
+  assert.ok(set('enabled',true).ok)
+  const title='练习排布线条',goal='试试平行线的疏密变化'
+  const id=book.fromSession(scope,{title,goal,learningTrack:'skill'},'想试试排布线条吗',live).id
+  assert.ok(id)
+  const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+  const menus=[],seen=[]
+  const r=rig(dir,{native:true,thoughtSupport:true,...(mode==='experience'?{visual:structuredClone(validVisual)}:{}),searchMemory:{
+   beginDecisionTrace:o=>trace.begin(o),getStudyStart:(s,o)=>book.offerStudyStart(s,o),
+   invokeMotivation:async p=>{
+    if(mode==='experience'&&!p.includes('刚才的真实经历'))return JSON.stringify({next:'choose_life'})
+    const card=JSON.parse(p.split('\n').find(line=>line.startsWith('[{"ref"')&&line.includes(title)))[0]
+    if(mode==='continue'&&seen.length){
+      seen.push({feedback:p.includes('已记录练习并保存作品'),fresh:seen[0].ref!==card.ref})
+      return JSON.stringify({next:'rest'})
+    }
+    seen.push(card)
+    if(mode==='ignore')return JSON.stringify({next:'rest'})
+    if(mode==='revoke')set('enabled',false)
+    if(mode==='stale')set('inbox',false)
+    const choice=['accept','adjust','defer','decline'].includes(mode)?mode:'accept'
+    const firstAttempt=['accept','adjust','defer','decline'].includes(mode)?undefined:
+     {note:'从密到疏画两条线',next:'换方向',sketch:[[[1,1],[4,4]],[[3,1],[6,4]]]}
+    return JSON.stringify({next:mode==='continue'?'think':['revoke','stale','menu'].includes(mode)?'choose_life':'rest',
+     ...(mode==='conflict'?{study_interest:{title,goal}}:{}),study_now:{ref:mode==='forged'?'guess':card.ref,
+       decision:{choice,why:'比较两种排列',...(choice==='adjust'?{plan:'先画两条'}:{})},firstAttempt}})
+   }
+  },...(mode==='experience'?{}:{hostReply:p=>{menus.push(p);return JSON.stringify({action:'skip'})}})})
+  await r.planner.tick({force:true})
+  const steps=trace.list().runs[0].steps
+  const codes=steps.filter(x=>x.kind==='study-in-life').map(x=>x.code)
+  const row=book.inspect(scope).study.projects.find(r=>r.id===id)
+  assert.equal(seen.length,mode==='continue'?2:1,JSON.stringify(codes))
+  if(mode==='continue'){
+   assert.deepEqual(seen[1],{feedback:true,fresh:true})
+   assert.equal(row.progress.attempts,1)
+  }
+  assert.equal(menus.length,mode==='menu'?1:0)
+  assert.ok([...menus,...r.prompts].every(p=>!p.includes(title)&&!p.includes(seen[0].ref)))
+  assert.ok(!JSON.stringify(steps).includes(title))
+  const practiced=['practice','menu','experience','continue'].includes(mode)
+  assert.equal(Boolean(row.step),practiced,JSON.stringify(codes))
+  assert.equal(Boolean(row.artifact),practiced)
+  assert.equal(row.decision.choice,practiced?'accept':['accept','adjust','defer','decline'].includes(mode)?mode:'pending')
+  assert.equal(steps.some(x=>x.code==='work-saved'),practiced)
+  assert.ok(codes.includes('offered'))
+  if(mode==='experience')assert.ok(steps.some(x=>x.kind==='study-in-life'&&x.phase==='experience'&&x.code==='practiced'))
+  if(mode==='ignore')assert.deepEqual(codes,['offered'])
+  if(['revoke','stale'].includes(mode))assert.ok(codes.includes('interrupted'))
+  if(mode==='forged')assert.ok(codes.includes('invalid'))
+  if(mode==='conflict')assert.ok(codes.includes('conflict'))
+ }))
+}

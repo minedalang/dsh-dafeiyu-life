@@ -29,7 +29,7 @@ test('only account-tagged multi-day autonomous picks create an interest mileston
     recordInterestEvents(dir,[video(['BV1abcde1234','BV1abcde1235','BV1abcde1236'][i],at)],at,{accountTag:A})
   const out=scopedInterestOpportunityEvidence(dir,A,now)
   assert.equal(out.length,1)
-  assert.equal(out[0].topic,'游戏')
+  assert.equal(out[0].topic,'游戏解说视频')
   assert.equal(out[0].stage,'emerging')
   assert.equal(out[0].evidenceDays,3)
   assert.equal(scopedInterestOpportunityEvidence(dir,B,now).length,0)
@@ -40,7 +40,7 @@ test('only account-tagged multi-day autonomous picks create an interest mileston
   const agent=planner(dir,storeA,()=>({action:'inspect_opportunity',id:storeA.list()[0]?.id,reason:'只是想确认视频来源'}))
   assert.equal((await agent.tick({force:true,opportunitiesOnly:true})).result,'verified-metadata')
   assert.equal(storeA.recentReads()[0].bvid,bvid)
-  assert.equal(storeA.recentReads()[0].topic,'游戏')
+  assert.equal(storeA.recentReads()[0].topic,'游戏解说视频')
   assert.equal(storeB.recentReads().length,0)
 }))
 

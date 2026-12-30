@@ -9366,7 +9366,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     studyThoughtSettlement,
     recordCultureHint:(data,current)=>memeLearningScript('observe',data,current),
     getExpressionSkills:expressionSkills,
-    getStudyStart:(tag,{preview=false}={})=>{
+    getStudyStart:(tag,{preview=false,context}={})=>{
       const local=isLocalLifeScope(tag)
       const scope=local?tag:platformSkillLearningScope()
       const revision=local?getSessionIntegration().revision:platformSkillLearningRevision(scope)
@@ -9375,11 +9375,13 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(!current())return null
       const build=leads=>{
         if(!current())return null
-        const offer=localSkillLearning.offerStudyStart(scope,{platform:!local,account:preview&&!local?tag:'',roleNames:leads?.valid()?leads.names:[]})
+        const offer=localSkillLearning.offerStudyStart(scope,{context:preview?context:undefined,platform:!local,account:preview&&!local?tag:'',roleNames:leads?.valid()?leads.names:[]})
         return offer&&{empty:offer.empty,full:offer.full,overview:offer.overview,domains:offer.domains,
+          ...(offer.window?{window:{...offer.window,current:()=>current()&&offer.window.current(),
+            apply:(draft,live)=>offer.window.apply(draft,()=>current()&&live())}}:{}),
           interest:(draft,live)=>offer.interest(draft,()=>current()&&live()),save:(draft,live)=>offer.save(draft,()=>current()&&live())}
       }
-      // Counts only. The private offer reads and binds its own live snapshot.
+      // External leads contribute counts only. Private references bind the local snapshot.
       if(preview&&!local&&localSkillLearning.canExplorePortraits(scope))
         return interactionMemeLookup.portraitLeads(current).then(build,()=>build(null))
       return build(null)

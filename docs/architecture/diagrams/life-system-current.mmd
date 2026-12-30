@@ -1,7 +1,7 @@
 %% 2.8.8-dev.48：撤销 dev.47 的特定记录排除分支。原 v3 账本是权威；仅自主明确提议、原作用域和有效版本核验后提交。无数据迁移或指定目标筛除。
 %% 2.8.8-dev.30：原 studyOffer 提供既有尝试/复盘/作品/方法/迁移概况；不改变 Life 意愿或执行许可。旧实际 step 保留已知尝试下界，认识失效不提供旧候选。原读取取消结算、管理投影和归档审计沿既有事实源。
 %% 2.8.8-dev.14 独处决定沿原题原子校验，失败仅在自愿继续时提示。文化区分新词与补源，反思对照当批清晰同源编号，仍按真实写入结算。
-%% 当前私域想法接续仅用原有效匿名引用。独处可迁移所示方法或自愿再看，动机仅得数量和能力类别。角色核对分歧不确认身份。
+%% 当前私域想法接续仅用原有效匿名引用。独处可迁移所示方法或自愿再看，私下动机可参考授权技能，公开菜单不含原题。角色核对分歧不确认身份。
 %% 主会话与主人私信只用各自已投影片段的末尾发言。反思由模型提议、本机核验，派发前暂停不记失败。
 %% 意愿层在既有候选和回执上区分主动不行动与输出不可用，技术失败不算自愿沉默。
 %% 统一自主关注：选片证据不生成新契机或搜索席位；原私域想法、真实回忆、探索回执和主人建议各自独立。
@@ -1883,7 +1883,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code addedSources26 | lib/meme-learning-admin.py | added_sources+=added
   practiceLocal -.-> studyOrder44["本地工作台 · 只用题号顺序辅助展示 · 每轮按现行权限过滤"]
 %% @code studyOrder44 | lib/life-skill-learning.mjs | function studyRotation(scope,data)
-  practiceLocal --> skillReview34["私域动机只补充未整理与缺图计数"]
+  practiceLocal --> skillReview34["私域动机补充未整理与缺图计数"]
 %% @code skillReview34 | lib/life-skill-learning.mjs | if(unsorted)overview.unsorted=unsorted
   basicRuntime23 --> network35["宿主 fetch 或 jitless HTTP 流"]
 %% @code network35 | lib/host-network.mjs | export function hostFetch(
@@ -1941,3 +1941,8 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code focusSave47 | lib/autonomous-planner.mjs | function applyFocusSave(
 %% @code focusSave47 | lib/autonomous-planner.mjs | function focusSaveRequest(
 %% @code shortRanking47 | lib/embedding-memory-index.mjs | const targets=[],size=
+  studyRecall46 --> everyday49["私下动机与经历读原题、上次方法和自评"]
+  everyday49 --> practiceLocal
+  practiceLocal -.-> ownerText49["主人主会话按有效引用展开旧题或文字技能"]
+%% @code everyday49 | lib/autonomous-planner.mjs | const studyWindow=startOffer?.window
+%% @code ownerText49 | lib/life-skill-learning.mjs | function textPractice(

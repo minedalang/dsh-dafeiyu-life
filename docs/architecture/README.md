@@ -1,6 +1,8 @@
 # 技术架构索引
 
-**当前开发交付 2.8.8-dev.48** · [撤销特定记录排除](../architecture/2.8.8-dev48-thought-authority.md) · [纠偏审计](../release/2.8.8-dev48-audit.md) · [后续计划](../development-plan.md)
+**当前开发交付 2.8.8-dev.49** · [生活中的技能练习](../architecture/2.8.8-dev49-study.md) · [证据与测试](../release/2.8.8-dev49-audit.md) · [升级方法](../release/2.8.8-user-upgrade-guide.md)
+
+**此前开发交付 2.8.8-dev.48** · [撤销特定记录排除](../architecture/2.8.8-dev48-thought-authority.md) · [纠偏审计](../release/2.8.8-dev48-audit.md) · [后续计划](../development-plan.md)
 
 **此前开发交付 2.8.8-dev.47** · [自主想法与跨日学习](../architecture/2.8.8-dev47-thoughts.md) · [现场审计](../release/2.8.8-dev47-audit.md) · [后续计划](../development-plan.md)
 

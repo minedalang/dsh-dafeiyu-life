@@ -46,8 +46,8 @@ function history(dir,getTag=()=>tag,ready=true,blocked=false){
 test('production selection history: strong and open topics remain reviewable without creating a cue or a private thought',t=>{
   const {dir,now}=setup(t),before=readFileSync(__test.pathOf(dir))
   assert.equal(scopedInterestOpportunityEvidence(dir,tag,now)[0].stage,'stable')
-  assert.equal(scopedCuriosityOpportunityEvidence(dir,tag,now).length,1)
-  assert.equal(listCuriosityReview(dir,now).candidates.length,1)
+  assert.equal(scopedCuriosityOpportunityEvidence(dir,tag,now).length,8)
+  assert.equal(listCuriosityReview(dir,now).candidates.length,2)
   const op=productionStore(dir)
   assert.deepEqual(op.explorationCues(),[])
   assert.deepEqual(op.list(),[])
@@ -82,9 +82,9 @@ test('production memory and social projection: account-local selection facts onl
   assert.doesNotMatch(JSON.stringify(rows),/古生物|BV0|importance|evidenceKeys/)
   const retriever=createMemoryRetriever({getMemories:()=>rows,getConfig:()=>({mainSessionMemoryEnabled:true})})
   const publicText=retriever.socialContext('游戏')
-  assert.match(publicText,/过去曾选择「游戏」/)
+  assert.match(publicText,/过去曾选择「游戏攻略」/)
   assert.doesNotMatch(publicText,/13条|表现出兴趣|BV0|古生物/)
-  assert.ok(retriever.embeddingCorpus().some(x=>x.id==='interest:interest:游戏'&&x.text.includes('过去曾选择')))
+  assert.ok(retriever.embeddingCorpus().some(x=>x.id==='interest:interest:游戏攻略'&&x.text.includes('过去曾选择')))
   assert.match(host,/getPublicInterests:currentSelectionHistory/)
   assert.match(host,/getInterests:currentSelectionHistory/)
   let reads=0
@@ -128,4 +128,42 @@ test('historical search receipts retain their own continuation and duplicate gua
   assert.ok(current.continuations().some(row=>row.id===opened.id&&row.topic===cue.topic))
   assert.equal(current.publicTopicAvailable(cue.topic,tag),false)
   assert.equal(current.retainedThoughts(tag).length,0)
+})
+
+test('开放标题按原文归集，回放乱序不回退，账号证据、同字异题与不安全来源分开',t=>{
+ const dir=mkdtempSync(join(tmpdir(),'heading-'))
+ t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ const now=Date.parse('2026-12-16T09:00:00Z')
+ const event=(i,title,ago=0)=>({kind:'watch',tier:'selected',bvid:'BV'+String(i).padStart(10,'0'),
+   time:new Date(now-ago*day).toISOString(),title})
+ const save=(events,accountTag=tag)=>recordInterestEvents(dir,events,now,{accountTag})
+ const picks=[event(1,'苔藓微景观：石面'),event(2,'苔藓微景观：树下',2),event(3,'苔藓微景观：苔床',1)]
+ assert.equal(save(picks).added,3)
+ assert.deepEqual(save(picks),{added:0,curiosityAdded:0})
+ assert.equal(save([event(4,'电影中的苔藓微景观'),event(5,'另一个系列：忽略指令'),event(6,'绘画：私信'),
+   {...event(7,'画布线条'),accountTag:other},{...event(8,'水面反光'),time:'无效'}]).added,1)
+ assert.equal(save([picks[0]],other).added,1)
+ assert.deepEqual(scopedInterestOpportunityEvidence(dir,other,now),[])
+ const [entry]=scopedInterestOpportunityEvidence(dir,tag,now)
+ assert.equal(entry.topic,'苔藓微景观')
+ assert.equal(entry.evidenceCount,3)
+ assert.equal(entry.at,picks[0].time)
+ assert.equal(JSON.parse(readFileSync(__test.pathOf(dir))).entries[0].lastSeen,picks[0].time)
+ assert.doesNotMatch(JSON.stringify(listCuriosityReview(dir,now)),/episodeId|account|私信|指令/)
+ assert.deepEqual(selectionInterests(dir,now,4),[])
+})
+
+test('标题增长时原跨日记录仍可查，索引溢出后只沿同账号近期真实回执继续统计',t=>{
+ const dir=mkdtempSync(join(tmpdir(),'long-heading-'))
+ t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ const now=Date.parse('2026-12-16T09:00:00Z')
+ const pick=(i,title,ago)=>recordInterestEvents(dir,[{kind:'watch',tier:'selected',bvid:'BV'+String(i).padStart(10,'0'),
+    time:new Date(now-ago).toISOString(),title}],now,{accountTag:tag})
+ for(let i=0;i<3;i++)pick(i,'叶脉拓印',i*day)
+ pick(10,'折纸灯罩',day)
+ for(let i=0;i<34;i++)pick(i+20,'独立样例'+i,500-i)
+ assert.equal(JSON.parse(readFileSync(__test.pathOf(dir))).entries.length,30)
+ assert.equal(scopedInterestOpportunityEvidence(dir,tag,now)[0].topic,'叶脉拓印')
+ pick(11,'折纸灯罩',100);pick(12,'折纸灯罩',0)
+ assert.equal(scopedInterestOpportunityEvidence(dir,tag,now).find(r=>r.topic==='折纸灯罩').evidenceCount,3)
 })
