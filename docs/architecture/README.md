@@ -1,6 +1,8 @@
 # 技术架构索引
 
-**当前开发交付 2.8.8-dev.49** · [生活中的技能练习](../architecture/2.8.8-dev49-study.md) · [证据与测试](../release/2.8.8-dev49-audit.md) · [升级方法](../release/2.8.8-user-upgrade-guide.md)
+**当前开发交付 2.8.8-dev.50** · [自主思考的输入和权限](../architecture/2.8.8-dev50-context.md) · [验证记录](../release/2.8.8-dev50-audit.md) · [升级回退](../release/2.8.8-user-upgrade-guide.md)
+
+**此前开发交付 2.8.8-dev.49** · [生活中的技能练习](../architecture/2.8.8-dev49-study.md) · [证据与测试](../release/2.8.8-dev49-audit.md) · [升级方法](../release/2.8.8-user-upgrade-guide.md)
 
 **此前开发交付 2.8.8-dev.48** · [撤销特定记录排除](../architecture/2.8.8-dev48-thought-authority.md) · [纠偏审计](../release/2.8.8-dev48-audit.md) · [后续计划](../development-plan.md)
 

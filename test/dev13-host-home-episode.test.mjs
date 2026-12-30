@@ -5693,7 +5693,7 @@ test('a private focus shortcut in the life menu and continuation keeps two exact
  assert.deepEqual(r.store.retainedThoughts(scope).map(row=>row.text),[first,second])
 }))
 
-for(const mode of ['practice','accept','adjust','defer','decline','ignore','stale','revoke','forged','conflict','menu','experience','continue']){
+for(const mode of ['practice','accept','adjust','defer','decline','ignore','unrelated','write-other','stale','revoke','forged','conflict','menu','experience','continue']){
  test('private study during ordinary life without solitude: '+mode,()=>temp(async dir=>{
   const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
   const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),live=()=>true
@@ -5704,7 +5704,7 @@ for(const mode of ['practice','accept','adjust','defer','decline','ignore','stal
   assert.ok(id)
   const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
   const menus=[],seen=[]
-  const r=rig(dir,{native:true,thoughtSupport:true,...(mode==='experience'?{visual:structuredClone(validVisual)}:{}),searchMemory:{
+  const r=rig(dir,{native:true,thoughtSupport:true,seedThoughts:['平行线的疏密会改变观感吗'],...(mode==='experience'?{visual:structuredClone(validVisual)}:{}),searchMemory:{
    beginDecisionTrace:o=>trace.begin(o),getStudyStart:(s,o)=>book.offerStudyStart(s,o),
    invokeMotivation:async p=>{
     if(mode==='experience'&&!p.includes('刚才的真实经历'))return JSON.stringify({next:'choose_life'})
@@ -5714,6 +5714,10 @@ for(const mode of ['practice','accept','adjust','defer','decline','ignore','stal
       return JSON.stringify({next:'rest'})
     }
     seen.push(card)
+    if(['unrelated','write-other'].includes(mode)){
+      assert.ok(book.fromSession(scope,{title:'白云配色',goal:'比较湖蓝和天蓝',learningTrack:'skill'},'试试配色',live).ok)
+      if(mode==='unrelated')return JSON.stringify({next:'rest'})
+    }
     if(mode==='ignore')return JSON.stringify({next:'rest'})
     if(mode==='revoke')set('enabled',false)
     if(mode==='stale')set('inbox',false)
@@ -5725,8 +5729,14 @@ for(const mode of ['practice','accept','adjust','defer','decline','ignore','stal
        decision:{choice,why:'比较两种排列',...(choice==='adjust'?{plan:'先画两条'}:{})},firstAttempt}})
    }
   },...(mode==='experience'?{}:{hostReply:p=>{menus.push(p);return JSON.stringify({action:'skip'})}})})
-  await r.planner.tick({force:true})
+  const outcome=await r.planner.tick({force:true})
+  if(mode==='unrelated')assert.equal(outcome.result,'voluntary-rest')
   const steps=trace.list().runs[0].steps
+  const usage=steps.find(x=>x.type==='model-input'&&x.budget?.skills>0)
+  assert.ok(usage&&usage.budget.skills<=1000)
+  const {target,over,...parts}=usage.budget
+  assert.equal(Object.values(parts).reduce((a,b)=>a+b),usage.inputChars)
+  assert.equal(over,Math.max(0,usage.inputChars-target))
   const codes=steps.filter(x=>x.kind==='study-in-life').map(x=>x.code)
   const row=book.inspect(scope).study.projects.find(r=>r.id===id)
   assert.equal(seen.length,mode==='continue'?2:1,JSON.stringify(codes))
@@ -5735,9 +5745,9 @@ for(const mode of ['practice','accept','adjust','defer','decline','ignore','stal
    assert.equal(row.progress.attempts,1)
   }
   assert.equal(menus.length,mode==='menu'?1:0)
-  assert.ok([...menus,...r.prompts].every(p=>!p.includes(title)&&!p.includes(seen[0].ref)))
+  assert.ok([...menus,...r.prompts].every(p=>!p.includes(title)&&!p.includes(goal)&&!p.includes(seen[0].ref)))
   assert.ok(!JSON.stringify(steps).includes(title))
-  const practiced=['practice','menu','experience','continue'].includes(mode)
+  const practiced=['practice','write-other','menu','experience','continue'].includes(mode)
   assert.equal(Boolean(row.step),practiced,JSON.stringify(codes))
   assert.equal(Boolean(row.artifact),practiced)
   assert.equal(row.decision.choice,practiced?'accept':['accept','adjust','defer','decline'].includes(mode)?mode:'pending')
@@ -5750,3 +5760,48 @@ for(const mode of ['practice','accept','adjust','defer','decline','ignore','stal
   if(mode==='conflict')assert.ok(codes.includes('conflict'))
  }))
 }
+
+test('选片只在本次已核实标题的私下思考对照，未给菜单或诊断正文',()=>temp(async dir=>{
+ const {recordInterestEvents,selectionClues}=await import('../lib/life-interests.mjs')
+ const clock=()=>T,tag=scope,prior='此前的山谷回响'
+ const events=[{title:prior,bvid:OTHER},{title:'实际核验标题',bvid:BV}].map((x,i)=>({...x,
+   time:new Date(T-100+i).toISOString(),kind:'watch',tier:'selected'}))
+ assert.equal(recordInterestEvents(dir,events,T,{accountTag:tag}).added,2)
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>tag,now:clock})
+ const inputs=[]
+ const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
+   beginDecisionTrace:o=>trace.begin(o),
+   getSelectionClues:(s,bv)=>selectionClues(dir,s,bv,()=>s===tag,clock),
+   invokeMotivation:async p=>{inputs.push(p);return JSON.stringify({next:p.includes(prior)?'rest':'choose_life'})}
+ }})
+ await r.planner.tick({force:true})
+ assert.ok(!inputs[0].includes(prior))
+ assert.ok(inputs.some(p=>p.includes(prior)&&p.includes('实际核验标题')))
+ assert.ok(!r.prompts.some(p=>p.includes(prior)))
+ assert.ok(trace.list().runs[0].steps.some(s=>s.budget?.selection>0))
+ assert.ok(!JSON.stringify(trace.list()).includes(prior))
+ assert.deepEqual(r.store.retainedThoughts(tag),[])
+}))
+
+for(const code of ['no-card','budget-omitted'])test('未交付的技能不产生引用或练习：'+code,()=>temp(async dir=>{
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),live=()=>true
+ const title='扇面留白'
+ assert.ok(book.fromSession(scope,{title,goal:'比较两边的弧度',learningTrack:'skill'},'想画折扇',live).ok)
+ const r=rig(dir,{native:true,thoughtSupport:true,seedThoughts:[code==='no-card'?'河畔的回声':'扇面留白'],
+   searchMemory:{beginDecisionTrace:o=>trace.begin(o),
+     getStudyStart:(s,o)=>{
+       const offer=book.offerStudyStart(s,o)
+       if(offer.window)offer.window.prompt+='超长提示'.repeat(1500)
+       return offer
+     },
+     invokeMotivation:async p=>{
+       assert.doesNotMatch(p,/study_now|超长提示/)
+       return JSON.stringify({next:'rest'})
+     }}})
+ assert.equal((await r.planner.tick({force:true})).result,'voluntary-rest')
+ const steps=trace.list().runs[0].steps
+ assert.deepEqual(steps.filter(s=>s.kind==='study-in-life').map(s=>s.code),[code])
+ assert.equal(steps.find(s=>s.type==='model-input').budget.skills,0)
+ assert.equal(book.inspect(scope).study.projects[0].decision.choice,'pending')
+}))

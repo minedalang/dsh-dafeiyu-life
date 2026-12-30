@@ -12,6 +12,19 @@ audit = runpy.run_path(str(Path(__file__).parents[1]/'tools'/'life-history-audit
 
 
 class LifeHistoryTest(unittest.TestCase):
+    def test_prompt_usage_partitions_valid_parts_without_repeating_the_tail(self):
+        usage=runpy.run_path(str(Path(__file__).parents[1]/'tools'/'life-history-audit.py'))['prompt_usage']
+        b=dict(voice=1,material=2,study=3,skills=4,menu=0,selection=0,other=1,target=10,text='secret')
+        item=dict(type='model-input',modelScene='life-motivation',inputChars=11,budget=b)
+        result=usage([dict(flowVersion=1,pluginVersion='2.8.8-dev.50',steps=[item],
+            continuityTail=[dict(item,inputChars=15)],choiceSummary=[item]),
+            dict(steps=[dict(item,modelScene='secret'),dict(item,budget=None),dict(item,inputChars=True)])])
+        self.assertNotIn('secret',json.dumps(result))
+        self.assertEqual(result['unknown']['life-motivation']['measured'],0)
+        r=result['2.8.8-dev.50']['life-motivation']
+        self.assertEqual((r['n'],r['p95'],r['measured'],r['overTarget']),(2,15,1,1))
+        self.assertEqual(r['parts']['skills']['max'],4)
+
     def test_exported_heads_are_checked_separately_from_device_counts(self):
         with TemporaryDirectory() as root:
             path=Path(root)/'heads.zip'

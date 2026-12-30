@@ -231,13 +231,17 @@ test('联想分别保留经历与念头命中，旧题在本轮内可见且不�
 test('联想只在派发后轮换，搁置不催促，已拒绝建议不能回流',async t=>{
  const x=practiceFixture(t)
  for(const title of ['水波造型','云朵明暗','风车结构','松针线条'])x.add(title)
- const w=x.offer(),names=o=>x.cards(o).map(r=>r.title)
- assert.deepEqual(names(x.offer()),names(w))
+ assert.equal(x.offer(),undefined)
+ assert.equal(x.offer({experience:'昨晚下了一场雪'}),undefined)
+ const same=()=>x.offer({experience:'水波造型 云朵明暗 风车结构 松针线条'})
+ const w=same(),names=o=>o?x.cards(o).map(r=>r.title):[]
+ assert.deepEqual(names(same()),names(w))
  w.delivered()
- assert.ok(names(x.offer()).every(s=>!names(w).includes(s)))
+ assert.ok(names(same()).every(s=>!names(w).includes(s)))
  assert.ok((await w.apply({ref:x.cards(w)[0].ref,decision:{choice:'defer',why:'还想先看看别的事'}},live)).ok)
  const title=names(w)[0]
- assert.ok(!names(x.offer()).includes(title))
+ assert.ok(!names(x.offer({thought:'练习别的事情'})).includes(title))
+ assert.equal(x.offer({retained:['练习山水']}),undefined)
  const revisit=x.offer({thought:title})
  assert.equal(names(revisit)[0],title)
  assert.ok((await revisit.apply({ref:x.cards(revisit)[0].ref,decision:{choice:'decline',why:'现在没有兴趣'}},live)).ok)
@@ -248,11 +252,11 @@ test('没有示意时不提供正文，跨轮或越权操作无效，不能将�
  const x=practiceFixture(t)
  x.add('山风短句')
  assert.equal(x.book.offerStudyStart(scope).window,undefined)
- const w=x.offer(),ref=x.cards(w)[0].ref,decision={choice:'accept',why:'试试长短句'}
+ const w=x.offer({thought:'山风短句'}),ref=x.cards(w)[0].ref,decision={choice:'accept',why:'试试长短句'}
  const firstAttempt={note:'雾散，山风穿过石阶',next:'练习留白'}
  for(const draft of [{ref,decision,firstAttempt},{decision,firstAttempt:{...firstAttempt,use:{tool:'unused'}}},
    {decision,firstAttempt:{...firstAttempt,sketch:[[]]}},{decision,search:{index:1}},{decision,id:1}]){
-  const o=x.offer()
+  const o=x.offer({thought:'山风短句'})
   assert.equal((await o.apply({ref:x.cards(o)[0].ref,...draft},live)).ok,false)
  }
  assert.equal(x.rows()[0].decision.choice,'pending')
@@ -260,7 +264,7 @@ test('没有示意时不提供正文，跨轮或越权操作无效，不能将�
  assert.ok(manage(x.book,{op:'studyPermission',key:'inbox',enabled:false}).ok)
  assert.equal(w.current(),false)
  assert.equal((await w.apply({ref,decision,firstAttempt},live)).ok,false)
- assert.equal(x.offer(),undefined)
+ assert.equal(x.offer({thought:'山风短句'}),undefined)
 })
 test('文字技能不能从撤权的图片建议或歧义匹配中取得主会话练习引用',t=>{
  const x=practiceFixture(t)
@@ -272,7 +276,7 @@ test('文字技能不能从撤权的图片建议或歧义匹配中取得主会�
 test('跨题迁移必须引用同轮另一题已提供的方法，同文新版本也不能沿用旧引用',async t=>{
  const x=practiceFixture(t)
  const source=x.add('拱桥间距')
- const w=x.offer()
+ const w=x.offer({thought:'拱桥间距'})
  const practice=await w.apply({ref:x.cards(w)[0].ref,decision:{choice:'accept',why:'想试等分'},
    firstAttempt:{note:'用中线等分桥面',next:'换材料',method:'先定中线再分两边'}},live)
  assert.ok(practice.ok)
@@ -297,14 +301,73 @@ test('跨题迁移必须引用同轮另一题已提供的方法，同文新版�
 test('文字作品修改必须提供上版及复盘，错误版本不改变原稿',async t=>{
  const x=practiceFixture(t)
  x.add('纸船短句')
- const first=x.offer()
+ const first=x.offer({thought:'纸船短句'})
  const receipt=await first.apply({ref:x.cards(first)[0].ref,decision:{choice:'accept',why:'试试动词'},
    firstAttempt:{note:'用短句写出动作',next:'改一个词',work:{name:'河面',body:'纸船过桥'}}},live)
  assert.ok(receipt.workSaved)
  for(const base of [2,1]){
-  const w=x.offer()
+  const w=x.offer({thought:'纸船短句'})
   const result=await w.apply({ref:x.cards(w)[0].ref,note:'改成慢动作',review:'用漂更慢',next:'再试',work:{base,name:'河面',body:'纸船漂过桥'}} ,live)
   assert.equal(result.ok,base===1)
   assert.equal(x.rows()[0].artifact.version,base===1?2:1)
  }
+})
+
+test('撤权再恢复也不能使用原联想，新增其他课题不会撤销它',async t=>{
+ const x=practiceFixture(t)
+ x.add('薄云明暗')
+ const w=x.offer({thought:'薄云明暗'})
+ x.add('雨夜声响')
+ assert.equal(w.current(),true)
+ for(const enabled of [false,true])assert.ok(manage(x.open(),{op:'studyPermission',key:'inbox',enabled}).ok)
+ assert.equal(w.current(),false)
+ const result=await w.apply({ref:x.cards(w)[0].ref,decision:{choice:'accept',why:'想画淡色'}},live)
+ assert.equal(result.reason,'revoked')
+ assert.equal(x.rows().find(r=>r.title==='薄云明暗').decision.choice,'pending')
+})
+
+test('长稿不会只凭版本号覆盖，仍可记录独立练习和在专心学习查看原稿',async t=>{
+ const x=practiceFixture(t),title='潮间带短文',id=x.add(title)
+ const w=x.offer({thought:title}),body='在黄昏等潮水退去。'.repeat(120)
+ const result=await w.apply({ref:x.cards(w)[0].ref,decision:{choice:'accept',why:'试一试'},
+   firstAttempt:{note:'写一段涨落',next:'试试缩句',work:{name:'海边',body}}},live)
+ assert.equal(result.workSaved,true)
+ const next=x.offer({thought:title}),[card]=x.cards(next)
+ assert.ok(next.prompt.length<=1000)
+ assert.equal(card.original,undefined)
+ assert.doesNotMatch(next.prompt,/在黄昏/)
+ const rejected=await next.apply({ref:card.ref,note:'缩句',next:'换一种说法',review:'更短了',work:{name:'海边',base:1,body:'黄昏退潮'}},live)
+ assert.equal(rejected.ok,false)
+ assert.ok(x.book.offer(scope,{studyOnly:true}).prompt.includes(body))
+ const clean=x.offer({thought:title})
+ assert.ok((await clean.apply({ref:x.cards(clean)[0].ref,note:'试着用潮声表现变化',next:'新角度'},live)).ok)
+ assert.equal(x.rows().find(r=>r.id===id).artifact.version,1)
+})
+
+test('私下模型总长按完整模块让出空间，超出目标保留必要材料',async()=>{
+ const {privateTurn}=await import('../lib/life-prompt-budget.mjs')
+ const offer={window:{prompt:'技'.repeat(850)},overview:{open:1},domains:['练习']}
+ const material=JSON.stringify({text:'画'.repeat(5900)})
+ const turn=privateTurn({before:[material],after:['返回合法 JSON'],offer,material,selection:{prompt:'线'.repeat(220)}})
+ assert.equal(turn.window,null)
+ assert.equal(turn.clues,null)
+ assert.equal(turn.budget.skills,0)
+ assert.ok(turn.prompt.includes(material))
+ assert.ok(turn.prompt.endsWith('返回合法 JSON'))
+ const over=privateTurn({before:[material,material],after:[],offer,material:material+material})
+ assert.equal(over.budget.over,over.prompt.length-6000)
+ assert.equal(over.budget.material,2*material.length)
+})
+
+test('关闭画布授权后联想不提供旧画线条',async t=>{
+ const x=practiceFixture(t),title='枯叶轮廓'
+ x.add(title)
+ const w=x.offer({thought:title})
+ assert.ok((await w.apply({ref:x.cards(w)[0].ref,decision:{choice:'accept',why:'想画树叶'},
+   firstAttempt:{note:'先画叶脉',next:'画叶缘',sketch:[[[2,3],[20,24]]]}},live)).workSaved)
+ assert.ok(x.cards(x.offer({thought:title}))[0].original.lines)
+ assert.ok(manage(x.book,{op:'studyPermission',key:'sketch',enabled:false}).ok)
+ const next=x.offer({thought:title})
+ assert.equal(x.cards(next)[0].canSketch,false)
+ assert.equal(x.cards(next)[0].original,undefined)
 })

@@ -1944,5 +1944,9 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   studyRecall46 --> everyday49["私下动机与经历读原题、上次方法和自评"]
   everyday49 --> practiceLocal
   practiceLocal -.-> ownerText49["主人主会话按有效引用展开旧题或文字技能"]
-%% @code everyday49 | lib/autonomous-planner.mjs | const studyWindow=startOffer?.window
+%% @code everyday49 | lib/autonomous-planner.mjs | const {prompt,window:studyWindow,clues}=turn
 %% @code ownerText49 | lib/life-skill-learning.mjs | function textPractice(
+  everyday49 --> privateBudget50["优先保留经历与意愿 · 整块选取技能和历史线索"]
+  privateBudget50 --> usage50["记录实际输入分项长度与超额"]
+%% @code privateBudget50 | lib/life-prompt-budget.mjs | export function privateTurn(
+%% @code usage50 | lib/life-decision-trace.mjs | if(fields?.budget

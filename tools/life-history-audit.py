@@ -32,7 +32,7 @@ STUDY_CODES += tuple('study-'+kind+'/'+code for kind,codes in (
     ('motivation','offered unsorted pendingSkills readySkills revisits portraits videoTopics roleLeads discovery frameReview'),
     ('coverage','classification role unpracticed revisit revisitWaiting collect watch classificationWaiting invitationWaiting discovery quiz frameReview'),
     ('window','life-menu continuation-menu no-study-draft interrupted'),
-    ('in-life','offered proposed conflict interrupted invalid not-saved decided practiced work-saved'),
+    ('in-life','no-card budget-omitted offered proposed conflict interrupted invalid not-saved decided practiced work-saved'),
     ('outcome','work-saved located capture-only cross-day-practice cross-day-revision method-transfer'),
     ('direction','focused proposed other life-focused continuation-focused'),('thought','settled pending invalidated unavailable recovered'),
     ('processing','saved unchanged preview cancelled unverified mismatch shape integer capacity empty private'),
@@ -537,6 +537,40 @@ def paused_snapshot(z, paused, detail=None):
     finally:db.close()
 
 
+def prompt_usage(traces):
+    """Only delivered model inputs, not estimates from component capacities."""
+    parts=('voice','material','study','skills','menu','selection','other')
+    groups=defaultdict(list)
+    for trace in traces:
+        version=trace.get('pluginVersion')
+        if not isinstance(version,str) or len(version)>48 or not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-(?:dev|rc)\.[0-9]+)?',version):
+            version='unknown'
+        for step in trace_steps(trace):
+            size=step.get('inputChars')
+            if step.get('type')!='model-input' or type(size)!=int or not 0<size<2**53:
+                continue
+            scene=step.get('modelScene')
+            if not scene and step.get('action')=='consider_inner_life':
+                scene='inner-life'
+            if scene not in ('life-motivation','inner-life','autonomous-life','life-continuation','local-owner-only','social-fast'):
+                continue
+            b=step.get('budget')
+            valid=isinstance(b,dict) and all(type(b.get(k))==int and b[k]>=0 for k in parts) and sum(b[k] for k in parts)==size
+            groups[version,scene].append((size,b if valid else None))
+    def stats(values):
+        ordered=sorted(values)
+        return {'n':len(values),'median':ordered[(len(values)-1)//2],
+                'p95':ordered[(95*len(values)-1)//100],'max':ordered[-1]}
+    result={}
+    for (version,scene),rows in sorted(groups.items()):
+        measured=[b for size,b in rows if b is not None]
+        targets=[size>b['target'] for size,b in rows if b and type(b.get('target'))==int and 0<b['target']<2**53]
+        result.setdefault(version,{})[scene]={**stats([size for size,b in rows]),'measured':len(measured),
+            'withTarget':len(targets),'overTarget':sum(targets),
+            'parts':{k:stats([b[k] for b in measured]) for k in parts} if measured else {}}
+    return result
+
+
 def audit(paths):
     events, timeline, runs, traces, sessions, calls, transactions = ({} for _ in range(7))
     episodes, intentions = {}, {}
@@ -794,6 +828,7 @@ def audit(paths):
         'writeExecutions': dict(sorted(write_status.items())),
         'readRecords': counts(reads.values(), 'state', ['executing','tool-returned','tool-rejected','call-failed-or-unverified']),
         'episodeEvents': counts(sessions.values(), 'type', ['result','decision','opening']),
+        'promptCharsByVersion': prompt_usage(traces.values()),
         'visibleFocusSteps': focus_steps(traces.values()),
         'traceWindow': window(r['at'] for r in traces.values()),
         'traces': counts(traces.values(), 'state', ['finished','running']),

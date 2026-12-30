@@ -167,3 +167,34 @@ test('标题增长时原跨日记录仍可查，索引溢出后只沿同账号�
  pick(11,'折纸灯罩',100);pick(12,'折纸灯罩',0)
  assert.equal(scopedInterestOpportunityEvidence(dir,tag,now).find(r=>r.topic==='折纸灯罩').evidenceCount,3)
 })
+
+test('单词前缀不合并不同选片，措辞不同的标题只供私下辨认，不会合成偏好',async t=>{
+ const {selectionClues,curiosityReview}=await import('../lib/life-interests.mjs')
+ const dir=mkdtempSync(join(tmpdir(),'selection-clues-'))
+ t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ const now=Date.parse('2026-12-16T09:00:00Z'),clock=()=>now
+ const save=(title,i,accountTag=tag)=>recordInterestEvents(dir,[{kind:'watch',tier:'selected',
+   bvid:'BV'+String(i).padStart(10,'0'),time:new Date(now-(6-i)*day/4).toISOString(),title}],now,{accountTag})
+ for(const [i,title] of ['教程：学习钢琴','教程：维修自行车','教程：制作面包','猫咪行为：为什么踩奶','理解猫的身体语言','认识猫咪尾巴的动作'].entries())save(title,i)
+ save('仅其他账号可以看到',6,other)
+ assert.deepEqual(scopedInterestOpportunityEvidence(dir,tag,now),[])
+ const rows=scopedCuriosityOpportunityEvidence(dir,tag,now)
+ assert.equal(rows.length,6)
+ assert.equal(new Set(rows.map(r=>r.topic)).size,6)
+ const bv=rows[0].bvid
+ let live=true
+ const read=()=>selectionClues(dir,tag,bv,()=>live,clock)
+ assert.equal(selectionClues(dir,other,bv,()=>true,clock),null)
+ const view=read()
+ for(const text of ['猫咪行为','理解猫的身体语言','认识猫咪尾巴的动作'])assert.ok(view.prompt.includes(text))
+ assert.doesNotMatch(view.prompt,/其他账号|BV|episodeId|account/)
+ assert.equal(view.current(),true)
+ live=false
+ assert.equal(view.current(),false)
+ assert.equal(read(),null)
+ live=true
+ curiosityReview(dir,{action:'dismiss',bvid:rows[1].bvid,now})
+ assert.equal(view.current(),false)
+ assert.ok(!read().prompt.includes(rows[1].topic))
+ assert.deepEqual(selectionInterests(dir,now),[])
+})

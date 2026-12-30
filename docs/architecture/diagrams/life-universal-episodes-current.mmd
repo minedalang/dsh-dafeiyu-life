@@ -1463,3 +1463,6 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   association49 -.-> feedback49["主动继续时只带上次结果 · 重新核对课题"]
 %% @code association49 | lib/autonomous-planner.mjs | const observed=actualExperience
 %% @code feedback49 | lib/autonomous-planner.mjs | priorStudy=result.inlineReceipt
+  association49 -.-> group50["按当轮输入区分无卡、预算未提供、实际展示"]
+  group50 -.-> feedback49
+%% @code group50 | lib/autonomous-planner.mjs | code:startOffer.window?

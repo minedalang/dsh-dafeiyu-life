@@ -1,6 +1,9 @@
 # 大肥鱼 · 文档导航
 
-**当前开发入口（2.8.8-dev.48，尚未发行）**
+**当前开发入口（2.8.8-dev.50，尚未发行）**
+
+- [输入预算与技能联想](architecture/2.8.8-dev50-context.md) · [dev.50 验收](release/2.8.8-dev50-audit.md) · [升级与回退](release/2.8.8-user-upgrade-guide.md)
+- [生活中的自主练习](architecture/2.8.8-dev49-study.md) · [dev.49 验收](release/2.8.8-dev49-audit.md)
 
 - [想法数据权威与纠偏](architecture/2.8.8-dev48-thought-authority.md) · [dev.48 验收](release/2.8.8-dev48-audit.md)
 

@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os'
 import {fileURLToPath} from 'node:url'
 import {spawnSync} from 'node:child_process'
 
-const lifeFiles=['lib/management-appearance.mjs','lib/management-console.html','lib/management-console.js','lib/autonomous-planner.mjs','lib/life-study.mjs','lib/life-skill-learning.mjs','lib/study-in-life.mjs','lib/life-decision-trace.mjs','lib/study-encounters.mjs','lib/dshm-runtime.mjs','lib/dshm-embedding.mjs','lib/dshm_embedding.py','lib/embedding-runtime-manager.mjs','lib/python-runtime-health.mjs','lib/management-host-auth.mjs','lib/first-start.mjs','lib/main-session-bridge.mjs','lib/life-video-gallery.mjs','lib/life-study-vision.mjs','lib/life-study-studio.mjs','lib/meme-memory-admin.py']
+const lifeFiles=['lib/management-appearance.mjs','lib/management-console.html','lib/management-console.js','lib/autonomous-planner.mjs','lib/life-study.mjs','lib/life-skill-learning.mjs','lib/study-in-life.mjs','lib/life-prompt-budget.mjs','lib/life-interests.mjs','lib/life-continuation.mjs','lib/skill-directory.mjs','lib/life-decision-trace.mjs','lib/study-encounters.mjs','lib/dshm-runtime.mjs','lib/dshm-embedding.mjs','lib/dshm_embedding.py','lib/embedding-runtime-manager.mjs','lib/python-runtime-health.mjs','lib/management-host-auth.mjs','lib/first-start.mjs','lib/main-session-bridge.mjs','lib/life-video-gallery.mjs','lib/life-study-vision.mjs','lib/life-study-studio.mjs','lib/meme-memory-admin.py']
 const psPath=fileURLToPath(new URL('../UPDATE_LOCAL_DSH.ps1',import.meta.url))
 const ps=readFileSync(psPath,'utf8'),cmd=readFileSync(new URL('../UPDATE_LOCAL_DSH.cmd',import.meta.url),'utf8')
 test('local pack launcher preserves exact profile, supported CLI forms and default no-profile semantics',()=>{

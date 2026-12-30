@@ -40,6 +40,9 @@ export function checkLifeArchitecture(root,{overrides={}}={}){
   const read=(name)=>overrideMap.has(String(name).replace(/\\/g,'/'))
     ?overrideMap.get(String(name).replace(/\\/g,'/'))
     :readFileSync(join(rootPath,name),'utf8')
+  // A diagram can cite the same large module hundreds of times. Share the
+  // decoded source only for this verification and still check every marker.
+  const sources=new Map()
   for(const name of diagrams){
     const rel=join(diagramDir,name)
     let diagram
@@ -63,7 +66,8 @@ export function checkLifeArchitecture(root,{overrides={}}={}){
       }
       observed.add(node)
       if(!existsSync(full)){errors.push(`${rel}: @code ${node} 关联源码不存在: ${path}`);continue}
-      const content=readFileSync(full,'utf8')
+      if(!sources.has(full))sources.set(full,readFileSync(full,'utf8'))
+      const content=sources.get(full)
       if(!content.includes(marker))errors.push(`${rel}: @code ${node} 的源码标记失效: ${path} :: ${marker}`)
     }
   }

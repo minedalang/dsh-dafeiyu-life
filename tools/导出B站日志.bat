@@ -1008,7 +1008,7 @@ if trace_root.is_dir():
                     kind=='study-processing' and label in ('saved','unchanged','preview','cancelled','unverified','mismatch','shape','integer','capacity','empty','private') or
                     kind=='study-lookup' and label in ('busy','full','duplicate','received','empty','unavailable','deferred','declined','private')):
                     inner_evidence[kind+'/'+label]+=1
-                if kind=='study-in-life' and label in ('offered','proposed','conflict','interrupted','invalid','not-saved','decided','practiced','work-saved'):
+                if kind=='study-in-life' and label in ('no-card','budget-omitted','offered','proposed','conflict','interrupted','invalid','not-saved','decided','practiced','work-saved'):
                     inner_evidence[kind+'/'+label]+=1
                 if kind=='study-motivation' and label in ('unsorted','pendingSkills','readySkills','revisits','portraits','videoTopics','roleLeads','frameReview','discovery','offered'):
                     inner_evidence[kind+'/'+label]+=1

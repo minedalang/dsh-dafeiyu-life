@@ -1951,8 +1951,12 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   studyRecall46 --> everyday49["私下动机与经历读原题、上次方法和自评"]
   everyday49 --> practiceLocal
   practiceLocal -.-> ownerText49["主人主会话按有效引用展开旧题或文字技能"]
-%% @code everyday49 | lib/autonomous-planner.mjs | const studyWindow=startOffer?.window
+%% @code everyday49 | lib/autonomous-planner.mjs | const {prompt,window:studyWindow,clues}=turn
 %% @code ownerText49 | lib/life-skill-learning.mjs | function textPractice(
+  everyday49 --> privateBudget50["优先保留经历与意愿 · 整块选取技能和历史线索"]
+  privateBudget50 --> usage50["记录实际输入分项长度与超额"]
+%% @code privateBudget50 | lib/life-prompt-budget.mjs | export function privateTurn(
+%% @code usage50 | lib/life-decision-trace.mjs | if(fields?.budget
 ```
 
 ## 二、八类候选细目
@@ -3410,6 +3414,10 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code skillCards49 | lib/study-in-life.mjs | export function createStudyAssociations(
 %% @code voluntary49 | lib/study-in-life.mjs | async apply(input,live)
 %% @code heading49 | lib/life-interests.mjs | function curiosityTopic(
+  skillCards49 -.-> match50["相关性筛选 · 暂缓题需原题名 · 派发后同分轮换"]
+  heading49 -.-> clues50["同账号选片标题可私下对照 · 不合并原证据"]
+%% @code match50 | lib/skill-directory.mjs | if(association&&r.decision
+%% @code clues50 | lib/life-interests.mjs | export function selectionClues(
 ```
 
 ## 三、可信回执与记忆闭环
@@ -5051,6 +5059,10 @@ scopedWatch134 --> outbox
   original49 --> directReceipt49["统计练习与作品回执 · 不含正文"]
 %% @code original49 | lib/life-study.mjs | for(const target of (pinned||[])
 %% @code directReceipt49 | lib/autonomous-planner.mjs | const traceStudyReceipt=
+  everydayGuard50["复核学习授权代际和已给版本"] --> original49
+  original49 -.-> work50["原稿完整才可改稿 · 完整方法才可迁移"]
+%% @code everydayGuard50 | lib/life-skill-learning.mjs | fresh.data.studyGrantRevision
+%% @code work50 | lib/study-in-life.mjs | if(row.artifact&&(attempt.work
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6521,4 +6533,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   association49 -.-> feedback49["主动继续时只带上次结果 · 重新核对课题"]
 %% @code association49 | lib/autonomous-planner.mjs | const observed=actualExperience
 %% @code feedback49 | lib/autonomous-planner.mjs | priorStudy=result.inlineReceipt
+  association49 -.-> group50["按当轮输入区分无卡、预算未提供、实际展示"]
+  group50 -.-> feedback49
+%% @code group50 | lib/autonomous-planner.mjs | code:startOffer.window?
 ```

@@ -327,7 +327,7 @@ import {readHostModelCatalog,mergeObservedModel} from './lib/model-catalog.mjs'
 import {contentRef, validDynamicId, validCommentId} from './lib/bili-content-ref.mjs'
 import { createDailyDynamic } from './lib/daily-dynamic.mjs'
 import { createMemeLearning, recordSelectedMemeTitle, verifiedDescriptionObservation } from './lib/meme-learning.mjs'
-import { interestMemoryRows, selectionInterests, scopedSelectionMemories, normalizeCoreInterestTopics, scopedInterestOpportunityEvidence, listCuriosityReview, curiosityReview } from './lib/life-interests.mjs'
+import { interestMemoryRows, selectionClues, selectionInterests, scopedSelectionMemories, normalizeCoreInterestTopics, scopedInterestOpportunityEvidence, listCuriosityReview, curiosityReview } from './lib/life-interests.mjs'
 import { readModelTaskUsage, recordModelTask, MODEL_TASKS } from './lib/model-task-usage.mjs'
 
 export const name = 'dafeiyu-life'
@@ -9366,6 +9366,11 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     studyThoughtSettlement,
     recordCultureHint:(data,current)=>memeLearningScript('observe',data,current),
     getExpressionSkills:expressionSkills,
+    getSelectionClues:(tag,bvid)=>{
+      const epoch=accountBinding.generation()
+      return selectionClues(stateDir,tag,bvid,()=>platformReady()&&cfg.mainSessionMemoryEnabled===true&&
+        Boolean(tag)&&tag===trustedLifeAccountTag()&&epoch===accountBinding.generation())
+    },
     getStudyStart:(tag,{preview=false,context}={})=>{
       const local=isLocalLifeScope(tag)
       const scope=local?tag:platformSkillLearningScope()
