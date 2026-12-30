@@ -1,6 +1,10 @@
 # 大肥鱼 · 短期开发实施方案
 
-**现行开发起点：2.8.8-dev.54（2026-12-30，America/Los_Angeles）。** 本文件由维护者提供的扩展 audit 文档重整而来，是后续审计、详细方案和实施验收的固定入口。任务范围及剩余状态见[版本台账](version-ledger.md)，每个版本的功能概要见[ROADMAP](ROADMAP.md)。既有长期规范以 [AGENTS.md](../AGENTS.md)、[架构](architecture/README.md)和[测试规范](TESTING.md)为准。
+**现行开发起点：2.8.8-dev.55（2026-12-30，America/Los_Angeles）。** 本文件由维护者提供的扩展 audit 文档重整而来，是后续审计、详细方案和实施验收的固定入口。任务范围及剩余状态见[版本台账](version-ledger.md)，每个版本的功能概要见[ROADMAP](ROADMAP.md)。既有长期规范以 [AGENTS.md](../AGENTS.md)、[架构](architecture/README.md)和[测试规范](TESTING.md)为准。
+
+## dev.55 · 活动真实退出
+
+学习工具与生活/视频活动的实际在途计数接入总开关停止投影；展示过期、历史裁剪、身份切换不代表退出。保留既有取消及授权机制。下一步验证鸿蒙、跨日恢复、撤权和未知外发，继续收集同版本现场证据。详见 [验收](release/2.8.8-dev55-audit.md)。
 
 ## dev.53 · 让现在的认识与实际做过的事情对得上
 

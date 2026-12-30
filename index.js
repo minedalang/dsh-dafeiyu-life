@@ -10975,6 +10975,8 @@ logger:{warn:m=>log('社交意图：'+m)}
         return [{label:'仍在运行',active:state.active},{label:'已请求取消',active:state.cancelRequested}]
       }},
       {label:'自动生活流程',read:()=>automaticSession.inFlight()},
+      {label:'学习工具在途工作',read:()=>studyActivity.activeCount()},
+      {label:'生活与视频活动',read:()=>liveLifeActivity.activeCount()},
       {label:'主 Session 桥',read:()=>mainSessionBridge.activeCount()},
       {label:'插件发起的会话压缩',read:()=>mainSessionCompactor.activeCount()},
       {label:'互动整理',read:()=>interactionBatcher.activeCount()},
