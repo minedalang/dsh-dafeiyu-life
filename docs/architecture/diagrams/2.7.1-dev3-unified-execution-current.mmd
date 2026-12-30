@@ -29,3 +29,5 @@ flowchart TB
     R2 -.-> L[("本地预约与回执账本")]
     W2 -.-> L
     K --> T["未纳入：ASR、组合抓取、视觉模型嵌套调度及其他外发副作用"]
+
+%% dev.56: cancelActiveDuty → autonomousPlanner.stop；实例关闭使用 stopAndWait；running=false 与 executing=false 分离。

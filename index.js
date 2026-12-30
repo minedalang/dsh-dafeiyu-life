@@ -10080,8 +10080,14 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   })
   wakeSocialLife=()=>{autonomousPlanner.ensureStarted();return autonomousPlanner.tick({socialWake:true})}
   wakeAcceptedSocialTodo=id=>{autonomousPlanner.ensureStarted();return autonomousPlanner.tick({acceptedTodoWakeId:id})}
+  // The pause/account-transition callers are installed before the planner can
+  // be stopped. A previous placeholder silently did nothing, leaving the
+  // scheduler timer armed after the master switch was turned off.
+  cancelActiveDuty=()=>{try{return autonomousPlanner.stop()}catch(error){log('Life 调度停止请求失败：'+String(error?.message||error).slice(0,120));return {ok:false,reason:'planner-stop-failed'}}}
   autonomousPlanner.start()
-  ctx.effect(()=>()=>{wakeSocialLife=null;wakeAcceptedSocialTodo=null;queueAcceptedSocialTodoWake=()=>{};autonomousPlanner.stop()},'bili-duty: 独立自主调度')
+  if(cfg.masterEnabled!==true)cancelActiveDuty()
+  instanceShutdown.register('autonomous-planner',()=>autonomousPlanner.stopAndWait())
+  ctx.effect(()=>()=>{wakeSocialLife=null;wakeAcceptedSocialTodo=null;queueAcceptedSocialTodoWake=()=>{};void autonomousPlanner.stopAndWait()},'bili-duty: 独立自主调度')
   // Separate identity learning from Main Session delivery: having no selected home must
   // never suppress real experiences from the long-term reflection candidate pool.
   const collectRealLife=()=>{
@@ -10975,6 +10981,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         return [{label:'仍在运行',active:state.active},{label:'已请求取消',active:state.cancelRequested}]
       }},
       {label:'自动生活流程',read:()=>automaticSession.inFlight()},
+      {label:'Life 调度器',read:()=>autonomousPlanner?.status?.().executing===true?1:0},
       {label:'学习工具在途工作',read:()=>studyActivity.activeCount()},
       {label:'生活与视频活动',read:()=>liveLifeActivity.activeCount()},
       {label:'主 Session 桥',read:()=>mainSessionBridge.activeCount()},

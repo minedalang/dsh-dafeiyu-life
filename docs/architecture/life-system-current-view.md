@@ -1984,6 +1984,8 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code socialProof52 | lib/social-context-assembler.mjs | public-memory-changed
 
 %% dev.55: studyActivity.activeCount / liveLifeActivity.activeCount → masterPauseStatus；展示过期不等于执行退出，计数可重叠。
+
+%% dev.56: cancelActiveDuty → autonomousPlanner.stop；实例关闭使用 stopAndWait；running=false 与 executing=false 分离。
 ```
 
 ## 二、八类候选细目
@@ -3469,6 +3471,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code socialProof52 | lib/social-context-assembler.mjs | public-memory-changed
 
 %% dev.55: studyActivity.activeCount / liveLifeActivity.activeCount → masterPauseStatus；展示过期不等于执行退出，计数可重叠。
+
+%% dev.56: cancelActiveDuty → autonomousPlanner.stop；实例关闭使用 stopAndWait；running=false 与 executing=false 分离。
 ```
 
 ## 三、可信回执与记忆闭环
@@ -5140,6 +5144,8 @@ scopedWatch134 --> outbox
 %% @code socialProof52 | lib/social-context-assembler.mjs | public-memory-changed
 
 %% dev.55: studyActivity.activeCount / liveLifeActivity.activeCount → masterPauseStatus；展示过期不等于执行退出，计数可重叠。
+
+%% dev.56: cancelActiveDuty → autonomousPlanner.stop；实例关闭使用 stopAndWait；running=false 与 executing=false 分离。
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6638,4 +6644,6 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code socialProof52 | lib/social-context-assembler.mjs | public-memory-changed
 
 %% dev.55: studyActivity.activeCount / liveLifeActivity.activeCount → masterPauseStatus；展示过期不等于执行退出，计数可重叠。
+
+%% dev.56: cancelActiveDuty → autonomousPlanner.stop；实例关闭使用 stopAndWait；running=false 与 executing=false 分离。
 ```

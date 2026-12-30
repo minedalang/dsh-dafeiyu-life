@@ -1491,3 +1491,5 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code socialProof52 | lib/social-context-assembler.mjs | public-memory-changed
 
 %% dev.55: studyActivity.activeCount / liveLifeActivity.activeCount → masterPauseStatus；展示过期不等于执行退出，计数可重叠。
+
+%% dev.56: cancelActiveDuty → autonomousPlanner.stop；实例关闭使用 stopAndWait；running=false 与 executing=false 分离。

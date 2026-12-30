@@ -1,6 +1,10 @@
 # 大肥鱼 · 短期开发实施方案
 
-**现行开发起点：2.8.8-dev.55（2026-12-30，America/Los_Angeles）。** 本文件由维护者提供的扩展 audit 文档重整而来，是后续审计、详细方案和实施验收的固定入口。任务范围及剩余状态见[版本台账](version-ledger.md)，每个版本的功能概要见[ROADMAP](ROADMAP.md)。既有长期规范以 [AGENTS.md](../AGENTS.md)、[架构](architecture/README.md)和[测试规范](TESTING.md)为准。
+**现行开发起点：2.8.8-dev.56（2026-12-30，America/Los_Angeles）。** 本文件由维护者提供的扩展 audit 文档重整而来，是后续审计、详细方案和实施验收的固定入口。任务范围及剩余状态见[版本台账](version-ledger.md)，每个版本的功能概要见[ROADMAP](ROADMAP.md)。既有长期规范以 [AGENTS.md](../AGENTS.md)、[架构](architecture/README.md)和[测试规范](TESTING.md)为准。
+
+## dev.56 · 总开关停止链与调度器实际空闲
+
+发现上一轮生产入口的 `cancelActiveDuty` 仍是空函数，导致总开关、账号切换和退出路径只写入暂停文件，却没有停止 Life 调度时钟。已接回真实调度器 `stop()`，并把当前决策的实际结束接入 `waitForIdle` 与实例关闭注册。调度时钟停止不代表在途决策已结束，管理状态继续以现有自动会话、实例工作和调度器执行观察共同判断。后续继续核查暂停请求传递到视频/学习资源、恢复后的新代际以及未知外发冻结。详见 [验收](release/2.8.8-dev56-audit.md)。
 
 ## dev.55 · 活动真实退出
 
