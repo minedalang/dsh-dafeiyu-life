@@ -4,13 +4,9 @@
 
 这里向通过爱发电自愿支持项目的伙伴致谢。没有留下名字的朋友，也同样感谢。
 
-## 感谢同行
-
 - 爱发电用户_eb57f
 - [**爱发电用户_eef92**](https://afdian.com/u/eef92e1e034c11f28ff252540083324c)
 
-感谢所有同行的朋友，陪伴本身就是一种支持。
-
 ---
 
-支持完全自愿，不影响功能使用、问题处理优先级或项目发展方向。源码与技术贡献另见 [CONTRIBUTORS.md](CONTRIBUTORS.md)。
+源码与技术贡献另见 [CONTRIBUTORS.md](CONTRIBUTORS.md)。

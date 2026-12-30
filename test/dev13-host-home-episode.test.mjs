@@ -3920,8 +3920,8 @@ test('actual planner links a retained motivation to a new instant, branches, lin
   const row=store.retainedThoughts(scope)[0]
   switch(n++){
    case 0: retainedId=row.id;retainedRef=retainedThoughtReference(scope,row.id);assert.ok(p.includes(retainedRef));return {action:'consider_inner_life',current_thought:root,current_thought_from:retainedRef,thought_ref:newAlias}
-   case 1: rootRef=current;assert.ok(p.includes(root));return {action:'consider_inner_life',current_thought:child,current_thought_from:rootRef}
-   case 2: childRef=current;assert.ok(p.includes(rootRef));assert.ok(p.includes(root));return {action:'consider_inner_life',current_thought:sibling,current_thought_from:rootRef}
+   case 1: rootRef=current;assert.ok(p.includes(root));assert.ok(p.includes('明确由此生发的念头'));return {action:'consider_inner_life',current_thought:child,current_thought_from:rootRef}
+   case 2: childRef=current;assert.ok(p.includes('明确由此生发的念头'));assert.ok(p.includes(rootRef));assert.ok(p.includes(root));return {action:'consider_inner_life',current_thought:sibling,current_thought_from:rootRef}
    case 3: assert.notEqual(current,rootRef);return {action:'consider_inner_life',current_thought:null,intention_updates:[{op:'release',id:retainedId}]}
    default: assert.equal(current,undefined);assert.ok(!p.includes(root)&&!p.includes(child)&&!p.includes(sibling)&&!p.includes(r.marker));return {action:'consider_inner_life',current_thought:newText,current_thought_from:retainedRef,thought_ref:newAlias}
   }
@@ -3937,6 +3937,8 @@ test('actual planner links a retained motivation to a new instant, branches, lin
  }
  const all=trace.list().runs.flatMap(row=>row.thoughtFlow.events).sort((a,b)=>a.at-b.at)
  const accepted=all.filter(e=>e.kind==='instant-thought'&&e.code==='accepted')
+ assert.equal(all.filter(e=>e.kind==='instant-thought-relation'&&e.code==='origin-offered').length,3)
+ assert.doesNotMatch(JSON.stringify(all),/originProof/)
  assert.equal(accepted.length,4);assert.equal(accepted[0].semanticRetainedRef,retainedRef);assert.equal(accepted[1].semanticInstantRef,rootRef);assert.equal(accepted[2].semanticEarlierRef,rootRef);assert.equal(accepted[2].previousInstantRef,childRef)
  assert.equal(accepted[3].semanticRetainedRef,undefined);assert.equal(accepted[3].semanticEarlierRef,undefined)
  assert.ok(all.some(e=>e.kind==='instant-thought-relation'&&e.code==='reference-rejected'))
@@ -5284,7 +5286,7 @@ for(const mode of ['no-recall','own-commit','generation-changed','integration-ch
  assert.doesNotMatch(JSON.stringify(trace.list()),/明月照水|改用动词/)
 }))
 
-for(const mode of ['no-recall','method','unchanged','clock','unrelated','revise','release','concurrent','revoked','generation','integration','culture','prior-edited','failed','copy','scope','foreign-step'])test('practice and retained thought settle independently '+mode,()=>temp(async dir=>{
+for(const mode of ['no-recall','method','unchanged','clock','unrelated','added-during-study','revise','release','concurrent','revoked','generation','integration','culture','prior-edited','failed','copy','scope','foreign-step'])test('practice and retained thought settle independently '+mode,()=>temp(async dir=>{
  const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
  let generation=1,revision=1,clock=T,valid=true,active=true,calls=0,matched
  const automaticSession=createAutomaticSessionScope(()=>({mode:'autonomous-life',revision}))
@@ -5341,6 +5343,7 @@ for(const mode of ['no-recall','method','unchanged','clock','unrelated','revise'
    assert.match(prompt,/257 Token/)
    calls++
    if(mode==='clock')clock+=1000
+   if(mode==='added-during-study')assert.ok(book.fromSession(scope,{title:'统计矩阵',goal:'逐列累加',learningTrack:'skill'},'另一件事',live).ok)
    const update=seeded?{id:r.store.retainedThoughts(scope)[0].id,...(mode==='release'?{op:'release'}:{op:'revise',text:idea})}:{op:'retain',text:idea}
    return JSON.stringify({action:'consider_inner_life',intention_updates:[update],practice:{kind:'study',id,note:mode==='failed'?'':'明月照水',method:['unchanged','clock'].includes(mode)?method:'短句改用动词',review:'太长了',next:'换个意象'},next:'rest'})
  }})
@@ -5804,4 +5807,48 @@ for(const code of ['no-card','budget-omitted'])test('未交付的技能不产生
  assert.deepEqual(steps.filter(s=>s.kind==='study-in-life').map(s=>s.code),[code])
  assert.equal(steps.find(s=>s.type==='model-input').budget.skills,0)
  assert.equal(book.inspect(scope).study.projects[0].decision.choice,'pending')
+}))
+
+for(const change of ['revise','release','tangent'])test('retained origin requires its exact live version and explicit branch '+change,()=>temp(async dir=>{
+ let n=0
+ const r=innerLifeRig(dir,{reply:({store})=>{
+   const row=store.retainedThoughts(scope)[0]
+   if(!n++)return {action:'consider_inner_life',current_thought:'想到微风拐了弯',current_thought_from:retainedThoughtReference(scope,row.id)}
+   if(n===2)return {action:'consider_inner_life',...(change==='tangent'?{current_thought:'现在只想听听雨声'}:
+     {intention_updates:[{op:change,id:row.id,...(change==='revise'?{text:'只在意傍晚的云'}:{})}]})}
+   return {action:'consider_inner_life'}
+ }})
+ for(let i=0;i<3;i++){
+   if(i===2&&change==='release'){
+     assert.deepEqual(r.store.retainedThoughts(scope),[])
+     assert.equal((await r.planner.tick({force:true})).skipped,'nothing-to-do')
+     r.advance()
+     assert.ok(r.store.updateThoughts({accountTag:scope,offered:[],updates:[{op:'retain',text:'另一个念头'}],isCurrent:()=>true}).ok)
+   }
+   assert.equal((await r.planner.tick({force:true})).result,'inner-life-considered')
+   r.advance()
+ }
+ assert.equal(r.calls,3)
+ assert.match(r.prompts[1],/明确由此生发的念头/)
+ assert.doesNotMatch(r.prompts[2],/明确由此生发的念头|originProof/)
+ if(change!=='tangent')assert.ok(!r.prompts[2].includes(r.marker))
+ if(change==='revise')assert.match(r.prompts[2],/只在意傍晚的云/)
+ assert.equal(r.external,0)
+}))
+
+test('retained topic reaches its existing private skill after rewording without a public action',()=>temp(async dir=>{
+ const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
+ const book=createLifeSkillLearning({stateDir:dir,now:()=>T})
+ const title='折扇疏密',goal='调整扇骨',seen=[]
+ const r=rig(dir,{native:true,thoughtSupport:true,seedThoughts:['午后有些安静'],searchMemory:{
+   getStudyStart:(s,o)=>book.offerStudyStart(s,o),
+   invokeMotivation:async p=>{seen.push(p);return JSON.stringify({next:'rest'})}
+ }})
+ const ideaRef=retainedThoughtReference(scope,r.store.retainedThoughts(scope)[0].id)
+ assert.ok(book.manage(scope,{op:'ideaToSkill',revision:0,title,goal,ideaRef},()=>true,null,x=>x===ideaRef).ok)
+ assert.equal((await r.planner.tick({force:true})).result,'voluntary-rest')
+ assert.equal(seen.length,1)
+ assert.ok(seen[0].includes(title)&&seen[0].includes('"ideaRef":"'+ideaRef+'"'))
+ assert.equal(book.inspect(scope).study.projects[0].step,undefined)
+ assert.deepEqual(r.calls,[])
 }))

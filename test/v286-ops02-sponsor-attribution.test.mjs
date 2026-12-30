@@ -36,8 +36,8 @@ test('README 底部分享图与原生设置内嵌素材逐字节一致，npm 包
   assert.ok(data);assert.deepEqual(Buffer.from(data[1],'base64'),raw)
   assert.equal(raw.toString('ascii',8,12),'WEBP')
   assert.ok(client.includes("const SPONSOR_URL = '"+url+"'"))
-  const readme=read('README.md'), section=readme.slice(readme.indexOf('### 💜 陪伴与支持'))
-  assert.ok(readme.indexOf('### 💜 陪伴与支持')>readme.indexOf('## ❤️ 致谢'))
+  const readme=read('README.md'), section=readme.slice(readme.indexOf('### 💜 支持'))
+  assert.ok(readme.indexOf('### 💜 支持')>readme.indexOf('## ❤️ 致谢'))
   assert.ok(section.includes('src="'+asset+'"') && section.includes('href="'+url+'"'))
   assert.ok(JSON.parse(read('package.json')).files.includes(asset))
   const invitation='如果你喜欢这个项目，欢迎支持项目的后续开发与维护。'
@@ -51,10 +51,13 @@ test('README 底部分享图与原生设置内嵌素材逐字节一致，npm 包
 })
 
 test('恢复公开赞赏人致谢，技术贡献及第三方声明独立保留',()=>{
- const readme=read('README.md'),section=readme.split('### 💜 陪伴与支持')[1]
+ const readme=read('README.md'),section=readme.split('### 💜 支持')[1]
  assert.match(section,/\[同行者致谢\]\(SUPPORTERS\.md\)/)
  assert.match(client,/blob\/dev\/SUPPORTERS\.md/)
  const list=read('SUPPORTERS.md')
+ assert.doesNotMatch(section,/长按分享图|保存原图/)
+ assert.doesNotMatch(list,/## 感谢同行|陪伴本身就是一种支持|支持完全自愿/)
+ assert.match(list,/CONTRIBUTORS\.md/)
  assert.match(list,/- 爱发电用户_eb57f/)
  assert.ok(list.includes('[**爱发电用户_eef92**](https://afdian.com/u/eef92e1e034c11f28ff252540083324c)'))
  assert.ok(JSON.parse(read('package.json')).files.includes('SUPPORTERS.md'))

@@ -1950,3 +1950,10 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   privateBudget50 --> usage50["记录实际输入分项长度与超额"]
 %% @code privateBudget50 | lib/life-prompt-budget.mjs | export function privateTurn(
 %% @code usage50 | lib/life-decision-trace.mjs | if(fields?.budget
+  planner --> voice51["八种场景沿用同一人格分配算法 · 只复用本轮剩余空间"]
+  ownerText49 --> memory51["主会话显式私下回忆与独处共用练习摘要和四条参考的排列"]
+  studyRecall46 --> memory51
+%% @code voice51 | lib/life-voice-context.mjs | const allocations=present.map(
+%% @code memory51 | lib/life-cognition-bridge.mjs | export function privateCognitionRows(
+%% @code memory51 | index.js | const combined=privateCognitionRows(
+%% @code memory51 | lib/life-skill-learning.mjs | summary:r.step?practiceSummary(

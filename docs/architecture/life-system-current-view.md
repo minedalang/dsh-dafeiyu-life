@@ -1957,6 +1957,13 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   privateBudget50 --> usage50["记录实际输入分项长度与超额"]
 %% @code privateBudget50 | lib/life-prompt-budget.mjs | export function privateTurn(
 %% @code usage50 | lib/life-decision-trace.mjs | if(fields?.budget
+  planner --> voice51["八种场景沿用同一人格分配算法 · 只复用本轮剩余空间"]
+  ownerText49 --> memory51["主会话显式私下回忆与独处共用练习摘要和四条参考的排列"]
+  studyRecall46 --> memory51
+%% @code voice51 | lib/life-voice-context.mjs | const allocations=present.map(
+%% @code memory51 | lib/life-cognition-bridge.mjs | export function privateCognitionRows(
+%% @code memory51 | index.js | const combined=privateCognitionRows(
+%% @code memory51 | lib/life-skill-learning.mjs | summary:r.step?practiceSummary(
 ```
 
 ## 二、八类候选细目
@@ -3418,6 +3425,10 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   heading49 -.-> clues50["同账号选片标题可私下对照 · 不合并原证据"]
 %% @code match50 | lib/skill-directory.mjs | if(association&&r.decision
 %% @code clues50 | lib/life-interests.mjs | export function selectionClues(
+  instantThought171 -.-> source51["本轮已给的长期想法引用 · 不读取未给正文"]
+  source51 -.-> skillCards49
+%% @code source51 | lib/autonomous-planner.mjs | retainedRefs:relations.retained.map(
+%% @code source51 | lib/study-in-life.mjs | const linked=eligible.filter(
 ```
 
 ## 三、可信回执与记忆闭环
@@ -5063,6 +5074,12 @@ scopedWatch134 --> outbox
   original49 -.-> work50["原稿完整才可改稿 · 完整方法才可迁移"]
 %% @code everydayGuard50 | lib/life-skill-learning.mjs | fresh.data.studyGrantRevision
 %% @code work50 | lib/study-in-life.mjs | if(row.artifact&&(attempt.work
+  practiceLedger --> checkout51["专心学习 · 核验原目录顺序、原件与授权代际"]
+  checkout51 --> commit51["既有课题尝试可跨新增 · 锁内对照最新索引与版本"]
+  commit51 --> directReceipt49
+%% @code checkout51 | lib/life-skill-learning.mjs | const currentStudy=book=>
+%% @code checkout51 | lib/life-study.mjs | const rows=live.rows(originalIds)
+%% @code commit51 | lib/life-skill-learning.mjs | check(stamp(book.data)===previous&&currentStudy(book)
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6536,4 +6553,9 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   association49 -.-> group50["按当轮输入区分无卡、预算未提供、实际展示"]
   group50 -.-> feedback49
 %% @code group50 | lib/autonomous-planner.mjs | code:startOffer.window?
+  instantThought171 --> root51["当前检查点可带来源摘要 · 核对原分支和已提供的长期想法版本"]
+  root51 -.-> offered51["只计本次真实提供 · 不产生唤醒或行动"]
+%% @code root51 | lib/instant-thought-recovery.mjs | const originProof=row=>
+%% @code root51 | lib/autonomous-planner.mjs | const retainedOriginProof=
+%% @code offered51 | lib/autonomous-planner.mjs | const recordOfferedOrigin=
 ```

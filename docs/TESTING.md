@@ -1,5 +1,9 @@
 # 当前测试入口（2.8.8）
 
+## dev.51 生活连续性
+
+[验证记录](release/2.8.8-dev51-audit.md)。定向运行 dev13-host-home-episode、v287-thought-flow-recovery、v262-life-voice-unified、v288-study-recall、v287-study-studio 和 test_life_history_audit.py。要核对相同预算下的人设中段、跨进程分支、修订或释放来源、不同对象、错版原稿、锁内并行提交、撤权再开启。使用隔离目录及进程时限。诊断只检查 origin-offered 和 reference-rejected 的事件及轨迹数，保留无关选择和没有行动的样本。
+
 ## dev.50 自主思考、学习与兴趣
 
 [本次对照与限制](release/2.8.8-dev50-audit.md)。生产入口见 dev13-host-home-episode，原稿保护与撤权见 v288-study-recall，选片见 life-selection-history，导出见 v281-dev3b3321-scheduler-live-export 和 test_life_history_audit.py。使用独立临时目录，不读取真实凭证。每组最多三个并发文件，单测 50 秒、组 200 秒，另有退出期限。架构检查单次缓存已验证路径下的源码，下一次调用重新读取，漂移和越界测试照常执行。

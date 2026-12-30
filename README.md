@@ -198,9 +198,7 @@
 
 [工具、使用场景及权限说明](docs/architecture/life-tool-inventory.md) · [Life 架构可视化图](docs/architecture/life-system-current-view.md)
 
-### 💜 陪伴与支持
-
-手机打开 DSH 设置里的「大肥鱼 → 支持项目」，长按分享图或放大的二维码可保存原图，也可以点「保存原图」。
+### 💜 支持
 
 如果你喜欢这个项目，欢迎支持项目的后续开发与维护。
 

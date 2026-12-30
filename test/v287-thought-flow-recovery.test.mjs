@@ -101,7 +101,7 @@ test('real planner accepts, restores across new Node processes, carries into mod
  import {createLifeAgentEvents} from './lib/life-agent-events.mjs'
  import {buildLifeTimeline} from './lib/life-timeline.mjs'
  import {createLifeDecisionTrace} from './lib/life-decision-trace.mjs'
- import {createLifeOpportunities} from './lib/life-opportunities.mjs'
+ import {createLifeOpportunities,retainedThoughtReference} from './lib/life-opportunities.mjs'
  const [dataDir,stage,stamp,scope,identity,text]=process.argv.slice(1),now=()=>Number(stamp)
  const ledger=createLifeOpportunities({stateDir:dataDir,getAccountTag:()=>scope,getThoughtScope:()=>scope,getCredential:()=>null,now})
  if(stage==='create')assert.ok(ledger.updateThoughts({accountTag:scope,offered:[],updates:[{op:'retain',text:'以后想了解不同的作品'}],isCurrent:()=>true}).ok)
@@ -113,6 +113,8 @@ test('real planner accepts, restores across new Node processes, carries into mod
  getLifeVoice:()=> '同一角色',getRetainedThoughts:ledger.retainedThoughts,hasRetainedThoughts:ledger.hasRetainedThoughts,updateRetainedThoughts:ledger.updateThoughts,getLifeEvents:()=>[],getLifeEventStatus:()=>({}),getTodos:()=>[],
  reflectionStatus:()=>({canAutoReflect:false,pending:0}),executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false}),
  invokeModel:async p=>{calls++;assert.match(p,/current_thought/);if(stage==='fail')throw Error('request timeout')
+ if(stage==='create')return JSON.stringify({action:'consider_inner_life',current_thought:text,current_thought_from:retainedThoughtReference(scope,ledger.retainedThoughts(scope)[0].id)})
+ if(['carry','repeat','extend','follow'].includes(stage))assert.match(p,/明确由此生发的念头/)
  if(stage==='extend'){
    const from=planner.inspectInstantThought({includeReference:true}).ref
    assert.ok(p.includes(from))
@@ -147,6 +149,9 @@ test('real planner accepts, restores across new Node processes, carries into mod
  const repeated=run('repeat',now+720000);assert.equal(repeated.ref,created.ref);assert.equal(repeated.at,created.at);assert.equal(repeated.restartSaved,true)
  const extended=run('extend',now+850000)
  assert.deepEqual(JSON.parse(readFileSync(path)).lineage,[created.ref])
+ assert.match(JSON.parse(readFileSync(path)).originProof,/^[a-f0-9]{64}$/)
+ assert.doesNotMatch(readFileSync(path,'utf8'),/以后想了解不同的作品/)
+ assert.doesNotMatch(readFileSync(join(dataDir,'instant-thought-recovery','history-'+created.ref+'.json'),'utf8'),/originProof/)
  assert.equal(run('follow',now+970000).ref,extended.ref)
  assert.equal(run('release',now+1080000).state,'released');assert.equal(existsSync(path),false)
  assert.equal(run('after-release',now+1140000).state,'none')

@@ -204,7 +204,7 @@ function practiceFixture(t){
  }
  const offer=(context={})=>book.offerStudyStart(scope,{context}).window
  const cards=w=>JSON.parse(w.prompt.split('\n')[1])
- return {book,open,add,offer,cards,rows:()=>open().inspect(scope).study.projects,day:()=>{now+=86400000}}
+ return {root,book,open,add,offer,cards,rows:()=>open().inspect(scope).study.projects,day:()=>{now+=86400000}}
 }
 test('联想分别保留经历与念头命中，旧题在本轮内可见且不会串写',async t=>{
  const x=practiceFixture(t)
@@ -370,4 +370,98 @@ test('关闭画布授权后联想不提供旧画线条',async t=>{
  const next=x.offer({thought:title})
  assert.equal(x.cards(next)[0].canSketch,false)
  assert.equal(x.cards(next)[0].original,undefined)
+})
+
+test('同一文字练习在主人主动回忆和私下回忆给出相同版本与复盘，练习权独立',async t=>{
+ const x=practiceFixture(t),title='纸船短句',id=x.add(title)
+ const firstAttempt={note:'私下试作',method:'留白',review:'节奏太快',next:'试试换行',work:{name:'雨天',body:'私人原稿'}}
+ assert.ok((await study(x.book,id,{decision:{choice:'accept',why:'想试试'},firstAttempt})).ok)
+ const read=opts=>x.open().skillRecall(scope,title,live,opts)
+ const owner=read({owner:true}),inner=read()
+ assert.equal(owner[0].summary,inner[0].summary)
+ assert.match(owner[0].summary,/实际尝试 1 次.*雨天.*第 1 版.*留白.*节奏太快.*试试换行/)
+ assert.ok(owner[0].practice);assert.equal(inner[0].practice,undefined)
+ assert.doesNotMatch(JSON.stringify([inner,owner]),/私人原稿|私下试作/)
+ assert.deepEqual(read({publicOnly:true,channel:'comment'}),[])
+ assert.ok(manage(x.book,{op:'pause',id}).ok)
+ assert.equal(owner.validateRecall(),false);assert.equal(inner.validateRecall(),false)
+})
+
+test('私域四条参考兼顾不同来源，保留原核验且没有执行引用',()=>{
+ let allowed=true
+ const group=(...names)=>Object.assign(names.map(summary=>({summary,practice:{id:1}})),{validateRecall:()=>allowed})
+ const c=privateCognitionContext({roles:group('角色甲','角色乙','角色丙','角色丁'),skills:group('旧方法'),culture:group('语境'),current:live})
+ assert.deepEqual(c.rows.map(x=>x.summary),['角色甲','旧方法','语境','角色乙'])
+ assert.doesNotMatch(JSON.stringify(c.rows),/practice/)
+ allowed=false
+ assert.equal(c.isCurrent(),false)
+})
+
+for(const mode of ['addition','wrong-base','new-target','changed','grant','source','creation','expired-turn','damaged'])
+test('专心学习保留原题及来源权限，新增不影响改稿 '+mode,async t=>{
+ const x=practiceFixture(t),id=x.add('纸船短句')
+ const start={note:'一场雨',next:'再听',work:{name:'雨声',body:'雨滴落下'}}
+ assert.ok((await study(x.book,id,{decision:{choice:'accept',why:'好奇'},firstAttempt:start})).ok)
+ const other=x.add('旋律起伏')
+ assert.ok((await study(x.book,other,{decision:{choice:'accept',why:'换种方式'},firstAttempt:{note:'另一次尝试',method:'放慢节奏',review:'效果还好',next:'换个意象'}})).ok)
+ let receipt
+ const studyTurn={prepareThought:r=>{receipt=r;return 'b'.repeat(64)}}
+ const open=()=>x.open().offer(scope,{platform:true,studyOnly:true,existingOnly:true,reviewNew:true,studyTurn})
+ const focus=open(),ordinary=x.open().offer(scope)
+ assert.ok(focus.current()&&focus.prompt.includes('雨滴落下'))
+ const fresh=x.add('逐列累加')
+ assert.ok(focus.current()&&!ordinary.current())
+ const draft={kind:'study',id,note:'停顿',next:'再听一遍',review:'换行后留白',work:{base:1,name:'雨声',body:'雨滴，落下'}}
+ if(mode==='wrong-base')draft.work.base=2
+ if(mode==='new-target')draft.id=fresh
+ if(mode==='changed')assert.ok(manage(x.book,{op:'pause',id}).ok)
+ if(mode==='grant')for(const enabled of [false,true])assert.ok(manage(x.book,{op:'studyPermission',key:'inbox',enabled}).ok)
+ if(mode==='source'){
+  draft.transferFrom=other
+  assert.ok((await study(x.book,other,{note:'换了节奏',method:'放慢节奏',review:'比较',next:'再试'})).ok)
+ }
+ if(mode==='damaged'){
+  const {writeFileSync}=await import('node:fs')
+  // A broken original must remain broken, even if the index is unchanged.
+  const row=x.rows().find(r=>r.id===id)
+  assert.ok(row.artifact)
+  const root=join(x.root,'local-workbench',scope)
+  const {readFileSync}=await import('node:fs')
+  const head=JSON.parse(readFileSync(join(root,'index.json'))).study.projects.find(p=>p.id===id).head
+  writeFileSync(join(root,'projects',String(id),head+'.json'),'{}')
+ }
+ const before=x.open().inspect(scope).revision
+ const result=await focus.study(mode==='creation'?{kind:'study',interestOnly:true,title:'海浪',goal:'听听水声',newReason:'海浪与雨声不同'}:draft,()=>mode!=='expired-turn')
+ assert.equal(result.ok,mode==='addition',JSON.stringify(result))
+ if(result.ok){
+   assert.equal(receipt.revision,before+1)
+   assert.ok(result.studyCurrent(studyTurn))
+   assert.equal(result.studyCurrent({}),false)
+   assert.ok(x.open().reconcileStudyThought(scope,live,verify=>verify(receipt,'b'.repeat(64))))
+   assert.equal((await focus.study(draft,live)).ok,false)
+   assert.equal(x.rows().find(r=>r.id===id).artifact.version,2)
+   const next=open()
+   x.add('独立的第三件事')
+   assert.ok(next.current())
+   assert.equal(result.studyCurrent(studyTurn),false)
+   assert.equal(x.open().reconcileStudyThought(scope,live,verify=>verify(receipt,'b'.repeat(64))),false)
+ }else{
+   assert.equal(x.open().inspect(scope).revision,before)
+   assert.equal(receipt,undefined)
+   if(mode!=='damaged')assert.equal(x.rows().find(r=>r.id===id).artifact.version,1)
+ }
+ assert.equal(x.rows().find(r=>r.id===fresh).decision.choice,'pending')
+})
+
+test('两个并行旧稿提案仅一个能写入，共存的新课题保留',async t=>{
+ const x=practiceFixture(t)
+ const {id}=x.book.offerStudyStart(scope).save({title:'两棵树',goal:'描写树影',note:'风起',next:'写风停'},live)
+ const focus=()=>x.open().offer(scope,{studyOnly:true,reviewNew:true,existingOnly:true})
+ const a=focus(),b=focus()
+ const extra=x.add('溪流')
+ const submit=(o,body)=>o.study({kind:'study',id,note:body,next:'换个角度',work:{name:'树影',body}},live)
+ const results=await Promise.all([submit(a,'枝头静了'),submit(b,'树荫静了')])
+ assert.equal(results.filter(r=>r.ok).length,1)
+ assert.equal(x.rows().find(r=>r.id===id).artifact.version,1)
+ assert.equal(x.rows().find(r=>r.id===extra).decision.choice,'pending')
 })

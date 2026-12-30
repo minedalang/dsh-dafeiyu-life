@@ -442,6 +442,7 @@ class StudyPathTest(unittest.TestCase):
             live=dict(id='a'*36,at=now-1,state='finished',pluginVersion='2.8.8-dev.47',
                       flowVersion=1,steps=[step('study-window','life-menu',now-1)],
                       continuityTail=[step('thought-save-choice','earlier'),step('retained-thought-lifecycle','retained'),
+                                      step('instant-thought-relation','origin-offered'),step('instant-thought-relation','origin-offered'),
                                       step('study-outcome','method-transfer'),step('study-window','no-study-draft')])
             old=dict(id='c'*36,at=now-1,state='finished',pluginVersion='PRIVATE',
                      steps=[step('study-window','life-menu')]*2+[step('study-window','PRIVATE')])
@@ -461,6 +462,8 @@ class StudyPathTest(unittest.TestCase):
             self.assertEqual(yesterday['day'],'2026-12-29')
             self.assertEqual(today['events']['retained-thought-lifecycle/retained'],1)
             self.assertEqual(today['events']['study-outcome/method-transfer'],1)
+            self.assertEqual(today['events']['instant-thought-relation/origin-offered'],2)
+            self.assertEqual(today['affectedTraces']['instant-thought-relation/origin-offered'],1)
             self.assertEqual(unknown['version'],'unknown')
             self.assertEqual(unknown['events'],{'study-window/life-menu':2})
             self.assertEqual(unknown['affectedTraces'],{'study-window/life-menu':1})

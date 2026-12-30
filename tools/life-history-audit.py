@@ -116,6 +116,7 @@ def daily_continuity(traces):
 
 THOUGHT_CODES = frozenset(kind+'/'+code for kind,codes in (
     ('instant-thought','accepted released not-proposed-carried format-rejected'),
+    ('instant-thought-relation','origin-offered reference-rejected'),
     ('thought-save-choice','current earlier conflict unavailable'),
     ('retained-thoughts','offered offered-empty not-delivered recorded not-proposed empty-updates reference-changed scope-changed scope-or-format-rejected format-rejected storage-busy storage-unavailable write-rejected write-outcome-unknown'),
     ('retained-thought-lifecycle','retained revised released')) for code in codes.split())

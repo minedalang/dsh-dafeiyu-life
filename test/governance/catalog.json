@@ -3017,9 +3017,9 @@
     {
       "file": "character-social.test.mjs",
       "oldCheck": "for(const s of ['buildMentionProfilePrompt','loreDoc','memeInventory','/api/bili-duty/meme-diagnostics']) assert.ok(server.includes(s))",
-      "newCheck": "for(const s of ['composeLifeVoiceContext({scene,maxChars,accountIdentity','lore:normalizeCharacterLore(cfg.characterLore)','buildSenderRelationshipContext({','/api/bili-duty/meme-diagnostics']) assert.ok(server.includes(s),s)",
+      "newCheck": "for(const s of ['composeLifeVoiceContext({scene,maxChars:interests?Math.max(1500,maxChars-Math.min(520,interests.length)-20):maxChars,accountIdentity','lore:normalizeCharacterLore(cfg.characterLore)','buildSenderRelationshipContext({','/api/bili-duty/meme-diagnostics']) assert.ok(server.includes(s),s)",
       "date": "2026-12-14",
-      "reason": "统一 Life Voice 和关系上下文取代旧 prompt 拼接；本测试文件已包含真实管理保存及关系范围行为验证。梗图 inventory 的原生接线未恢复，另保留原能力债务。"
+      "reason": "统一 Life Voice 和关系上下文取代旧 prompt 拼接。2026-12-29 在 dev.50 复现旧调用断言失效，同步核对主题预留、预算下限和账号身份。本测试文件已包含真实管理保存及关系范围行为验证。梗图 inventory 的原生接线未恢复，另保留原能力债务。"
     },
     {
       "file": "growth-categories.test.mjs",

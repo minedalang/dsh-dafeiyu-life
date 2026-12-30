@@ -68,3 +68,15 @@ test('public voice shares semantic expression guidance without imposing it on pr
  for(const scene of ['main','dm','owner-dm'])assert.ok(!composeLifeVoiceContext({scene}).includes(PUBLIC_EXPRESSION_CONTEXT))
  assert.equal(safeSocialReply('这个舞蹈的动作和服装设计很有意思'), '这个舞蹈的动作和服装设计很有意思')
 })
+
+test('八个场景有余量时均保留同一人设的中段，紧张时保留情绪与成长',()=>{
+ const persona='鱼'.repeat(390)+'同一个中段'+'鱼'.repeat(390)
+ for(const scene of ['planner','main','dm','owner-dm','comment','dynamic','social-share','todo-followup']){
+  const input={scene,persona,lore:'既有背景',growth:'认可风格',emotion:'当下心情',personality:'成长人格',relationship:'当前关系'}
+  const full=composeLifeVoiceContext({...input,maxChars:1900})
+  assert.ok(full.includes(persona)&&full.length<=1900,scene)
+  const small=composeLifeVoiceContext({...input,persona:persona.repeat(30),maxChars:1500})
+  assert.ok(small.length<=1500,scene)
+  for(const key of ['lore','growth','emotion','personality','relationship'])assert.ok(small.includes(input[key]))
+ }
+})

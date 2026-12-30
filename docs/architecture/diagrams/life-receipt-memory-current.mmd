@@ -1638,3 +1638,9 @@ scopedWatch134 --> outbox
   original49 -.-> work50["原稿完整才可改稿 · 完整方法才可迁移"]
 %% @code everydayGuard50 | lib/life-skill-learning.mjs | fresh.data.studyGrantRevision
 %% @code work50 | lib/study-in-life.mjs | if(row.artifact&&(attempt.work
+  practiceLedger --> checkout51["专心学习 · 核验原目录顺序、原件与授权代际"]
+  checkout51 --> commit51["既有课题尝试可跨新增 · 锁内对照最新索引与版本"]
+  commit51 --> directReceipt49
+%% @code checkout51 | lib/life-skill-learning.mjs | const currentStudy=book=>
+%% @code checkout51 | lib/life-study.mjs | const rows=live.rows(originalIds)
+%% @code commit51 | lib/life-skill-learning.mjs | check(stamp(book.data)===previous&&currentStudy(book)

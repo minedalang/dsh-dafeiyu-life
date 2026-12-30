@@ -1454,3 +1454,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   heading49 -.-> clues50["同账号选片标题可私下对照 · 不合并原证据"]
 %% @code match50 | lib/skill-directory.mjs | if(association&&r.decision
 %% @code clues50 | lib/life-interests.mjs | export function selectionClues(
+  instantThought171 -.-> source51["本轮已给的长期想法引用 · 不读取未给正文"]
+  source51 -.-> skillCards49
+%% @code source51 | lib/autonomous-planner.mjs | retainedRefs:relations.retained.map(
+%% @code source51 | lib/study-in-life.mjs | const linked=eligible.filter(
