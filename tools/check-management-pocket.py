@@ -78,6 +78,9 @@ async def check(browser, args, readonly=False):
             return await route.abort()
         mime,name=base['ASSETS'][path]
         body=(base['ROOT']/'lib'/name).read_bytes()
+        # Another browser's host layout must not override this fresh client.
+        if path=='/manage':
+            body=body.replace(b'<html lang="zh-CN"',b'<html lang="zh-CN" data-narrow-layout="original"')
         # The production GET /manage route exposes this row only inside DSH.
         if path=='/manage' and 'inside=1' in route.request.url:
             body=body.replace(b'<div class="manage-return-bar" hidden>',b'<div class="manage-return-bar">')
@@ -309,6 +312,12 @@ async def check(browser, args, readonly=False):
             await page.wait_for_timeout(110)
             await fits((w,tab))
             assert await find('#panel-'+tab+' .acceptance-page-header:visible').count()==1,(w,tab)
+            if tab=='plans':
+                assert not await find('#life-attention-changes').evaluate('el=>el.open')
+                await click('#life-attention-changes summary')
+                assert await find('#life-attention-filter').is_enabled()
+                await find('#life-attention-filter').select_option('linked')
+                await click('#life-attention-changes summary')
             if tab=='skills':
                 await click('[data-filter=all]')
                 for selector in ('.studio-track-filters', '.studio-tabs'):

@@ -398,15 +398,14 @@ button.is-busy:after{content:"";position:absolute;right:12px;top:calc(50% - 7px)
 #panel-plans #life-interest-section{scroll-margin-top:var(--management-nav-offset,160px)}
 #panel-plans .life-attention-head{justify-content:space-between;gap:8px}
 #panel-plans .life-attention-head h3{margin:0}
-#panel-plans .life-attention-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin:12px 0}
-#panel-plans .life-attention-card{min-width:0;border:1px solid var(--stroke);border-radius:14px;background:var(--panel);padding:14px;overflow-wrap:anywhere}
-#panel-plans .life-attention-card h4{margin:0}
-#panel-plans .life-attention-card p{margin:7px 0}
+#panel-plans #life-attention-current-status{margin:6px 0 12px}
+#panel-plans #life-attention-counts{font-weight:400;margin-inline-start:6px}
+#panel-plans #life-attention-changes .toolbar{margin:10px 0 4px;justify-content:space-between}
+#panel-plans #life-attention-current .life-attention-item{border-color:var(--action);border-radius:4px 12px 12px 4px}
 #panel-plans .life-attention-list{display:grid;gap:8px;max-height:24rem;overflow:auto}
 #panel-plans .life-attention-item{min-width:0;border-left:3px solid #967bbd;border-radius:6px;background:var(--tint);padding:10px 12px}
 #panel-plans .life-attention-item div{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
 #panel-plans .life-attention-item small{display:block;color:var(--muted);margin-top:5px}
-@media(max-width:700px){#panel-plans .life-attention-grid{grid-template-columns:minmax(0,1fr)}}
 #panel-life #life-relationship-section #friend-relationships-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(245px,1fr));gap:10px}
 #life-relationship-section .relation-score-track{height:7px;background:var(--border-color,#e0e6ee);border-radius:999px;overflow:hidden;margin:6px 0}
 #life-relationship-section .relation-score-fill{height:100%;background:#4c9b8b;border-radius:999px;transition:width .25s ease}
@@ -3478,7 +3477,6 @@ dialog[open]::backdrop{opacity:1}
 <div class="life-tree-legend"><span>◎ 五类常驻行为</span><span>◉ 真实选择与动作</span><span>≈ 运行中动态</span><span>✓ 结果须有真实回执</span></div>
 </details>
 <div class="life-tree-viewport"><svg id="life-behavior-tree" viewBox="0 0 970 400" role="img" aria-label="Life 五类基础行为与当前真实动作，动态入场"></svg></div>
-<p id="life-inner-receipt" class="muted" role="status" aria-live="polite">正在读取最近独处记录…</p>
 <details id="life-video-attempt-panel" class="life-visual-attempt-panel" hidden><summary>最近视觉尝试 <span>诊断记录 · 不代表已看懂</span></summary><div id="life-video-attempt-history" class="muted life-visual-attempt-history" role="status" aria-live="polite"></div></details>
 
 </section>
@@ -3514,6 +3512,7 @@ dialog[open]::backdrop{opacity:1}
   <div id="life-inner-thought-list" class="life-inner-thoughts-list"></div>
       <div id="life-panorama-thought-history" class="life-inner-thoughts-list" hidden></div>
       <details class="life-subdetails life-panorama-evidence"><summary>自主意愿与保存证据</summary>
+<p id="life-inner-receipt" class="muted" role="status" aria-live="polite">正在读取最近独处记录…</p>
   <p id="life-inner-coverage" role="status">正在读取独处候选及选择证据…</p>
   <p id="life-owner-coverage" role="status">正在读取主动联系主人候选及选择证据…</p>
   <p id="life-owner-intent" role="status">正在读取最近主动联系意愿…</p>
@@ -3555,7 +3554,7 @@ dialog[open]::backdrop{opacity:1}
 <nav class="life-command-links" aria-label="查看生活详情">
 <a href="?tab=life" data-open-tab="life">🧠 鱼鱼的记忆</a>
 <a href="?tab=plans#life-todo-section" data-open-tab="plans" data-open-anchor="life-todo-section">📝 鱼鱼的计划</a>
-<a href="?tab=plans#life-interest-section" data-open-tab="plans" data-open-anchor="life-interest-section">💭 想法与行动线索</a>
+<a href="?tab=plans#life-interest-section" data-open-tab="plans" data-open-anchor="life-interest-section">💭 此刻在想</a>
 <a href="?tab=personality" data-open-tab="personality">🪴 人格成长证据</a>
 <a href="?tab=relationships" data-open-tab="relationships">👥 关系与熟悉度</a>
 <a href="?tab=social" data-open-tab="social" data-open-anchor="social-outreach-section">🐟 自主视频推荐设置</a>
@@ -3650,20 +3649,22 @@ dialog[open]::backdrop{opacity:1}
   </div>
 </div>
 <section id="life-interest-section" class="settings-section life-section" aria-labelledby="life-attention-title">
-  <div class="toolbar life-attention-head"><h3 id="life-attention-title">念头与行动线索</h3><button id="life-attention-refresh" type="button">刷新念头</button></div>
-  <p class="muted">此刻的念头可能很快消失。下方回看同一批自主想法的变化，关联只说明曾经想起。练习记录、技能与复盘在「鱼鱼的技能」，只有已接下的事项才进入待办。</p>
-  <div class="life-attention-grid">
-    <article class="life-attention-card">
-      <h4>此刻的念头</h4><p id="life-attention-current-status" class="muted" role="status">尚未读取</p>
-      <div id="life-attention-current"></div>
-    </article>
-    <details class="life-attention-card">
-      <summary>自主想法的修订与关联</summary>
-      <label>查看范围 <select id="life-attention-filter"><option value="all">全部想法</option><option value="changed">修订过的想法</option><option value="linked">主动关联过选择</option></select></label><p id="life-attention-retained-status" class="muted" role="status">尚未读取</p>
-      <div id="life-attention-retained" class="life-attention-list"></div>
-    </details>
+  <div class="toolbar life-attention-head">
+    <h3 id="life-attention-title">此刻在想</h3>
+    <button id="life-attention-refresh" type="button">刷新念头</button>
   </div>
-  <div class="toolbar"><a id="life-attention-flow-link" href="?tab=life-agent#life-panorama" data-open-tab="life-agent" data-open-anchor="life-panorama">在生活流查看想法的发展与实际行动 ↗</a></div>
+  <div id="life-attention-current"></div>
+  <p id="life-attention-current-status" class="muted" role="status">尚未读取</p>
+  <details id="life-attention-changes" class="life-subdetails">
+    <summary>回看想法 <span class="muted" id="life-attention-counts"></span></summary>
+    <div class="muted" id="life-attention-activity"></div>
+    <div class="toolbar">
+      <label>筛选 <select id="life-attention-filter"><option value="updates">有变化或行动</option><option value="changed">有修订</option><option value="linked">关联过选择</option><option value="all">全部保留</option></select></label>
+      <a id="life-attention-flow-link" href="?tab=life-agent#life-panorama" data-open-tab="life-agent" data-open-anchor="life-panorama">查看生活流 ↗</a>
+    </div>
+    <p id="life-attention-retained-status" class="muted" role="status">尚未读取</p>
+    <div id="life-attention-retained" class="life-attention-list"></div>
+  </details>
   <details class="life-subdetails" id="life-selection-history">
     <summary>历史选片记录 <span id="interest-learning-status" class="live-badge">● 选片线索</span></summary>
     <p class="muted">根据真实入选视频积累，保留原历史管理档案。不能据此判断是否看完或喜欢；统计不分配搜索位置，也不生成鱼鱼的想法。</p>

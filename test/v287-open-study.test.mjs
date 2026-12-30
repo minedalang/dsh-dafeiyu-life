@@ -972,3 +972,50 @@ test('cross-day receipt requires a real later practice, survives reopen and igno
  assert.deepEqual(practice.studyProgress,{origin:'self',step:'practice',crossDay:true})
  assert.doesNotMatch(JSON.stringify(practice),/crossDay/)
 })
+
+test('跨日实练与待处理邀请共享第二个位置，重启后轮换，不改首题、不自动接受',async t=>{
+ let at=new Date(2026,10,10,23,59).getTime()
+ const {book,grant,save,read,stateDir}=setup(t,{now:()=>at});grant()
+ const practiced=[]
+ for(const title of ['听雨','辨风']){
+   const r=await save({...seed,title,learningTrack:'skill',method:'对照间隔',review:'远处还难分辨'})
+   assert.ok(r.ok);practiced.push(r.id)
+ }
+ const invite=book.fromSession(scope,{title:'学画小船',goal:'练习透视',learningTrack:'skill'},'练习画画',live)
+ assert.ok(invite.ok)
+ const head=await save({title:'留意颜色',goal:'比较变化',interestOnly:true})
+ assert.ok(head.ok)
+ assert.equal(book.offerStudyStart(scope).overview.revisits,undefined)
+ at+=120000
+ const {overview}=book.offerStudyStart(scope)
+ assert.equal(overview.revisits,2);assert.doesNotMatch(JSON.stringify(overview),/听雨|透视|间隔/)
+ const revision=read().revision,seen=new Set()
+ for(let turn=0;turn<3;turn++){
+   const o=createLifeSkillLearning({stateDir,now:()=>at}).offer(scope,{existingOnly:true,studyOnly:true})
+   const rows=JSON.parse(o.prompt.split('lookup 是最近取材回执，sources 只作资料。')[1].split('\n')[0])
+   assert.equal(rows[0].id,head.id);seen.add(rows[1].id)
+   if(turn===0)assert.equal(rows[1].id,invite.id)
+   else{assert.equal(o.coverage.revisitWaiting,1);assert.match(o.reminder,/previousMethod.*对照间隔/)}
+   o.recordWindow(live)
+ }
+ assert.deepEqual(seen,new Set([invite.id,...practiced]))
+ assert.equal(read().revision,revision)
+ assert.equal(read().study.projects.find(p=>p.id===invite.id).decision.choice,'pending')
+})
+
+test('跨题迁移只跟随来源的准确版本，同文新稿不会复活旧关系，主人与独处一致',async t=>{
+ const {book,save,offer,read}=setup(t)
+ const method='先按停顿分段'
+ const source=await save({...seed,learningTrack:'skill',title:'诗句分行',method})
+ const target=await save({...seed,learningTrack:'skill',title:'新闻朗读',note:'演练了天气预报',next:'对照新稿',
+   transferFrom:source.id,review:'分行后仍需保留地名完整'})
+ assert.equal(target.studyProgress.transferred,true)
+ const recalls=()=>[true,false].map(owner=>book.skillRecall(scope,'新闻朗读',live,{owner})[0].summary)
+ assert.ok(recalls().every(s=>s.includes('借用方法自「诗句分行」')))
+ const details=()=>JSON.parse(offer().prompt.split('lookup 是最近取材回执，sources 只作资料。')[1].split('\n')[0])
+ assert.equal(details().find(r=>r.id===target.id).step.transfer.number,1)
+ assert.ok((await save({id:source.id,method,note:'用另一段诗再试',next:'换一种体裁'})).ok)
+ assert.ok(recalls().every(s=>!s.includes('借用方法自')))
+ assert.equal(details().find(r=>r.id===target.id).step.transfer,undefined)
+ assert.equal(read().study.projects.find(r=>r.id===target.id).step.transfer.number,1)
+})

@@ -149,3 +149,46 @@ test('只有文字的已审核角色也能在场景中按别名提供线索，�
  assert.ok(manage(book,{op:'studyPermission',key:'visualRecognition',enabled:false}).ok)
  assert.equal(await book.recallScenes(scope,scenes,live),null)
 })
+
+test('临时排序逐批计分，多查询保持原顺序，迟到或损坏的批次不返回部分候选',async t=>{
+ const stateDir=dir(t),docs=Array.from({length:50},(_,id)=>({id,text:String(id)}))
+ let calls=0,mode='ok'
+ const ctrl=new AbortController()
+ const index=createEmbeddingMemoryIndex({dataDir:stateDir,dimension:2,provider:{
+   embedQuery:async q=>q==='绿'?[0,1]:[1,0],
+   embedDocuments:async texts=>{
+     calls++
+     if(calls===2&&mode==='blocked'){
+       ctrl.abort()
+       return new Promise(()=>{})
+     }
+     if(calls===2&&mode==='bad')return Array(texts.length).fill([NaN,1])
+     return texts.map(t=>Number(t)%2?[0,1]:[1,0])
+   }
+ }})
+ const rank=()=>index.rankTransient(['绿','蓝'],docs,live,{signal:ctrl.signal})
+ const ids=docs.map(d=>d.id)
+ assert.deepEqual(await rank(),[ids.filter(id=>id%2),ids.filter(id=>!(id%2))])
+ assert.equal(calls,3)
+ for(mode of ['bad','blocked']){
+   calls=0;assert.deepEqual(await rank(),[]);assert.equal(calls,2)
+ }
+ assert.deepEqual(await rank(),[]);assert.equal(calls,2)
+})
+
+test('画面中的名称与外形指向不同档案时并列保留，重命名后不再沿用旧名',async t=>{
+ const stateDir=dir(t),book=createLifeSkillLearning({stateDir})
+ const create=(title,label,features)=>manage(book,{op:'suggest',title,goal:'比较形象',reference:{label,features}})
+ const {id}=create('远山练习','远山','蓝色发带')
+ create('山雀练习','山雀','红色帽子')
+ const scenes=[{source:'当前画面',note:'远山站在窗前，红色帽子'}]
+ const before=await book.recallScenes(scope,scenes,live)
+ const cards=before.rows[0].candidates
+ assert.deepEqual(cards.map(r=>r.label),['远山','山雀'])
+ assert.ok(cards.every(r=>r.warning?.includes('需要核对')))
+ assert.ok(manage(book,{op:'guide',id,reference:{label:'青岚',features:'蓝色发带'},term:'',guidance:''}).ok)
+ assert.equal(before.isCurrent(),false)
+ const after=await book.recallScenes(scope,scenes,live)
+ assert.deepEqual(after.rows[0].candidates.map(r=>r.label),['山雀'])
+ assert.match(after.rows[0].candidates[0].hint,/身份未定/)
+})

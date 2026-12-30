@@ -1,5 +1,13 @@
 # 当前测试入口（2.8.8）
 
+## dev.48 想法账本纠偏
+
+保留模型自愿放下、作用域、版本、冷备恢复、去重回归。新增不同时间和不同作用域的合法记录读取与未提交不写入验收，并在仓库外独立回放原导出，禁止将正文或指纹作为生产规则或测试夹具入库。
+
+## dev.47 私域选择、方法版本与移动端
+
+[验收记录](release/2.8.8-dev47-audit.md)。重点看 dev13-host-home-episode 中的真实调度、v287-open-study 的跨日候选、v288-study-recall 的版本与取消、test_life_history_audit.py 的嵌套归档、check-management-pocket.py 的窄屏与只读筛选。限制并发和单项、批次时间。截图用隔离生产页面，数据只用夹具。冷备恢复要同时核对原始记录与有效投影。
+
 ## dev.46 记忆与逐图复核
 
 [定向批次与审计](release/2.8.8-dev46-audit.md)。用 test/v288-study-recall.test.mjs 验证来源隔离、冷恢复、私域换说法、撤权与故障降级。结合 v287-study-studio、v287-cognition-ui、v282-closure-video-attempt-visibility 和 test_life_history_audit 验证逐图复核、分页、续记断档与顺序去重。判读现场前先核对版本。

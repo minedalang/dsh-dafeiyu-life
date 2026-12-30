@@ -717,6 +717,8 @@ def observe_attention(steps,ends_at_gap):
             attention_evidence[kind+'/'+stage]+=1
         elif kind=='retained-thoughts' and stage in ('offered','offered-empty','not-delivered','no-offered-thoughts','recorded','not-proposed','empty-updates','scope-changed','write-outcome-unknown','format-rejected'):
             attention_evidence[kind+'/'+stage]+=1
+        elif kind=='thought-save-choice' and stage in ('current','earlier','conflict','unavailable'):
+            attention_evidence[kind+'/'+stage]+=1
         elif kind=='retained-thought-lifecycle' and stage in ('retained','revised','released') and valid_attention_ref(event.get('retainedRef')):
             attention_evidence[kind+'/'+stage]+=1
         elif kind=='video-selection' and stage=='selection-recorded' and valid_attention_ref(event.get('selectionRef')):
@@ -1006,9 +1008,9 @@ if trace_root.is_dir():
                     kind=='study-processing' and label in ('saved','unchanged','preview','cancelled','unverified','mismatch','shape','integer','capacity','empty','private') or
                     kind=='study-lookup' and label in ('busy','full','duplicate','received','empty','unavailable','deferred','declined','private')):
                     inner_evidence[kind+'/'+label]+=1
-                if kind=='study-motivation' and label in ('unsorted','pendingSkills','readySkills','portraits','videoTopics','roleLeads','frameReview','discovery','offered'):
+                if kind=='study-motivation' and label in ('unsorted','pendingSkills','readySkills','revisits','portraits','videoTopics','roleLeads','frameReview','discovery','offered'):
                     inner_evidence[kind+'/'+label]+=1
-                if kind=='study-outcome' and label in ('located','capture-only','cross-day-practice','cross-day-revision'):
+                if kind=='study-outcome' and label in ('located','capture-only','cross-day-practice','cross-day-revision','method-transfer'):
                     inner_evidence[kind+'/'+label]+=1
                 if kind=='study-window' and label in ('life-menu','continuation-menu','no-study-draft'):
                     inner_evidence[kind+'/'+label]+=1
@@ -1016,7 +1018,7 @@ if trace_root.is_dir():
                     channel,_,status=label.partition('-')
                     if channel in ('bili','subtitle','watch','collect','observe','draw','critique','prepare','privateReference','public') and status in ('busy','full','duplicate','received','empty','unavailable','deferred','declined','private'):
                         inner_evidence[kind+'/'+label]+=1
-                if kind=='study-coverage' and label in ('classification','role','unpracticed','revisit','collect','watch','classificationWaiting','invitationWaiting','discovery','quiz','frameReview'):
+                if kind=='study-coverage' and label in ('classification','role','unpracticed','revisit','revisitWaiting','collect','watch','classificationWaiting','invitationWaiting','discovery','quiz','frameReview'):
                     inner_evidence[kind+'/'+label]+=1
                 if kind=='study-selection' and label in tuple(action+suffix for action in ('classification','role','source','revisit','portrait','collect','watch','inspect','draw','locate','recognize','verifyRecognition') for suffix in ('-saved','-not-saved')):
                     inner_evidence[kind+'/'+label]+=1

@@ -405,3 +405,38 @@ class StudyPathTest(unittest.TestCase):
         blocked = dict(type='blocked',action='focus_video',at=10,visualStatus='private-string')
         result = paths([trace,dict(steps=[learn,detail,choose,menu,blocked])],lambda t:t==10)
         self.assertEqual(result,dict(studyTracePaths=dict(life=dict(offered=2,focused=1,details=1,practiced=1)),focusBlockedStatus=dict(unknown=1)))
+
+    def test_private_daily_audit_counts_live_and_archived_events_without_duplicate_or_version_guess(self):
+        from io import BytesIO
+        with TemporaryDirectory() as root:
+            path=Path(root)/'archive.zip'
+            base='life-decision-traces/'+'b'*24+'/'
+            now=int(datetime.fromisoformat('2026-12-30T00:00:00+08:00').timestamp()*1000)
+            def step(kind,code,t=now):
+                return dict(type='context-evidence',kind=kind,code=code,at=t,text='PRIVATE')
+            live=dict(id='a'*36,at=now-1,state='finished',pluginVersion='2.8.8-dev.47',
+                      flowVersion=1,steps=[step('study-window','life-menu',now-1)],
+                      continuityTail=[step('thought-save-choice','earlier'),step('retained-thought-lifecycle','retained'),
+                                      step('study-outcome','method-transfer'),step('study-window','no-study-draft')])
+            old=dict(id='c'*36,at=now-1,state='finished',pluginVersion='PRIVATE',
+                     steps=[step('study-window','life-menu')]*2+[step('study-window','PRIVATE')])
+            buf=BytesIO()
+            with ZipFile(buf,'w') as inner:
+                for r in (live,old):
+                    inner.writestr(r['id']+'.json',json.dumps(r))
+                inner.writestr('f'*36+'.json','{')
+            with ZipFile(path,'w') as outer:
+                outer.writestr(base+'b'*24+'.zip',buf.getvalue())
+                outer.writestr(base+live['id']+'.json',json.dumps(live))
+            result=audit([path,path])
+            self.assertEqual(result['traces'],{'finished':2})
+            sample=result['snapshots'][0]
+            self.assertEqual([sample[k] for k in ('additionalArchivedTraces','invalidArchivedTraces','duplicateArchivedTraces')],[1,1,1])
+            yesterday,today,unknown=sample['continuityByDay']['daysUTC8']
+            self.assertEqual(yesterday['day'],'2026-12-29')
+            self.assertEqual(today['events']['retained-thought-lifecycle/retained'],1)
+            self.assertEqual(today['events']['study-outcome/method-transfer'],1)
+            self.assertEqual(unknown['version'],'unknown')
+            self.assertEqual(unknown['events'],{'study-window/life-menu':2})
+            self.assertEqual(unknown['affectedTraces'],{'study-window/life-menu':1})
+            self.assertNotRegex(json.dumps(result),'PRIVATE|'+'b'*24)

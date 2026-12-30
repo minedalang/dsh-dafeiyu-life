@@ -1,3 +1,4 @@
+%% 2.8.8-dev.48：撤销 dev.47 的特定记录排除分支。原 v3 账本是权威；仅自主明确提议、原作用域和有效版本核验后提交。无数据迁移或指定目标筛除。
 %% 2.8.8-dev.30：原 studyOffer 提供既有尝试/复盘/作品/方法/迁移概况；不改变 Life 意愿或执行许可。旧实际 step 保留已知尝试下界，认识失效不提供旧候选。原读取取消结算、管理投影和归档审计沿既有事实源。
 %% 2.8.8-dev.14 独处决定沿原题原子校验，失败仅在自愿继续时提示。文化区分新词与补源，反思对照当批清晰同源编号，仍按真实写入结算。
 %% 当前私域想法接续仅用原有效匿名引用。独处可迁移所示方法或自愿再看，动机仅得数量和能力类别。角色核对分歧不确认身份。
@@ -1934,3 +1935,9 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   studyRecall46 -.-> roleDisplay45
 %% @code studyRecall46 | lib/life-skill-learning.mjs | async function recallHints(
 %% @code studyRecall46 | lib/embedding-memory-index.mjs | async function rankTransient(
+  instantThought171 --> focusSave47["私域自愿保留 · 本轮已接纳新念头或仍有效的明确引用"]
+  focusSave47 --> thoughtLedger135
+  studyRecall46 -.-> shortRanking47["本机逐批评分 · 取消后停止等待并放弃部分结果"]
+%% @code focusSave47 | lib/autonomous-planner.mjs | function applyFocusSave(
+%% @code focusSave47 | lib/autonomous-planner.mjs | function focusSaveRequest(
+%% @code shortRanking47 | lib/embedding-memory-index.mjs | const targets=[],size=

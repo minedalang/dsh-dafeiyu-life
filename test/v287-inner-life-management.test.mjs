@@ -5,7 +5,7 @@ import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import vm from 'node:vm'
-import {createLifeDecisionTrace,projectInnerLifeReceipt} from '../lib/life-decision-trace.mjs'
+import {thoughtActivity,createLifeDecisionTrace,projectInnerLifeReceipt} from '../lib/life-decision-trace.mjs'
 import {createInstantThoughtRecovery,recentInstantThoughts} from '../lib/instant-thought-recovery.mjs'
 import {createLifeOpportunities,retainedThoughtReference} from '../lib/life-opportunities.mjs'
 const A='a'.repeat(16),B='b'.repeat(16),T=Date.UTC(2026,11,18,12)
@@ -53,6 +53,10 @@ test('narrow management route reads the same ledger, does not mutate it, is same
  const start=source.indexOf("      const thoughtView=url.searchParams.get('view')"),end=source.indexOf('      if(!platformReady()){',start)
  assert.ok(start>0&&end>start)
  const read=vm.runInNewContext('(url,req,res)=>{'+source.slice(start,end)+'}',{
+  thoughtActivity,lifeDecisionTrace:{list:()=>({runs:[{thoughtFlow:{incomplete:true,events:[
+   {type:'context-evidence',kind:'retained-thought-lifecycle',code:'released',retainedRef:A,text:'PRIVATE_RELEASE'},
+   {type:'context-evidence',kind:'retained-thought-lifecycle',code:'revised',retainedRef:'bad'},
+   {type:'context-evidence',kind:'retained-thoughts',code:'recorded',observations:5}]}}]})},
   retainedThoughtReference,explicitManagementIntent:()=>allowed,refreshCfg:()=>{},trustedLifeAccountTag:()=>account,platformReady:()=>ready,
   accountBinding:{generation:()=>generation,status:()=>({blocked:false})},
   lifeOpportunities:{retainedThoughts:scope=>{const rows=store.retainedThoughts(scope);if(changeDuringRead){account=B;generation++}return rows}},
@@ -69,6 +73,9 @@ test('narrow management route reads the same ledger, does not mutate it, is same
  assert.equal(local.body.instantThought.text,'本机即时念头');assert.equal(instantReads,1)
  const remote=read(new URL('http://localhost/life-opportunities?view=thoughts'),{socket:{remoteAddress:'10.2.3.4'}},{})
  assert.equal(remote.body.instantThought.state,'unavailable');assert.equal(instantReads,1)
+ assert.equal(remote.body.activity,null)
+ assert.deepEqual(local.body.activity,{runs:1,partial:true,retained:0,revised:0,released:1})
+ assert.doesNotMatch(JSON.stringify(local.body),/PRIVATE_RELEASE/)
  const history=(id,remoteAddress='127.0.0.1')=>read(new URL('http://localhost/life-opportunities?view=thought-history&ref='+id),{socket:{remoteAddress}},{});
  assert.equal(history(ref,'10.2.3.4').status,403);assert.equal(historyReads,0)
  assert.equal(history('bad-ref').status,400);assert.equal(historyReads,0)

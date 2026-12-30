@@ -5,6 +5,7 @@
 ## 一、系统全景
 
 ```mermaid
+%% 2.8.8-dev.48：撤销 dev.47 的特定记录排除分支。原 v3 账本是权威；仅自主明确提议、原作用域和有效版本核验后提交。无数据迁移或指定目标筛除。
 %% 2.8.8-dev.30：原 studyOffer 提供既有尝试/复盘/作品/方法/迁移概况；不改变 Life 意愿或执行许可。旧实际 step 保留已知尝试下界，认识失效不提供旧候选。原读取取消结算、管理投影和归档审计沿既有事实源。
 %% 2.8.8-dev.14 独处决定沿原题原子校验，失败仅在自愿继续时提示。文化区分新词与补源，反思对照当批清晰同源编号，仍按真实写入结算。
 %% 当前私域想法接续仅用原有效匿名引用。独处可迁移所示方法或自愿再看，动机仅得数量和能力类别。角色核对分歧不确认身份。
@@ -1941,11 +1942,18 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   studyRecall46 -.-> roleDisplay45
 %% @code studyRecall46 | lib/life-skill-learning.mjs | async function recallHints(
 %% @code studyRecall46 | lib/embedding-memory-index.mjs | async function rankTransient(
+  instantThought171 --> focusSave47["私域自愿保留 · 本轮已接纳新念头或仍有效的明确引用"]
+  focusSave47 --> thoughtLedger135
+  studyRecall46 -.-> shortRanking47["本机逐批评分 · 取消后停止等待并放弃部分结果"]
+%% @code focusSave47 | lib/autonomous-planner.mjs | function applyFocusSave(
+%% @code focusSave47 | lib/autonomous-planner.mjs | function focusSaveRequest(
+%% @code shortRanking47 | lib/embedding-memory-index.mjs | const targets=[],size=
 ```
 
 ## 二、八类候选细目
 
 ```mermaid
+%% 2.8.8-dev.48：撤销 dev.47 的特定记录排除分支。原 v3 账本是权威；仅自主明确提议、原作用域和有效版本核验后提交。无数据迁移或指定目标筛除。
 %% 2.8.8-dev.30：原 studyOffer 提供既有尝试/复盘/作品/方法/迁移概况；不改变 Life 意愿或执行许可。旧实际 step 保留已知尝试下界，认识失效不提供旧候选。原读取取消结算、管理投影和归档审计沿既有事实源。
 %% 2.8.8-dev.14 独处决定沿原题原子校验，失败仅在自愿继续时提示。文化区分新词与补源，反思对照当批清晰同源编号，仍按真实写入结算。
 %% 当前私域想法接续仅用原有效匿名引用。独处可迁移所示方法或自愿再看，动机仅得数量和能力类别。角色核对分歧不确认身份。
@@ -3377,7 +3385,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   reviewWindow43 --> windowExposure43["组装私域提示才保存题号顺序 · 核对授权与修订"]
   invitationWindow43 --> windowExposure43
 %% @code reviewWindow43 | lib/life-study.mjs | const unsorted=active.filter
-%% @code invitationWindow43 | lib/life-study.mjs | waiting(pending).find
+%% @code invitationWindow43 | lib/life-study.mjs | waiting(pool)[0]
 %% @code windowExposure43 | lib/autonomous-planner.mjs | practice.recordWindow?.(current)
   practiceOffer --> visualStudy45["专心学习 · 可对照旧题后自选近期分镜与无名主体"]
   portraitLead40 -.-> studyHints45["动机只读可用数量 · 姓名和分镜留在私域"]
@@ -3386,11 +3394,17 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code studyHints45 | lib/life-study.mjs | export function portraitCandidates
   visualStudy45 --> frameReview46["沿用课题逐图核对 · 主参考不遮蔽未检分镜"]
 %% @code frameReview46 | lib/life-study.mjs | export function pendingFrameNumbers(
+  studyHints45 -.-> returnSkills47["只提示跨日可再试数量 · 不透露原题"]
+  returnSkills47 -.-> secondSlot47["已选学习才轮换详情 · 邀请、复练与分镜"]
+  frameReview46 -.-> secondSlot47
+%% @code returnSkills47 | lib/life-study.mjs | export function revisitSkill(
+%% @code secondSlot47 | lib/life-study.mjs | const pool=[...new Set(
 ```
 
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% 2.8.8-dev.48：撤销 dev.47 的特定记录排除分支。原 v3 账本是权威；仅自主明确提议、原作用域和有效版本核验后提交。无数据迁移或指定目标筛除。
 %% 2.8.8-dev.30：原 studyOffer 提供既有尝试/复盘/作品/方法/迁移概况；不改变 Life 意愿或执行许可。旧实际 step 保留已知尝试下界，认识失效不提供旧候选。原读取取消结算、管理投影和归档审计沿既有事实源。
 %% 2.8.8-dev.14 独处决定沿原题原子校验，失败仅在自愿继续时提示。文化区分新词与补源，反思对照当批清晰同源编号，仍按真实写入结算。
 %% 当前私域想法接续仅用原有效匿名引用。独处可迁移所示方法或自愿再看，动机仅得数量和能力类别。角色核对分歧不确认身份。
@@ -5011,16 +5025,23 @@ scopedWatch134 --> outbox
 %% @code scopedView43 | index.js | const lifePreviewRevision=()=>
   practiceLedger --> laterPractice45["对照上次实际练习日 · 跨日实作或修订另记回执"]
   practiceLedger --> captureEvidence45["收录原图与定位主体分开 · 不认定身份"]
-%% @code laterPractice45 | lib/life-skill-learning.mjs | const crossDay=previous
+%% @code laterPractice45 | lib/life-skill-learning.mjs | const crossDay=laterPracticeDay
 %% @code captureEvidence45 | lib/life-skill-learning.mjs | Object.defineProperty(result,'subjectReceipt'
   practiceLedger --> studyHistory46["从有效课题读取练习与迁移 · 旧过程回执保留并隔离"]
 %% @code studyHistory46 | lib/life-skill-learning.mjs | function practiceSummary(
 %% @code studyHistory46 | lib/long-term-memory.mjs | const studyReceipt=m=>
+  thoughtChanges47["本机只数实际新增、修订与放下回执"] -.-> thoughtHome135
+  laterPractice45 -.-> methodTransfer47["提交后分开记录跨日再试与方法迁移"]
+%% @code thoughtChanges47 | lib/life-decision-trace.mjs | export function thoughtActivity(
+%% @code thoughtChanges47 | index.js | activity=thoughtActivity(runs)
+%% @code methodTransfer47 | lib/autonomous-planner.mjs | code:'method-transfer'
+%% @code methodTransfer47 | lib/life-study.mjs | export const currentTransfer=
 ```
 
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% 2.8.8-dev.48：撤销 dev.47 的特定记录排除分支。原 v3 账本是权威；仅自主明确提议、原作用域和有效版本核验后提交。无数据迁移或指定目标筛除。
 %% 2.8.8-dev.30：原 studyOffer 提供既有尝试/复盘/作品/方法/迁移概况；不改变 Life 意愿或执行许可。旧实际 step 保留已知尝试下界，认识失效不提供旧候选。原读取取消结算、管理投影和归档审计沿既有事实源。
 %% 2.8.8-dev.14 独处决定沿原题原子校验，失败仅在自愿继续时提示。文化区分新词与补源，反思对照当批清晰同源编号，仍按真实写入结算。
 %% 当前私域想法接续仅用原有效匿名引用。独处可迁移所示方法或自愿再看，动机仅得数量和能力类别。角色核对分歧不确认身份。
@@ -6477,4 +6498,8 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   diagnosticStudy45 --> continuationProof46["续记保留视觉核验状态与计数"]
 %% @code sceneHints46 | lib/interaction-meme-memory.mjs | async function sceneRoles(
 %% @code continuationProof46 | lib/life-decision-trace.mjs | const compactEvent=e=>
+  sceneHints46 -.-> conflictingViews47["名称与外形分别核对 · 有分歧时提示勿认定"]
+  continuationProof46 --> reviewChanges47["想法页折叠回看 · 行动树下移除独处回执"]
+%% @code conflictingViews47 | lib/life-cognition-bridge.mjs | const disagreement=mentioned.size
+%% @code reviewChanges47 | lib/management-console.js | const renderLifeAttention=
 ```

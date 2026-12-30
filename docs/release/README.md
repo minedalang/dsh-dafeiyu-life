@@ -1,6 +1,10 @@
 # 发布说明与升级资料
 
-**当前开发交付 2.8.8-dev.46** · [学习经历与角色联想](../architecture/2.8.8-dev46-recall.md) · [验证与限制](../release/2.8.8-dev46-audit.md) · [后续计划](../development-plan.md)
+**当前开发交付 2.8.8-dev.48** · [撤销特定记录排除](../architecture/2.8.8-dev48-thought-authority.md) · [纠偏审计](../release/2.8.8-dev48-audit.md) · [后续计划](../development-plan.md)
+
+**此前开发交付 2.8.8-dev.47** · [自主想法与跨日学习](../architecture/2.8.8-dev47-thoughts.md) · [现场审计](../release/2.8.8-dev47-audit.md) · [后续计划](../development-plan.md)
+
+**此前开发交付 2.8.8-dev.46** · [学习经历与角色联想](../architecture/2.8.8-dev46-recall.md) · [验证与限制](../release/2.8.8-dev46-audit.md) · [后续计划](../development-plan.md)
 
 **此前开发交付 2.8.8-dev.45** · [学习与角色资料](../architecture/2.8.8-dev45-study.md) · [运行证据](../release/2.8.8-dev45-audit.md) · [后续计划](../development-plan.md)
 

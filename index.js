@@ -134,7 +134,7 @@ import {effectiveVideoCharter} from './lib/video-charter.mjs'
 import { loginStart, loginPoll, renderQrPng } from './lib/login.mjs'
 import { createAccountBinding } from './lib/account-binding.mjs'
 import { createReadActionExecutionGate,readToolAction } from './lib/read-action-execution-gate.mjs'
-import {thoughtOutcomes,createLifeDecisionTrace} from './lib/life-decision-trace.mjs'
+import {thoughtActivity,thoughtOutcomes,createLifeDecisionTrace} from './lib/life-decision-trace.mjs'
 import {createLifeWillingness,prepareLifeCommentReply} from './lib/life-willingness.mjs'
 import {resolveLifeWillingnessScope,isLocalLifeWillingnessScope as isLocalWillingnessScope} from './lib/life-willingness-scope.mjs'
 import {resolveLocalOwnerContactScope,resolveLocalLifeScope} from './lib/local-owner-contact-scope.mjs'
@@ -12920,10 +12920,12 @@ logger:{warn:m=>log('社交意图：'+m)}
           const local=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||''))
           const instantThought=local?autonomousPlanner.inspectInstantThought({includeReference:true}):{state:'unavailable'}
           // Same scoped trace projection as the panorama, with no prompt, target or trace body.
-          let relations=null
+          let relations=null,activity=null
           if(local)try{
             const visibleRefs=new Set(rows.map(row=>retainedThoughtReference(scope,row.id)))
-            relations=lifeDecisionTrace.list({limit:60}).runs.filter(({thoughtFlow})=>
+            const {runs}=lifeDecisionTrace.list({limit:60})
+            activity=thoughtActivity(runs)
+            relations=runs.filter(({thoughtFlow})=>
               !thoughtFlow.incomplete&&thoughtFlow.events.some(e=>e.type==='model-choice'&&e.thoughtLink==='retained'&&visibleRefs.has(e.retainedRef))
             ).map(({thoughtFlow})=>({
               thoughtFlow:{events:thoughtFlow.events.filter(e=>['model-choice','execution-result','action-result'].includes(e.type))
@@ -12932,7 +12934,7 @@ logger:{warn:m=>log('社交意图：'+m)}
             }))
           }catch{}
           if(!current())return sendJson(res,409,{ok:false,error:'自主想法作用域已改变，请刷新'},{'cache-control':'no-store'})
-          return sendJson(res,200,{ok:true,instantThought,relations,retainedThoughts:rows.map(({id,text,createdAt,updatedAt})=>({id,text,createdAt,updatedAt,ref:retainedThoughtReference(scope,id)}))},{'cache-control':'no-store'})
+          return sendJson(res,200,{ok:true,instantThought,relations,activity,retainedThoughts:rows.map(({id,text,createdAt,updatedAt})=>({id,text,createdAt,updatedAt,ref:retainedThoughtReference(scope,id)}))},{'cache-control':'no-store'})
         }catch{return sendJson(res,500,{ok:false,error:'自主想法暂时无法读取'},{'cache-control':'no-store'})}
       }
       if(!platformReady()){

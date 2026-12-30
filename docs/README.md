@@ -1,8 +1,12 @@
 # 大肥鱼 · 文档导航
 
-**当前开发入口（2.8.8-dev.46，尚未发行）**
+**当前开发入口（2.8.8-dev.48，尚未发行）**
 
-- [练习经历与场景认知](architecture/2.8.8-dev46-recall.md) · [本轮验收](release/2.8.8-dev46-audit.md) · [升级与回退](release/2.8.8-user-upgrade-guide.md)
+- [想法数据权威与纠偏](architecture/2.8.8-dev48-thought-authority.md) · [dev.48 验收](release/2.8.8-dev48-audit.md)
+
+- [自主想法与跨日学习](architecture/2.8.8-dev47-thoughts.md) · [dev.47 验收](release/2.8.8-dev47-audit.md) · [升级与回退](release/2.8.8-user-upgrade-guide.md) · [下一批计划](development-plan.md)
+
+- [练习经历与场景认知](architecture/2.8.8-dev46-recall.md) · [dev.46 验收](release/2.8.8-dev46-audit.md) · [升级与回退](release/2.8.8-user-upgrade-guide.md)
 
 - [生活中自主学习与辨认角色](architecture/2.8.8-dev45-study.md) · [dev.45 验收](release/2.8.8-dev45-audit.md) · [升级与回退](release/2.8.8-user-upgrade-guide.md) · [计划](development-plan.md)
 - [布局保存、学习轮换与分 P 补看](architecture/2.8.8-dev44-layout-replay.md) · [dev.44 验收](release/2.8.8-dev44-audit.md) · [升级与回退](release/2.8.8-user-upgrade-guide.md) · [下一批计划](development-plan.md)

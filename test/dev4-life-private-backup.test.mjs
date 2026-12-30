@@ -208,3 +208,31 @@ test('A7 ordinary backup and legacy import cannot resurrect a restricted reflect
   assert.equal(live.activeMemories().some(x=>x.sourceKey===item.sourceKey),false)
  }finally{rmSync(root,{recursive:true,force:true});rmSync(oldRoot,{recursive:true,force:true})}
 })
+
+test('合法长期想法由账本和明确生命周期提交决定，读取不改写、日期或身份不筛除',()=>{
+ const root=mkdtempSync(join(tmpdir(),'dsh-thought-authority-'))
+ try{
+  const scopes=['a'.repeat(16),'b'.repeat(16)]
+  let account=scopes[0]
+  const service=createLifeOpportunities({stateDir:root,getAccountTag:()=>account,getCredential:()=>null,now:()=>at})
+  mkdirSync(join(root,'life-opportunities'),{recursive:true})
+  for(const scope of scopes){
+   const records=[{id:'11111111-1111-4111-8111-111111111111',text:'以后想看看不同的叶片形状',createdAt:at-90*86400000,updatedAt:at-80*86400000},
+    {id:'22222222-2222-4222-8222-222222222222',text:'想比较不同纸张的折痕',createdAt:at-1000,updatedAt:at-1000}]
+   const path=join(root,'life-opportunities',scope+'.json')
+   const raw=JSON.stringify({version:3,decisions:[],thoughts:records})
+   writeFileSync(path,raw);account=scope
+   assert.deepEqual(service.retainedThoughts(scope),records)
+   assert.equal(service.hasRetainedThoughts(scope),true)
+   assert.deepEqual(service.status({localOnly:true}).retainedThoughts,records)
+   assert.equal(readFileSync(path,'utf8'),raw)
+   const update=(offered,updates)=>service.updateThoughts({accountTag:scope,offered,updates,isCurrent:()=>true})
+   assert.equal(update([], [{op:'retain',text:records[0].text}]).changed,0)
+   assert.equal(update([], [{op:'release',id:records[0].id}]).ok,false)
+   assert.equal(readFileSync(path,'utf8'),raw)
+   assert.equal(update(records,[{op:'release',id:records[0].id}]).changed,1)
+   assert.deepEqual(service.retainedThoughts(scope),[records[1]])
+   assert.equal(service.retainedThoughts(scopes.find(x=>x!==scope)),null)
+  }
+ }finally{rmSync(root,{recursive:true,force:true})}
+})

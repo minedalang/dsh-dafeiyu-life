@@ -2,6 +2,7 @@
 import argparse
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
+from io import BytesIO
 from itertools import groupby
 import json
 import hashlib
@@ -28,10 +29,10 @@ STUDY_CODES = ('study-window/invitation-expanded','study-window/offered','study-
 STUDY_CODES += tuple('study-progress/'+origin+'/'+step for origin in ('self','owner','invitation')
                     for step in ('suggest','first','practice','revision','research','recall','prepare','shelve','resume','decision'))
 STUDY_CODES += tuple('study-'+kind+'/'+code for kind,codes in (
-    ('motivation','offered unsorted pendingSkills readySkills portraits videoTopics roleLeads discovery frameReview'),
-    ('coverage','classification role unpracticed revisit collect watch classificationWaiting invitationWaiting discovery quiz frameReview'),
+    ('motivation','offered unsorted pendingSkills readySkills revisits portraits videoTopics roleLeads discovery frameReview'),
+    ('coverage','classification role unpracticed revisit revisitWaiting collect watch classificationWaiting invitationWaiting discovery quiz frameReview'),
     ('window','life-menu continuation-menu no-study-draft interrupted'),
-    ('outcome','located capture-only cross-day-practice cross-day-revision'),
+    ('outcome','located capture-only cross-day-practice cross-day-revision method-transfer'),
     ('direction','focused proposed other life-focused continuation-focused'),('thought','settled pending invalidated unavailable recovered'),
     ('processing','saved unchanged preview cancelled unverified mismatch shape integer capacity empty private'),
     ('lookup','busy full duplicate received empty unavailable deferred declined private')) for code in codes.split())
@@ -43,6 +44,80 @@ STUDY_CODES += tuple('study-selection/'+op+'-'+result
 STUDY_CODES += tuple('study-outcome/'+provider+'-'+status
                      for provider in 'bili subtitle watch collect observe draw critique prepare privateReference public'.split()
                      for status in 'busy full duplicate received empty unavailable deferred declined private'.split())
+
+
+def archived_traces(z, sample):
+    """Read the matching scope archive only, never extract files or recurse."""
+    # Same 2 MiB per journal as the runtime log ceiling. The historical zip
+    # is optional. Report missing coverage rather than discarding live data.
+    limit = 2 * 1024 * 1024
+    for info in z.infolist():
+        match = re.fullmatch(r'life-decision-traces/([a-f0-9]{24})/\1\.zip',info.filename)
+        if not match:
+            continue
+        try:
+            if info.file_size > 60 * limit:
+                raise ValueError
+            with ZipFile(BytesIO(z.read(info))) as archive:
+                if sum(x.file_size for x in archive.infolist()) > 60 * limit:
+                    raise ValueError
+                for item in archive.infolist():
+                    try:
+                        if item.file_size > limit or not re.fullmatch(r'[0-9a-f-]{36}\.json',item.filename):
+                            raise ValueError
+                        row = json.loads(archive.read(item))
+                        if (not isinstance(row,dict) or row.get('id') != item.filename[:-5]
+                                or type(row.get('at')) is not int or not 0 < row['at'] < 253402214400000
+                                or not isinstance(row.get('steps'),list)):
+                            raise ValueError
+                        yield 'life-decision-traces/'+match[1]+'/'+item.filename,row
+                    except (BadZipFile,RuntimeError,ValueError,RecursionError):
+                        sample['invalidArchivedTraces'] = sample.get('invalidArchivedTraces',0)+1
+        except (BadZipFile,RuntimeError,ValueError,RecursionError):
+            sample['unreadableTraceArchives'] = sample.get('unreadableTraceArchives',0)+1
+
+
+def daily_continuity(traces):
+    """Aggregate events and affected traces independently. Never emit identifiers."""
+    days = defaultdict(lambda: defaultdict(list))
+    scopes = {}
+    undated = 0
+    for name,row in traces:
+        scope = name.rsplit('/',1)[0]
+        ordinal = scopes.setdefault(scope,len(scopes)+1)
+        version = row.get('pluginVersion')
+        if not isinstance(version,str) or not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-(?:dev|rc)\.[0-9]+)?',version[:49]) or len(version)>48:
+            version = 'unknown'
+        for step in trace_steps(row):
+            stamp = step.get('at')
+            if type(stamp) is not int or not 0 < stamp < 253402214400000:
+                undated += 1
+                continue
+            day = datetime.fromtimestamp(stamp/1000,ZONE).date().isoformat()
+            days[day,ordinal,version][row['id']].append(step)
+    report = []
+    for (day,ordinal,version),groups in sorted(days.items()):
+        events,affected = Counter(),Counter()
+        for steps in groups.values():
+            observed = Counter()
+            for step in steps:
+                if step.get('type')!='context-evidence':
+                    continue
+                code = study_code(step)
+                if code in STUDY_CODES or code in THOUGHT_CODES:
+                    observed[code] += 1
+            events.update(observed)
+            affected.update(observed.keys())
+        report.append(dict(day=day,scope=ordinal,version=version,traces=len(groups),
+                           events=dict(events),affectedTraces=dict(affected)))
+    return {'daysUTC8':report,'undatedSteps':undated}
+
+
+THOUGHT_CODES = frozenset(kind+'/'+code for kind,codes in (
+    ('instant-thought','accepted released not-proposed-carried format-rejected'),
+    ('thought-save-choice','current earlier conflict unavailable'),
+    ('retained-thoughts','offered offered-empty not-delivered recorded not-proposed empty-updates reference-changed scope-changed scope-or-format-rejected format-rejected storage-busy storage-unavailable write-rejected write-outcome-unknown'),
+    ('retained-thought-lifecycle','retained revised released')) for code in codes.split())
 
 
 def trace_steps(trace):
@@ -322,7 +397,7 @@ def thought_text_stats(rows):
 
 def focus_steps(traces):
     # Only retained detail rows. The compact rollup overlaps these steps.
-    rows = [step for trace in traces for step in (trace.get('steps') or [])
+    rows = [step for trace in traces for step in trace_steps(trace)
             if isinstance(step, dict) and step.get('kind') == 'instant-thought']
     carries = [r for r in rows if r.get('code') == 'not-proposed-carried']
     kept = sum(r.get('reason') == 'focus-kept' for r in carries)
@@ -621,6 +696,21 @@ def audit(paths):
                         sample['queue'] = len(d['queue'])
                         sample['stickerAttempts'] = counts([r for r in d.get('ownerChatAttempts', []) if r.get('stickerPrepared') is True], 'status', ['queued','confirmed','unknown'])
                         sample['ownerAttempts'] = counts(d.get('ownerChatAttempts', []), 'status', ['queued','confirmed','unknown'])
+            # Active files supersede archived copies of the same scoped run.
+            # Do not borrow a version from the current boot for an old trace.
+            known={(name.rsplit('/',1)[0],r['id']) for name,r in scoped_traces}
+            for name,r in archived_traces(z,sample):
+                key=(name.rsplit('/',1)[0],r['id'])
+                if key in known:
+                    sample['duplicateArchivedTraces']=sample.get('duplicateArchivedTraces',0)+1
+                    continue
+                known.add(key)
+                sample['additionalArchivedTraces']=sample.get('additionalArchivedTraces',0)+1
+                traces.setdefault((name,r['id']),r)
+                scoped_traces.append((name,r))
+                snapshot_traces.append(r)
+            if scoped_traces:
+                sample['continuityByDay']=daily_continuity(scoped_traces)
             # A journal timestamp alone never establishes a running version.
             # In offline exports, the export end is merely an upper bound.
             bound=captured if captured is not None else completed

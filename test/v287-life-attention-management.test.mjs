@@ -51,7 +51,11 @@ test('plans panel separates four sources, retains stable old controls and links 
  assert.match(js,/memory-local-attention-link'\)\.hidden=!localPlan/)
  assert.match(js,/mobileReadOnlySelector=.*#life-attention-refresh/)
  assert.doesNotMatch(js,/mobileReadOnlySelector=.*#core-interest-save/)
- assert.match(html,/@media\(max-width:700px\)\{#panel-plans \.life-attention-grid\{grid-template-columns:minmax\(0,1fr\)\}\}/)
+ assert.doesNotMatch(panel,/念头与行动线索/)
+ assert.match(panel,/<details id="life-attention-changes"[^>]*>\s*<summary>回看想法/)
+ assert.match(panel,/<select id="life-attention-filter"><option value="updates">/)
+ assert.doesNotMatch(html.split('id="life-behavior-tree"')[1].split('</section>')[0],/life-inner-receipt/)
+ assert.match(html,/自主意愿与保存证据<\/summary>\s*<p id="life-inner-receipt"/)
 })
 
 test('real private projection preserves natural text and exact times, orders live retained thoughts, and distinguishes release from unavailable',async()=>{
@@ -137,6 +141,8 @@ test('attention filter uses an explicit retained reference with a matching resul
  pending.shift().resolve({...response([{...row('有准确关联',date+2),ref},{...row('只有同一时刻'),ref:'b'.repeat(16)}]),relations:[{thoughtFlow:{events}}]})
  await load
  const select=$('life-attention-filter'),list=$('life-attention-retained')
+ assert.match($('life-attention-counts').textContent,/1 条修订 · 1 条关联/)
+ select.value='updates';select.onchange();assert.equal(list.children.length,1)
  select.value='linked';select.onchange()
  assert.equal(list.children.length,1);assert.match(text(list),/已交接，送达待核实.*修订前/)
  select.value='changed';select.onchange();assert.equal(list.children.length,1)

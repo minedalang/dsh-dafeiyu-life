@@ -5657,3 +5657,38 @@ test('episode menu reaches private focused study and a no-draft result without a
  assert.deepEqual(r.calls,['home'])
  assert.equal(book.inspect(scope).study.projects.length,0)
 }))
+
+for(const scenario of ['fresh','prior','unknown','conflict','generation','omit'])test('private solitude saves only an explicit live focus, '+scenario,()=>temp(async dir=>{
+ const old='为什么风小的时候纸飞机反而飞得久',fresh='也许折痕会改变落点'
+ const r=innerLifeRig(dir,{extra:{getOwnerChatReadiness:()=>({eligible:true,idleEligible:true})},reply:({p,revokeGeneration})=>{
+   if(!p.startsWith('【Life 自主选择后的私域独处】'))return {action:'consider_inner_life',current_thought:old,deepen_inner_life:true}
+   assert.match(p,/retain_from/)
+   const ref=JSON.parse(p.match(/current_thought_from:("[a-f0-9]{16}")/)[1])
+   if(scenario==='generation')revokeGeneration()
+   return {action:'consider_inner_life',current_thought:fresh,
+    ...(['fresh','generation','conflict'].includes(scenario)?{retain_current:true}:{}),
+    ...(['prior','conflict','unknown'].includes(scenario)?{retain_from:scenario==='unknown'?'wrong':ref}:{})}
+ }})
+ await r.planner.tick()
+ assert.equal(r.calls,2);assert.equal(r.external,0)
+ assert.deepEqual(r.store.retainedThoughts(scope).map(r=>r.text),[r.marker,...(scenario==='fresh'?[fresh]:scenario==='prior'?[old]:[])])
+}))
+test('voluntary save in a legacy single private reply does not require next or another turn',()=>temp(async dir=>{
+ const text='潮汐改变时水声也会改变吗'
+ const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
+   invokeMotivation:async()=>JSON.stringify({current_thought:text,retain_current:true})
+ },hostReply:()=>JSON.stringify({action:'skip'})})
+ await r.planner.tick()
+ assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),[text])
+}))
+
+test('a private focus shortcut in the life menu and continuation keeps two exact thoughts without extra calls',()=>temp(async dir=>{
+ const first='潮声好像也会有重音',second='回声里能分辨出沙滩和石头吗'
+ const r=rig(dir,{native:true,thoughtSupport:true,
+   primaryChoice:()=>({action:'browse_home',current_thought:first,retain_current:true}),
+   onContinuationPrompt:p=>{assert.match(p,/retain_current/);return {action:'stop',current_thought:second,retain_current:true}}})
+ const result=await r.planner.tick()
+ assert.equal(result.action,'browse_home')
+ assert.equal(r.modelCalls,2)
+ assert.deepEqual(r.store.retainedThoughts(scope).map(row=>row.text),[first,second])
+}))
