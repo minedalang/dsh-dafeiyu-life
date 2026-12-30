@@ -5498,7 +5498,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         }
         const scope=trustedLifeAccountTag(),epoch=accountBinding.generation()
         const isCurrent=()=>epoch===accountBinding.generation()&&scope===trustedLifeAccountTag()&&!accountBinding.status().blocked&&String(uid)===String(cfg.dmOwnerUid||'')&&cfg.ownerDmAgentEnabled===true
-        return memoryRetriever?.ownerContextualDetail(id,{isCurrent})||{ok:false,reason:'memory-not-ready',items:[]}
+        return memoryRetriever?.ownerContextualDetail(id,{isCurrent,beforeAt})||{ok:false,reason:'memory-not-ready',items:[]}
       }
       return {ok:false,reason:'unsupported-read',items:[]}
     },
@@ -8145,7 +8145,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     getMemories:()=>[...longTermMemory.activeMemories(),...listLegacyLifeFacts(stateDir),...currentSelectionMemories()],getSelfMemories:()=>longTermMemory.selfRecallMemories(),getConfig:()=>localMemoryReady()&&!platformReady()&&!standaloneMemoryModelReady()?{...cfg,mainSessionMemorySemanticEnabled:false}:cfg,
     getAccount:()=>accountBinding.status(),
     invokeModel:(prompt,maxChars,options)=>invokeMemoryPrompt(prompt,maxChars,options),
-    getEpisodes:(query,options)=>lifeMemory?.recall({query,domain:options?.domain||'main-session',role:options?.role||'owner',actorUid:options?.actorUid||'',excludeEventKey:options?.excludeEventKey||'',kinds:options?.kinds||null,maxItems:options?.maxItems||6,maxChars:options?.maxChars||800,...(options?.withReceipt?{withReceipt:true}:{})})||[],
+    getEpisodes:(query,options)=>lifeMemory?.recall({query,domain:options?.domain||'main-session',role:options?.role||'owner',actorUid:options?.actorUid||'',excludeEventKey:options?.excludeEventKey||'',beforeAt:options?.beforeAt||0,kinds:options?.kinds||null,maxItems:options?.maxItems||6,maxChars:options?.maxChars||800,...(options?.withReceipt?{withReceipt:true}:{})})||[],
     getEpisodeCandidates:(options)=>lifeMemory?.semanticCandidates(options)||[],
     getOwnerExperienceCandidates:()=>ownerExperienceCandidates(),
     getOwnerExperienceRecall:recallOwnerGeneralExperiences,

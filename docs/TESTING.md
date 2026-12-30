@@ -1,5 +1,9 @@
 # 当前测试入口（2.8.8）
 
+## dev.52 回忆来源与时间
+
+[验收记录](release/2.8.8-dev52-audit.md)。重点用 v288-recall-continuity 覆盖重启、旧附件未知时刻、截止时间与分页、同作品时序、资料更正、权限撤销及真实评论决策与发出前核验。再跑 dev13-host-home-episode、dev13-stranger-next-day-memory、v283-dev2-life-memory-details、v287-owner-video-recall-clusters、v271-dev25-temporal-recall 及相关社交测试。核对模型前的真实内容、没有额外动作、过期凭据和无关更新。多文件使用独立进程时限，首次失败另记。
+
 ## dev.51 生活连续性
 
 [验证记录](release/2.8.8-dev51-audit.md)。定向运行 dev13-host-home-episode、v287-thought-flow-recovery、v262-life-voice-unified、v288-study-recall、v287-study-studio 和 test_life_history_audit.py。要核对相同预算下的人设中段、跨进程分支、修订或释放来源、不同对象、错版原稿、锁内并行提交、撤权再开启。使用隔离目录及进程时限。诊断只检查 origin-offered 和 reference-rejected 的事件及轨迹数，保留无关选择和没有行动的样本。

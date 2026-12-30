@@ -1447,7 +1447,7 @@ for(const mode of ['owner','owner-session','public','public-action','visual','vi
     }
     if(mode==='public'){assert.equal(history.recentPublicWords[0].ownText,words);assert.equal(history.privateInnerExperiences,undefined)}
     else if(mode==='public-action'){assert.equal(history.recentCompletedPublicActions[0].action,'dynamic_post');assert.equal(history.privateInnerExperiences,undefined)}
-    else if(mode==='visual'){assert.ok(history.recentVisualExperiences[0].untrustedSceneNotes.includes(visualNote));assert.equal(history.privateInnerExperiences,undefined)}
+    else if(mode==='visual'){const row=history.recentVisualExperiences[0];assert.ok(row.untrustedSceneNotes.includes(visualNote));assert.equal(row.observedAt,T-1000);assert.equal(row.source,'low-resolution-preview');assert.equal(row.mayAuthorizeActions,false);assert.equal(history.privateInnerExperiences,undefined)}
     else if(mode==='recognition'){assert.equal(history.subjectiveRecognitions[0].insight,'已有主观认识')}
     else if(mode.startsWith('private-recognition')){const row=history.privateInnerExperiences.find(x=>x.source==='owner-reflection');assert.equal(row.summary,insight);assert.equal(row.memoryKind,'recognition');assert.ok(!Object.hasOwn(row,'id')&&!Object.hasOwn(row,'proof'));if(mode==='private-recognition-revoked')clock+=200*86400000}
     else{assert.equal(history.privateInnerExperiences[0].summary,secret);assert.ok(!Object.hasOwn(history.privateInnerExperiences[0],'id'))}
@@ -1995,7 +1995,9 @@ for(const mode of ['inner','owner','revoke','inner-forget','host-forget','rest',
    if(p.startsWith('【Life 公开回忆独立准备】')){assert.ok(!p.includes(secret));return {recallQueries:['潮水涨落']}}
    assert.equal(p.includes(secret),mode!=='first-retain'||turn>0)
    if(++turn===1)return {action:'recall_public_experience',id,recallQueries:mode==='first-retain'?[secret]:['潮水涨落'],...(mode==='first-retain'?{intention_updates:[{op:'retain',text:secret}]}:{})}
-   if(turn===2){assert.equal(p.includes(note),mode!=='miss');assert.ok(!p.includes(omitted));if(mode==='revoke')revoke();if(mode==='switch')return {action:'resume_episode',id:targetId}}
+   if(turn===2){assert.equal(p.includes(note),mode!=='miss');assert.ok(!p.includes(omitted));
+    if(mode!=='miss'){assert.ok(p.includes('"observedAt":'+(T-1000)));assert.ok(p.includes('"source":"low-resolution-preview"'))}
+    if(mode==='revoke')revoke();if(mode==='switch')return {action:'resume_episode',id:targetId}}
    if(mode==='switch')assert.ok(!p.includes(note))
    return ['rest','first-retain'].includes(mode)?{action:'stop',stopReasonCode:'rest'}:['owner','host-forget','revoke'].includes(mode)?{action:'talk_to_owner',id:'owner-idle',reason:'想聊聊旧画面'}:{action:'consider_inner_life',deepen_inner_life:true}
   }})
@@ -5008,7 +5010,8 @@ test('fresh verified metadata supports a literal culture hint without creating a
 
 test('fresh visual can recall other scenes without a named profile or another model request',()=>temp(async dir=>{
  const history=(bvid,note)=>({bvid,source:'low-resolution-preview',frameCount:2,at:T-4000,sceneNotes:[note]})
- const memorized=[history(BV,'同片重复的历史笔记'),history('BV1abcde9876','上次的圆尾巴像一把扇子')]
+ const feeling={mood:'curious',intensity:2,source:'video-model',at:T-3000}
+ const memorized=[history(BV,'同片重复的历史笔记'),{...history('BV1abcde9876','上次的圆尾巴像一把扇子'),historicalFeeling:feeling}]
  let seen=[]
  const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
   getRecentLifeVideoMemory:async()=>memorized,validateLifeVideoMemory:({rows})=>rows.every(r=>memorized.includes(r)),
@@ -5020,7 +5023,8 @@ test('fresh visual can recall other scenes without a named profile or another mo
  }})
  const result=await r.planner.tick({force:true})
  assert.equal(seen.length,1,JSON.stringify(result))
- assert.match(seen[0],/"earlierScenes":\[\["上次的圆尾巴像一把扇子"\]\]/)
+ const row=JSON.parse(seen[0].split('）：').find(x=>x.startsWith('{"earlierScenes"')).split('\n')[0]).earlierScenes
+ assert.deepEqual(row,[{observedAt:T-4000,source:'low-resolution-preview',notes:['上次的圆尾巴像一把扇子'],historicalFeeling:feeling}])
  assert.equal(r.store.retainedThoughts(scope).length,1)
 }))
 

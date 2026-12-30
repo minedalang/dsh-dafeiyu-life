@@ -127,12 +127,12 @@ test('跨联系人公开回忆：主人历史留言及确认回复可进入好�
   assert.match(gate.recall({...options,actorUid:'101',role:'owner',query:'联机农场'})[0].summary,/当前交流对象/)
   // Run the same assembler used by production for both social channels, with
   // a semantic selector fixture instead of a real model or platform write.
-  const retriever=createMemoryRetriever({getMemories:()=>[],getConfig:()=>({...config(),mainSessionMemoryEmbeddingEnabled:true}),getEpisodes:(query,opts)=>gate.recall({query,...opts}),getEpisodeCandidates:opts=>gate.semanticCandidates(opts),semanticSearch:async(q,rows)=>{observed=rows;return {ready:true,items:rows.filter(x=>x.text.includes('联机农场')).map(x=>({id:x.id,score:.95}))}}})
+  const retriever=createMemoryRetriever({getMemories:()=>[],getConfig:()=>({...config(),mainSessionMemoryEmbeddingEnabled:true}),getEpisodes:(query,opts)=>gate.recall({query,...opts}),getEpisodeCandidates:opts=>gate.semanticCandidates(opts),bindEpisodeRecall:rows=>gate.bindEpisodeRecall(rows),semanticSearch:async(q,rows)=>{observed=rows;return {ready:true,items:rows.filter(x=>x.text.includes('联机农场')).map(x=>({id:x.id,score:.95}))}}})
   const policy={actor:uid=>({role:uid==='202'?'friend':'stranger'}),memoryScope:()=> 'public',canViewIdentity:()=>false,canViewRelationship:()=>false}
   const assembler=createSocialContextAssembler({policy,memoryRetriever:retriever,getAccountTag:()=>active})
   for(const input of [{kind:'dm',uid:'202'},{kind:'comment',uid:'707'}]){
    const ctx=await assembler.message({...input,text:'昨天你是不是和主人聊过游戏里的农场？',recallQueries:['联机农场']},{mode:'compact',requested:['memory']})
-   assert.equal(ctx.ok,true);assert.match(ctx.memoryContext,/当时的主人.*联机农场/);assert.doesNotMatch(ctx.memoryContext,/紫藤|蜜桃|银月|晨雾/)
+   assert.equal(ctx.ok,true);assert.equal(ctx.validateRecall(),true);assert.match(ctx.memoryContext,/当时的主人.*联机农场/);assert.doesNotMatch(ctx.memoryContext,/紫藤|蜜桃|银月|晨雾/)
    assert.doesNotMatch(observed.map(x=>x.text).join('\n'),/紫藤|蜜桃|银月|晨雾/)
   }
   const ids=gate.semanticCandidates({...options}).map(x=>x.id)

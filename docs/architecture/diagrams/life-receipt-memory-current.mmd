@@ -1235,8 +1235,8 @@ scopedWatch134 --> outbox
   ownerRecall180 --> ownerProof180
 %% @code ownerRecall180 | lib/memory-retriever.mjs | const ownerRecallKinds=
 %% @code ownerRecall180 | lib/owner-dm-agent.mjs | 不必知道日期
-%% @code ownerProof180 | lib/memory-retriever.mjs | const ownerExperienceReceipt=
-%% @code ownerProof180 | index.js | ownerContextualDetail(id,{isCurrent})
+%% @code ownerProof180 | lib/memory-retriever.mjs | const ownerItemReceipt=
+%% @code ownerProof180 | index.js | ownerContextualDetail(id,{isCurrent,beforeAt})
 
 
 %% §7.181：原许可内统一选择与可选私人想法输出；主人主动放弃仅观测原保存凭据，未知发送不重试。
@@ -1644,3 +1644,19 @@ scopedWatch134 --> outbox
 %% @code checkout51 | lib/life-skill-learning.mjs | const currentStudy=book=>
 %% @code checkout51 | lib/life-study.mjs | const rows=live.rows(originalIds)
 %% @code commit51 | lib/life-skill-learning.mjs | check(stamp(book.data)===previous&&currentStudy(book)
+  recall --> clock52["原观察与补看各记发生时间 · 分 P 与采样位置独立"]
+  clock52 --> slice52["交集取来信和请求日期截止 · 按原材料筛选再分页"]
+  slice52 --> ownerVideoDeliveryNow
+  slice52 --> visual52["同轮历史观察 · 来源与时间 · 仅在私下比较时保留原有感受"]
+  visual52 --> planner
+  livePublicRankNow --> socialProof52["公开摘要和批准内容按原对象复验 · 变动停用本轮旧材料"]
+  socialProof52 --> social
+  ownerVideoDeliveryNow --> ownerProof180
+%% @code clock52 | lib/life-memory-gateway.mjs | function observationOrigin(
+%% @code slice52 | lib/memory-retriever.mjs | const recallEnd=
+%% @code slice52 | lib/life-memory-gateway.mjs | const permitted=(row,part)
+%% @code visual52 | lib/memory-retriever.mjs | export function visualOrigin(
+%% @code visual52 | lib/autonomous-planner.mjs | ...visualOrigin(r.observedAt,r.source,r.cid)
+%% @code visual52 | lib/life-continuation.mjs | ...visualOrigin(detail.observedAt,detail.source,detail.cid,detail.observationKind)
+%% @code socialProof52 | lib/memory-retriever.mjs | const socialResult=
+%% @code socialProof52 | lib/social-context-assembler.mjs | public-memory-changed
