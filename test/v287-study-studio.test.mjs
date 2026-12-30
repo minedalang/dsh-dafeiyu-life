@@ -75,6 +75,7 @@ test('bound human suggestion through review, query, verified capture, recall, dr
  const x=setup(t),main=session(t,x)
  assert.equal((await main.submit()).ok,false)
  main.insert(ask,'plugin:other');assert.equal((await main.submit()).ok,false)
+ assert.ok(x.grant('enabled',false).ok)
  main.insert(ask);assert.equal((await main.submit()).reason,'enable-study-inbox')
  x.enable();main.insert(ask)
  const result=await main.submit();assert.equal(result.status,'pending');assert.equal(result.publicSubject,true)
@@ -375,6 +376,7 @@ test('主会话看见的第一板可手动立题，同 BV 的新回放不会替�
  assert.equal(a.resolve(scope,first.id,account),null)
  const source=a.resolve(scope,event.token,account)
  const suggest=()=>x.book.manage(scope,{op:'suggest',title:proposal.title,goal:proposal.goal,replayToken:event.token,revision:x.read().revision},live,source)
+ assert.ok(x.grant('enabled',false).ok)
  assert.equal(suggest().reason,'replay-expired')
  x.enable()
  x.gallery()
@@ -2074,4 +2076,34 @@ test('production study preview rechecks identity and moderation, never sends nam
  const pending=preview();revision++
  assert.equal(await pending,null)
  assert.equal(x.read().study.projects.length,0)
+})
+
+test('已有主参考只遮盖自己的图，后续两张不同视频逐图核对，重启和移除不串号',async t=>{
+ const x=setup(t,{vision:async q=>q.task==='locate'?{subjects:[{cell:1,box:[10,10,950,900],features:'白色帽子',doubt:'不同角度'}]}:
+   {features:'蓝色帽子',doubt:'遮挡',verdict:'candidate',cell:1}})
+ const {id}=x.start()
+ x.gallery()
+ await x.save({collect:1});await x.save({observe:{frame:1,label:'奶蛙'}})
+ assert.ok(x.manage({op:'confirmCard',id}).ok)
+ const anchor=x.row().anchor
+ for(const bvid of ['BV2abc234567','BV3abc234567']){
+   const frame=x.gallery(account,bvid)
+   const value=observedVideo({ok:true,bvid,info:{bvid,title:'奶蛙新的视角'}},
+     {proof:{bvid},accountTag:account,bvid,visual:{status:'analyzed'},visualGalleryId:frame.id,frameTimesMs:[2000,5000]})
+   assert.equal(x.book.offerVideoStudy(scope,account,'life',live)(value,bvid).status,'linked')
+ }
+ assert.deepEqual(x.row().pendingFrames,[2,3])
+ assert.match(x.offer().prompt,/pendingReview/)
+ assert.equal(x.offer().coverage.frameReview,1)
+ await x.save({locate:{frame:2}},()=>false)
+ assert.deepEqual(x.row().pendingFrames,[2,3])
+ assert.equal((await x.save({locate:{frame:2}})).research,'received')
+ assert.deepEqual(x.row().pendingFrames,[3])
+ assert.equal((await x.save({locate:{frame:3}})).research,'received')
+ assert.deepEqual(createLifeSkillLearning({stateDir:x.stateDir}).inspect(scope).study.projects[0].pendingFrames,[])
+ assert.ok(x.manage({op:'removeFrame',id,frame:3}).ok)
+ assert.deepEqual(x.row().pendingFrames,[])
+ assert.equal(x.row().anchor,anchor)
+ assert.equal(x.row().frames[1].portrait,undefined)
+ assert.equal(x.row().progress?.attempts||0,0)
 })

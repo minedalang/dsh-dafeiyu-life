@@ -56,6 +56,8 @@ test('导航与权限刷新保持相同图标，移动只读可以筛选，写�
  assert.match(src,/localPlan\?'💭 本地想法':'💭 鱼鱼的想法'/)
  const selector=src.match(/const mobileReadOnlySelector='([^']+)'/)[1]
  assert.match(selector,/data-cognition-view/);assert.match(selector,/data-cognition-read/)
+ for(const id of ['cognition-prev','cognition-next','culture-prev','culture-next'])
+   assert.ok(selector.split(',').includes('#'+id))
  assert.doesNotMatch(selector,/cognition-create|adoptView/)
 })
 test('文化查询在服务端分页，先前的慢查询不能覆盖新搜索或跨身份展示',async()=>{
@@ -229,4 +231,51 @@ test('同名的文字、候选与不同版本共用标题，来源和筛选结�
  assert.match(flat(root).join(' '),/文字认识/);assert.doesNotMatch(flat(root).join(' '),/长尾|短尾/)
  $('cognition-filter').value='all';$('cognition-search').value='其他名字';ui.render()
  assert.equal(root.children.length,1);assert.equal(root.children[0].dataset.project,'10')
+})
+
+test('按同名组翻页，筛选回到首页，搜索后不显示已翻过的旧卡',async()=>{
+ const {ui,data,$,flat}=rig(false)
+ data.study.projects=Array.from({length:26},(_,i)=>({id:i+1,title:'练习'+i,status:'active',reference:{label:'角色'+(i===25?0:i),features:'特征'+i}}))
+ await ui.load()
+ const root=$('cognition-cards')
+ assert.equal(root.children.length,12)
+ assert.ok(flat(root).join('').includes('同名资料 · 2 份'))
+ $('cognition-next').listeners.click()
+ assert.equal(root.children.length,12)
+ $('cognition-next').listeners.click()
+ assert.equal(root.children.length,1)
+ assert.equal($('cognition-next').disabled,true)
+ $('cognition-filter').listeners.change()
+ assert.equal($('cognition-prev').disabled,true)
+ $('cognition-next').listeners.click()
+ $('cognition-search').value='特征25'
+ $('cognition-search').listeners.input()
+ assert.equal(root.children.length,1)
+ assert.equal($('cognition-pager').hidden,true)
+ assert.match(flat(root).join(''),/角色0/)
+})
+test('跨文化库批次的半页先补足，重复加载和失败恢复不跳过新条目',async()=>{
+ const {ui,data,$,flat,context}=rig(true)
+ data.study.projects=[]
+ const all=Array.from({length:62},(_,i)=>({name:'资料'+(i+1),kind:'角色',review_status:'approved',meaning:'已审核'}))
+ let failed=false
+ context.request=async path=>{
+   if(path==='/local-skill-learning')return data
+   const offset=Number(new URL(path,'https://localhost').searchParams.get('offset'))
+   if(offset===50&&!failed){failed=true;throw Error()}
+   return {matched:all.length,entries:all.slice(offset,offset+50)}
+ }
+ await ui.load()
+ const next=()=>$('cognition-next').listeners.click()
+ const root=$('cognition-cards')
+ for(let i=0;i<4;i++)next()
+ assert.equal(root.children.length,2)
+ await next()
+ assert.equal($('cognition-next').textContent,'重试加载')
+ await next()
+ assert.equal(root.children.length,12)
+ assert.match(flat(root).join(''),/资料51/)
+ next()
+ assert.equal(root.children.length,2)
+ assert.match(flat(root).join(''),/资料62/)
 })

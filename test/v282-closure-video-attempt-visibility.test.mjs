@@ -163,3 +163,23 @@ test('dev126 original answers stay outside trace, scoped to exact failed attempt
   const base=join(home,'vision-attempt-diagnostics'),dir=join(base,readdirSync(base)[0]);assert.equal(readdirSync(dir).length,0);assert.ok(existsSync(base));
  }finally{rmSync(home,{recursive:true,force:true})}
 })
+
+test('局部补看跨过 96 步仍显示逐格失败，续记不重复详情，不串联断档前后回执',t=>{
+ const home=mkdtempSync(join(tmpdir(),'focus-tail-'))
+ t.after(()=>rmSync(home,{recursive:true,force:true}))
+ const journal=createLifeDecisionTrace({dataDir:home,getAccountTag:()=> 'a'.repeat(16)})
+ const row=journal.begin({mode:'active'})
+ for(let i=0;i<95;i++)row.step('model-input',{inputChars:80})
+ row.step('action-start',{action:'focus_video'})
+ row.step('blocked',{action:'focus_video',code:'focus-evidence-unverified',visualStatus:'vision_incomplete',
+   visionFailureCode:'vision_board_time_mismatch',visionBoardsTotal:2,visionBoardsFailed:1,body:'PRIVATE'})
+ row.step('action-result',{action:'focus_video',result:'focus-evidence-unverified'})
+ row.finish({state:'finished'})
+ const run=journal.list().runs[0]
+ assert.equal(run.steps.length,96)
+ assert.equal(describe.steps(run).length,99)
+ assert.match(describe(run).result,/分镜完成 1\/2/)
+ assert.doesNotMatch(JSON.stringify(run),/PRIVATE/)
+ run.thoughtFlow.incomplete=true
+ assert.doesNotMatch(describe(run).result,/分镜完成/)
+})

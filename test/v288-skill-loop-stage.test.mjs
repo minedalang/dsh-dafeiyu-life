@@ -20,7 +20,7 @@ test('paused, shelved, recall and unreadable records keep distinct user-visible 
   assert.equal(learningStage({unreadable:true}).code,'unreadable')
 })
 
-test('真实活动投影区分检索失败、私人看图和练习，不投影原图描述',async()=>{
+test('检索失败、私人看图和已完成的操作都不写共享身份记忆',async()=>{
  const {readFileSync}=await import('node:fs')
  const {runInNewContext}=await import('node:vm')
  const src=readFileSync(new URL('../index.js',import.meta.url),'utf8')
@@ -35,12 +35,10 @@ test('真实活动投影区分检索失败、私人看图和练习，不投影�
  apply({event:'prepare',pictureNote:{features:'不应泄露'}})
  apply({event:'research',lookup:{status:'received',provider:'web'}})
  apply({event:'learn'})
- assert.equal(entries.length,3)
- assert.match(entries[0].text,/本机参考图/);assert.doesNotMatch(entries[0].text,/不应泄露/)
- assert.match(entries[1].text,/查阅资料/);assert.match(entries[2].text,/完成练习/)
+ assert.equal(entries.length,0)
 })
 
-test('自主首次练习与复测回执实际写入身份记忆，重放去重、删除后不复活',async t=>{
+test('自主练习与复测只留在原工作台，重放不产生身份事件',async t=>{
  const {mkdtempSync,rmSync,readFileSync}=await import('node:fs')
  const {tmpdir}=await import('node:os'),{join}=await import('node:path')
  const {runInNewContext}=await import('node:vm')
@@ -56,16 +54,17 @@ test('自主首次练习与复测回执实际写入身份记忆，重放去重�
  assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',revision:0,enabled:true},live).ok)
  const q={title:'我的私下题目',goal:'怎么写一段有景深的文字'}
  const result=book.offerStudyStart(scope).save({...q,note:'梅花',next:'换个季节',method:'先用近景',check:{required:['行舟']}},live)
- assert.equal(result.ok,true);assert.equal(result.memory,'created');assert.equal(open().list('',10).length,1)
- assert.equal(record(events[0]),'duplicate');assert.equal(open().list('',10).length,1)
+ assert.equal(result.ok,true);assert.equal(result.memory,'not-attempted')
+ assert.equal(record(events[0]),'not-attempted')
  assert.ok((await book.offer(scope).study({kind:'study',id:result.id,revise:true,note:'梅花后有行舟',method:'加入远景',review:'有前后层次',next:'换个场景'},live)).ok)
- const rows=open().list('',10)
- assert.equal(rows.length,2)
- const text=rows.map(r=>r.text).join('')
- assert.doesNotMatch(text,/私下题目|行舟|梅花|加入远景/)
- assert.match(text,/发现遗漏/);assert.match(text,/复测/)
- const id=rows.find(r=>r.text.includes('遗漏')).id
- assert.ok(open().remove(id));record(events[0]);assert.equal(open().list('',10).length,1)
+ assert.deepEqual(open().list('',10),[])
+ const restarted=createLifeSkillLearning({stateDir:dataDir})
+ const entries=restarted.studyHistory(scope,{id:result.id,revision:restarted.inspect(scope).revision},live)
+ assert.equal(entries.length,2)
+ assert.equal(entries[0].step.textCheck.passed,true)
+ assert.equal(entries[1].step.textCheck.passed,false)
+ assert.equal(entries[0].progress.revisions,1)
+ assert.equal(open().activeMemories().length,0)
 })
 
 test('未练习的兴趣不会污染尝试统计；旧课题头已有步骤至少能证明一次尝试',async()=>{

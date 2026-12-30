@@ -1450,3 +1450,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   studyCount43 --> diagnosticStudy45["区分菜单、测验占位、未交学习草稿和采集结果"]
 %% @code episodeStudy45 | lib/autonomous-planner.mjs | studyFocus:choice.study_focus===true
 %% @code diagnosticStudy45 | lib/autonomous-planner.mjs | code:'no-study-draft'
+  studyOutcome42 --> sceneHints46["授权私域按场景寻找角色线索 · 只读确认资料"]
+  diagnosticStudy45 --> continuationProof46["续记保留视觉核验状态与计数"]
+%% @code sceneHints46 | lib/interaction-meme-memory.mjs | async function sceneRoles(
+%% @code continuationProof46 | lib/life-decision-trace.mjs | const compactEvent=e=>

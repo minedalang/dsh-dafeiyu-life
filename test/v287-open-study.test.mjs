@@ -21,8 +21,10 @@ function setup(t,options={}){
  const save=(data,platform=false)=>offer(platform).study({kind:'study',...data},live)
  return {stateDir,book,read,manage,grant,offer,save}
 }
-test('empty by default, autonomous projects and owner guidance survive restart, pause, shelving and older journal pages',async t=>{
+test('enabled by default, autonomous projects and owner guidance survive restart, pause, shelving and older journal pages',async t=>{
  const {book,manage,grant,offer,read,save}=setup(t)
+ assert.ok(offer())
+ assert.ok(grant('autonomy',false).ok)
  assert.equal(offer(),null)
  const owner=manage(suggestion)
  assert.equal(offer(),null)
@@ -32,7 +34,8 @@ test('empty by default, autonomous projects and owner guidance survive restart, 
  const self=await save(seed)
  assert.ok(self.ok);assert.notEqual(self.id,owner.id)
  assert.equal(read().study.projects[0].origin,'self')
- assert.equal(book.offer('a'.repeat(16)),null)
+ assert.equal(book.inspect('a'.repeat(16)).revision,0)
+ assert.equal(book.inspect('a'.repeat(16)).study.projects.length,0)
  assert.ok(manage({op:'guide',id:owner.id,guidance:'考虑南半球',term:''}).ok)
  assert.match(offer().prompt,/考虑南半球/)
  const stale=offer()
@@ -191,7 +194,9 @@ test('web results use a fixed provider and never expose the service key or remot
    return Response.json({web:{results:['javascript:alert(1)','https://localhost/','https://example.org/path?query=a','https://example.org/article'].map(url=>({url,title:'观测指南',description:'先确认方位。'}))}})
  }})
  const {id}=manage(suggestion);grant()
- assert.equal(grant('internet').ok,false)
+ assert.equal(read().study.internet,true)
+ assert.equal(read().study.internetReady,false)
+ assert.ok(grant('internet',false).ok)
  process.env.DSH_LIFE_BRAVE_SEARCH_KEY='fixture-key'
  const query=()=>save({id,search:{provider:'internet',index:1}})
  assert.equal((await query()).ok,false)
@@ -251,6 +256,8 @@ test('voluntary interest can be revisited, delayed recall masks notes and compar
 
 test('创作能力随学习开放，旧明确撤权保留，恢复仅覆盖创作且不授权联网',t=>{
  const {grant,read,manage,offer,book}=setup(t)
+ assert.ok(book.offerStudyStart(scope))
+ grant('enabled',false)
  assert.equal(book.offerStudyStart(scope),null)
  grant()
  const fresh=read().study
@@ -267,7 +274,7 @@ test('创作能力随学习开放，旧明确撤权保留，恢复仅覆盖创�
  const restored=read().study
  assert.ok(restored.sketch&&restored.visualRecognition&&restored.visualPractice)
  assert.ok(!restored.web&&!restored.bili&&!restored.archive&&!restored.inbox)
- assert.equal(book.offerStudyStart('f'.repeat(16)),null)
+ assert.ok(book.offerStudyStart('f'.repeat(16)).empty)
 })
 test('自由思考首记仅写本题，不允许编辑、重复、取材、旧修订或失去授权后保存',t=>{
  const {book,read,grant,offer}=setup(t)
@@ -291,7 +298,7 @@ test('自由思考首记仅写本题，不允许编辑、重复、取材、旧�
 
 test('自主学习一次开启独立写作与画布，停用后旧邀请不可落稿，重启保留单项撤权',t=>{
  const {grant,offer,read,book}=setup(t)
- assert.equal(offer(),null)
+ assert.ok(offer())
  assert.ok(grant('autonomy').ok)
  const stale=offer()
  assert.match(stale.prompt,/kind=text/)
@@ -309,11 +316,13 @@ test('自主学习一次开启独立写作与画布，停用后旧邀请不可�
  assert.ok(grant('commonLocal').ok)
  assert.ok(book.sessionImagesEnabled(scope))
  assert.equal(read().study.subjects,true)
- assert.equal(book.offer('a'.repeat(16)),null)
+ assert.equal(book.inspect('a'.repeat(16)).revision,0)
+ assert.equal(book.inspect('a'.repeat(16)).study.projects.length,0)
 })
 
 test('旧工作台一次恢复已暂停的创作，不隐式放开取材或跨模式开启视觉',t=>{
  const {grant,read,manage}=setup(t)
+ assert.ok(grant('autonomy',false).ok)
  assert.equal(grant('restorePlatformCreativity').ok,false)
  grant()
  for(const key of ['web','archive','bili','sketch','visualRecognition','visualPractice','inbox'])grant(key,false)

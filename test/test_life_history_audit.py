@@ -391,3 +391,17 @@ class LifeHistoryTest(unittest.TestCase):
             self.assertEqual(two['scopes'][0]['usage'],{'records':3,'admitted':2,'notAdmitted':1,
                 'unknownAdmission':0,'admittedWithoutUsage':1,'reports':1,'tokens':13,'failedWithUsage':1})
             self.assertNotRegex(json.dumps(report),scope+'|'+account+'|SENSITIVE|not-for-output')
+
+class StudyPathTest(unittest.TestCase):
+    def test_count_ordered_stages_once_per_trace_and_ignore_untyped_data(self):
+        paths = audit.__globals__['study_paths']
+        def event(kind, code, **kw):
+            return dict(type='context-evidence', kind='study-'+kind, code=code, at=10, **kw)
+        menu = event('window','life-menu')
+        choose = event('direction','life-focused')
+        detail = event('window','offered')
+        learn = event('progress','first',origin='self')
+        trace = dict(flowVersion=1,steps=[menu,menu,choose],continuityTail=[detail,learn,learn])
+        blocked = dict(type='blocked',action='focus_video',at=10,visualStatus='private-string')
+        result = paths([trace,dict(steps=[learn,detail,choose,menu,blocked])],lambda t:t==10)
+        self.assertEqual(result,dict(studyTracePaths=dict(life=dict(offered=2,focused=1,details=1,practiced=1)),focusBlockedStatus=dict(unknown=1)))

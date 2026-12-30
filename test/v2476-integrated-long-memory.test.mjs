@@ -57,11 +57,13 @@ test('v2.4.81 B站新经历不再逐条直写长期记忆，旧入口只返回 d
 })
 
 test('主 Session 记忆桥只把新入队经历送给内置长期记忆；首次基线不灌旧历史',()=>{
-  const dir=temp();let watched=[{day:'2026-10-26',bvid:'BV1234567890',title:'旧视频',picked:true}];const got=[]
+  const dir=temp();let watched=[{day:'2026-10-26',bvid:'BV1234567890',title:'旧视频',tier:'主人指定观看',picked:true}];const got=[]
   try{
     const bridge=createMainSessionBridge({dataDir:dir,agents:{list:()=>[]},getConfig:()=>({mainSessionBridgeEnabled:true,mainSessionId:'abc',mainSessionAutoSync:true,mainSessionSyncMinutes:60,mainSessionDailyBatches:4,mainSessionBatchSize:8,mainSessionIncludeComments:false}),getWatched:()=>watched,getComments:()=>({rows:[]}),onNewEvents:(sid,events)=>got.push([sid,events])})
     bridge.collect();assert.equal(got.length,0)
-    watched=[...watched,{day:'2026-10-27',bvid:'BV0987654321',title:'新视频',picked:true}];bridge.collect();assert.equal(got.length,1);assert.equal(got[0][0],'abc');assert.equal(got[0][1][0].bvid,'BV0987654321')
+    watched=[...watched,{day:'2026-10-27',bvid:'BV0987654321',title:'只是入选',picked:true}]
+    bridge.collect();assert.equal(got.length,0)
+    watched=[...watched,{day:'2026-10-28',bvid:'BV0987654321',title:'新视频',tier:'主人指定观看',picked:true}];bridge.collect();assert.equal(got.length,1);assert.equal(got[0][0],'abc');assert.equal(got[0][1][0].bvid,'BV0987654321')
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
 

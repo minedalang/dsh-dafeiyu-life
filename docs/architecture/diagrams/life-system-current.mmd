@@ -1930,3 +1930,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code privateCounts45 | index.js | if(preview&&!local&&localSkillLearning.canExplorePortraits(scope))
 %% @code studyMenu45 | lib/life-continuation.mjs | offer?.studyAvailable===true
 %% @code roleDisplay45 | lib/management-console.js | const parentFor=label=>
+  practiceLocal --> studyRecall46["私域按当前课题回看经历 · 本机语义只作候选"]
+  studyRecall46 -.-> roleDisplay45
+%% @code studyRecall46 | lib/life-skill-learning.mjs | async function recallHints(
+%% @code studyRecall46 | lib/embedding-memory-index.mjs | async function rankTransient(

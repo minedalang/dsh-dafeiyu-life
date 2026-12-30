@@ -2511,6 +2511,8 @@ dialog[open]::backdrop{opacity:1}
 .cognition-card .cognition-kind[data-level="check"]{color:var(--muted)}
 #sticker-collected[aria-pressed=true]{background:var(--action);color:var(--panel)}
 #panel-stickers .sticker-origin{font-size:13px;color:var(--action);overflow-wrap:anywhere}
+#cognition-pager[hidden],#culture-pager[hidden]{display:none!important}
+#cognition-pager,#culture-pager{justify-content:center;gap:12px;margin:10px 0 16px;font-variant-numeric:tabular-nums}
 #panel-meme .toolbar,#panel-stickers .toolbar{flex-wrap:wrap}
 #panel-meme .toolbar>*{max-width:100%;min-width:0}
 @media(max-width:520px){.cognition-tabs{gap:6px}.cognition-tabs button{padding:8px}.cognition-grid .cognition-card{padding:13px}}
@@ -4310,6 +4312,11 @@ POST   /api/bili-duty/pet-bridge/v1/world/observations   # 面向未来 3D 世�
   <button type="button" id="cognition-create" hidden>新建角色档案</button>
 </div>
 <p id="cognition-status" class="muted" role="status"></p>
+<div class="toolbar" id="cognition-pager" hidden>
+  <button type="button" id="cognition-prev" data-view-only>上一页</button>
+  <span id="cognition-page" role="status"></span>
+  <button type="button" id="cognition-next" data-view-only>下一页</button>
+</div>
 <div id="cognition-cards" class="cognition-grid" aria-live="polite"></div>
 <button type="button" data-view-only id="cognition-more" hidden>更多文字认识</button>
 </div>
@@ -4325,8 +4332,9 @@ POST   /api/bili-duty/pet-bridge/v1/world/observations   # 面向未来 3D 世�
 <div class="toolbar"><button id="meme-learning-run" class="primary">现在整理跨视频线索</button><button id="meme-learning-refresh">刷新线索进度</button></div>
 <p id="meme-reflection-status" class="muted">等待读取</p></details>
 </details>
-<p class="muted" id="meme-stats"></p><div class="cognition-grid" id="meme-list"></div>
+<p class="muted" id="meme-stats"></p>
 <div class="toolbar" id="culture-pager" hidden><button type="button" id="culture-prev" data-view-only>上一页</button><span id="culture-page" role="status"></span><button type="button" id="culture-next" data-view-only>下一页</button></div>
+<div class="cognition-grid" id="meme-list"></div>
 <details class="card" style="margin-bottom:14px"><summary><strong>补充或纠正认知</strong></summary><h3>补充文字资料</h3><p class="muted">你手动保存后直接获批、可以被 AI 搜到；但“是否已批准”和“释义是否有证据”是两件事。没有可靠证据的梗会保留为待核实线索。</p>
 <div class="fields"><div><label for="meme-new-name">名称</label><input id="meme-new-name" maxlength="48" placeholder="例如 某个新梗"></div><div><label for="meme-new-aliases">别名（可选）</label><input id="meme-new-aliases" maxlength="140"></div>
 <div><label for="meme-new-kind">知识类别</label><select id="meme-new-kind"><option>梗</option><option>角色</option><option>人物</option><option>系列</option><option>其他</option></select></div><div><label for="meme-new-confidence">释义证据</label><select id="meme-new-confidence"><option value="待核实">待核实 · 只有线索</option><option value="有文字依据">有文字依据 · 已核对</option></select><small class="field-help">“待核实”仍可作为理解线索，但大肥鱼不能当成确定事实；“有文字依据”表示你核对过可靠的字幕、评论或来源。此选项不代替“批准使用”。</small></div></div>

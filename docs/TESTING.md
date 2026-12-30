@@ -1,5 +1,9 @@
 # 当前测试入口（2.8.8）
 
+## dev.46 记忆与逐图复核
+
+[定向批次与审计](release/2.8.8-dev46-audit.md)。用 test/v288-study-recall.test.mjs 验证来源隔离、冷恢复、私域换说法、撤权与故障降级。结合 v287-study-studio、v287-cognition-ui、v282-closure-video-attempt-visibility 和 test_life_history_audit 验证逐图复核、分页、续记断档与顺序去重。判读现场前先核对版本。
+
 ## dev.45 自主学习与角色资料
 
 [复验清单](release/2.8.8-dev45-audit.md)。重点检查生活主菜单和续章的真实选择、未交草稿、独立立题、缺图回执、身份切换、视觉撤权、测验占位与同名分组。记录数和轨迹数分别比较。私域材料禁止进入日志。

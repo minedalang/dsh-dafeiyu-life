@@ -1,6 +1,8 @@
 # 技术架构索引
 
-**当前开发交付 2.8.8-dev.45** · [学习与角色资料](../architecture/2.8.8-dev45-study.md) · [运行证据](../release/2.8.8-dev45-audit.md) · [后续计划](../development-plan.md)
+**当前开发交付 2.8.8-dev.46** · [学习经历与角色联想](../architecture/2.8.8-dev46-recall.md) · [验证与限制](../release/2.8.8-dev46-audit.md) · [后续计划](../development-plan.md)
+
+**此前开发交付 2.8.8-dev.45** · [学习与角色资料](../architecture/2.8.8-dev45-study.md) · [运行证据](../release/2.8.8-dev45-audit.md) · [后续计划](../development-plan.md)
 
 **此前开发交付 2.8.8-dev.44** · [设置与分 P 补看](../architecture/2.8.8-dev44-layout-replay.md) · [验证记录](../release/2.8.8-dev44-audit.md) · [后续计划](../development-plan.md)
 

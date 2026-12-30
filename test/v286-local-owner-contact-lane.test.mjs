@@ -1124,7 +1124,7 @@ for(const mode of ['question','first-attempt','bad-reference','no-focus','revoke
   const dir=temp();t.after(()=>rmSync(dir,{recursive:true,force:true}))
   const book=createLifeSkillLearning({stateDir:dir,now:()=>NOW})
   const permission=enabled=>book.manage(SCOPE,{op:'studyPermission',key:'enabled',enabled,revision:book.inspect(SCOPE).revision},()=>true)
-  if(mode!=='disabled')assert.ok(permission(true).ok)
+  assert.ok(permission(mode!=='disabled').ok)
   let calls=0,offered=false
   const x=plannerFixture(t,{ready:false,stateDir:dir,extra:{
     getStudyStart:s=>book.offerStudyStart(s),studyAvailable:s=>book.studyEnabled(s),

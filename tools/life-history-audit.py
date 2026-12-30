@@ -61,6 +61,43 @@ def study_code(step):
     return name+str(step.get('code'))
 
 
+def study_paths(rows, inside):
+    # Count traces, not summed model calls. A later event is temporal
+    # evidence only, not attribution or a claim that a model learned.
+    gates = {'motivation': ('study-motivation/offered', 'study-direction/focused'),
+             'life': ('study-window/life-menu', 'study-direction/life-focused'),
+             'continuation': ('study-window/continuation-menu', 'study-direction/continuation-focused')}
+    paths = {k: dict(offered=0, focused=0, details=0, practiced=0) for k in gates}
+    focus = Counter()
+    for row in rows:
+        seen = {}
+        for step in trace_steps(row):
+            if not inside(step.get('at')):
+                continue
+            if step.get('action') == 'focus_video' and step.get('type') == 'blocked':
+                status = step.get('visualStatus')
+                focus[status if status in ('vision_incomplete','vision_unavailable','analyzed','cached','no_frames') else 'unknown'] += 1
+            if step.get('type') != 'context-evidence':
+                continue
+            code = study_code(step)
+            for key, (offer, choice) in gates.items():
+                stage = seen.get(key)
+                if code == offer and not stage:
+                    seen[key] = 'offered'
+                elif code == choice and stage == 'offered':
+                    seen[key] = 'focused'
+                elif stage == 'focused' and code in ('study-window/offered','study-window/invitation-expanded'):
+                    seen[key] = 'details'
+                elif stage == 'details' and code in ('study-progress/'+origin+'/'+action for origin in ('self','owner','invitation') for action in ('first','practice','revision')):
+                    seen[key] = 'practiced'
+        for key, stage in seen.items():
+            for name in paths[key]:
+                paths[key][name] += 1
+                if name == stage:
+                    break
+    return {'studyTracePaths': {k:v for k,v in paths.items() if v['offered']}, 'focusBlockedStatus': dict(focus)}
+
+
 def usage_evidence(row):
     """Classify one admitted host row. A failed call may still have a real report."""
     if row.get('tokenUsage')=='host-reported':
@@ -222,7 +259,7 @@ def scoped_windows(starts, version_since, traces, calls, runs, captured, receipt
             lifecycle=[s for s in steps if s.get('kind')=='retained-thought-lifecycle']
             offers=[s for s in steps if s.get('kind')=='retained-thoughts']
             choices=[s for s in steps if s.get('type')=='model-choice' and s.get('code')=='valid']
-            per_scope.append({'scope':ordinal,
+            per_scope.append({'scope':ordinal,**study_paths(rows,inside),
                 'started':len(active),'detailTruncated':sum(t.get('detailTruncated') is True for t in active),
                 'tailTruncated':sum(t.get('continuityTailTruncated') is True for t in active),
                 'visibleSteps':len(steps),'validChoices':len(choices),

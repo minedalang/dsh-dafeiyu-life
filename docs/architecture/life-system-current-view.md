@@ -1937,6 +1937,10 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code privateCounts45 | index.js | if(preview&&!local&&localSkillLearning.canExplorePortraits(scope))
 %% @code studyMenu45 | lib/life-continuation.mjs | offer?.studyAvailable===true
 %% @code roleDisplay45 | lib/management-console.js | const parentFor=label=>
+  practiceLocal --> studyRecall46["私域按当前课题回看经历 · 本机语义只作候选"]
+  studyRecall46 -.-> roleDisplay45
+%% @code studyRecall46 | lib/life-skill-learning.mjs | async function recallHints(
+%% @code studyRecall46 | lib/embedding-memory-index.mjs | async function rankTransient(
 ```
 
 ## 二、八类候选细目
@@ -3380,6 +3384,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   studyHints45 -.-> visualStudy45
 %% @code visualStudy45 | lib/life-study.mjs | const discovery=existingOnly
 %% @code studyHints45 | lib/life-study.mjs | export function portraitCandidates
+  visualStudy45 --> frameReview46["沿用课题逐图核对 · 主参考不遮蔽未检分镜"]
+%% @code frameReview46 | lib/life-study.mjs | export function pendingFrameNumbers(
 ```
 
 ## 三、可信回执与记忆闭环
@@ -4878,7 +4884,7 @@ scopedWatch134 --> outbox
   verifiedExperienceReselectNow -->|同一原租约与额度| voluntaryReselect
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | const requestExperienceReselection=
 %% @code verifiedExperienceReselectNow | lib/autonomous-planner.mjs | afterExperience:innerReselectRequested==='experience'
-  practiceLedger["课题与身份记忆独立回执 · 非空动机提议未保存 · 原课题保留"] --> studySettlement18["重读本轮提交与其他依赖 · 自愿留念、修订或放下"]
+  practiceLedger["原课题保留操作回执 · 不自动写入共享身份记忆"] --> studySettlement18["重读本轮提交与其他依赖 · 自愿留念、修订或放下"]
 %% @code studySettlement18 | lib/life-skill-learning.mjs | function bindStudyCommit(
 %% @code studySettlement18 | lib/life-cognition-bridge.mjs | export function privateCognitionContext(
 %% @code studySettlement18 | lib/autonomous-planner.mjs | settleThoughts(scope,privateThoughts,retainedProposal,settlementLive
@@ -4960,7 +4966,7 @@ scopedWatch134 --> outbox
   stepProof22 --> outputProof24["可选终表核对 · 行列、联合键、整数与合计 · 失败保留原稿"]
 %% @code outputProof24 | lib/study-table.mjs | export function tableFailures(body,table)
   stepProof22 --> previewMemory22["预览和取消均不写成已完成经历"]
-%% @code previewMemory22 | index.js | ['suggest','promote','merge','setTrack','cancelProcessing'].includes(entry?.event)
+%% @code previewMemory22 | index.js | onStudyActivity:()=> 'not-attempted',
 
   mobileEvidence23["鸿蒙只读回执 · 字幕不证明听过或完整观看"]
 %% @code mobileEvidence23 | lib/dshm-bili-read.mjs | can_claim_full_video_watched:false
@@ -5007,6 +5013,9 @@ scopedWatch134 --> outbox
   practiceLedger --> captureEvidence45["收录原图与定位主体分开 · 不认定身份"]
 %% @code laterPractice45 | lib/life-skill-learning.mjs | const crossDay=previous
 %% @code captureEvidence45 | lib/life-skill-learning.mjs | Object.defineProperty(result,'subjectReceipt'
+  practiceLedger --> studyHistory46["从有效课题读取练习与迁移 · 旧过程回执保留并隔离"]
+%% @code studyHistory46 | lib/life-skill-learning.mjs | function practiceSummary(
+%% @code studyHistory46 | lib/long-term-memory.mjs | const studyReceipt=m=>
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6464,4 +6473,8 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   studyCount43 --> diagnosticStudy45["区分菜单、测验占位、未交学习草稿和采集结果"]
 %% @code episodeStudy45 | lib/autonomous-planner.mjs | studyFocus:choice.study_focus===true
 %% @code diagnosticStudy45 | lib/autonomous-planner.mjs | code:'no-study-draft'
+  studyOutcome42 --> sceneHints46["授权私域按场景寻找角色线索 · 只读确认资料"]
+  diagnosticStudy45 --> continuationProof46["续记保留视觉核验状态与计数"]
+%% @code sceneHints46 | lib/interaction-meme-memory.mjs | async function sceneRoles(
+%% @code continuationProof46 | lib/life-decision-trace.mjs | const compactEvent=e=>
 ```

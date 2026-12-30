@@ -345,6 +345,7 @@ for(const mode of ['autonomous-life','memory-foundation'])for(const variant of [
   const store=createLifeOpportunities({stateDir:x.dir,getCredential:()=>null,getAccountTag:()=>mode==='autonomous-life'?x.getAccount():'',getThoughtScope:()=>tag,now:()=>clock})
   const seed='原来就有的独处想法。'
   const work=createLifeSkillLearning({stateDir:x.dir}),practice=variant.startsWith('practice'),draft={kind:'text',title:'风声',body:'风吹过稻田。'}
+  if(!practice&&variant!=='study')assert.ok(work.manage(tag,{op:'studyPermission',key:'autonomy',enabled:false,revision:0},()=>true).ok)
   if(variant==='study')assert.ok(work.manage(tag,{op:'studyPermission',key:'enabled',enabled:true,revision:0},()=>true).ok)
   if(variant==='study')assert.ok(work.manage(tag,{op:'suggest',title:'研究雨声',goal:'区分落点',revision:1},()=>true).ok)
   if(practice)assert.ok(work.manage(tag,{kind:'text',op:'permission',enabled:true,revision:0},()=>true).ok)
