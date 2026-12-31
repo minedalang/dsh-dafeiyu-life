@@ -1666,3 +1666,10 @@ scopedWatch134 --> outbox
 %% dev.55: studyActivity.activeCount / liveLifeActivity.activeCount → masterPauseStatus；展示过期不等于执行退出，计数可重叠。
 
 %% dev.56: cancelActiveDuty → autonomousPlanner.stop；实例关闭使用 stopAndWait；running=false 与 executing=false 分离。
+
+  practiceLedger --> recheck58["当前稿按原条件复核 · 不改历史样本"]
+  recheck58 --> summary58["私域回忆区分当前版本与当时结论"]
+  original49 --> outcome58["真实提交才记文字检查或放下回执"]
+%% @code recheck58 | lib/life-study.mjs | export function studyTextEvidence(
+%% @code summary58 | lib/life-skill-learning.mjs | const evidence=studyTextEvidence(r)
+%% @code outcome58 | lib/autonomous-planner.mjs | if(receipt?.ok&&receipt.studyCheck)

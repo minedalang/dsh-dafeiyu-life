@@ -1008,11 +1008,11 @@ if trace_root.is_dir():
                     kind=='study-processing' and label in ('saved','unchanged','preview','cancelled','unverified','mismatch','shape','integer','capacity','empty','private') or
                     kind=='study-lookup' and label in ('busy','full','duplicate','received','empty','unavailable','deferred','declined','private')):
                     inner_evidence[kind+'/'+label]+=1
-                if kind=='study-in-life' and label in ('no-card','budget-omitted','offered','proposed','conflict','interrupted','invalid','not-saved','decided','practiced','work-saved'):
+                if kind=='study-in-life' and label in ('no-card','budget-omitted','offered','proposed','conflict','interrupted','invalid','not-saved','decided','practiced','shelved','work-saved'):
                     inner_evidence[kind+'/'+label]+=1
                 if kind=='study-motivation' and label in ('unsorted','pendingSkills','readySkills','revisits','portraits','videoTopics','roleLeads','frameReview','discovery','offered'):
                     inner_evidence[kind+'/'+label]+=1
-                if kind=='study-outcome' and label in ('work-saved','located','capture-only','cross-day-practice','cross-day-revision','method-transfer'):
+                if kind=='study-outcome' and label in ('work-saved','located','capture-only','cross-day-practice','cross-day-revision','method-transfer','check-transfer','note-passed','note-retry','work-passed','work-retry','shelf-later','shelf-shelved','shelf-dismissed'):
                     inner_evidence[kind+'/'+label]+=1
                 if kind=='study-window' and label in ('life-menu','continuation-menu','no-study-draft'):
                     inner_evidence[kind+'/'+label]+=1
@@ -1601,7 +1601,7 @@ def study_coverage():
                   sessionSuggestions=0, pendingReview=0, textReferences=0,
                   storedOwnerImages=0, missingOwnerImages=0, accepted=0, deferred=0, declined=0,
                   pendingImageRequests=0, imageIssues={}, pendingProjectCleanup=0, practiced=0, transferred=0,
-                  selfProjects=0, attempts=0, revisions=0, missingProgress=0, checkedText=0, failedTextCheck=0,
+                  selfProjects=0, attempts=0, revisions=0, missingProgress=0, checkedText=0, failedTextCheck=0, noteChecks=0, matchingWorkChecks=0, historicalWorkChecks=0,
                   awaitingDecision=0, adjusted=0, latestLookup={}, linkedSessionFrames=0, linkedLifeFrames=0, withFrames=0, withRecognition=0, withSightings=0, withReview=0, withMethod=0, withWork=0, withPictureObservation=0, withDrawing=0)
     image_issues = {'disabled','multiple-images','unsupported-format','oversize','unsupported-or-oversize',
                     'attachment-only','attachment-changed','attachment-service-missing','attachment-unavailable',
@@ -1739,6 +1739,18 @@ def study_coverage():
                 if isinstance(measured, dict) and type(measured.get('passed')) is bool:
                     totals['checkedText'] += 1
                     totals['failedTextCheck'] += int(not measured['passed'])
+                    # Compare versions and exact text locally. Do not copy either
+                    # text or reproduce the production evaluator in diagnostics.
+                    sample,work=step.get('workSample'),row.get('artifact')
+                    if sample is None:
+                        totals['noteChecks']+=1
+                    elif (isinstance(sample,dict) and isinstance(work,dict)
+                          and type(sample.get('version')) is int and type(work.get('version')) is int
+                          and sample['version']==work['version'] and sample['version']>0
+                          and isinstance(sample.get('body'),str) and sample['body']==work.get('body')):
+                        totals['matchingWorkChecks']+=1
+                    else:
+                        totals['historicalWorkChecks']+=1
                 totals['withMethod'] += int(bool(step.get('method') or row.get('routine')))
                 totals['withReview'] += int(bool(step.get('review')))
                 totals['transferred'] += int(isinstance(step.get('transfer'), dict))
@@ -1895,6 +1907,7 @@ if status_url or snapshot_file or local_exists:
         safe_pulse['lastSkipReason']=code(pulse.get('lastSkipReason')) or 'unclassified'
         safe_planner=pick(p,['running','busy','masterEnabled','enabled','expected',
                              'nextDecisionAt','dailyRuns','lifeRuns','socialRuns','modelRetryAt'])
+        if type(p.get('executing')) is bool:safe_planner['executing']=p['executing']
         safe_planner['mode']=code(p.get('mode')) or 'unknown'
         safe_planner['nextDecisionReason']=code(p.get('nextDecisionReason')) or 'unclassified'
         safe_planner['schedulerPulse']=safe_pulse
@@ -1970,6 +1983,7 @@ if status_url or snapshot_file or local_exists:
                    'schedulerRunning':p.get('running') is True,
                    'schedulerExpected':p.get('expected') is True,
                    'schedulerStale':pulse.get('stale') is True}
+        if 'executing' in safe_planner:live_info['schedulerExecuting']=safe_planner['executing']
         if sampled:
             live_info.update({'reason':'local-sampled','isLive':False,'sampleAgeSeconds':live['sampleAgeSeconds']})
             if sample_http_status is not None:live_info['httpStatus']=sample_http_status

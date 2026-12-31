@@ -1,5 +1,9 @@
 # 当前测试入口（2.8.8）
 
+## dev.58 学习续作与停止回执
+
+[定向回归及证据](release/2.8.8-dev58-audit.md)。暂停保护的六项 Python 断言现由原 unittest 入口直接发现。专项可运行 `python -m unittest discover -s test -p test_master_pause.py -v`。注意核对实际用例数。Node 侧同时复核真实 Planner、工作台和运行采样，不以源码匹配代替行为验证。
+
 ## dev.54 活动停止与宿主模型生命周期
 
 [本批验收](release/2.8.8-dev54-audit.md)。覆盖取消请求与真实流结束的分层、忽略取消的提供方、连续暂停、实际空闲等待和管理暂停状态详情。直接运行 v288-dev54-host-model-lifecycle、v286-dev10-host-model-pause、v286-dev10-master-pause-status 及 v288-cognition-source-receipts。每项设时限，禁止把超时或取消请求当成实际停止。

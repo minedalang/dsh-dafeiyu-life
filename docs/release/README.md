@@ -1,6 +1,8 @@
 # 发布说明与升级资料
 
-**当前开发交付 2.8.8-dev.57** · [活动生命周期完整闭环](../architecture/2.8.8-dev57-activity-lifecycle.md) · [验证记录](2.8.8-dev57-audit.md) · [升级与回退](2.8.8-user-upgrade-guide.md)
+**当前开发交付 2.8.8-dev.58** · [学习续作与实际停止](../architecture/2.8.8-dev58-study.md) · [验证记录](2.8.8-dev58-audit.md) · [升级与回退](2.8.8-user-upgrade-guide.md)
+
+**此前开发交付 2.8.8-dev.57** · [活动生命周期完整闭环](../architecture/2.8.8-dev57-activity-lifecycle.md) · [验证记录](2.8.8-dev57-audit.md) · [升级与回退](2.8.8-user-upgrade-guide.md)
 
 **此前开发交付 2.8.8-dev.52** · [回忆时间与纠正](../architecture/2.8.8-dev52-recall.md) · [验证记录](../release/2.8.8-dev52-audit.md) · [升级与回退](../release/2.8.8-user-upgrade-guide.md)
 

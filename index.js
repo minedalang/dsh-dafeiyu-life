@@ -9382,6 +9382,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       sessionId:()=>cfg.mainSessionId})
   })
   const autonomousPlanner=createAutonomousPlanner({
+    isStopping:()=>instanceShutdown.isStopping(),
     studyThoughtSettlement,
     recordCultureHint:(data,current)=>memeLearningScript('observe',data,current),
     getExpressionSkills:expressionSkills,
@@ -11273,7 +11274,7 @@ logger:{warn:m=>log('社交意图：'+m)}
             module:importedRuntime?.result?.module||null,
             probe:importedRuntime?.result?.reason||'unchecked'}}:{}),
           processUptimeSeconds:Math.floor(process.uptime()),
-          planner:{running:planner.running===true,busy:planner.busy===true,
+          planner:{running:planner.running===true,executing:planner.executing===true,busy:planner.busy===true,
             masterEnabled:planner.masterEnabled===true,enabled:planner.plannerEnabled===true,
             mode:['active','shadow','off'].includes(planner.lifeAgentMode)?planner.lifeAgentMode:'unknown',
             expected:planner.masterEnabled===true&&planner.plannerEnabled===true&&

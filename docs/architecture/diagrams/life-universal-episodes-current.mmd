@@ -1493,3 +1493,11 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% dev.55: studyActivity.activeCount / liveLifeActivity.activeCount → masterPauseStatus；展示过期不等于执行退出，计数可重叠。
 
 %% dev.56: cancelActiveDuty → autonomousPlanner.stop；实例关闭使用 stopAndWait；running=false 与 executing=false 分离。
+
+  association49 -.-> ideas58["本轮有效想法与原课题分开呈现"]
+  ideas58 -.-> feedback49
+  feedback49 -.-> check58["自愿续想时带回作品或笔记检查结果"]
+  association49 -.-> late58["停止后迟到取材不再关联课题"]
+%% @code ideas58 | lib/life-study.mjs | currentIdeas.has(ideaRef)
+%% @code check58 | lib/autonomous-planner.mjs | applied.studyCheck.target===
+%% @code late58 | lib/study-session-activity.mjs | if(operation.cancelRequestedAt!==null||!current()

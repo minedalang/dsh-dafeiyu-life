@@ -5864,3 +5864,58 @@ test('retained topic reaches its existing private skill after rewording without 
  assert.equal(book.inspect(scope).study.projects[0].step,undefined)
  assert.deepEqual(r.calls,[])
 }))
+
+test('手动 Life tick 的真实结算和重启可从管理状态与关闭回执核对',()=>temp(async dir=>{
+ const gate=Promise.withResolvers(),started=Promise.withResolvers()
+ const {planner}=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
+   invokeMotivation:async()=>{started.resolve();await gate.promise;return JSON.stringify({next:'rest'})}
+ }})
+ const work=planner.tick({force:true})
+ try{
+   await started.promise
+   assert.equal(planner.status().executing,true)
+   assert.equal((await planner.stopAndWait(0)).idle,false)
+   const drain=planner.stopAndWait(2000)
+   planner.start()
+   gate.resolve()
+   const receipt=await drain
+   assert.equal(receipt.running,true)
+   assert.equal(receipt.idle,false)
+ }finally{gate.resolve();await work;planner.stop()}
+ assert.equal(planner.status().executing,false)
+ assert.equal((await planner.stopAndWait(0)).idle,true)
+}))
+
+test('私域跨日复测回执返回下一次自愿思考，放下不新增练习或公开内容',()=>temp(async dir=>{
+ const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
+ const title='雾林写生',trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ const old=createLifeSkillLearning({stateDir:dir,now:()=>T-86400000})
+ const first=await old.offer(scope).study({kind:'study',title,goal:'用动词表现天气',learningTrack:'skill',
+   note:'先写景色',next:'试试动态',method:'描写颜色',check:{required:['拂过']},work:{name:'山路',body:'雨后山路'}} ,()=>true)
+ assert.ok(first.ok)
+ const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),seen=[]
+ const r=rig(dir,{native:true,thoughtSupport:true,seedThoughts:[title],searchMemory:{
+   beginDecisionTrace:o=>trace.begin(o),getStudyStart:(s,o)=>book.offerStudyStart(s,o),
+   invokeMotivation:async p=>{
+     const [card]=JSON.parse(p.split('\n').find(line=>line.startsWith('[{"ref"')&&line.includes(title)))
+     seen.push({card,received:p.includes('作品符合自定文字条件')})
+     return JSON.stringify(seen.length===1?{next:'think',study_now:{ref:card.ref,note:'换成风的动作',
+       next:'再试写声音',method:'由近到远',review:'动词使画面有了方向',revise:true,
+       work:{name:'山路',base:card.workVersion,body:'清风拂过山路'}}}:
+       {next:'rest',study_now:{ref:card.ref,shelve:true,revisit:true}})
+   }
+ }})
+ await r.planner.tick({force:true})
+ assert.equal(seen.length,2)
+ assert.equal(seen[0].card.checked.passed,false)
+ assert.ok(seen[1].received)
+ assert.equal(seen[1].card.checked.passed,true)
+ const steps=trace.list().runs[0].steps
+ for(const code of ['work-passed','cross-day-revision','shelf-later'])assert.ok(steps.some(s=>s.kind==='study-outcome'&&s.code===code),code)
+ const row=book.inspect(scope).study.projects[0]
+ assert.equal(row.status,'shelved')
+ assert.equal(row.progress.attempts,2)
+ assert.equal(row.artifact.version,2)
+ assert.doesNotMatch(JSON.stringify(steps),/雾林写生|拂过|山路/)
+ assert.deepEqual(r.calls,[])
+}))

@@ -32,8 +32,8 @@ STUDY_CODES += tuple('study-'+kind+'/'+code for kind,codes in (
     ('motivation','offered unsorted pendingSkills readySkills revisits portraits videoTopics roleLeads discovery frameReview'),
     ('coverage','classification role unpracticed revisit revisitWaiting collect watch classificationWaiting invitationWaiting discovery quiz frameReview'),
     ('window','life-menu continuation-menu no-study-draft interrupted'),
-    ('in-life','no-card budget-omitted offered proposed conflict interrupted invalid not-saved decided practiced work-saved'),
-    ('outcome','work-saved located capture-only cross-day-practice cross-day-revision method-transfer'),
+    ('in-life','no-card budget-omitted offered proposed conflict interrupted invalid not-saved decided practiced shelved work-saved'),
+    ('outcome','work-saved located capture-only cross-day-practice cross-day-revision method-transfer check-transfer note-passed note-retry work-passed work-retry shelf-later shelf-shelved shelf-dismissed'),
     ('direction','focused proposed other life-focused continuation-focused'),('thought','settled pending invalidated unavailable recovered'),
     ('processing','saved unchanged preview cancelled unverified mismatch shape integer capacity empty private'),
     ('lookup','busy full duplicate received empty unavailable deferred declined private')) for code in codes.split())
@@ -100,7 +100,21 @@ def trace_version_coverage(traces):
             codes=Counter({k:v for k,v in codes.items() if k in STUDY_CODES or k in THOUGHT_CODES})
             events.update(codes)
             affected.update(codes.keys())
+        # No inferred motivation. A truncated or unfinished trace is
+        # insufficient evidence even if no proposal was retained.
+        inline=Counter()
+        for row in rows:
+            seen={step.get('code') for step in trace_steps(row)
+                  if step.get('type')=='context-evidence' and step.get('kind')=='study-in-life'
+                  and isinstance(step.get('code'),str)}
+            if 'offered' not in seen:continue
+            if seen & {'decided','shelved','practiced'}:inline['withReceipt']+=1
+            elif seen & {'interrupted','not-saved','conflict','invalid'}:inline['withIssue']+=1
+            elif row.get('detailTruncated') is True or row.get('state')!='finished':inline['incomplete']+=1
+            elif 'proposed' in seen:inline['proposalWithoutReceipt']+=1
+            else:inline['noProposalObserved']+=1
         result[version]={'traces':len(rows),'states':counts(rows,'state',['finished','running']),
+            **({'inlineStudyByTrace':dict(sorted(inline.items()))} if inline else {}),
             'detailTruncated':sum(row.get('detailTruncated') is True for row in rows),
             'events':dict(sorted(events.items())), 'affectedTraces':dict(sorted(affected.items()))}
     return result
@@ -738,6 +752,10 @@ def audit(paths):
                             v=d.get('pluginVersion')
                             if isinstance(v,str) and len(v)<=76 and re.fullmatch(r'\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?',v):sample['runtimeVersion']=v
                             if isinstance(d.get('isLive'),bool):sample['runtimeIsLive']=d['isLive']
+                            scheduler=d.get('scheduler')
+                            if isinstance(scheduler,dict):
+                                sample['scheduler']={k:scheduler[k] for k in ('running','executing','busy','expected')
+                                                     if type(scheduler.get(k)) is bool}
                     elif name == '_diagnostics/life-continuity-diagnostics.json':
                         d = json.loads(z.read(name))
                         for field in ('traceFiles', 'retainedThoughtRows'):
@@ -751,7 +769,7 @@ def audit(paths):
                         work = d.get('skillLearningHeadCoverage', d.get('workbenchHeadCoverage'))
                         if isinstance(work, dict):
                             sample['projectCoverage'] = {k:work[k] for k in
-                                ('listed','readable','unreadable','unreadableScopes','sessionSuggestions','nestedHeads','autonomousTracks','plannedSkills','selectedPortraits','withdrawnPortraits','researchHeads','skillHeads','legacyHeads','mergedHeads','ideaLinkedHeads','instantHeads','candidateFrames','sourceLinks','subjectLinks','observationLinks','legacyLinks',
+                                ('listed','readable','unreadable','unreadableScopes','sessionSuggestions','nestedHeads','verifiedCopies','summaryOnly','noteChecks','matchingWorkChecks','historicalWorkChecks','autonomousTracks','plannedSkills','selectedPortraits','withdrawnPortraits','researchHeads','skillHeads','legacyHeads','mergedHeads','ideaLinkedHeads','instantHeads','candidateFrames','sourceLinks','subjectLinks','observationLinks','legacyLinks',
                                  'pendingReview','textReferences','storedOwnerImages',
                                  'missingOwnerImages','accepted','deferred','declined','awaitingDecision','adjusted',
                                  'practiced','selfProjects','attempts','revisions','missingProgress','checkedText','failedTextCheck','withWork','withDrawing','withPictureObservation','withFrames','withRecognition','withSightings','linkedSessionFrames','linkedLifeFrames','pendingImageRequests','transferred','withMethod','withReview') if type(work.get(k)) is int}

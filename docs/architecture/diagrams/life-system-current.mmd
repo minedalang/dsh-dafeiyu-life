@@ -1979,3 +1979,10 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% dev.55: studyActivity.activeCount / liveLifeActivity.activeCount → masterPauseStatus；展示过期不等于执行退出，计数可重叠。
 
 %% dev.56: cancelActiveDuty → autonomousPlanner.stop；实例关闭使用 stopAndWait；running=false 与 executing=false 分离。
+
+  planner --> drain58["定时与直接调用合并观察 · 保留原租约"]
+  drain58 --> snapshot58["计时器与实际执行分别采样"]
+  drain58 --> stop58["实例关闭等待明确空闲回执"]
+%% @code drain58 | lib/autonomous-planner.mjs | const inFlight=()=>executing||direct>0
+%% @code snapshot58 | lib/runtime-scheduler-snapshot.mjs | typeof p.executing==='boolean'
+%% @code stop58 | lib/instance-shutdown.mjs | export function isPositiveStopReceipt(

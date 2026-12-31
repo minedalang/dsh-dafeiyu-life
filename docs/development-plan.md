@@ -1,6 +1,12 @@
 # 大肥鱼 · 短期开发实施方案
 
-**现行开发起点：2.8.8-dev.57（2026-12-30，America/Los_Angeles）。** 本文件由维护者提供的扩展 audit 文档重整而来，是后续审计、详细方案和实施验收的固定入口。任务范围及剩余状态见[版本台账](version-ledger.md)，每个版本的功能概要见[ROADMAP](ROADMAP.md)。既有长期规范以 [AGENTS.md](../AGENTS.md)、[架构](architecture/README.md)和[测试规范](TESTING.md)为准。
+**现行开发起点：2.8.8-dev.58（2026-12-30，America/Los_Angeles）。** 本文件由维护者提供的扩展 audit 文档重整而来，是后续审计、详细方案和实施验收的固定入口。任务范围及剩余状态见[版本台账](version-ledger.md)，每个版本的功能概要见[ROADMAP](ROADMAP.md)。既有长期规范以 [AGENTS.md](../AGENTS.md)、[架构](architecture/README.md)和[测试规范](TESTING.md)为准。
+
+## dev.58 · 从上次真实进度继续
+
+打通普通私域思考、展开原题、检查与私下回忆。恢复稿按原条件重新核对，自选题可明确放下、轮换再看或撤回提醒。停表后仍能观察手动工作，采样保留实际执行字段。[架构与审计](architecture/2.8.8-dev58-study.md) · [回归记录](release/2.8.8-dev58-audit.md)
+
+下批先用同一原件贯通主会话、主人私信、独处与公开边界，验证更正、主动遗忘与历史原作。同步补足异常退出、模型长时间不响应及跨日无产出的同版证据。
 
 ## dev.57 · 活动生命周期完整闭环
 

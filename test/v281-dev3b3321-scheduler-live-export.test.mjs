@@ -61,7 +61,7 @@ test('live exporter requests only the fixed read-only loopback endpoint and limi
    res.end(JSON.stringify({ok:true,schemaVersion:1,observedAt:1800000000000,processUptimeSeconds:123,pluginVersion:"2.8.3-dev.35",
      secret:'SHOULD_NOT_EXPORT',config:{cookie:'SHOULD_NOT_EXPORT'},
      dshmRuntime:{arch:'arm64',wasm:false,nativeServer:false,semanticBackend:'llama-cpp-stdio',semanticStandby:true,semanticReady:true,semanticIndexReady:true,basic:true,verifiedTools:0,asrImports:false,nodeWatchSqlite:true,transport:'unchecked',lastAttempt:'stdio-failed',probe:'healthy',python:'3.12',module:'SHOULD_NOT_EXPORT',path:'SHOULD_NOT_EXPORT'},
-     planner:{running:false,busy:true,masterEnabled:true,enabled:true,expected:true,mode:'active',nextDecisionAt:1800000060000,
+     planner:{running:false,executing:true,busy:true,masterEnabled:true,enabled:true,expected:true,mode:'active',nextDecisionAt:1800000060000,
        schedulerPulse:{checks:42,lastCheckAt:1800000000000,lastModelTurnAt:1799999900000,stale:true,lastSkipReason:'outside-hours',secret:'SHOULD_NOT_EXPORT'}},
      interaction:{repliesEnabled:false,notificationReceive:{phase:'push',identity:'verified',connection:'receiving',productionConnected:true,observerAttached:true,receivedFrames:12,lastFrameAt:1800000000000,officialHints:1,lastOfficialHintAt:1799999999000,lastDmCounterIncreaseAt:1799999999000,dmBaseline:false,dmBaselineSource:'http-verified-connection',dmBaselineWait:null,socialBaseline:false,socialBaselineSource:null,socialBaselineWait:'waiting-http-baseline',readProtection:{blocked:false,retryAt:0,dmIntervalMinutes:5,private:'SHOULD_NOT_EXPORT'},restrictionKind:'SHOULD_NOT_EXPORT',retryAt:1800003600000,retryState:'hourly-wait',retryTrigger:'hourly',retryReason:'SHOULD_NOT_EXPORT',secret:'SHOULD_NOT_EXPORT'},notificationTransport:{dm:'push',social:'http',observedAt:1800000000000,adapterConfigured:true,recoveryPending:true,secret:'SHOULD_NOT_EXPORT'},checks:{dm:{polling:false,lastStartedAt:1800000000000,lastResult:'ok',uid:'SHOULD_NOT_EXPORT'},dmOwner:{enabled:true,polling:false,intervalSeconds:30,nextAt:1800000030000,uid:'SHOULD_NOT_EXPORT'}}}}))
  })
@@ -72,6 +72,7 @@ test('live exporter requests only the fixed read-only loopback endpoint and limi
  const availability=read('live-status-availability.json')
  assert.equal(availability.captured,true)
  assert.equal(availability.schedulerRunning,false)
+ assert.equal(availability.schedulerExecuting,true)
  assert.equal(availability.schedulerExpected,true)
  assert.equal(availability.schedulerStale,true)
  const live=read('live-status-snapshot.json')
@@ -81,6 +82,7 @@ test('live exporter requests only the fixed read-only loopback endpoint and limi
  assert.equal(live.pollChecks.dmOwner.intervalSeconds,30)
  assert.equal(live.pollChecks.dmOwner.nextAt,1800000030000)
  assert.equal(live.scheduler.running,false)
+ assert.equal(live.scheduler.executing,true)
  assert.equal(live.scheduler.schedulerPulse.checks,42)
  assert.equal(live.notificationReceive.receivedFrames,12);assert.equal(live.notificationReceive.productionConnected,true);assert.equal(live.notificationReceive.lastDmCounterIncreaseAt,undefined)
  assert.equal(live.notificationReceive.dmBaselineSource,'http-verified-connection')
@@ -161,6 +163,8 @@ test('runtime scheduler endpoint reports the actual timer without ensureStarted 
  assert.equal(typeof first.output.interaction.checks.dmOwner.intervalSeconds,'number')
  assert.ok(!Object.hasOwn(first.output.interaction.checks.dmOwner,'uid'))
  assert.equal(typeof first.output.planner.running,'boolean')
+ assert.equal(typeof first.output.planner.executing,'boolean')
+ assert.equal(typeof sampled.planner.executing,'boolean')
  assert.equal(typeof first.output.planner.schedulerPulse.stale,'boolean')
  assert.ok(!Object.hasOwn(first.output,'config'))
  assert.ok(!Object.hasOwn(first.output,'account'))
@@ -572,8 +576,8 @@ test('CLI 401 retains owner auth and exports only a labelled local aggregate sam
  const {publishSchedulerSample}=await import('../lib/runtime-scheduler-snapshot.mjs')
  const server=createServer((req,res)=>{res.writeHead(401);res.end('private-auth-response')});server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>server.close())
  const url='http://127.0.0.1:'+server.address().port
- const {read}=await helper(t,url,{prepare:({duty})=>publishSchedulerSample(duty,{observedAt:Date.now()-5000,pluginVersion:'2.8.6-dev.14',dshmRuntime:{arch:'arm64',wasm:false,nativeServer:false,semanticBackend:'lexical',semanticReady:false,semanticIndexReady:false,transport:'verified',lastAttempt:'verified',probe:'healthy',python:'3.12',path:'private-path'},planner:{running:true,expected:true,privateText:'private-model-body'},interaction:{checks:{dm:{lastResult:'completed'},dmDetails:{lastResult:'partial',fullDiscoveryGap:true,secret:'private-uid'},dmDelta:{lastResult:'skipped'}},notificationReceive:{nativeReceive:{phase:'push',heartbeatConfirmed:true,socialNativeReady:true,accountTag:'private-account'}}}})})
- const a=read('live-status-availability.json'),v=read('live-status-snapshot.json');assert.equal(a.httpStatus,401);assert.equal(a.captured,true);assert.equal(a.isLive,false);assert.equal(v.captureSource,'local-sampled');assert.equal(v.isLive,false);assert.deepEqual(v.dshmRuntime,{arch:'arm64',wasm:false,nativeServer:false,semanticBackend:'lexical',semanticReady:false,semanticIndexReady:false,transport:'verified',lastAttempt:'verified',probe:'healthy',python:'3.12'});assert.ok(v.sampleAgeSeconds>=5);assert.equal(v.notificationReceive.nativeReceive.socialNativeReady,true);assert.equal(v.pollChecks.dm.lastResult,'completed');assert.equal(v.pollChecks.dmDetails.lastResult,'partial');assert.equal(v.pollChecks.dmDetails.fullDiscoveryGap,true);assert.equal(v.pollChecks.dmDelta.lastResult,'skipped');assert.doesNotMatch(JSON.stringify(v),/private-/)
+ const {read}=await helper(t,url,{prepare:({duty})=>publishSchedulerSample(duty,{observedAt:Date.now()-5000,pluginVersion:'2.8.6-dev.14',dshmRuntime:{arch:'arm64',wasm:false,nativeServer:false,semanticBackend:'lexical',semanticReady:false,semanticIndexReady:false,transport:'verified',lastAttempt:'verified',probe:'healthy',python:'3.12',path:'private-path'},planner:{running:true,executing:false,expected:true,privateText:'private-model-body'},interaction:{checks:{dm:{lastResult:'completed'},dmDetails:{lastResult:'partial',fullDiscoveryGap:true,secret:'private-uid'},dmDelta:{lastResult:'skipped'}},notificationReceive:{nativeReceive:{phase:'push',heartbeatConfirmed:true,socialNativeReady:true,accountTag:'private-account'}}}})})
+ const a=read('live-status-availability.json'),v=read('live-status-snapshot.json');assert.equal(a.schedulerExecuting,false);assert.equal(v.scheduler.executing,false);assert.equal(a.httpStatus,401);assert.equal(a.captured,true);assert.equal(a.isLive,false);assert.equal(v.captureSource,'local-sampled');assert.equal(v.isLive,false);assert.deepEqual(v.dshmRuntime,{arch:'arm64',wasm:false,nativeServer:false,semanticBackend:'lexical',semanticReady:false,semanticIndexReady:false,transport:'verified',lastAttempt:'verified',probe:'healthy',python:'3.12'});assert.ok(v.sampleAgeSeconds>=5);assert.equal(v.notificationReceive.nativeReceive.socialNativeReady,true);assert.equal(v.pollChecks.dm.lastResult,'completed');assert.equal(v.pollChecks.dmDetails.lastResult,'partial');assert.equal(v.pollChecks.dmDetails.fullDiscoveryGap,true);assert.equal(v.pollChecks.dmDelta.lastResult,'skipped');assert.doesNotMatch(JSON.stringify(v),/private-/)
 })
 
 
@@ -955,8 +959,10 @@ test('study diagnostics verify nested and legacy heads without exporting private
  const prepare=({duty})=>{
   const folder=join(duty,'local-workbench',scope)
   mkdirSync(join(folder,'projects','2'),{recursive:true})
-  const projects=[{id:1,fromInstant:true,frames:[{linkedFrom:'life',linkBasis:'PRIVATE_LABEL'}]},
-   {id:2,decision:{choice:'pending',why:'PRIVATE_DECISION'},roleLead:'PRIVATE_ROLE',sources:[{title:'PRIVATE_SOURCE'}],learningTrack:'skill',ideaRef:'b'.repeat(16),organized:{why:'PRIVATE_WHY'},craft:{field:'PRIVATE_FIELD'},selection:{reason:'PRIVATE_REASON'},anchor:'PRIVATE_HASH',frames:[{hash:'PRIVATE_HASH',linkedFrom:'session',linkBasis:'subject'}]},
+  const projects=[{id:1,fromInstant:true,step:{workSample:{version:1,body:'PRIVATE_SAMPLE'},textCheck:{passed:true}},
+    artifact:{version:2,body:'PRIVATE_SAMPLE'},frames:[{linkedFrom:'life',linkBasis:'PRIVATE_LABEL'}]},
+   {id:2,step:{workSample:{version:1,body:'PRIVATE_CURRENT'},textCheck:{passed:false}},
+    artifact:{version:1,body:'PRIVATE_CURRENT'},decision:{choice:'pending',why:'PRIVATE_DECISION'},roleLead:'PRIVATE_ROLE',sources:[{title:'PRIVATE_SOURCE'}],learningTrack:'skill',ideaRef:'b'.repeat(16),organized:{why:'PRIVATE_WHY'},craft:{field:'PRIVATE_FIELD'},selection:{reason:'PRIVATE_REASON'},anchor:'PRIVATE_HASH',frames:[{hash:'PRIVATE_HASH',linkedFrom:'session',linkBasis:'subject'}]},
    {id:3}].map(row=>{
     const body=JSON.stringify({...row,title:'PRIVATE_TITLE',scope})
     const head=createHash('sha256').update(body).digest('hex')
@@ -972,6 +978,7 @@ test('study diagnostics verify nested and legacy heads without exporting private
  assert.deepEqual([d.autonomousTracks,d.plannedSkills,d.selectedPortraits,d.withdrawnPortraits],[1,1,1,0])
  assert.deepEqual([d.candidateFrames,d.legacyLinks,d.subjectLinks],[1,1,1])
  assert.deepEqual([d.verifiedCopies,d.summaryOnly],[1,1])
+ assert.deepEqual([d.matchingWorkChecks,d.historicalWorkChecks,d.noteChecks],[1,1,0])
  const nested=d.headEvidence.find(r=>r.nested)
  assert.equal(nested.verifiedCopy,false)
  assert.equal(d.headEvidence.find(r=>!r.nested).verifiedCopy,true)

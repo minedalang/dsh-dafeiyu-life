@@ -1986,6 +1986,13 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% dev.55: studyActivity.activeCount / liveLifeActivity.activeCount → masterPauseStatus；展示过期不等于执行退出，计数可重叠。
 
 %% dev.56: cancelActiveDuty → autonomousPlanner.stop；实例关闭使用 stopAndWait；running=false 与 executing=false 分离。
+
+  planner --> drain58["定时与直接调用合并观察 · 保留原租约"]
+  drain58 --> snapshot58["计时器与实际执行分别采样"]
+  drain58 --> stop58["实例关闭等待明确空闲回执"]
+%% @code drain58 | lib/autonomous-planner.mjs | const inFlight=()=>executing||direct>0
+%% @code snapshot58 | lib/runtime-scheduler-snapshot.mjs | typeof p.executing==='boolean'
+%% @code stop58 | lib/instance-shutdown.mjs | export function isPositiveStopReceipt(
 ```
 
 ## 二、八类候选细目
@@ -3331,7 +3338,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code ideaCandidate31 | lib/autonomous-planner.mjs | const ideaCandidates=
 %% @code ideaCandidate31 | lib/life-study.mjs | if(Object.hasOwn(p,'classifyTrack'))
 %% @code ideaCandidate31 | lib/life-study.mjs | if(Object.hasOwn(p,'promoteSkill'))
-%% @code ideaCandidate31 | lib/life-study.mjs | const ideas=ideaCandidates.filter
+%% @code ideaCandidate31 | lib/life-study.mjs | const currentIdeas=new Map(ideaCandidates.filter
 %% @code lifeSkills33 | lib/life-study.mjs | function interest(draft,current)
 %% @code lifeSkills33 | lib/life-extended-write.mjs | function relatedStickers
   ownerStudyInput["主会话待核参考 · 留图失败仍能考虑文字，接受或推迟由鱼鱼选择"]
@@ -3473,6 +3480,14 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% dev.55: studyActivity.activeCount / liveLifeActivity.activeCount → masterPauseStatus；展示过期不等于执行退出，计数可重叠。
 
 %% dev.56: cancelActiveDuty → autonomousPlanner.stop；实例关闭使用 stopAndWait；running=false 与 executing=false 分离。
+
+  skillCards49 --> conditions58["仅完整展示的检查条件可复用"]
+  conditions58 --> voluntary49
+  voluntary49 --> shelf58["自选题放下 · 明确愿意时只轮换标题"]
+  shelf58 -.-> return58["按所见题号重拾或取消提醒"]
+%% @code conditions58 | lib/study-in-life.mjs | c.ref===attempt.transferRef&&c.rules
+%% @code shelf58 | lib/life-study.mjs | const returnable=rows=>
+%% @code return58 | lib/life-study.mjs | if(p.revisit===false)
 ```
 
 ## 三、可信回执与记忆闭环
@@ -5146,6 +5161,13 @@ scopedWatch134 --> outbox
 %% dev.55: studyActivity.activeCount / liveLifeActivity.activeCount → masterPauseStatus；展示过期不等于执行退出，计数可重叠。
 
 %% dev.56: cancelActiveDuty → autonomousPlanner.stop；实例关闭使用 stopAndWait；running=false 与 executing=false 分离。
+
+  practiceLedger --> recheck58["当前稿按原条件复核 · 不改历史样本"]
+  recheck58 --> summary58["私域回忆区分当前版本与当时结论"]
+  original49 --> outcome58["真实提交才记文字检查或放下回执"]
+%% @code recheck58 | lib/life-study.mjs | export function studyTextEvidence(
+%% @code summary58 | lib/life-skill-learning.mjs | const evidence=studyTextEvidence(r)
+%% @code outcome58 | lib/autonomous-planner.mjs | if(receipt?.ok&&receipt.studyCheck)
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6646,4 +6668,12 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% dev.55: studyActivity.activeCount / liveLifeActivity.activeCount → masterPauseStatus；展示过期不等于执行退出，计数可重叠。
 
 %% dev.56: cancelActiveDuty → autonomousPlanner.stop；实例关闭使用 stopAndWait；running=false 与 executing=false 分离。
+
+  association49 -.-> ideas58["本轮有效想法与原课题分开呈现"]
+  ideas58 -.-> feedback49
+  feedback49 -.-> check58["自愿续想时带回作品或笔记检查结果"]
+  association49 -.-> late58["停止后迟到取材不再关联课题"]
+%% @code ideas58 | lib/life-study.mjs | currentIdeas.has(ideaRef)
+%% @code check58 | lib/autonomous-planner.mjs | applied.studyCheck.target===
+%% @code late58 | lib/study-session-activity.mjs | if(operation.cancelRequestedAt!==null||!current()
 ```

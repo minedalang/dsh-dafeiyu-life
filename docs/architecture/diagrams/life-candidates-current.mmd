@@ -1338,7 +1338,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code ideaCandidate31 | lib/autonomous-planner.mjs | const ideaCandidates=
 %% @code ideaCandidate31 | lib/life-study.mjs | if(Object.hasOwn(p,'classifyTrack'))
 %% @code ideaCandidate31 | lib/life-study.mjs | if(Object.hasOwn(p,'promoteSkill'))
-%% @code ideaCandidate31 | lib/life-study.mjs | const ideas=ideaCandidates.filter
+%% @code ideaCandidate31 | lib/life-study.mjs | const currentIdeas=new Map(ideaCandidates.filter
 %% @code lifeSkills33 | lib/life-study.mjs | function interest(draft,current)
 %% @code lifeSkills33 | lib/life-extended-write.mjs | function relatedStickers
   ownerStudyInput["主会话待核参考 · 留图失败仍能考虑文字，接受或推迟由鱼鱼选择"]
@@ -1480,3 +1480,11 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% dev.55: studyActivity.activeCount / liveLifeActivity.activeCount → masterPauseStatus；展示过期不等于执行退出，计数可重叠。
 
 %% dev.56: cancelActiveDuty → autonomousPlanner.stop；实例关闭使用 stopAndWait；running=false 与 executing=false 分离。
+
+  skillCards49 --> conditions58["仅完整展示的检查条件可复用"]
+  conditions58 --> voluntary49
+  voluntary49 --> shelf58["自选题放下 · 明确愿意时只轮换标题"]
+  shelf58 -.-> return58["按所见题号重拾或取消提醒"]
+%% @code conditions58 | lib/study-in-life.mjs | c.ref===attempt.transferRef&&c.rules
+%% @code shelf58 | lib/life-study.mjs | const returnable=rows=>
+%% @code return58 | lib/life-study.mjs | if(p.revisit===false)

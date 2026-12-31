@@ -476,3 +476,39 @@ class StudyPathTest(unittest.TestCase):
             self.assertEqual(version['affectedTraces']['instant-thought-relation/origin-offered'],1)
             self.assertEqual(result['promptCharsByVersion'],{},'version counts do not depend on model-input')
             self.assertNotRegex(json.dumps(result),'PRIVATE|'+'b'*24)
+
+class StudyReceiptCoverageTest(unittest.TestCase):
+    def test_versioned_inline_paths_count_traces_not_prompts(self):
+        coverage = audit.__globals__['trace_version_coverage']
+        def row(*codes, complete=True):
+            def event(code):
+                return dict(type='context-evidence',kind='study-in-life',code=code,text='PRIVATE')
+            return dict(pluginVersion='2.8.8-dev.58',state='finished',detailTruncated=not complete,
+                        flowVersion=1,steps=[event('offered')]*2,continuityTail=[event(c) for c in codes])
+        result=coverage([row('shelved'),row('practiced','work-saved'),row('PRIVATE'),
+                         row('proposed'),row('interrupted'),row(complete=False)])
+        item=result['2.8.8-dev.58']
+        self.assertEqual(item['inlineStudyByTrace'],dict(withReceipt=2,withIssue=1,
+            incomplete=1,noProposalObserved=1,proposalWithoutReceipt=1))
+        self.assertEqual(item['events']['study-in-life/offered'],12)
+        self.assertNotIn('PRIVATE',json.dumps(result))
+
+    def test_sampling_preserves_unknown_and_separates_copy_coverage(self):
+        with TemporaryDirectory() as root:
+            path=Path(root)/'snapshot.zip'
+            for state in [True,False,None,1,'PRIVATE']:
+                with ZipFile(path,'w') as z:
+                    z.writestr('_diagnostics/live-status-snapshot.json',json.dumps(dict(
+                        isLive=False,scheduler=dict(running=False,executing=state,secret='PRIVATE'))))
+                    z.writestr('_diagnostics/life-continuity-diagnostics.json',json.dumps(dict(
+                        skillLearningHeadCoverage=dict(summaryOnly=3,verifiedCopies=6,noteChecks=1,
+                            matchingWorkChecks=1,historicalWorkChecks=2,secret='PRIVATE'),
+                        privateEvidenceOccurrences={'study-outcome/work-retry':1,'study-outcome/shelf-dismissed':1,
+                                                    'study-outcome/PRIVATE':1})))
+                sample=audit([path])['snapshots'][0]
+                self.assertFalse(sample['runtimeIsLive'])
+                self.assertEqual(sample['scheduler'],dict(running=False,**({'executing':state} if type(state) is bool else {})))
+                self.assertEqual(sample['projectCoverage']['summaryOnly'],3)
+                self.assertEqual(sample['projectCoverage']['historicalWorkChecks'],2)
+                self.assertEqual(len(sample['studyEvidence']),2)
+                self.assertNotIn('PRIVATE',json.dumps(sample))
