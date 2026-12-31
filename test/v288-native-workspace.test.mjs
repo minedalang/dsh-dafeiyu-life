@@ -336,3 +336,154 @@ test('native prerequisites preserve the existing gates and keep diagnostic servi
   assert.equal((await w.use('open')).nativeStatus,'native-ready')
   assert.equal(w.state.stats.created,1)
 })
+
+// NEXT resolves the current definition through the per-call admitted set;
+// Cordis wraps the same service again on each lookup.
+function nextServices(w){
+  const {ctx,state}=w
+  const {getAll,execute}=ctx.tools
+  delete ctx.tools.getAll
+  delete ctx.workingDirectory.host
+  ctx.workingDirectory.ensure=async()=>state.cwd
+  ctx.fs.processPathFromHostPath=p=>p
+  ctx.sessions={flush:async()=>true}
+  state.executor={describe:defs=>({schemas:defs})}
+  ctx.tools.definitions=getAll
+  ctx.tools.executable=ctx.tools.get
+  ctx.tools.selectExecutor=()=>state.executor
+  ctx.get=name=>{
+    const service=ctx[name]
+    return service&&new Proxy(service,{get:(target,key)=>key===Symbol.for('cordis.original')?target:target[key]})
+  }
+  ctx.tools.execute=async input=>{
+    const {agent,toolSet,calls:[call]}=input
+    assert.deepEqual([...toolSet.view(agent).keys()],[call.name])
+    assert.equal(toolSet.view(state.main).size,0)
+    const guard=agent.guard
+    agent.guard=exec=>{
+      const {definition,...rest}=exec
+      return guard({...rest,toolSet,...state.overrideExec})
+    }
+    try{return await execute(input)}finally{agent.guard=guard}
+  }
+}
+
+test('NEXT accepts live Cordis proxies, never a new backend or a changed executor under an old offer',async t=>{
+  const w=fixture(t)
+  nextServices(w)
+  assert.equal((await w.use('open')).nativeStatus,'native-ready')
+  assert.deepEqual(cards(w.offer())[0].nativeWorkspace.tools,['read','write','edit'])
+  assert.equal(cards(w.offer())[0].nativeWorkspace.protocol,undefined)
+  const args={file_path:'sample.txt',content:'ok'}
+  const stale=w.offer()
+  w.ctx.fs={...w.ctx.fs}
+  assert.equal((await w.use('write',args,w.row().number,stale)).ok,false)
+  assert.equal(w.state.stats.calls,0)
+  assert.equal((await w.use('open')).nativeStatus,'native-ready')
+  const old=w.offer()
+  w.state.executor={...w.state.executor}
+  assert.equal((await w.use('write',args,w.row().number,old)).ok,false)
+  assert.equal(w.state.stats.calls,0)
+  assert.equal((await w.use('open')).nativeStatus,'native-ready')
+  assert.equal((await w.use('write',args)).nativeStatus,'native-received')
+  assert.equal(readFileSync(join(w.root,args.file_path),'utf8'),'ok')
+})
+test('NEXT denies mixed APIs, nonlocal mapping, failed flush and resumed foreign headers before probing',async t=>{
+  const w=fixture(t)
+  nextServices(w)
+  w.ctx.workingDirectory.host=()=>undefined
+  assert.equal((await w.use('open')).nativeStatus,'native-host-unavailable')
+  delete w.ctx.workingDirectory.host
+  w.ctx.fs.processPathFromHostPath=()=>w.parent
+  assert.equal((await w.use('open')).nativeStatus,'native-host-error')
+  w.ctx.fs.processPathFromHostPath=p=>p
+  w.ctx.sessions.flush=async()=>false
+  assert.equal((await w.use('open')).nativeStatus,'native-host-error')
+  assert.equal(w.state.live.size,0)
+  w.state.stored.get(w.sessionId).header.host='foreign'
+  assert.equal((await w.use('open')).nativeStatus,'native-session-conflict')
+  assert.equal(w.state.stats.probes,0)
+})
+test('NEXT PTC-only and conditional tools cannot be dispatched directly, even as probes',async t=>{
+  const w=fixture(t)
+  nextServices(w)
+  w.state.executor={describe:()=>({schemas:[{name:'run_code'}]})}
+  assert.equal((await w.use('open')).nativeStatus,'native-no-native-tools')
+  assert.equal(w.state.stats.probes,0)
+  w.state.executor={describe:defs=>({schemas:defs})}
+  w.ctx.tools.executable=(name,agent)=>name==='read'?w.ctx.tools.get(name,agent):undefined
+  assert.equal((await w.use('open')).nativeStatus,'native-ready')
+  assert.deepEqual(cards(w.offer())[0].nativeWorkspace.tools,['read'])
+  assert.equal(w.state.stats.probes,1)
+})
+test('NEXT guard denies nested, foreign, detached and swapped calls without file effects',async t=>{
+  const w=fixture(t)
+  nextServices(w)
+  await w.use('open')
+  const args={file_path:'denied.txt',content:'x'}
+  for(const override of [{parent:{}},{host:{}},{toolSet:undefined},{definition:{}},{rootCallId:'foreign'}]){
+    w.state.overrideExec=override
+    assert.equal((await w.use('write',args)).nativeStatus,'native-unverified')
+  }
+  w.state.overrideExec=undefined
+  w.state.before=()=>{w.state.defs=w.state.defs.map(d=>d.name==='write'?{...d}:d)}
+  assert.equal((await w.use('write',args)).nativeStatus,'native-unverified')
+  assert.equal(existsSync(join(w.root,args.file_path)),false)
+})
+test('material is rechecked only on an explicit read, stays private, and never follows a new direction',async t=>{
+  const w=fixture(t),file_path='topic.txt'
+  await w.use('open')
+  await w.use('write',{file_path,content:'original'})
+  const written=w.row().number
+  await w.restart()
+  await w.use('open')
+  const currentCard=()=>cards(w.offer())[0].nativeWorkspace
+  assert.deepEqual(currentCard().material,{path:file_path,written})
+  assert.equal(w.state.stats.calls,1)
+  assert.ok(!w.offer().prompt.includes(w.row().nativeMaterial.generation))
+  await w.use('read',{file_path})
+  assert.deepEqual(currentCard().material,{path:file_path,written,match:true,checked:w.row().number})
+  writeFileSync(join(w.root,file_path),'edited elsewhere')
+  await w.use('read',{file_path})
+  assert.equal(currentCard().material.match,false)
+  await w.use('read',{file_path:'missing.txt'})
+  assert.deepEqual(currentCard().material,{path:file_path,written})
+  const result=await w.offer().study({kind:'study',id:w.id,reframe:{base:w.row().number,title:'换个方向',goal:'检查新样本',learningTrack:'skill',why:'重新取材'}},current)
+  assert.ok(result.ok)
+  assert.equal(w.row().nativeMaterial,undefined)
+  assert.equal(currentCard().material,undefined)
+})
+
+test('NEXT accepts late provider registration only after a new mask and durable resume',async t=>{
+  const w=fixture(t)
+  nextServices(w)
+  const defs=w.state.defs
+  w.state.defs=defs.filter(d=>d.name==='read')
+  assert.equal((await w.use('open')).nativeStatus,'native-ready')
+  w.state.defs=defs
+  const shown=cards(w.offer())[0].nativeWorkspace
+  assert.deepEqual(shown.tools,['read'])
+  assert.equal(shown.refresh,true)
+  assert.equal((await w.use('open')).nativeStatus,'native-ready')
+  assert.equal(w.state.stats.resumed,1)
+  assert.deepEqual(cards(w.offer())[0].nativeWorkspace.tools,['read','write','edit'])
+})
+
+test('a grant cannot cancel a different pending task, and an explicit owner cancel survives the receipt revision',async t=>{
+  const w=fixture(t)
+  await w.use('open')
+  const started=Promise.withResolvers(),release=Promise.withResolvers()
+  w.state.before=()=>{started.resolve();return release.promise}
+  const pending=w.use('write',{file_path:'cancel.txt',content:'x'})
+  await started.promise
+  assert.deepEqual(await w.host().cancel({identity:'different'}),{status:'conflict',drained:false})
+  const book=w.book(),revision=w.inspect().revision
+  const {workspace:{token}}=await book.workspace(scope,{action:'status',revision},current)
+  const request=book.workspace(scope,{action:'cancel',revision,token},current)
+  try{assert.equal((await pending).nativeStatus,'native-cancelled')}finally{release.resolve()}
+  const response=await request
+  assert.equal(response.status,'cancelled')
+  assert.equal(response.drained,true)
+  assert.equal(existsSync(join(w.root,'cancel.txt')),false)
+  assert.equal((await book.workspace(scope,{action:'cancel',revision,token},current)).status,'conflict')
+})

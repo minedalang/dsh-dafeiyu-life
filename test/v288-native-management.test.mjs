@@ -386,3 +386,19 @@ test('owner probe identifies absent services, missing methods and failed lookups
   assert.equal(w.state.stats.created,1)
   assert.equal((await w.status()).root,root)
 })
+
+test('explicit reprobe reruns canaries and withdraws cached successes on the same Session',async t=>{
+  const w=setup(t),{root,token}=await w.init()
+  w.state.cwd=root
+  assert.equal((await w.call('probe',{token})).status,'ready')
+  assert.equal(w.state.stats.probes,4)
+  w.state.skipGuard=true
+  assert.equal((await w.call('probe',{token})).status,'no-native-tools')
+  assert.deepEqual(w.host.view(w.grant()).tools,[])
+  w.state.skipGuard=false
+  assert.equal((await w.call('probe',{token})).status,'ready')
+  assert.equal(w.state.stats.created,1)
+  assert.equal(w.state.stats.probes,12)
+  assert.deepEqual(readdirSync(root),[])
+  assert.deepEqual(w.events.at(-1),{action:'probe',status:'ready',protocol:'direct',tools:['read','write','edit']})
+})

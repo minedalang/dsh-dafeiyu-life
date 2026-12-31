@@ -1,5 +1,17 @@
 # 当前测试入口（2.8.8）
 
+## 2.8.8-dev.71 · NEXT 工作目录与资料复核
+
+[架构与操作](architecture/2.8.8-dev71-next-workspace.md) · [测试与边界](release/2.8.8-dev71-audit.md)
+
+定向运行下列命令。先确保系统临时目录存在，限制并发与单文件执行时间。宿主专项使用仓库外安装的官方包，详见验收文档。
+
+```sh
+node --test --test-concurrency=2 --test-timeout=35000 test/v288-native-workspace.test.mjs test/v288-native-management.test.mjs test/v288-study-composition.test.mjs test/v288-study-continuation.test.mjs test/v288-study-recall.test.mjs test/v288-skill-loop-stage.test.mjs test/v288-python-project.test.mjs
+node --test --test-concurrency=2 --test-timeout=35000 --test-name-pattern='DSH 原生工作 Session|生产视觉适配器三条路线|production watch adapter binds' test/dev13-host-home-episode.test.mjs test/v287-study-studio.test.mjs test/v287-study-recognition.test.mjs
+node tools/check-native-next.mjs "$NEXT_PREFIX" --process
+```
+
 ## 2.8.8-dev.70 · 取消、排空与退出回执
 
 [阶段验收](release/2.8.8-dev70-audit.md) · [架构流程](architecture/2.8.8-dev70-native-cancel-and-receipts.md)

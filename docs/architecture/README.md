@@ -1,6 +1,8 @@
 # 技术架构索引
 
-**当前开发交付 2.8.8-dev.70** · [原生任务取消与退出回执](2.8.8-dev70-native-cancel-and-receipts.md) · [验收](../release/2.8.8-dev70-audit.md)
+**当前开发交付 2.8.8-dev.71** · [架构与操作](../architecture/2.8.8-dev71-next-workspace.md) · [测试与边界](../release/2.8.8-dev71-audit.md)
+
+**此前开发交付 2.8.8-dev.70** · [原生任务取消与退出回执](2.8.8-dev70-native-cancel-and-receipts.md) · [验收](../release/2.8.8-dev70-audit.md)
 
 
 

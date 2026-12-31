@@ -1,5 +1,11 @@
 # 大肥鱼 · 版本路线图
 
+## 2.8.8-dev.71 · NEXT 工作目录与资料复核
+
+[架构与操作](architecture/2.8.8-dev71-next-workspace.md) · [测试与边界](release/2.8.8-dev71-audit.md)
+
+管理中心沿用原绑定，专属会话兼容 NEXT。已在隔离环境验证文件操作、恢复、程序退出与取消。课题可以在后续轮次自行读回复核上次写过的资料。下一步是 Windows 外卷实测、PTC 子调用权限与取消、同题多文件复用。
+
 ## 2.8.8-dev.70 · 原生任务取消与退出回执
 
 [架构与流程图](architecture/2.8.8-dev70-native-cancel-and-receipts.md) · [阶段验收](release/2.8.8-dev70-audit.md)

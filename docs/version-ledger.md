@@ -1,5 +1,19 @@
 # 大肥鱼 · 版本台账
 
+## 2.8.8-dev.71 · NEXT 工作目录与资料复核
+
+[架构与操作](architecture/2.8.8-dev71-next-workspace.md) · [测试与边界](release/2.8.8-dev71-audit.md)
+
+| 工程 | 完成证据 | 剩余 |
+| --- | --- | --- |
+| dev.70 诊断检查点并入正式增量 | 归档内前序补丁与 dev.69 完整 Tree 往返一致 | 归档无个人 HEAD |
+| NEXT 直接工具 | 官方组件完成专属会话、管理初始化、读写改、拒绝越权、取消、重开 | Windows 本机部署与跨卷实盘 |
+| 前台命令 | Linux full 双探针、退出 0 和 7、运行中取消及续作 | Windows partial 保持关闭 |
+| PTC | 独立对照会话完成 run_code 委托 read，插件在 PTC-only 下无直接工具 | 写入、嵌套权限与取消均未开放 |
+| 课题资料 | 单文件指针、读回比对、外改和改题失效 | 多文件、跨题、自动注册未实现 |
+
+仅开发交付。全量、Windows、正式发行与 Tag 未执行。
+
 ## 2.8.8-dev.70 · 原生任务取消与退出回执
 
 [架构与流程图](architecture/2.8.8-dev70-native-cancel-and-receipts.md) · [验收](release/2.8.8-dev70-audit.md)
