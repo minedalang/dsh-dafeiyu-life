@@ -312,3 +312,27 @@ test('nonzero foreground exit is a durable program-error receipt with exit code'
   assert.equal(row.exitCode,7)
   assert.equal(row.output,'failed safely')
 })
+
+test('native prerequisites preserve the existing gates and keep diagnostic service names out of model offers',async t=>{
+  const w=fixture(t)
+  w.ctx.get=name=>w.ctx[name]
+  const required={agents:['create','resume','get'],tools:['getAll','get','execute'],
+    sessionPersistence:['stat'],workingDirectory:['get','host'],sandboxPolicy:['resolve']}
+  for(const [name,methods] of Object.entries(required)){
+    for(const method of methods){
+      const prev=w.ctx[name][method]
+      w.ctx[name][method]=undefined
+      const result=await w.use('open')
+      assert.equal(result.nativeStatus,'native-host-unavailable',name+'.'+method)
+      const card=cards(w.offer())[0]
+      assert.equal(card.nativeWorkspace.status,'host-unavailable')
+      assert.equal(card.nativeWorkspace.hostIssues,undefined)
+      assert.deepEqual(card.nativeWorkspace.tools,[])
+      w.ctx[name][method]=prev
+    }
+  }
+  assert.equal(w.state.stats.created,0)
+  assert.equal(w.state.stats.probes,0)
+  assert.equal((await w.use('open')).nativeStatus,'native-ready')
+  assert.equal(w.state.stats.created,1)
+})

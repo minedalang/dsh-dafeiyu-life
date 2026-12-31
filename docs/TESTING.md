@@ -1,3 +1,5 @@
+# 当前测试入口（2.8.8）
+
 ## 2.8.8-dev.70 · 取消、排空与退出回执
 
 [阶段验收](release/2.8.8-dev70-audit.md) · [架构流程](architecture/2.8.8-dev70-native-cancel-and-receipts.md)
@@ -13,9 +15,9 @@ node --check lib/life-skill-learning.mjs
 node --check lib/management-console.js
 ```
 
-重点核对取消请求必须等待真实 provider 排空、取消后同一 Session 能继续写入、非零前台退出带 `exitCode`、管理接口重复取消保持幂等，以及 PTC 仍然不因本批变更而开放。
+追加现场诊断回归：核对严格服务查找、方法缺失、查找异常、恢复后同一绑定重新连接；只有主人路由返回接口名称，日志仅记录探测的有限分类。
 
-# 当前测试入口（2.8.8）
+重点核对取消请求必须等待真实 provider 排空、取消后同一 Session 能继续写入、非零前台退出带 `exitCode`、管理接口重复取消保持幂等，以及 PTC 仍然不因本批变更而开放。
 
 ## 2.8.8-dev.69 · 工作区免命令行配置
 

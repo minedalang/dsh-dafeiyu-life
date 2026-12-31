@@ -1,3 +1,5 @@
+# 大肥鱼 · 版本台账
+
 ## 2.8.8-dev.70 · 原生任务取消与退出回执
 
 [架构与流程图](architecture/2.8.8-dev70-native-cancel-and-receipts.md) · [验收](release/2.8.8-dev70-audit.md)
@@ -7,8 +9,7 @@
 | 专属 Host 显式 cancel，等待 provider 排空并保持 Session 可续作 | 真实 Windows/DSH 版本仍待实机验收 |
 | `native-cancelled` 结果回执与前台 `program-error` 退出码持久化 | PTC `run_code` 仍未开放，需独立协议核验 |
 | 管理中心取消入口、幂等状态和定向回归 | 全量 CI、跨卷迁移与技能资料复用仍是后续阶段 |
-
-# 大肥鱼 · 版本台账
+| Windows 目录配置、容量和启动指纹已获实机证据；已补齐实时接口诊断 | host-unavailable 具体缺项需现场新回执，专属 Session 创建、原生文件及 Shell 均未实机通过 |
 
 ## 2.8.8-dev.69 · 工作区免命令行配置
 

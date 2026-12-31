@@ -41,7 +41,7 @@ function setup(t){
     assert.equal(r.ok,true);return r.workspace
   }
   t.after(async()=>{await host.close();rmSync(home,{recursive:true,force:true})})
-  return {home,stateDir,base,state,events,host,make,book,revision,call,status,choose,grant,files,init}
+  return {home,stateDir,base,ctx,state,events,host,make,book,revision,call,status,choose,grant,files,init}
 }
 test('owner directory picker stays under the configured parent, rejects stale selection and cross-scope admission',async t=>{
   const w=setup(t)
@@ -196,6 +196,19 @@ test('production route requires loopback intent, current account epoch and bindi
   assert.equal((await api({...payload,proof:'bad'})).status,409)
   assert.equal((await api(payload)).status,200)
   assert.equal((await api(payload)).status,409)
+  const token=(await w.status()).token
+  w.ctx.get=name=>name==='workingDirectory'?{get:w.ctx.workingDirectory.get}:w.ctx[name]
+  const issues=[{service:'workingDirectory',method:'host',issue:'method-unavailable'}]
+  const missing=await api({action:'status',revision:w.revision()})
+  assert.equal(missing.body.workspace.status,'verified')
+  assert.deepEqual(missing.body.host.hostIssues,issues)
+  const probe={action:'probe',token,revision:w.revision()}
+  assert.equal((await api(probe,{socket:{remoteAddress:'10.0.0.1'}})).status,403)
+  const failed=await api(probe)
+  assert.equal(failed.status,200)
+  assert.equal(failed.body.status,'host-unavailable')
+  assert.deepEqual(failed.body.hostIssues,issues)
+  assert.equal(w.state.stats.created,0)
 })
 
 function noStartupOptions(){
@@ -327,4 +340,49 @@ test('workspace cancel endpoint is idempotent and reports a drained native host'
   assert.equal(again.ok,true)
   assert.equal(again.status,'cancelled')
   assert.equal(again.drained,true)
+})
+
+test('owner probe identifies absent services, missing methods and failed lookups without leaking or dispatching',async t=>{
+  const w=setup(t),{root,token}=await w.init()
+  w.state.cwd=root
+  const unavailable=new Set(['sessionPersistence'])
+  const throwing=new Set(['sandboxPolicy'])
+  const wd={get:w.ctx.workingDirectory.get}
+  // Cordis get() only yields live providers. The old property proxy still
+  // appears present here; it must never admit an unavailable service.
+  w.ctx.get=name=>{
+    if(throwing.has(name))throw Error('private host detail '+w.home)
+    if(unavailable.has(name))return undefined
+    if(name==='workingDirectory')return wd
+    return w.ctx[name]
+  }
+  const expected=[
+    {service:'sessionPersistence',issue:'service-unavailable'},
+    {service:'workingDirectory',method:'host',issue:'method-unavailable'},
+    {service:'sandboxPolicy',issue:'lookup-error'}
+  ]
+  const initial=await w.call('status')
+  assert.equal(initial.workspace.status,'verified')
+  assert.equal(initial.host.status,'host-unavailable')
+  assert.deepEqual(initial.host.hostIssues,expected)
+  const probe=await w.call('probe',{token})
+  assert.equal(probe.status,'host-unavailable')
+  assert.deepEqual(probe.hostIssues,expected)
+  assert.deepEqual(probe.host.hostIssues,expected)
+  assert.deepEqual(w.events.at(-1),{action:'probe',status:'host-unavailable',hostIssues:expected})
+  assert.ok(!JSON.stringify(probe).includes(w.home))
+  assert.ok(!JSON.stringify(w.events).includes('private host detail'))
+  assert.equal(w.state.stats.created,0)
+  assert.equal(w.state.stats.probes,0)
+  assert.deepEqual(readdirSync(root),[])
+  assert.equal(w.book.inspect(scope).study.nativeHost.hostIssues,undefined)
+  assert.equal((await w.call('probe',{token:'stale'})).status,'conflict')
+  unavailable.clear();throwing.clear();wd.host=w.ctx.workingDirectory.host
+  assert.equal((await w.call('status')).host.status,'not-open')
+  const ready=await w.call('probe',{token})
+  assert.equal(ready.status,'ready')
+  assert.deepEqual(ready.host.tools,['read','write','edit'])
+  assert.equal(ready.hostIssues,undefined)
+  assert.equal(w.state.stats.created,1)
+  assert.equal((await w.status()).root,root)
 })

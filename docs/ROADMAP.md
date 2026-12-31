@@ -1,10 +1,10 @@
+# 大肥鱼 · 版本路线图
+
 ## 2.8.8-dev.70 · 原生任务取消与退出回执
 
 [架构与流程图](architecture/2.8.8-dev70-native-cancel-and-receipts.md) · [阶段验收](release/2.8.8-dev70-audit.md)
 
-专属 DSH Session 新增显式取消并等待提供方真实排空。取消会保留当前 Session，不重放请求，也不自动回退 Python；原生写入/修改会留下 `cancelled` 回执，前台 Shell 非零退出会留下带退出码的 `program-error` 回执。下一批继续真实 Windows/DSH 退出与重启验证，再单独核验 PTC 协议和技能资料复用。
-
-# 大肥鱼 · 版本路线图
+专属 DSH Session 新增显式取消并等待提供方真实排空。取消会保留当前 Session，不重放请求，也不自动回退 Python；原生写入/修改会留下 `cancelled` 回执，前台 Shell 非零退出会留下带退出码的 `program-error` 回执。Windows 目录配置已取证，宿主接口预检失败已加入逐项诊断。下一批先解决实际宿主兼容障碍，再继续真实 Windows/DSH 退出与重启验证，再单独核验 PTC 协议和技能资料复用。
 
 ## 2.8.8-dev.69 · 工作区免命令行配置
 

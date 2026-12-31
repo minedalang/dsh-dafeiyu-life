@@ -2033,7 +2033,11 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code space65 | lib/study-workspace.mjs | function exportProject(
 
   route60 --> native66["专属 DSH Session 真实 scoped 工具"]
-  native66 --> boundary66["有效 workspace-write · 自动探针"]
+  native66 --> hostCheck70["宿主实时接口预检"]
+  hostCheck70 --> boundary66["有效 workspace-write · 自动探针"]
+  hostCheck70 --> hostIssue70["主人管理页与探测诊断"]
+%% @code hostCheck70 | lib/study-native-host.mjs | function hostIssues(
+%% @code hostIssue70 | lib/life-skill-learning.mjs | probe.hostIssues
   boundary66 --> files66["独立可变工作目录"]
   native66 --> head62
 %% @code native66 | lib/study-native-host.mjs | function createNativeStudyHost(

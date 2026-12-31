@@ -4,7 +4,7 @@
 
 
 
-**当前开发交付 2.8.8-dev.69** · [使用说明](../architecture/2.8.8-dev69-workspace-ui.md) · [验收与基线](2.8.8-dev69-audit.md)
+**此前开发交付 2.8.8-dev.69** · [使用说明](../architecture/2.8.8-dev69-workspace-ui.md) · [验收与基线](2.8.8-dev69-audit.md)
 
 **此前开发交付 2.8.8-dev.68** · [工作目录配置](../architecture/2.8.8-dev68-workspace-management.md) · [验收与基线](2.8.8-dev68-audit.md)
 
