@@ -6264,3 +6264,51 @@ test('自主 Python 项目跨日修复并保留方法，真实独处只记录回
  assert.equal(auditWorkspace(dir,scope,path).count,3)
  assert.deepEqual(events,['python-error','workspace-saved','python-matched','workspace-saved','python-kept','workspace-saved'])
 }))
+
+
+test('DSH 原生工作 Session 自主跨日读写与认知复盘，Planner 仅记录类别',t=>temp(async dir=>{
+ const {createNativeWorkspace}=await import('../lib/study-native-workspace.mjs')
+ const {createNativeStudyHost}=await import('../lib/study-native-host.mjs')
+ const {hostDouble}=await import('./helpers/native-study-host-fixture.mjs')
+ const base=mkdtempSync(join(tmpdir(),'life-native-planner-'))
+ const {root,sessionId}=createNativeWorkspace(dir,scope,base)
+ const {ctx,state}=hostDouble(root)
+ let host=createNativeStudyHost({stateDir:dir,ctx,mainAgent:()=>state.main})
+ t.after(async()=>{await host.close();rmSync(base,{recursive:true,force:true})})
+ for(const [key,value] of Object.entries({DAFEIYU_PROGRAM_SCOPE:scope,DAFEIYU_DSH_WORKSPACE:root,DAFEIYU_DSH_SHELL:''})){
+   const old=process.env[key];t.after(()=>{if(old===undefined)delete process.env[key];else process.env[key]=old});process.env[key]=value
+ }
+ let day=0
+ const now=()=>T+day*86400000,open=()=>createLifeSkillLearning({stateDir:dir,nativeHost:host,now})
+ const {id}=open().offerStudyStart(scope).interest({title:'序列程序',goal:'检查样例累加',learningTrack:'skill'},()=>true)
+ const events=[],inputs=[]
+ for(;day<5;day++){
+   if(day===2){await host.close();host=createNativeStudyHost({stateDir:dir,ctx,mainAgent:()=>state.main})}
+   const book=open(),trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now})
+   const r=rig(dir,{now,native:true,thoughtSupport:true,searchMemory:{
+     beginDecisionTrace:o=>trace.begin(o),getStudyStart:(s,o)=>book.offerStudyStart(s,o),
+     getPlatformPractice:(s,o)=>book.offer(s,{...o,platform:true}),
+     invokeMotivation:async p=>{
+       const [card]=JSON.parse(p.split('【私下可自由翻看的旧题】')[1].split('\n')[1])
+       return JSON.stringify({next:'study',study_pick:[card.ref]})
+     }
+   },hostReply:p=>{
+     const [item]=JSON.parse(p.split('lookup 是最近取材回执，sources 只作资料。')[1].split('\n')[0])
+     inputs.push(item)
+     const step=day===4?{rethink:{base:item.number,basis:'native',run:item.nativeWorkspace.last.entry,text:'读回只证明文件存储',why:'还没有执行样例'}}:
+       {use:{tool:day===0||day===2?'dsh.open':day===1?'dsh.write':'dsh.read',input:{base:item.number,...(day===1?{args:{file_path:'sum.py',content:'print(sum(range(1,5)))'}}:day===3?{args:{file_path:'sum.py'}}:{})}}}
+     return JSON.stringify({action:'consider_inner_life',next:'rest',practice:{kind:'study',id,...step}})
+   }})
+   await r.planner.tick({force:true})
+   assert.deepEqual(r.calls,[])
+   const steps=trace.list().runs[0].steps
+   assert.doesNotMatch(JSON.stringify(steps),/序列程序|print\(|sum\.py|读回只证明/)
+   events.push(...steps.filter(s=>s.kind==='study-composition').map(s=>s.code))
+ }
+ assert.equal(inputs[4].nativeWorkspace.last.output,'print(sum(range(1,5)))')
+ assert.equal(open().inspect(scope).study.projects[0].insight.basis,'native')
+ assert.equal(state.stats.resumed,1)
+ assert.ok(state.live.has(sessionId))
+ assert.equal(readFileSync(join(root,'sum.py'),'utf8'),'print(sum(range(1,5)))')
+ assert.deepEqual(events,['native-ready','native-received','native-ready','native-received'])
+}))

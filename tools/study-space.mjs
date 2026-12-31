@@ -1,4 +1,5 @@
 // Local owner CLI. No model, Session or HTTP route dispatches this tool.
+import {createNativeWorkspace,openNativeWorkspace} from '../lib/study-native-workspace.mjs'
 import {createWorkspace,auditWorkspace,exportProject,probeWorkspace} from '../lib/study-workspace.mjs'
 import {programAllowed} from '../lib/study-project.mjs'
 import {pythonBackend,runPython} from '../lib/study-python.mjs'
@@ -20,9 +21,11 @@ async function run([op,raw,path,extra,scopeArg,...rest]){
     }
     return {ok:true,runner,calculation:true,blocked:['open','socket','fork']}
   }
+  const native=op?.startsWith('native-')
+  if(native)op=op.slice(7)
   const project=op?.startsWith('project-')
   if(project)op=op.slice(8)
-  if(!project&&op==='probe'&&raw&&path&&!extra){
+  if(!native&&!project&&op==='probe'&&raw&&path&&!extra){
     const {default:jpeg}=await import('jpeg-js')
     const bytes=jpeg.encode({width:8,height:8,data:Buffer.alloc(256,255)}).data
     process.env.DAFEIYU_STUDY_ROOT=raw
@@ -32,7 +35,7 @@ async function run([op,raw,path,extra,scopeArg,...rest]){
     if(!result||jpeg.decode(result).data[0]>=10)return {ok:false,reason:reason||'render'}
     return {ok:true,pythonDirectory:true,render:true}
   }
-  if(!['init','sync','recover','check','copy',...(project?['probe']:[])].includes(op)||!path||rest.length||op==='copy'&&!extra||op!=='copy'&&scopeArg)
+  if(!(native?['init','check']:['init','sync','recover','check','copy',...(project?['probe']:[])]).includes(op)||!path||rest.length||op==='copy'&&!extra||op!=='copy'&&scopeArg)
     return {ok:false,reason:'usage'}
   const stateDir=validateLocalDataPath(raw)
   const root=validateLocalDataPath(join(stateDir,'local-workbench'))
@@ -42,6 +45,7 @@ async function run([op,raw,path,extra,scopeArg,...rest]){
   const book=createLifeSkillLearning({stateDir})
   const snapshot=book.inspect(scope)
   if(!snapshot.revision)return {ok:false,reason:'empty'}
+  if(native)return {ok:true,scope,...(op==='init'?createNativeWorkspace:openNativeWorkspace)(stateDir,scope,path)}
   const audit=project?auditWorkspace:auditArtSpace
   const eligible=project?(state,r)=>r.program&&programAllowed(r,state):exportableDrawing
   if(op==='init')return {ok:true,...(project?{scope}:{}),path:(project?createWorkspace:createArtSpace)(stateDir,scope,path)}

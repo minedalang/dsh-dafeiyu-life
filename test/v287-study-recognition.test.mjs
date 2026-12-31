@@ -308,6 +308,7 @@ test('生产视觉适配器三条路线共用真实局部输入准备，不把�
   const {default:vm}=await import('node:vm'),{cropStudyInput}=await import('../lib/study-image-crop.mjs')
   const {localStudyVision}=await import('../lib/life-study-vision.mjs')
   const src=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+  const {createNativeStudyHost}=await import('../lib/study-native-host.mjs')
   const block=src.slice(src.indexOf('  const studyVisualCurrent='),src.indexOf('  const studyThoughtSettlement=createStudyThoughtSettlement('))
   const raw=Buffer.from([255,216,1,255,217]),local=Buffer.from([255,216,2,255,217])
   const answer={matches:[]},route={provider:'test',model:'demo'},cfg={visionEnabled:true,visionLocalModel:'demo',pythonPath:'main-runtime'}
@@ -325,7 +326,7 @@ test('生产视觉适配器三条路线共用真实局部输入准备，不把�
       if(revoke)cfg.visionEnabled=false
       return fail?null:local
     },lifeResourceScheduler:{run:async(opts,fn)=>fn(()=>{})},
-    ctx:{},hostAttachmentStore:()=>null,hostModel:()=>({}),hostSelection:()=>route,resolveVisionModelRoute:()=>route,resolveHostModelRoute:()=>route,hostSourceIdentity:()=> 'one',
+    createNativeStudyHost,ctx:{effect(){} },hostAttachmentStore:()=>null,hostModel:()=>({}),hostSelection:()=>route,resolveVisionModelRoute:()=>route,resolveHostModelRoute:()=>route,hostSourceIdentity:()=> 'one',
     recordModelTask(){count++},instanceWork:{run:fn=>fn()},pauseableHostModels:{run:fn=>fn(signal)},
     runHostModelText:async packet=>{assert.equal(packet.images[0].data,local.toString('base64'));assert.match(packet.prompt,/已.*裁剪/);return JSON.stringify(answer)},
     embeddingRuntime:{withVisionRuntime:(model,fn)=>fn({model,signal,request:async body=>{

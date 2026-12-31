@@ -58,6 +58,7 @@ import {studyVisionPrompt} from './lib/life-study-studio.mjs'
 import {cropStudyImage,cropStudyInput} from './lib/study-image-crop.mjs'
 import {privateCognitionContext,privateCognitionRows} from './lib/life-cognition-bridge.mjs'
 import {createLifeSkillLearning} from './lib/life-skill-learning.mjs'
+import {createNativeStudyHost} from './lib/study-native-host.mjs'
 import {createStudyThoughtSettlement,studyThoughtAuthority} from './lib/study-thought-settlement.mjs'
 import {createLifeOpportunities,normalizeLifePublicTopic,assertLifeOpportunityStorageReadable,retainedThoughtReference} from './lib/life-opportunities.mjs'
 import {withLifeVideoVisualLease} from './lib/life-planner-atomic.mjs'
@@ -9270,7 +9271,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       }
     }catch{/* Optional material cannot block the original read. */}
   }
-  const localSkillLearning=createLifeSkillLearning({stateDir,
+  const nativeStudyHost=createNativeStudyHost({stateDir,ctx,mainAgent:()=>mainSessionBridge?.boundLiveAgent(),mainId:()=>cfg.mainSessionId})
+  ctx.effect(()=>()=>{void nativeStudyHost.close().catch(()=>{})},'bili-duty: DSH 专属工作 Session')
+  const localSkillLearning=createLifeSkillLearning({stateDir,nativeHost:nativeStudyHost,
     getSceneRoles:current=>interactionMemeLookup.sceneRoles(current),
     rankPrivate:async(queries,docs,current)=>{
       const live=()=>current()&&cfg.mainSessionMemoryEmbeddingEnabled===true&&!semanticRuntimeClosing
@@ -10278,6 +10281,7 @@ logger:{warn:m=>log('社交意图：'+m)}
   })
   mainSessionRecoveryObserver=mainSessionSource
   mainSessionBridge = createMainSessionBridge({
+    isDedicatedWorkSession:nativeStudyHost.isDedicated,
     getAttachmentService:name=>ctx.get(name),
     getOwnerProgress:(tag,live,query)=>{
       const scopeFor=()=>isLocalOwnerContactScope(tag)?localOwnerThoughtReadScope():

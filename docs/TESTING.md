@@ -1,5 +1,18 @@
 # 当前测试入口（2.8.8）
 
+## dev.66 原生 Session、真实目录与接入契约
+
+[架构及配置](architecture/2.8.8-dev66-native-workspace.md) · [验收](release/2.8.8-dev66-audit.md)
+
+```sh
+node --test --test-timeout=30000 test/v288-native-workspace.test.mjs
+node --test --test-timeout=30000 test/v2475-main-session-bridge.test.mjs test/v288-python-project.test.mjs test/v288-study-composition.test.mjs
+npm run check:life-architecture
+npm run check:test-governance
+```
+
+夹具用真实本机文件、独立模拟 DSH 契约、无模型和网络，不能替代安装版本。以 DSH 普通启动身份检查 native-init/check 后，等待已授权自选题自主选择 dsh.open；程序会自动产生文件探测和可选 Shell canary 结果。观察 native-ready、native-received、native-program-error、native-unverified、native-timeout 和组合进度。实际 Windows ACL partial 不通过任意 Shell，验证 WSL 明确兼容切换。重启确认同一 Session ID 与原文件，撤权、离线、工作目录变化、工具替换不能重新运行旧请求。日志不要采集命令、目录或私人输出。
+
 ## dev.65 项目运行与外置资料
 
 [配置与架构图](architecture/2.8.8-dev65-project.md) · [验收](release/2.8.8-dev65-audit.md)

@@ -1519,3 +1519,9 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   choice65 --> practiceOffer
 %% @code grant65 | lib/study-project.mjs | const programAllowed=
 %% @code choice65 | lib/study-capabilities.mjs | case 'runPython':
+
+  scope62 --> nativeGrant66["显式 native 工作目录 · 本题许可"]
+  nativeGrant66 --> nativeOffer66["实际探针通过的原生能力"]
+  nativeOffer66 --> practiceOffer
+%% @code nativeGrant66 | lib/study-project.mjs | const nativePath=
+%% @code nativeOffer66 | lib/study-native-window.mjs | function nativeWindow(

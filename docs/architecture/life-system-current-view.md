@@ -2031,6 +2031,14 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code project65 | lib/study-project.mjs | function projectWindow(
 %% @code runner65 | lib/study-python.mjs | function runPython(
 %% @code space65 | lib/study-workspace.mjs | function exportProject(
+
+  route60 --> native66["专属 DSH Session 真实 scoped 工具"]
+  native66 --> boundary66["有效 workspace-write · 自动探针"]
+  boundary66 --> files66["独立可变工作目录"]
+  native66 --> head62
+%% @code native66 | lib/study-native-host.mjs | function createNativeStudyHost(
+%% @code boundary66 | lib/study-native-host.mjs | function policy(
+%% @code files66 | lib/study-native-workspace.mjs | function createNativeWorkspace(
 ```
 
 ## 二、八类候选细目
@@ -3557,6 +3565,12 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   choice65 --> practiceOffer
 %% @code grant65 | lib/study-project.mjs | const programAllowed=
 %% @code choice65 | lib/study-capabilities.mjs | case 'runPython':
+
+  scope62 --> nativeGrant66["显式 native 工作目录 · 本题许可"]
+  nativeGrant66 --> nativeOffer66["实际探针通过的原生能力"]
+  nativeOffer66 --> practiceOffer
+%% @code nativeGrant66 | lib/study-project.mjs | const nativePath=
+%% @code nativeOffer66 | lib/study-native-window.mjs | function nativeWindow(
 ```
 
 ## 三、可信回执与记忆闭环
@@ -5272,6 +5286,12 @@ scopedWatch134 --> outbox
 %% @code result65 | lib/study-project.mjs | const feedback=skill?
 %% @code skill65 | lib/study-understanding.mjs | if(a.skill==='keep')
 %% @code disk65 | lib/life-skill-learning.mjs | saved=exportProject(
+
+  practiceLedger --> nativeReceipt66["原生真实回执 · 输出或字节摘要"]
+  nativeReceipt66 --> nativeReview66["当前回执个人修订 · 私下可见"]
+  nativeReview66 --> visibility62
+%% @code nativeReceipt66 | lib/study-native-window.mjs | function validNative(
+%% @code nativeReview66 | lib/study-understanding.mjs | if(a.basis==='native'){
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6816,4 +6836,13 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code code65 | lib/life-study.mjs | return coding.execute(
 %% @code isolated65 | lib/study-python.py | def confine():
 %% @code projectCopy65 | lib/study-workspace.mjs | function auditWorkspace(
+
+  trial60 --> dsh66["原生 scoped batch · 每步当前授权"]
+  dsh66 --> fileProof66["原生读写改探针与实际回读"]
+  dsh66 --> shellProof66["可选 full 沙箱/旁路 canary 探针"]
+  fileProof66 --> check62
+  shellProof66 --> check62
+%% @code dsh66 | lib/study-native-host.mjs | async function dispatch(
+%% @code fileProof66 | lib/study-native-host.mjs | async function probeFiles(
+%% @code shellProof66 | lib/study-native-host.mjs | async function probeShell(
 ```

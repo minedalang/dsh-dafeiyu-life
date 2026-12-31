@@ -306,6 +306,7 @@ test('production watch adapter binds the receipt to the selected BV and sends on
  const {freshVideoReplayId}=await import('../lib/life-episode-video-visual.mjs')
  const {withLifeVideoVisualLease}=await import('../lib/life-planner-atomic.mjs')
  const x=setup(t);const src=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const {createNativeStudyHost}=await import('../lib/study-native-host.mjs')
  const block=src.slice(src.indexOf('  const studyVisualCurrent='),src.indexOf('  const studyThoughtSettlement=createStudyThoughtSettlement('))
  const route={provider:'test',model:'demo'},cfg={visionEnabled:true}
  let reads=0,vision=0
@@ -321,7 +322,7 @@ test('production watch adapter binds the receipt to the selected BV and sends on
     reads++;assert.equal(args.bvid,bv);assert.equal(args.include_comments,false);assert.equal(args.record_session,false)
     assert.equal(options.readCurrent(),true)
     return {observationReceipt:{accountTag:account,bvid:bv,kind:'fresh',visualGalleryId:x.gallery().id}}
-   },resolvedVisionMode:()=> 'independent_dsh',ctx:{},hostAttachmentStore:()=>null,hostModel:()=>({}),hostSelection:()=>route,
+   },resolvedVisionMode:()=> 'independent_dsh',createNativeStudyHost,ctx:{effect(){} },hostAttachmentStore:()=>null,hostModel:()=>({}),hostSelection:()=>route,
    resolveVisionModelRoute:()=>route,resolveHostModelRoute:()=>route,hostSourceIdentity:()=> 'one',
    recordModelTask(){},instanceWork:{run:fn=>fn()},pauseableHostModels:{run:fn=>fn()},runHostModelText:async packet=>{
      packet.probePhase('stream');packet.onUsage({totalTokens:19})

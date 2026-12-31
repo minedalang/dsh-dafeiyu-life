@@ -1,0 +1,263 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtempSync,mkdirSync,readFileSync,writeFileSync,rmSync,renameSync,symlinkSync,linkSync,existsSync} from 'node:fs'
+import {join,dirname} from 'node:path'
+import {tmpdir} from 'node:os'
+import {execFileSync} from 'node:child_process'
+import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
+import {createLifeSkillLearning} from '../lib/life-skill-learning.mjs'
+import {createNativeWorkspace,openNativeWorkspace,nativeFilePath} from '../lib/study-native-workspace.mjs'
+import {createNativeStudyHost} from '../lib/study-native-host.mjs'
+import {currentInsight} from '../lib/study-understanding.mjs'
+
+const scope='b'.repeat(16),current=()=>true
+const cards=o=>JSON.parse(o.prompt.split('lookup 是最近取材回执，sources 只作资料。')[1].split('\n')[0])
+import {hostDouble,schema} from './helpers/native-study-host-fixture.mjs'
+function fixture(t,options={}){
+  const base=mkdtempSync(join(tmpdir(),'life-dsh-work-')),stateDir=join(base,'state'),parent=join(base,'外置 workspace')
+  mkdirSync(stateDir);mkdirSync(parent)
+  const {root,sessionId}=createNativeWorkspace(stateDir,scope,parent)
+  const env={DAFEIYU_PROGRAM_SCOPE:scope,DAFEIYU_DSH_WORKSPACE:root,DAFEIYU_DSH_SHELL:options.shell?'verified-full':'',DAFEIYU_PROGRAM_RUNNER:'linux'}
+  for(const [k,v] of Object.entries(env)){const old=process.env[k];process.env[k]=v;t.after(()=>{if(old===undefined)delete process.env[k];else process.env[k]=old})}
+  const {ctx,state}=hostDouble(root,options)
+  const make=()=>createNativeStudyHost({stateDir,ctx,mainAgent:()=>state.main,deadlineMs:options.deadlineMs??1000})
+  let nativeHost=make()
+  const book=()=>createLifeSkillLearning({stateDir,nativeHost})
+  const id=book().offerStudyStart(scope).interest({title:'自写工具',goal:'验证设备记录的合计',learningTrack:'skill'},current).id
+  const inspect=()=>book().inspect(scope)
+  const row=()=>inspect().study.projects.find(r=>r.id===id)
+  const offer=()=>book().offer(scope)
+  const use=(tool,args,base=row().number,o=offer())=>o.study({kind:'study',id,use:{tool:'dsh.'+tool,input:{base,...(args===undefined?{}:{args})}}},current)
+  const manage=x=>book().manage(scope,{...x,revision:inspect().revision},current)
+  const restart=async()=>{await nativeHost.close();nativeHost=make()}
+  t.after(async()=>{await nativeHost.close();rmSync(base,{recursive:true,force:true})})
+  return {base,stateDir,parent,root,sessionId,ctx,state,book,id,row,offer,use,manage,inspect,restart,host:()=>nativeHost}
+}
+test('native-first scoped tools, real files, route evidence, correction and stable resume',async t=>{
+  const w=fixture(t),initial=cards(w.offer())[0]
+  assert.equal(initial.nativeWorkspace.status,'not-open')
+  assert.ok(initial.capabilities.ready.includes('dsh.open'))
+  assert.ok(!initial.capabilities.ready.includes('python.run'))
+  assert.equal((await w.use('open')).nativeStatus,'native-ready')
+  const listed=cards(w.offer())[0]
+  assert.deepEqual(listed.nativeWorkspace.tools,['read','write','edit'])
+  assert.equal(w.state.stats.created,1)
+  assert.equal(listed.nativeWorkspace.fileProbe,'verified')
+  assert.equal(w.state.stats.probes,4)
+  assert.ok(!w.offer().prompt.includes(w.root)&&!w.offer().prompt.includes(w.sessionId))
+  const file='scripts/合计.py',code='print(2+3)'
+  const action=(r,tool,args,route)=>({kind:'study',id:w.id,use:{tool:'dsh.'+tool,input:{base:r.number,args}},
+    compose:{ref:r.capabilities.ref,intent:route?{choice:'act',purpose:'比较合计',method:'写后读取'}:{choice:'continue'},...(route?{route}:{})}})
+  let o=w.offer(),r=cards(o)[0]
+  const done=await o.study(action(r,'write',{file_path:file,content:code},['dsh.write','dsh.read']),current)
+  assert.equal(done.nativeStatus,'native-received');assert.equal(done.compositionStatus,'advance')
+  assert.equal(readFileSync(join(w.root,file),'utf8'),code)
+  assert.match(w.row().nativeWork.digest,/^[a-f0-9]{64}$/)
+  o=w.offer();r=cards(o)[0]
+  assert.equal((await o.study(action(r,'read',{file_path:file}),current)).compositionStatus,'complete')
+  assert.equal(w.row().nativeWork.output,code)
+  assert.equal((await w.use('edit',{file_path:file,old_string:'2+3',new_string:'6+3'})).nativeStatus,'native-received')
+  assert.equal(readFileSync(join(w.root,file),'utf8'),'print(6+3)')
+  assert.equal((await w.use('read',{file_path:file})).nativeStatus,'native-received')
+  const last=w.row()
+  const review=await w.offer().study({kind:'study',id:w.id,rethink:{base:last.number,basis:'native',run:last.nativeWork.entry,text:'改用新样本再检查',why:'文件已读取，尚未执行'}},current)
+  assert.ok(review.ok);assert.equal(currentInsight(w.row(),w.inspect().study),undefined)
+  assert.equal(cards(w.offer())[0].insight.text,'改用新样本再检查')
+  const trials=w.row().trials
+  const keepSteps=trials.map((x,i)=>x.received&&x.tool!=='dsh.open'?i+1:0).filter(Boolean)
+  const retained=await w.offer().study({kind:'study',id:w.id,note:'已写并读回两版脚本',next:'继续用不同样本核查',method:'先写再读再改',review:'读回不是执行',keepSteps},current)
+  assert.ok(retained.ok);assert.ok(w.row().routine.route.includes('dsh.read'))
+  const agent=w.state.live.get(w.sessionId)
+  assert.ok(agent.guard({agent,name:'read',arguments:{file_path:file}}))
+  assert.equal(w.state.stats.calls,4)
+  await w.restart()
+  assert.ok(!w.state.live.has(w.sessionId))
+  assert.equal((await w.use('open')).nativeStatus,'native-ready')
+  assert.equal(w.state.stats.resumed,1)
+  assert.equal((await w.use('read',{file_path:file})).nativeStatus,'native-received')
+  assert.equal(w.row().nativeWork.output,'print(6+3)')
+  assert.ok(w.row().trials.every(x=>typeof x.received==='boolean'))
+})
+test('directory, scope and authorization reject before dispatch; host mismatch never falls back',async t=>{
+  const w=fixture(t)
+  assert.throws(()=>openNativeWorkspace(w.stateDir,'c'.repeat(16),w.root))
+  assert.throws(()=>createNativeWorkspace(w.stateDir,scope,w.parent))
+  assert.throws(()=>createNativeWorkspace(w.stateDir,'c'.repeat(16),w.stateDir))
+  const cli=JSON.parse(execFileSync(process.execPath,['tools/study-space.mjs','native-check',w.stateDir,w.root,scope],{encoding:'utf8'}))
+  assert.equal(cli.sessionId,w.sessionId)
+  await w.use('open')
+  writeFileSync(join(w.parent,'outside.txt'),'outside')
+  if(process.platform!=='win32'){
+    symlinkSync(join(w.parent,'outside.txt'),join(w.root,'link.txt'))
+    linkSync(join(w.parent,'outside.txt'),join(w.root,'hard.txt'))
+    symlinkSync(w.parent,join(w.root,'linkdir'),'dir')
+  }
+  const bad=['../outside.txt','/etc/passwd','C:/Windows/x','file.txt:stream','a\\b','CON.txt','CON .txt','a.','a/../b','.hidden','a//b',...(process.platform==='win32'?[]:['link.txt','hard.txt','linkdir/outside.txt'])]
+  for(const path of bad){
+    assert.throws(()=>nativeFilePath(w.root,path))
+    assert.equal((await w.use('write',{file_path:path,content:'bad'})).ok,false,path)
+  }
+  assert.equal((await w.use('write',{file_path:'new.txt',content:'hello',sandbox_permissions:'danger-full-access'})).ok,false)
+  assert.equal((await w.use('run_code',{code:'x'})).ok,false)
+  assert.equal(w.state.stats.calls,0)
+  const old=w.offer();w.state.cwd=w.parent
+  assert.equal((await w.use('write',{file_path:'new.txt',content:'not allowed'},w.row().number,old)).ok,false)
+  assert.equal(w.state.stats.calls,0)
+  w.state.cwd=w.root;w.state.extra=[w.parent]
+  assert.ok(!cards(w.offer())[0].nativeWorkspace.tools.length)
+  w.state.extra=[];w.state.host={id:'other',cwd:w.root}
+  assert.ok(!cards(w.offer())[0].nativeWorkspace.tools.length)
+  w.state.host=undefined
+  const stale=w.offer()
+  w.manage({op:'processingPermission',id:w.id,enabled:false})
+  assert.equal((await w.use('write',{file_path:'new.txt',content:'not allowed'},w.row().number,stale)).ok,false)
+  assert.equal(w.state.stats.calls,0)
+  assert.equal(readFileSync(join(w.parent,'outside.txt'),'utf8'),'outside')
+})
+test('old host, PTC-only root, policy drift during dispatch, forged results and missing guard fail closed',async t=>{
+  const w=fixture(t)
+  w.state.mode='danger-full-access'
+  assert.equal((await w.use('open')).nativeStatus,'native-host-error')
+  assert.equal(w.state.stats.created,0)
+  w.state.mode='workspace-write';w.state.defs=w.state.defs.filter(d=>d.name==='run_code')
+  assert.equal((await w.use('open')).nativeStatus,'native-no-native-tools')
+  assert.equal(w.state.stats.calls,0)
+  w.state.defs.push(schema('write',['file_path','content','sandbox_permissions']))
+  await w.use('open')
+  assert.deepEqual(cards(w.offer())[0].nativeWorkspace.tools,['write'])
+  w.state.skipGuard=true
+  assert.equal((await w.use('write',{file_path:'test.txt',content:'actual'})).nativeStatus,'native-unverified')
+  assert.equal(existsSync(join(w.root,'test.txt')),false)
+  w.state.skipGuard=false
+  w.state.before=()=>{w.state.mode='danger-full-access'}
+  const refused=await w.use('write',{file_path:'test.txt',content:'actual'})
+  assert.equal(refused.ok,false)
+  assert.equal(existsSync(join(w.root,'test.txt')),false)
+  w.state.mode='workspace-write';w.state.before=undefined;w.state.badId=true
+  assert.equal((await w.use('write',{file_path:'test.txt',content:'actual'})).nativeStatus,'native-unverified')
+  assert.equal(readFileSync(join(w.root,'test.txt'),'utf8'),'actual')
+  // A mutation with an uncorrelated result must not be repeated automatically.
+  assert.equal(w.row().trials.at(-1).received,false)
+})
+test('binding and persisted header collision are refused; native directory disappearance has no fallback',async t=>{
+  const w=fixture(t)
+  w.state.stored.set(w.sessionId,{header:{id:w.sessionId,cwd:w.parent}})
+  assert.equal((await w.use('open')).nativeStatus,'native-session-conflict')
+  w.state.stored.clear()
+  renameSync(w.root,w.root+'-offline')
+  assert.equal(cards(w.offer())[0].nativeWorkspace.status,'workspace-unavailable')
+  assert.equal((await w.use('open')).nativeStatus,'native-workspace-unavailable')
+  renameSync(w.root+'-offline',w.root)
+  w.state.live.set(w.sessionId,{id:w.sessionId})
+  assert.equal((await w.use('open')).nativeStatus,'native-session-busy')
+  w.state.live.clear()
+  assert.equal((await w.use('open')).nativeStatus,'native-ready')
+  const stale=w.offer();delete process.env.DAFEIYU_DSH_WORKSPACE
+  assert.equal(stale.current(),false)
+  assert.ok(cards(w.offer())[0].capabilities.ready.includes('python.run'))
+})
+test('timeout quarantines a non-cooperative provider until it drains; no false receipt',async t=>{
+  const w=fixture(t,{deadlineMs:80})
+  await w.use('open')
+  let release
+  w.state.before=()=>new Promise(r=>{release=r})
+  const result=await w.use('write',{file_path:'wait.txt',content:'x'})
+  assert.equal(result.nativeStatus,'native-timeout')
+  assert.equal(w.row().trials.at(-1).received,false)
+  assert.equal(cards(w.offer())[0].nativeWorkspace.status,'busy')
+  assert.equal((await w.use('write',{file_path:'second.txt',content:'x'})).ok,false)
+  assert.equal(w.state.stats.calls,1)
+  release();await new Promise(r=>setTimeout(r,20))
+  assert.equal(existsSync(join(w.root,'wait.txt')),false)
+  assert.equal(cards(w.offer())[0].nativeWorkspace.status,'ready')
+})
+test('shell is explicit opt-in with disposable canaries and full effective facts, partial never opens',async t=>{
+  const w=fixture(t,{shell:true})
+  // Simulate only the known fixed probe, not arbitrary command execution.
+  let partial=true
+  w.state.override=({name,args,out})=>{
+    assert.equal(name,'bash')
+    const probe=args.description==='Check disposable workspace canaries'
+    if(probe){
+      const m=args.command.match(/printf %s '([^']+)' > '([^']+)'/)
+      assert.ok(m);writeFileSync(m[2],m[1])
+    }
+    return out({isError:false,value:{kind:'foreground',cwd:w.root,exitCode:0,sandbox:{mode:'workspace-write',enforcement:partial?'partial':'full',denied:false}},content:[{type:'text',text:'5'}]})
+  }
+  await w.use('open')
+  assert.equal(cards(w.offer())[0].nativeWorkspace.shell,'partial')
+  assert.ok(!cards(w.offer())[0].nativeWorkspace.tools.includes('bash'))
+  assert.equal((await w.use('bash',{command:'python scripts/test.py'})).ok,false)
+  await w.restart();partial=false
+  await w.use('open')
+  assert.equal(cards(w.offer())[0].nativeWorkspace.shell,'verified-full')
+  assert.ok(cards(w.offer())[0].nativeWorkspace.tools.includes('bash'))
+  assert.equal((await w.use('bash',{command:'python scripts/test.py',workdir:w.parent})).ok,false)
+  assert.equal((await w.use('bash',{command:'python scripts/test.py'})).nativeStatus,'native-received')
+  assert.equal(w.row().nativeWork.exitCode,0)
+  assert.equal(w.row().nativeWork.output,'5')
+  assert.ok(!JSON.stringify(w.row().nativeWork).includes('python scripts/test.py'))
+  partial=true
+  assert.equal((await w.use('bash',{command:'python scripts/test.py'})).nativeStatus,'native-unverified')
+  assert.ok(!cards(w.offer())[0].nativeWorkspace.tools.includes('bash'))
+  partial=false
+  await w.use('open')
+  assert.ok(cards(w.offer())[0].nativeWorkspace.tools.includes('bash'))
+  w.state.override=({out})=>out({isError:false,value:{kind:'background',jobId:'unexpected'},content:[]})
+  assert.equal((await w.use('bash',{command:'python scripts/test.py'})).nativeStatus,'native-unverified')
+  assert.equal(cards(w.offer())[0].nativeWorkspace.status,'boundary-changed')
+  assert.ok(!w.state.live.has(w.sessionId))
+})
+
+test('tool hot replacement and provider changes require a fresh verified offer',async t=>{
+  const w=fixture(t)
+  await w.use('open')
+  const stale=w.offer()
+  w.state.defs=w.state.defs.map(d=>d.name==='write'?schema('write',['file_path','content','sandbox_permissions']):d)
+  assert.equal((await w.use('write',{file_path:'x.txt',content:'fresh'},w.row().number,stale)).ok,false)
+  assert.equal(w.state.stats.calls,0)
+  const fresh=w.offer();w.ctx.fs={sandboxMode:'workspace-write'}
+  assert.equal((await w.use('write',{file_path:'x.txt',content:'fresh'},w.row().number,fresh)).ok,false)
+  assert.equal(w.state.stats.calls,0)
+  delete w.ctx.fs.sandboxMode
+  await w.use('open')
+  assert.deepEqual(cards(w.offer())[0].nativeWorkspace.tools,['read'])
+  assert.equal((await w.use('write',{file_path:'x.txt',content:'fresh'})).ok,false)
+  assert.equal(existsSync(join(w.root,'x.txt')),false)
+})
+
+test('new dedicated session can narrow only the exact DSH workspace preset, not main or read-only',async t=>{
+  const w=fixture(t)
+  let selected
+  w.state.mode='danger-full-access'
+  w.ctx.permissionPresets={resolve:()=>({sandbox:'workspace-write',approval:'ask'}),set(session,name){
+    selected=session;assert.equal(name,'workspace-write');assert.equal(session.id,w.sessionId);w.state.mode='workspace-write'
+  }}
+  assert.equal((await w.use('open')).nativeStatus,'native-ready')
+  assert.equal(selected.id,w.sessionId)
+  await w.restart();w.state.mode='danger-full-access';selected=undefined
+  assert.equal((await w.use('open')).nativeStatus,'native-host-error')
+  assert.equal(selected,undefined)
+  w.state.stored.clear();w.state.mode='read-only'
+  assert.equal((await w.use('open')).nativeStatus,'native-host-error')
+  assert.equal(selected,undefined)
+})
+
+test('work identity is excluded from main bridge selection and background recovery',async t=>{
+  const w=fixture(t)
+  await w.use('open')
+  const work=w.state.live.get(w.sessionId);work.followup=async()=>assert.fail('work is not main')
+  const main={id:'main',followup:async()=>{}}
+  const cfg={mainSessionId:w.sessionId}
+  let changes=0
+  const bridge=createMainSessionBridge({dataDir:w.stateDir,agents:{list:()=>[main,work],get:id=>id===w.sessionId?work:main},
+    isDedicatedWorkSession:w.host().isDedicated,getConfig:()=>cfg,getWatched:()=>[],getComments:()=>({rows:[]}),
+    bindSession:async()=>{changes++},getWorkspaceRegistry:()=>({list:()=>[{id:'x',sessionIds:['main',w.sessionId]}],archivedSessionIds:[]})})
+  assert.deepEqual(bridge.sessions().map(r=>r.id),['main'])
+  assert.equal(bridge.boundLiveAgent(),null)
+  assert.equal(bridge.instantThoughtRecoveryTarget(),null)
+  assert.equal((await bridge.bindExistingSession({sessionId:w.sessionId,expectedId:w.sessionId})).ok,false)
+  assert.equal(changes,0)
+  await w.restart()
+  assert.ok(w.host().isDedicated(w.sessionId))
+})

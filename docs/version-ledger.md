@@ -1,6 +1,17 @@
 # 大肥鱼 · 版本台账
 
-## dev.65 当前状态
+## dev.66 当前状态
+
+[架构及配置](architecture/2.8.8-dev66-native-workspace.md) · [验收](release/2.8.8-dev66-audit.md)
+
+| 主线 | 本批生产实现 | 待验收 |
+| --- | --- | --- |
+| 开放能力 | 原生 scoped 工具动态发现、文件探针、工具身份热切换拒绝、组合与复盘 | 用户 DSH 精确版本与 PTC 模式兼容、更多原生能力 |
+| 长期工作区 | 专属 Session 持久 ID 与外置可变目录、主会话排除、自动探测与收束 | Windows/实际 DSH 停机恢复、断盘、终端完整隔离、迁移及容量 |
+| 认知及技能 | 私有 nativeWork 与退出码/摘要、回执约束组合、native 依据更新 | 多日真实程序、独立样例反例、技能资料正式注册 |
+| 过渡 | native 优先，旧 Linux/WSL 明确保留，不自动降级 | 实际证明原生能覆盖才撤 WSL；全量 CI 及发行签认 |
+
+## dev.65 历史状态
 
 [配置与架构图](architecture/2.8.8-dev65-project.md) · [验收](release/2.8.8-dev65-audit.md)
 
