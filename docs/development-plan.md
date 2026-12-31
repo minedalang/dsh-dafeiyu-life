@@ -1,6 +1,12 @@
 # 大肥鱼 · 短期开发实施方案
 
-**现行开发起点：2.8.8-dev.56（2026-12-30，America/Los_Angeles）。** 本文件由维护者提供的扩展 audit 文档重整而来，是后续审计、详细方案和实施验收的固定入口。任务范围及剩余状态见[版本台账](version-ledger.md)，每个版本的功能概要见[ROADMAP](ROADMAP.md)。既有长期规范以 [AGENTS.md](../AGENTS.md)、[架构](architecture/README.md)和[测试规范](TESTING.md)为准。
+**现行开发起点：2.8.8-dev.57（2026-12-30，America/Los_Angeles）。** 本文件由维护者提供的扩展 audit 文档重整而来，是后续审计、详细方案和实施验收的固定入口。任务范围及剩余状态见[版本台账](version-ledger.md)，每个版本的功能概要见[ROADMAP](ROADMAP.md)。既有长期规范以 [AGENTS.md](../AGENTS.md)、[架构](architecture/README.md)和[测试规范](TESTING.md)为准。
+
+## dev.57 · 活动生命周期完整闭环
+
+本阶段把学习工具、生活/视频活动和 Life 调度器统一到“停止请求、实际执行、实际空闲、显式恢复”的回执语义。主动修复实例关闭不识别结构化停止回执、Planner 状态缺少 `executing`、总开关恢复不重启调度器三个缺陷，并为活动增加停止请求诊断。详见 [架构](architecture/2.8.8-dev57-activity-lifecycle.md) 和 [验收](release/2.8.8-dev57-audit.md)。
+
+后续优先做真实宿主、鸿蒙、Windows、撤权、掉电和未知外发冻结验证，再接入可恢复进度、放弃和拒绝续做，不用过期展示代替实际结果。
 
 ## dev.56 · 总开关停止链与调度器实际空闲
 

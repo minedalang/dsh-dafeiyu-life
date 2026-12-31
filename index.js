@@ -2115,7 +2115,8 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     try{if(typeof epoch!=='string'||!epoch)return false;refreshCfg();const actual=readVideoVisionState();return cfg.visionEnabled===true&&videoVisionState?.epoch===epoch&&actual?.enabled===true&&actual.epoch===epoch}catch{return false}
   }
   let lastPauseState = null
-  let cancelActiveDuty = () => {}
+  let cancelActiveDuty = () => ({ok:true,running:false,requested:0,reason:'planner-not-ready'})
+  let ensureActiveDuty = () => ({ok:true,running:false,started:false,reason:'planner-not-ready'})
   // The mandatory semantic model applies equally to upgrades and new roles.
   // A verified asset may be starting normally; pause dispatch without turning
   // that ordinary restart into a durable user-visible OFF preference.
@@ -2292,6 +2293,9 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     if(mismatch.length)throw Error('插件设置回读失败，请不要认为已保存：'+mismatch.slice(0,8).join(', '))
     if('interactionRepliesEnabled' in clean||'masterEnabled' in clean||'mainSessionMemoryEmbeddingEnabled' in clean)refreshCfg()
     if('masterEnabled' in clean||'mainSessionId' in clean||'mainSessionMemoryEnabled' in clean||'mainSessionMemorySemanticEnabled' in clean)mainSessionBridge?.refreshSourceObservation?.(true)
+    if(clean.masterEnabled===true){
+      try{ensureActiveDuty()}catch(error){log('总开关已启用，但 Life 调度恢复失败：'+String(error?.message||error).slice(0,120))}
+    }
     // The optional host mirror can be absent in Desktop. The local config
     // already passed an independent readback; never flood the log each save.
     return {clean,host:{...host,role:'optional-native-mirror'},localVerified:true}
@@ -10083,7 +10087,13 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   // The pause/account-transition callers are installed before the planner can
   // be stopped. A previous placeholder silently did nothing, leaving the
   // scheduler timer armed after the master switch was turned off.
-  cancelActiveDuty=()=>{try{return autonomousPlanner.stop()}catch(error){log('Life 调度停止请求失败：'+String(error?.message||error).slice(0,120));return {ok:false,reason:'planner-stop-failed'}}}
+  cancelActiveDuty=()=>{
+    let requested=0
+    try{requested+=studyActivity.requestStopAll?.('master-paused')||0}catch(error){log('学习工具停止请求失败：'+String(error?.message||error).slice(0,120))}
+    try{requested+=liveLifeActivity.requestStopAll?.('master-paused')||0}catch(error){log('生活活动停止请求失败：'+String(error?.message||error).slice(0,120))}
+    try{return {...autonomousPlanner.stop(),requested}}catch(error){log('Life 调度停止请求失败：'+String(error?.message||error).slice(0,120));return {ok:false,reason:'planner-stop-failed',requested}}
+  }
+  ensureActiveDuty=()=>{try{return autonomousPlanner.ensureStarted()}catch(error){log('Life 调度恢复失败：'+String(error?.message||error).slice(0,120));return {ok:false,reason:'planner-start-failed'}}}
   autonomousPlanner.start()
   if(cfg.masterEnabled!==true)cancelActiveDuty()
   instanceShutdown.register('autonomous-planner',()=>autonomousPlanner.stopAndWait())
@@ -10982,8 +10992,8 @@ logger:{warn:m=>log('社交意图：'+m)}
       }},
       {label:'自动生活流程',read:()=>automaticSession.inFlight()},
       {label:'Life 调度器',read:()=>autonomousPlanner?.status?.().executing===true?1:0},
-      {label:'学习工具在途工作',read:()=>studyActivity.activeCount()},
-      {label:'生活与视频活动',read:()=>liveLifeActivity.activeCount()},
+      {label:'学习工具在途工作',read:()=>studyActivity.activeCount(),details:()=>studyActivity.activeDetails?.()||[]},
+      {label:'生活与视频活动',read:()=>liveLifeActivity.activeCount(),details:()=>liveLifeActivity.activeDetails?.()||[]},
       {label:'主 Session 桥',read:()=>mainSessionBridge.activeCount()},
       {label:'插件发起的会话压缩',read:()=>mainSessionCompactor.activeCount()},
       {label:'互动整理',read:()=>interactionBatcher.activeCount()},
@@ -15277,6 +15287,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       const result=await accountBinding.activate({expectedUid:body.uid})
       // Stop the old Python MCP immediately; no inherited session is reused.
       retireMcp()
+      if(result?.ok!==false)ensureActiveDuty()
       return sendJson(res,200,result)
     }
     if (req.method === 'POST' && path === '/api/bili-duty/account/logout') {
@@ -15299,7 +15310,9 @@ logger:{warn:m=>log('社交意图：'+m)}
       return sendJson(res,200,accountBinding.cancel())
     if (req.method === 'POST' && path === '/api/bili-duty/account/resume') {
       const body=await readBody(req)
-      return sendJson(res,200,{ok:true,...await accountBinding.resumeVerified({expectedUid:body.uid})})
+      const result=await accountBinding.resumeVerified({expectedUid:body.uid})
+      if(result?.ok!==false)ensureActiveDuty()
+      return sendJson(res,200,{ok:true,...result})
     }
 
     if (req.method === 'POST' && path === '/api/bili-duty/login/start') {

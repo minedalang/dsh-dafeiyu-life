@@ -39,7 +39,7 @@ test('stopAndWait distinguishes an idle scheduler from a pending decision',async
 test('production pause path owns a real planner cancellation and shutdown waiter',async()=>{
   const {readFileSync}=await import('node:fs')
   const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
-  assert.match(source,/cancelActiveDuty=\(\)=>\{try\{return autonomousPlanner\.stop\(\)\}/)
+  assert.match(source,/cancelActiveDuty=\(\)=>\{\s*let requested=0/)
   assert.match(source,/instanceShutdown\.register\('autonomous-planner',\(\)=>autonomousPlanner\.stopAndWait\(\)\)/)
   assert.match(source,/{label:'Life 调度器',read:\(\)=>autonomousPlanner\?\.status\?\.\(\)\.executing===true\?1:0}/)
 })
