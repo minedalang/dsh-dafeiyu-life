@@ -1,5 +1,7 @@
 # Life 现行生产架构
 
+**2.8.8-dev.69** · [现行工作目录管理](2.8.8-dev69-workspace-ui.md)。主人在本机管理页明确确认的 schema 3 绑定是该工作台的目录选择依据，无需启动变量。旧配置可显式接管，保留历史 Session ID。重启读取原绑定；旧版不理解 schema 3，回退依升级前同点冷备。宿主隔离与 Shell 上限保持。
+
 ## 2.8.8-dev.68 · DSH 工作目录管理
 
 [操作和数据流](2.8.8-dev68-workspace-management.md)。本机主人经 local-skill-learning 管理已有 scope。启动环境固定根优先，可管理模式仅在指定父目录下生效。工作区绑定文件保存独立目录代际及历史 Session，原学习账本保存文件与 Shell 权限。projectGrant 与宿主每次核验当前绑定。诊断与拷贝不产生学习成果，业务执行仍回原题。

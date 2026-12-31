@@ -2041,7 +2041,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code files66 | lib/study-native-workspace.mjs | function createNativeWorkspace(
 
   nativeSettings67["管理中心原学习权限与代际"] --> native66
-  nativeSettings67 --> directory68["本机主人选择目录与核验身份"]
+  nativeSettings67 --> directory68["本机主人直接选择目录与核验身份"]
   directory68 --> transfer68["暂停后复制并核对两端"]
   transfer68 --> binding68["当前绑定代际及历史 Session"]
   directory68 --> binding68
@@ -2049,6 +2049,9 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code directory68 | lib/management-console.js | async function applyFolder(
 %% @code transfer68 | lib/study-native-transfer.mjs | async function copyWorkspace(
 %% @code binding68 | lib/study-native-workspace.mjs | function publishBinding(
+  directory68 --> ownerBinding69["推荐或自定义磁盘 · 确认后创建"]
+  ownerBinding69 --> binding68
+%% @code ownerBinding69 | lib/study-native-workspace.mjs | function parentDirectory(
 ```
 
 ## 二、八类候选细目
@@ -3581,10 +3584,13 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   nativeOffer66 --> practiceOffer
 %% @code nativeGrant66 | lib/study-project.mjs | const nativePath=
 %% @code nativeOffer66 | lib/study-native-window.mjs | function nativeWindow(
-  selection68["固定路径优先或授权父目录"] --> nativeGrant66
+  selection68["主人界面绑定优先 · 旧配置兼容"] --> nativeGrant66
   selection68 --> offline68["断盘或身份失配暂停原生能力"]
 %% @code selection68 | lib/study-project.mjs | const managed=
 %% @code offline68 | lib/study-native-workspace.mjs | function managedNativeGrant(
+  selection68 --> ownerScope69["已核验工作台自动匹配 · 无启动变量"]
+  ownerScope69 --> nativeGrant66
+%% @code ownerScope69 | lib/study-native-workspace.mjs | const ui=row?.schema===3
 ```
 
 ## 三、可信回执与记忆闭环
@@ -5306,10 +5312,12 @@ scopedWatch134 --> outbox
   nativeReview66 --> visibility62
 %% @code nativeReceipt66 | lib/study-native-window.mjs | function validNative(
 %% @code nativeReview66 | lib/study-understanding.mjs | if(a.basis==='native'){
-  workspaceAdmin68["管理操作只记动作与状态"] --> workspaceEvidence68["运行日志与本机绑定信息"]
+  workspaceAdmin68["管理操作含初始化或接管 · 仅记动作状态"] --> workspaceEvidence68["运行日志与本机绑定信息"]
   workspaceAdmin68 -.->|不产生练习回执| practiceLedger
 %% @code workspaceAdmin68 | lib/life-skill-learning.mjs | async function workspace(
 %% @code workspaceEvidence68 | index.js | onWorkspaceActivity:
+  workspaceAdmin68 --> bindingProof69["目录目标证明与原绑定 CAS"]
+%% @code bindingProof69 | lib/study-native-workspace.mjs | function candidate(
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6863,8 +6871,10 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code dsh66 | lib/study-native-host.mjs | async function dispatch(
 %% @code fileProof66 | lib/study-native-host.mjs | async function probeFiles(
 %% @code shellProof66 | lib/study-native-host.mjs | async function probeShell(
-  currentBinding68["派发前重验当前目录代际"] --> dsh66
+  currentBinding68["派发前重验当前工作台目录代际"] --> dsh66
   currentBinding68 --> expiredBinding68["变更拒绝旧授权"]
 %% @code currentBinding68 | lib/study-native-host.mjs | function binding(grant)
 %% @code expiredBinding68 | lib/study-native-workspace.mjs | sel.token===generation
+  currentBinding68 --> confirmed69["界面绑定优先 · 启动兼容"]
+%% @code confirmed69 | lib/study-project.mjs | const managed=
 ```

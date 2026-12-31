@@ -1,6 +1,8 @@
 # 技术架构索引
 
-**当前开发交付 2.8.8-dev.68** · [工作目录管理](2.8.8-dev68-workspace-management.md) · [阶段验收](../release/2.8.8-dev68-audit.md)
+**当前开发交付 2.8.8-dev.69** · [工作目录使用与架构](2.8.8-dev69-workspace-ui.md) · [验收](../release/2.8.8-dev69-audit.md)
+
+**此前开发交付 2.8.8-dev.68** · [工作目录管理](2.8.8-dev68-workspace-management.md) · [阶段验收](../release/2.8.8-dev68-audit.md)
 
 ## dev.67 · DSH 管理中心权限收束
 

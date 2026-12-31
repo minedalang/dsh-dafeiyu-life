@@ -1546,7 +1546,9 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code dsh66 | lib/study-native-host.mjs | async function dispatch(
 %% @code fileProof66 | lib/study-native-host.mjs | async function probeFiles(
 %% @code shellProof66 | lib/study-native-host.mjs | async function probeShell(
-  currentBinding68["派发前重验当前目录代际"] --> dsh66
+  currentBinding68["派发前重验当前工作台目录代际"] --> dsh66
   currentBinding68 --> expiredBinding68["变更拒绝旧授权"]
 %% @code currentBinding68 | lib/study-native-host.mjs | function binding(grant)
 %% @code expiredBinding68 | lib/study-native-workspace.mjs | sel.token===generation
+  currentBinding68 --> confirmed69["界面绑定优先 · 启动兼容"]
+%% @code confirmed69 | lib/study-project.mjs | const managed=

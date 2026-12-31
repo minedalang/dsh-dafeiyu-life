@@ -2034,7 +2034,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code files66 | lib/study-native-workspace.mjs | function createNativeWorkspace(
 
   nativeSettings67["管理中心原学习权限与代际"] --> native66
-  nativeSettings67 --> directory68["本机主人选择目录与核验身份"]
+  nativeSettings67 --> directory68["本机主人直接选择目录与核验身份"]
   directory68 --> transfer68["暂停后复制并核对两端"]
   transfer68 --> binding68["当前绑定代际及历史 Session"]
   directory68 --> binding68
@@ -2042,3 +2042,6 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code directory68 | lib/management-console.js | async function applyFolder(
 %% @code transfer68 | lib/study-native-transfer.mjs | async function copyWorkspace(
 %% @code binding68 | lib/study-native-workspace.mjs | function publishBinding(
+  directory68 --> ownerBinding69["推荐或自定义磁盘 · 确认后创建"]
+  ownerBinding69 --> binding68
+%% @code ownerBinding69 | lib/study-native-workspace.mjs | function parentDirectory(

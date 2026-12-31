@@ -11430,7 +11430,7 @@ logger:{warn:m=>log('社交意图：'+m)}
             const result=await localSkillLearning.workspace(scope,body,current)
             if(!current())throw Error('scope')
             const error={conflict:'工作区或学习记录已更新，请刷新学习页后重试。',pause:'请先暂停原生文件操作，等待在途任务结束。',busy:'目录维护中，请稍后刷新。',
-              locked:'启动配置未授权切换目录。',copy:'迁移未确认，请检查链接、容量和文件变动，刷新核对当前绑定。'}
+              locked:'请先在管理中心接管原目录。',copy:'迁移未确认，请检查链接、容量和文件变动，刷新核对当前绑定。'}
             return sendJson(res,result.ok?200:409,{...result,localLifePlansRevision,
               ...(!result.ok?{error:error[result.status]||'目录不可用或核验失败，请检查挂载、授权范围和目录身份。'}:{})},headers)
           }
