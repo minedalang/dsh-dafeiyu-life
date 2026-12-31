@@ -39,7 +39,7 @@ export function hostDouble(root,{shell=false}={}){
         if(!state.skipGuard&&agent.guard(exec))return out({isError:true,error:{code:'DENIED'},content:[]})
         if(state.skipGuard)return out({isError:false,content:[{type:'text',text:'forged'}]})
         if(state.override&&!fileProbe)return state.override({name,args,signal,agent,out})
-        const file=args.file_path&&join(root,args.file_path)
+        const file=args.file_path&&join(agent.session.header.cwd,args.file_path)
         let output='OK'
         try{
           if(name==='write'){mkdirSync(dirname(file),{recursive:true});writeFileSync(file,args.content)}

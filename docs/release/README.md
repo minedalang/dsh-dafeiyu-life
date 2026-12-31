@@ -1,6 +1,8 @@
 # 发布说明与升级资料
 
-**当前开发交付 2.8.8-dev.66** · [配置与架构图](../architecture/2.8.8-dev66-native-workspace.md) · [验收](2.8.8-dev66-audit.md)
+**当前开发交付 2.8.8-dev.68** · [工作目录配置](../architecture/2.8.8-dev68-workspace-management.md) · [验收与基线](2.8.8-dev68-audit.md)
+
+**此前开发交付 2.8.8-dev.66** · [配置与架构图](../architecture/2.8.8-dev66-native-workspace.md) · [验收](2.8.8-dev66-audit.md)
 
 **此前 dev.65** · [项目与运行](../architecture/2.8.8-dev65-project.md) · [验收](2.8.8-dev65-audit.md)
 

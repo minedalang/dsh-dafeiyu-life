@@ -9274,6 +9274,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   const nativeStudyHost=createNativeStudyHost({stateDir,ctx,mainAgent:()=>mainSessionBridge?.boundLiveAgent(),mainId:()=>cfg.mainSessionId})
   ctx.effect(()=>()=>{void nativeStudyHost.close().catch(()=>{})},'bili-duty: DSH 专属工作 Session')
   const localSkillLearning=createLifeSkillLearning({stateDir,nativeHost:nativeStudyHost,
+    onWorkspaceActivity:({action,status})=>log('native-workspace '+action+' '+status),
     getSceneRoles:current=>interactionMemeLookup.sceneRoles(current),
     rankPrivate:async(queries,docs,current)=>{
       const live=()=>current()&&cfg.mainSessionMemoryEmbeddingEnabled===true&&!semanticRuntimeClosing
@@ -11425,6 +11426,14 @@ logger:{warn:m=>log('社交意图：'+m)}
           refreshCfg()
           if(!current()||body?.localLifePlansRevision!==localLifePlansRevision)
             return sendJson(res,409,{ok:false,error:'本地身份已变化，请重新打开「鱼鱼的技能」'},headers)
+          if(body.op==='nativeWorkspace'){
+            const result=await localSkillLearning.workspace(scope,body,current)
+            if(!current())throw Error('scope')
+            const error={conflict:'工作区或学习记录已更新，请刷新学习页后重试。',pause:'请先暂停原生文件操作，等待在途任务结束。',busy:'目录维护中，请稍后刷新。',
+              locked:'启动配置未授权切换目录。',copy:'迁移未确认，请检查链接、容量和文件变动，刷新核对当前绑定。'}
+            return sendJson(res,result.ok?200:409,{...result,localLifePlansRevision,
+              ...(!result.ok?{error:error[result.status]||'目录不可用或核验失败，请检查挂载、授权范围和目录身份。'}:{})},headers)
+          }
           if(body.op==='studySequence'){
             return sendJson(res,200,{...localSkillLearning.sequence(scope,body,current),localLifePlansRevision},headers)
           }

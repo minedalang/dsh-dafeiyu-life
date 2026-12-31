@@ -1,5 +1,9 @@
 # Life 现行生产架构
 
+## 2.8.8-dev.68 · DSH 工作目录管理
+
+[操作和数据流](2.8.8-dev68-workspace-management.md)。本机主人经 local-skill-learning 管理已有 scope。启动环境固定根优先，可管理模式仅在指定父目录下生效。工作区绑定文件保存独立目录代际及历史 Session，原学习账本保存文件与 Shell 权限。projectGrant 与宿主每次核验当前绑定。诊断与拷贝不产生学习成果，业务执行仍回原题。
+
 ## dev.67 · DSH 管理中心权限收束
 
 新增原生文件及 Shell 独立暂停/恢复，复用原学习账本与授权代际；启动环境仍是权限上限，不自动回退 Python。目录初始化、迁移及真实宿主验收仍待推进。详见 [架构](2.8.8-dev67-native-settings.md)。

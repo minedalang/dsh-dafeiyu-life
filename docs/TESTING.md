@@ -1,5 +1,11 @@
 # 当前测试入口（2.8.8）
 
+## 2.8.8-dev.68 · DSH 工作目录管理
+
+[配置与架构](architecture/2.8.8-dev68-workspace-management.md) · [阶段验收](release/2.8.8-dev68-audit.md)
+
+定向回归运行 `node --test --test-concurrency=2 --test-timeout=30000 test/v288-native-management.test.mjs test/v288-native-workspace.test.mjs test/v288-python-project.test.mjs`。浏览器从学习设置进入目录管理，检验无授权、目录断开、初始选择、宿主缺失、暂停迁移、重绑、权限恢复与刷新。实机需补充 Windows ACL、真实 DSH 版本和外盘重挂，保留同点冷备。
+
 ## dev.66 原生 Session、真实目录与接入契约
 
 [架构及配置](architecture/2.8.8-dev66-native-workspace.md) · [验收](release/2.8.8-dev66-audit.md)

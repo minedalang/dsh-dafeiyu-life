@@ -1,0 +1,199 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {join} from 'node:path'
+import {tmpdir} from 'node:os'
+import {mkdirSync,mkdtempSync,readdirSync,readFileSync,writeFileSync,rmSync,renameSync,linkSync,symlinkSync,truncateSync} from 'node:fs'
+import {createLifeSkillLearning} from '../lib/life-skill-learning.mjs'
+import {createNativeStudyHost} from '../lib/study-native-host.mjs'
+import {nativeSessionIds,createNativeWorkspace} from '../lib/study-native-workspace.mjs'
+import {projectGrant} from '../lib/study-project.mjs'
+import {hostDouble} from './helpers/native-study-host-fixture.mjs'
+
+const scope='c'.repeat(16),current=()=>true
+function setup(t){
+  const home=mkdtempSync(join(tmpdir(),'native-manage-')),stateDir=join(home,'state'),base=join(home,'授权目录')
+  mkdirSync(stateDir);mkdirSync(base)
+  for(const folder of ['学习','归档','其他'])mkdirSync(join(base,folder))
+  writeFileSync(join(base,'归档','project-space.json'),'{}')
+  writeFileSync(join(base,'私人文件'),'owner')
+  const env={DAFEIYU_PROGRAM_SCOPE:scope,DAFEIYU_DSH_WORKSPACE:'',DAFEIYU_DSH_WORKSPACE_PARENT:base,DAFEIYU_PROGRAM_RUNNER:'linux'}
+  for(const [key,value] of Object.entries(env)){
+    const old=process.env[key]
+    process.env[key]=value
+    t.after(()=>{if(old===undefined)delete process.env[key];else process.env[key]=old})
+  }
+  const {ctx,state}=hostDouble(base),events=[]
+  const host=createNativeStudyHost({ctx,stateDir})
+  const make=()=>createLifeSkillLearning({stateDir,nativeHost:host,onWorkspaceActivity:e=>events.push(e)})
+  const book=make()
+  const revision=()=>book.inspect(scope).revision
+  const call=(action,args={},live=current)=>book.workspace(scope,{action,revision:revision(),...args},live)
+  const status=async()=>(await call('status')).workspace
+  const choose=async(path='学习')=>{
+    const {token}=await status()
+    const {folder}=await call('browse',{path,token})
+    return {path,token,proof:folder.proof}
+  }
+  const grant=()=>projectGrant(scope,book.inspect(scope).study,stateDir)
+  const files=enabled=>assert.equal(book.manage(scope,{op:'studyPermission',key:'nativeFiles',enabled,revision:revision()},current).ok,true)
+  const init=async()=>{
+    const r=await call('initialize',await choose())
+    assert.equal(r.ok,true);return r.workspace
+  }
+  t.after(async()=>{await host.close();rmSync(home,{recursive:true,force:true})})
+  return {home,stateDir,base,state,events,host,make,book,revision,call,status,choose,grant,files,init}
+}
+test('owner directory picker stays under the configured parent, rejects stale selection and cross-scope admission',async t=>{
+  const w=setup(t)
+  const {token}=await w.status()
+  assert.equal(w.grant().runner,undefined)
+  assert.equal((await w.call('browse',{token,path:'',revision:3})).ok,false)
+  assert.equal((await w.call('browse',{token,path:''},()=>false)).ok,false)
+  if(process.platform!=='win32')symlinkSync(w.home,join(w.base,'alias'),'dir')
+  const {folder}=await w.call('browse',{token,path:''})
+  assert.deepEqual(folder.children.sort(),['其他','学习'].sort())
+  for(const path of ['/','a//b','../state','学习/..','C:/Windows','\\remote','alias','归档','.','私人文件']){
+    assert.equal((await w.call('browse',{token,path})).ok,false,path)
+  }
+  const pick=await w.choose()
+  renameSync(join(w.base,'学习'),join(w.base,'旧'))
+  mkdirSync(join(w.base,'学习'))
+  assert.equal((await w.call('initialize',pick)).ok,false)
+  assert.equal((await w.call('initialize',{...pick,path:'其他'})).ok,false)
+  assert.equal((await w.book.workspace('d'.repeat(16),{action:'initialize',revision:0,...pick},current)).ok,false)
+  assert.deepEqual(readdirSync(join(w.base,'学习')),[])
+})
+test('managed init survives reopen, isolates offers, reports real usage and invalidates stale changes',async t=>{
+  const w=setup(t)
+  const pick=await w.choose()
+  const {root,token}=await w.init()
+  const id=(await w.status()).session
+  assert.equal(w.grant().nativePath,root)
+  assert.equal((await w.call('initialize',pick)).ok,false)
+  assert.equal((await w.make().workspace(scope,{action:'status',revision:0},current)).workspace.root,root)
+  const sid=[...nativeSessionIds(w.stateDir)][0]
+  assert.equal(sid.slice(0,8),id)
+  assert.ok(w.host.isDedicated(sid))
+  w.state.cwd=root
+  assert.equal((await w.call('probe',{token})).status,'ready')
+  assert.equal((await w.call('status')).host.fileProbe,'verified')
+  mkdirSync(join(root,'data'));writeFileSync(join(root,'data','a'),'你好')
+  assert.deepEqual((await w.call('usage',{token})).usage,{files:1,bytes:6,partial:false,skipped:0})
+  assert.ok(!JSON.stringify(w.book.inspect(scope)).includes(root))
+  assert.ok(!JSON.stringify(w.events).includes(w.home))
+  assert.ok(w.events.some(e=>e.action==='initialize'&&e.status==='saved'))
+  assert.equal(readFileSync(join(w.base,'私人文件'),'utf8'),'owner')
+})
+test('copy verifies binary bytes, previous directories and sessions survive switching and explicit rollback',async t=>{
+  const w=setup(t)
+  const {root}=await w.init()
+  w.state.cwd=root
+  const original=w.grant()
+  await w.host.open(original,current)
+  const ticket=w.host.capture(original)
+  const raw=Buffer.from([255,0,7,12])
+  mkdirSync(join(root,'data'));writeFileSync(join(root,'data','bin'),raw)
+  const pick=await w.choose('其他')
+  assert.equal((await w.call('migrate',pick)).status,'pause')
+  w.files(false)
+  assert.equal((await w.call('probe',{token:pick.token})).ok,false)
+  const moved=await w.call('migrate',pick)
+  assert.ok(moved.ok)
+  const destination=moved.workspace.root
+  assert.notEqual(destination,root)
+  for(const r of [root,destination])assert.deepEqual(readFileSync(join(r,'data','bin')),raw)
+  assert.equal((await w.call('switch',pick)).ok,false)
+  assert.equal(w.grant().nativePath,undefined)
+  const old=moved.workspace.history[0]
+  const {token}=moved.workspace
+  assert.equal((await w.call('restore',{token,id:'bogus'})).ok,false)
+  assert.equal((await w.call('restore',{token,id:old.id})).workspace.root,root)
+  w.files(true)
+  assert.notEqual(original.identity,w.grant().identity)
+  assert.equal(w.host.view(original).status,'workspace-unavailable')
+  await assert.rejects(w.host.call(w.grant(),'read',{file_path:'a'},current,()=>true,ticket))
+  assert.equal((await w.host.open(w.grant(),current)).status,'ready')
+  assert.equal(w.state.stats.resumed,1)
+  w.files(false)
+  const blank=await w.call('switch',await w.choose(''))
+  assert.deepEqual(readdirSync(blank.workspace.root),[])
+  const host=createNativeStudyHost({ctx:{},stateDir:w.stateDir})
+  for(const row of blank.workspace.history)assert.ok(host.isDedicated(row.id))
+  await host.close()
+})
+test('offline, path replacement, damaged marker and missing identity fail closed without Python fallback',async t=>{
+  const w=setup(t)
+  const {root}=await w.init()
+  renameSync(root,root+'-removed')
+  for(const replaced of [false,true]){
+    if(replaced)mkdirSync(root)
+    assert.equal((await w.status()).status,'unavailable')
+    assert.equal(w.grant().nativePath,undefined)
+    assert.equal(w.grant().runner,undefined)
+  }
+  rmSync(root,{recursive:true})
+  renameSync(root+'-removed',root)
+  assert.equal((await w.status()).status,'verified')
+  const file=join(w.stateDir,'native-workspace-'+scope+'.json')
+  writeFileSync(file,'bad')
+  assert.equal((await w.status()).status,'unavailable')
+  assert.equal(w.grant().runner,undefined)
+  assert.equal((await w.call('initialize',{})).ok,false)
+  assert.equal(readFileSync(file,'utf8'),'bad')
+})
+test('migration refuses external links, special entries and excessive copies, leaves source authoritative',async t=>{
+  const w=setup(t)
+  const {root,token}=await w.init()
+  w.files(false)
+  const pick=await w.choose('其他')
+  linkSync(join(w.base,'私人文件'),join(root,'hard'))
+  if(process.platform!=='win32')symlinkSync(w.stateDir,join(root,'alias'),'dir')
+  const usage=(await w.call('usage',{token})).usage
+  assert.equal(usage.files,0);assert.ok(usage.skipped>=1)
+  assert.equal((await w.call('migrate',pick)).status,'copy')
+  for(const item of readdirSync(root))rmSync(join(root,item))
+  writeFileSync(join(root,'big'),'')
+  truncateSync(join(root,'big'),32*1024*1024+1)
+  assert.equal((await w.call('migrate',pick)).status,'copy')
+  assert.equal((await w.status()).root,root)
+  assert.deepEqual(readdirSync(join(w.base,'其他')),[])
+  assert.equal(readFileSync(join(w.base,'私人文件'),'utf8'),'owner')
+})
+test('fixed CLI binding remains pinned until startup selects managed mode explicitly',async t=>{
+  const w=setup(t)
+  const {root}=createNativeWorkspace(w.stateDir,scope,w.base)
+  process.env.DAFEIYU_DSH_WORKSPACE=root
+  const {mode,token}=await w.status()
+  assert.equal(mode,'fixed')
+  assert.equal((await w.call('browse',{token,path:''})).ok,false)
+  assert.equal((await w.call('switch',{token})).status,'locked')
+  delete process.env.DAFEIYU_DSH_WORKSPACE
+  w.files(false)
+  assert.equal((await w.call('switch',await w.choose())).workspace.history[0].root,root)
+})
+
+test('production route requires loopback intent, current account epoch and binding proof',async t=>{
+  const {explicitManagementIntent}=await import('../lib/management-host-auth.mjs')
+  const vm=await import('node:vm')
+  const w=setup(t)
+  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+  const start=source.indexOf("    if(path==='/api/bili-duty/local-skill-learning')"),end=source.indexOf('    const localThoughtAccess=',start)
+  let generation=1
+  const handler=vm.runInNewContext('(async(path,req,res)=>{'+source.slice(start,end)+'})',{
+    explicitManagementIntent,localSkillLearning:w.book,url:new URL('http://localhost/'),refreshCfg(){},
+    localOwnerThoughtReadScope:()=>scope,integrationAvailable:current,accountBinding:{generation:()=>generation},
+    localOwnerThoughtReadiness:()=>({localLifePlansRevision:'demo'}),readBody:req=>req.body(),sendJson:(_,status,body,headers)=>({status,body,headers})})
+  const api=(fields,extra={})=>handler('/api/bili-duty/local-skill-learning',{method:'POST',body:()=>({op:'nativeWorkspace',revision:0,localLifePlansRevision:'demo',...fields}),
+    headers:{host:'localhost','x-dafeiyu-management-intent':'1'},socket:{remoteAddress:'127.0.0.1'},...extra})
+  const view=await api({action:'status'})
+  assert.equal(view.status,200)
+  assert.equal(view.headers['cache-control'],'no-store')
+  const payload={action:'initialize',...await w.choose()}
+  assert.equal((await api(payload,{headers:{host:'localhost'}})).status,403)
+  assert.equal((await api(payload,{socket:{remoteAddress:'10.0.0.1'}})).status,403)
+  assert.equal((await api(payload,{body:()=>{generation++;return payload}})).status,409)
+  assert.equal((await api({...payload,localLifePlansRevision:'expired'})).status,409)
+  assert.equal((await api({...payload,proof:'bad'})).status,409)
+  assert.equal((await api(payload)).status,200)
+  assert.equal((await api(payload)).status,409)
+})

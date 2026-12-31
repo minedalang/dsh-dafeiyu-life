@@ -1,5 +1,11 @@
 # 大肥鱼 · 版本路线图
 
+## 2.8.8-dev.68 · DSH 工作目录管理
+
+[配置与架构](architecture/2.8.8-dev68-workspace-management.md) · [阶段验收](release/2.8.8-dev68-audit.md)
+
+已接入受授权目录选择、容量统计、会话检测、迁移与历史重绑。下一批核验真实 Windows DSH 的创建、重启、断盘、前台退出码与取消，再按宿主返回的工具协议评估 PTC。继续保留 Linux/WSL。之后推进多样例技能检验、跨课题复用和文件版本恢复。
+
 ## dev.67 · DSH 管理中心权限收束
 
 新增原生文件及 Shell 独立暂停/恢复，复用原学习账本与授权代际；启动环境仍是权限上限，不自动回退 Python。目录初始化、迁移及真实宿主验收仍待推进。详见 [架构](architecture/2.8.8-dev67-native-settings.md)。

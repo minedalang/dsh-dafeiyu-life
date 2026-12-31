@@ -12,6 +12,8 @@
 
 [开始使用](#-开始使用) · [鱼鱼能做什么](#-鱼鱼能做什么) · [2.8.8 新功能](#-288自主想法认知与技能学习) · [近期版本新功能](docs/近期版本新功能.md) · [桌宠](#-桌宠开放平台开发中) · [未来规划](#-未来规划让生活更有故事) · [反馈建议](https://github.com/minedalang/dsh-dafeiyu-life/issues)
 
+**dev.68 工作目录管理**　从「鱼鱼的技能 → 学习设置 → DSH 专属工作区与执行权限」初始化、检测、迁移与恢复专属目录。首次需在启动环境中限定父目录。[配置与恢复](docs/architecture/2.8.8-dev68-workspace-management.md) · [验收边界](docs/release/2.8.8-dev68-audit.md)
+
 **dev.66 开发预览：** 可选 [DSH 专属外置工作 Session](docs/architecture/2.8.8-dev66-native-workspace.md)，使用宿主原生文件工具和限定写环境；旧 Linux/WSL 仍保留，实际 DSH 和 Windows 待验收。
 
 ## 🌊 大肥鱼的新方向

@@ -5547,6 +5547,17 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 .studio-art i{position:absolute;color:white;font:26px/1 Georgia;left:-16%;top:46%}
 .studio-art i+i{left:auto;right:-4%;top:11%;font-size:32px}
 #skill-learning-content :is(.studio-settings,.studio-rail,.studio-detail,.study-area>.studio-empty,.study-tools){border:1px solid var(--stroke);background:var(--panel);border-radius:17px;padding:20px;box-shadow:var(--desk-shadow);min-width:0}
+#skill-learning-content .native-directory{display:grid;gap:10px;min-width:0;grid-template-columns:minmax(0,1fr);padding:14px;border:1px solid var(--stroke);border-radius:14px;background:var(--panel);overflow-wrap:anywhere}
+.native-directory .native-actions,.native-directory .native-folders{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.native-directory .native-folders{max-height:156px;overflow:auto;margin:8px 0}
+.native-directory :is(input,button){min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.native-directory input{flex:1 1 170px}
+.native-directory[aria-busy=true] button{pointer-events:none;opacity:.65}
+.native-directory .native-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr));gap:8px;margin:10px 0}
+.native-directory .native-stats>div{display:grid;gap:4px;border-left:3px solid var(--action);padding:4px 10px}
+.native-directory .native-stats strong{font-size:14px}
+.native-directory :empty:is(p,div){display:none}
+.native-path{display:block;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0;padding:9px 10px;border-radius:8px;background:color-mix(in srgb,var(--action) 7%,transparent);font-size:13px;user-select:all}
 #skill-learning-content .studio-settings>details>summary{cursor:pointer;font-weight:600;padding:12px 0}
 #skill-learning-content .studio-settings .studio-row{justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid var(--stroke)}
 #skill-learning-content .studio-settings>.studio-row:first-child{padding-top:0}
