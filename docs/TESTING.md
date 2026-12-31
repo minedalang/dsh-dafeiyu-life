@@ -1,5 +1,9 @@
 # 当前测试入口（2.8.8）
 
+## dev.61 自主选题、图像方法与跨日复盘
+
+定向入口为 test/dev13-host-home-episode.test.mjs、test/v287-study-studio.test.mjs、test/v288-study-composition.test.mjs。分别检查无情景自选及五天模拟、真实 JPEG 与跨题重组、撤权和路线控制。运行 Python 的 test_v287_study_image_crop.py 与 test_life_history_audit.py。另查 [验收](release/2.8.8-dev61-audit.md) 中的实际测试范围。
+
 ## dev.60 组合与隔离试算
 
 执行 `node --test test/v288-study-composition.test.mjs`。真实规划入口执行 `node --test --test-name-pattern="planner receives scoped routes" test/dev13-host-home-episode.test.mjs`。另见[验收记录](release/2.8.8-dev60-audit.md)。

@@ -418,6 +418,16 @@ class StudyPathTest(unittest.TestCase):
         self.assertEqual(result['inlineStudyTraces'],{'offered':2,'proposed':1,'interrupted':1,'practiced':1,'work-saved':1})
         self.assertEqual(result['studyTracePaths'],{})
 
+    def test_browse_requires_order_and_never_counts_inline_work(self):
+        paths = audit.__globals__['study_paths']
+        def trace(*codes):
+            return dict(steps=[dict(type='context-evidence', kind='study-direction', code=c, at=10) for c in codes])
+        result = paths([trace('picked','opened','browse'),trace('browse','picked','pick-stale','opened'),
+                        trace('browse','picked','opened','opened'),trace('private')],lambda at:at==10)
+        self.assertEqual(result['privateBrowseTraces'],{'offered':3,'picked':2,'opened':1})
+        self.assertNotIn('inlineStudyTraces',result)
+        self.assertNotIn('private',str(result['privateBrowseTraces']))
+
     def test_count_ordered_stages_once_per_trace_and_ignore_untyped_data(self):
         paths = audit.__globals__['study_paths']
         def event(kind, code, **kw):

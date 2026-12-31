@@ -1,6 +1,8 @@
 # 大肥鱼 · 文档导航
 
-**当前开发入口（2.8.8-dev.60，尚未发行）**
+**当前开发入口（2.8.8-dev.61，尚未发行）**
+
+- 自主选题、跨日续作与图像方法 · [架构图与实现](architecture/2.8.8-dev61-practice.md) · [验收](release/2.8.8-dev61-audit.md)
 
 - 按课题发现能力、组合工具与隔离试算 · [设计与架构图](architecture/2.8.8-dev60-composition.md) · [验收记录](release/2.8.8-dev60-audit.md)
 - [dev.59 自主权与记忆来源](architecture/life-autonomy-memory-stage1.md) · [验收](release/2.8.8-dev59-audit.md)

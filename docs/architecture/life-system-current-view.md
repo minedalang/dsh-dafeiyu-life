@@ -1885,7 +1885,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   mobileRead23 --> catalogRead26["热门、每周必看和公开投稿 · 按期号或作者页核对"]
 %% @code catalogRead26 | lib/dshm-bili-read.mjs | async function mobileCatalog(
   practiceLocal --> privateQuestion26["专心学习 · 已校验的翻页可携原问题继续"]
-%% @code privateQuestion26 | lib/autonomous-planner.mjs | if(!result.pageTurn
+%% @code privateQuestion26 | lib/autonomous-planner.mjs | if(question?.selection||!result.pageTurn
   columnBinding24 --> groupTotals26["分组键和整数值逐项核对"]
 %% @code groupTotals26 | lib/study-table.mjs | if(table.groups){
   cognitionMaintenanceNow --> addedSources26["按实际插入记录统计补源"]
@@ -1996,6 +1996,12 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 
   studyRecall46 --> route60["本题能力与自主路线 · 单步重绑"]
 %% @code route60 | lib/study-composition.mjs | function compositionWindow(
+
+  planner --> private61["无匹配时自愿翻看自己的课题"]
+  private61 --> route60
+  route60 --> image61["受限图像处理、复看与本地入库"]
+%% @code private61 | lib/study-in-life.mjs | if(!chosen.length&&context.explore===true)
+%% @code image61 | lib/life-study-studio.mjs | if(Object.hasOwn(a,'effects'))
 ```
 
 ## 二、八类候选细目
@@ -3494,6 +3500,12 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 
   practiceOffer --> choice60["核对本题材料和授权 · 重排已学步骤"]
 %% @code choice60 | lib/study-composition.mjs | function expand(route)
+
+  practiceOffer --> pick61["只在派发后选择一至两题"]
+  pick61 --> pin61["按作用域与版本重新展开"]
+  pin61 --> choice60
+%% @code pick61 | lib/study-in-life.mjs | function focusSelection(
+%% @code pin61 | lib/life-skill-learning.mjs | pinned=studyQuestion.selection(scope)
 ```
 
 ## 三、可信回执与记忆闭环
@@ -5177,6 +5189,11 @@ scopedWatch134 --> outbox
 
   processReceipt --> receipt60["复核候选与真实试验回执 · 更新原课题"]
 %% @code receipt60 | lib/study-composition.mjs | function settleComposition(
+
+  receipt60 --> history61["分镜过期后，成功取材只供复盘"]
+  receipt60 --> keep61["核验入库成图后自愿保留方法"]
+%% @code history61 | lib/study-capabilities.mjs | const reviewable=(row,trial)
+%% @code keep61 | lib/life-study.mjs | if(Object.hasOwn(p,'keepImage'))
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6600,7 +6617,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   mobileRead23 --> catalogRead26["热门、每周必看和公开投稿 · 按期号或作者页核对"]
 %% @code catalogRead26 | lib/dshm-bili-read.mjs | async function mobileCatalog(
   practiceScope --> privateQuestion26["专心学习 · 已校验的翻页可携原问题继续"]
-%% @code privateQuestion26 | lib/autonomous-planner.mjs | if(!result.pageTurn
+%% @code privateQuestion26 | lib/autonomous-planner.mjs | if(question?.selection||!result.pageTurn
   privateQuestion26 --> studySlot26["首题不动 · 第二位对照目标、下一步或待决定邀请"]
 %% @code studySlot26 | lib/life-study.mjs | const comparing=reviewNew
   practiceScope --> selfStudy34["自主归类或选择视觉候选 · 原工作台提交"]
@@ -6688,4 +6705,9 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 
   episodeStudy45 --> trial60["私域试算 · 独立复核后另行保存"]
 %% @code trial60 | lib/study-transform.mjs | const results=alternatives.map(
+
+  episodeStudy45 --> pause61["暂停或结束路线，不发起工具"]
+  episodeStudy45 --> mix61["按当前材料重组图像步骤"]
+%% @code pause61 | lib/study-composition.mjs | return {control:{event:'deferRoute'
+%% @code mix61 | lib/study-image-program.mjs | function expandEffects(
 ```

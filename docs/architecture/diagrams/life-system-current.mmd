@@ -1878,7 +1878,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   mobileRead23 --> catalogRead26["热门、每周必看和公开投稿 · 按期号或作者页核对"]
 %% @code catalogRead26 | lib/dshm-bili-read.mjs | async function mobileCatalog(
   practiceLocal --> privateQuestion26["专心学习 · 已校验的翻页可携原问题继续"]
-%% @code privateQuestion26 | lib/autonomous-planner.mjs | if(!result.pageTurn
+%% @code privateQuestion26 | lib/autonomous-planner.mjs | if(question?.selection||!result.pageTurn
   columnBinding24 --> groupTotals26["分组键和整数值逐项核对"]
 %% @code groupTotals26 | lib/study-table.mjs | if(table.groups){
   cognitionMaintenanceNow --> addedSources26["按实际插入记录统计补源"]
@@ -1989,3 +1989,9 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 
   studyRecall46 --> route60["本题能力与自主路线 · 单步重绑"]
 %% @code route60 | lib/study-composition.mjs | function compositionWindow(
+
+  planner --> private61["无匹配时自愿翻看自己的课题"]
+  private61 --> route60
+  route60 --> image61["受限图像处理、复看与本地入库"]
+%% @code private61 | lib/study-in-life.mjs | if(!chosen.length&&context.explore===true)
+%% @code image61 | lib/life-study-studio.mjs | if(Object.hasOwn(a,'effects'))

@@ -1416,7 +1416,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   mobileRead23 --> catalogRead26["热门、每周必看和公开投稿 · 按期号或作者页核对"]
 %% @code catalogRead26 | lib/dshm-bili-read.mjs | async function mobileCatalog(
   practiceScope --> privateQuestion26["专心学习 · 已校验的翻页可携原问题继续"]
-%% @code privateQuestion26 | lib/autonomous-planner.mjs | if(!result.pageTurn
+%% @code privateQuestion26 | lib/autonomous-planner.mjs | if(question?.selection||!result.pageTurn
   privateQuestion26 --> studySlot26["首题不动 · 第二位对照目标、下一步或待决定邀请"]
 %% @code studySlot26 | lib/life-study.mjs | const comparing=reviewNew
   practiceScope --> selfStudy34["自主归类或选择视觉候选 · 原工作台提交"]
@@ -1504,3 +1504,8 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 
   episodeStudy45 --> trial60["私域试算 · 独立复核后另行保存"]
 %% @code trial60 | lib/study-transform.mjs | const results=alternatives.map(
+
+  episodeStudy45 --> pause61["暂停或结束路线，不发起工具"]
+  episodeStudy45 --> mix61["按当前材料重组图像步骤"]
+%% @code pause61 | lib/study-composition.mjs | return {control:{event:'deferRoute'
+%% @code mix61 | lib/study-image-program.mjs | function expandEffects(

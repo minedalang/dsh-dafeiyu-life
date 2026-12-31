@@ -1491,3 +1491,9 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 
   practiceOffer --> choice60["核对本题材料和授权 · 重排已学步骤"]
 %% @code choice60 | lib/study-composition.mjs | function expand(route)
+
+  practiceOffer --> pick61["只在派发后选择一至两题"]
+  pick61 --> pin61["按作用域与版本重新展开"]
+  pin61 --> choice60
+%% @code pick61 | lib/study-in-life.mjs | function focusSelection(
+%% @code pin61 | lib/life-skill-learning.mjs | pinned=studyQuestion.selection(scope)

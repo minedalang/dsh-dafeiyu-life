@@ -9279,6 +9279,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     // biographical event and must never cross into shared identity memory.
     onStudyActivity:()=> 'not-attempted',
     canInspectOwner:()=>studyVisualCurrent(()=>true)&&resolvedVisionMode()==='independent_native',
+    canStyle:()=>Boolean(studyCropPython(resolvedVisionMode())),
     cropExpression:async(bytes,location,live)=>{
       const mode=resolvedVisionMode(),modelId=cfg.visionLocalModel,epoch=videoVisionState?.epoch,tag=trustedLifeAccountTag()
       const current=()=>studyVisualCurrent(live)&&videoVisionCurrent(epoch)&&resolvedVisionMode()===mode&&cfg.visionLocalModel===modelId&&tag===trustedLifeAccountTag()
@@ -9403,6 +9404,10 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         const offer=localSkillLearning.offerStudyStart(scope,{context:preview?context:undefined,platform:!local,account:preview&&!local?tag:'',roleNames:leads?.valid()?leads.names:[]})
         return offer&&{empty:offer.empty,full:offer.full,overview:offer.overview,domains:offer.domains,
           ...(offer.window?{window:{...offer.window,current:()=>current()&&offer.window.current(),
+            ...(offer.window.pick?{pick:refs=>{
+              const open=current()&&offer.window.pick(refs)
+              return open?target=>current()?open(target):null:null
+            }}:{}),
             apply:(draft,live)=>offer.window.apply(draft,()=>current()&&live())}}:{}),
           interest:(draft,live)=>offer.interest(draft,()=>current()&&live()),save:(draft,live)=>offer.save(draft,()=>current()&&live())}
       }

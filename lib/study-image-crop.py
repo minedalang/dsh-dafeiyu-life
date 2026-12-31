@@ -2,7 +2,7 @@
 import io
 import json
 import sys
-from PIL import Image, ImageFont, ImageDraw
+from PIL import Image, ImageFont, ImageDraw, ImageEnhance, ImageOps
 
 LIMIT = 600000
 Image.MAX_IMAGE_PIXELS = 8_000_000
@@ -45,6 +45,37 @@ def letter(image, text):
     return canvas
 
 
+def apply_effects(image, steps):
+    # Input already fits 1024 square. Bound each intermediate too, even for
+    # repeated borders. The worker accepts no expressions or external input.
+    if type(steps) is not list or not 1 <= len(steps) <= 8:
+        raise ValueError("invalid steps")
+    transforms = {"mirror": ImageOps.mirror, "flip": ImageOps.flip,
+                  "left": lambda im: im.transpose(Image.Transpose.ROTATE_90),
+                  "right": lambda im: im.transpose(Image.Transpose.ROTATE_270),
+                  "gray": lambda im: ImageOps.grayscale(im).convert("RGB"), "invert": ImageOps.invert}
+    adjustments = {"brightness": ImageEnhance.Brightness, "contrast": ImageEnhance.Contrast,
+                   "color": ImageEnhance.Color}
+    for step in steps:
+        if type(step) is str and step in transforms:
+            image = transforms[step](image)
+        elif type(step) is dict and set(step) == {"op", "percent"} and step["op"] in adjustments:
+            percent = step["percent"]
+            if type(percent) is not int or not 0 <= percent <= 200:
+                raise ValueError("invalid percent")
+            image = adjustments[step["op"]](image).enhance(percent / 100)
+        elif type(step) is dict and set(step) == {"op", "width", "rgb"} and step["op"] == "border":
+            width, rgb = step["width"], step["rgb"]
+            if (type(width) is not int or not 1 <= width <= 64 or type(rgb) is not list or
+                    len(rgb) != 3 or any(type(n) is not int or not 0 <= n <= 255 for n in rgb)):
+                raise ValueError("invalid border")
+            image = ImageOps.expand(image, border=width, fill=tuple(rgb))
+            image.thumbnail((1024, 1024))
+        else:
+            raise ValueError("unknown effect")
+    return image
+
+
 def crop(raw, loc):
     public = loc.get('publicMime')
     fmt = {'image/jpeg':'JPEG', 'image/png':'PNG', 'image/webp':'WEBP'}[public] if public else 'JPEG'
@@ -81,6 +112,8 @@ def crop(raw, loc):
             part = image.crop((floor(w * (i % cols + x1 / 1000)), floor(h * (i // cols + y1 / 1000)),
                            ceil(w * (i % cols + x2 / 1000)), ceil(h * (i // cols + y2 / 1000)))).convert("RGB")
         part.thumbnail((1024, 1024))
+        if "effects" in loc:
+            part = apply_effects(part, loc["effects"])
         if "caption" in loc:
             part = letter(part, loc["caption"])
         out = io.BytesIO()

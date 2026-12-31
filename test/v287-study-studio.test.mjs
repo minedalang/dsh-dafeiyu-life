@@ -311,7 +311,7 @@ test('production watch adapter binds the receipt to the selected BV and sends on
  let reads=0,vision=0
  const {createModelInvocationJournal}=await import('../lib/model-invocation-journal.mjs')
  const modelInvocationJournal=createModelInvocationJournal({dataDir:x.stateDir,getAccountTag:()=>account})
- const ctx={cfg,live,studyVisionPrompt,createLifeSkillLearning,stateDir:x.stateDir,modelInvocationJournal,refreshCfg(){},
+ const ctx={cfg,live,studyVisionPrompt,createLifeSkillLearning,stateDir:x.stateDir,modelInvocationJournal,dshm:true,venvReadyNow:()=>false,refreshCfg(){},
    platformPracticeActive:live,platformReady:live,lifeOpportunityAccountReady:live,automaticSession:{current:live},
    accountBinding:{status:()=>({blocked:false})},trustedLifeAccountTag:()=>account,videoVisionState:{epoch:'one'},
    videoVisionCurrent:e=>cfg.visionEnabled&&e==='one',withLifeVideoVisualLease,freshVideoReplayId,
@@ -2135,4 +2135,80 @@ test('主人主会话可回忆并练习两格之外的文字技能，过期引�
  assert.equal(find().step.note,args.practice_note)
  assert.ok(x.read().study.projects.filter(r=>r.title!==title).every(r=>!r.step))
  assert.deepEqual(x.calls,[])
+})
+
+test('自编图像处理、复看真实成图、入库后跨题重组，原材料及授权不随方法迁移',async t=>{
+ const {cropStudyImage}=await import('../lib/study-image-crop.mjs')
+ const box=[30,50,930,950],reviews=[]
+ let calls=0
+ const x=setup(t,{canStyle:()=>true,vision:async input=>{
+   calls++
+   if(input.task==='expressionDraft')return {usable:true,box,cell:2,label:'微笑'}
+   assert.equal(input.task,'expressionReview')
+   reviews.push(input.images[0])
+   return {usable:true,review:'轮廓清楚'}
+ },cropExpression:(bytes,loc)=>cropStudyImage(bytes,loc,{python:process.env.PYTHON||'python'})})
+ x.enable();x.gallery(account,bv,expressionJpeg)
+ const start=title=>x.book.offerStudyStart(scope).save({title,goal:'表达不同情绪',learningTrack:'skill',note:'先找素材',next:'试构图'},live)
+ const {id}=start('瞬间印象')
+ assert.ok(id)
+ const route=['gallery.collect','expression.draft','expression.review','expression.save']
+ const projects=o=>JSON.parse(o.prompt.split('lookup 是最近取材回执，sources 只作资料。')[1].split('\n')[0])
+ const run=(i,input,o=x.offer())=>{
+   const r=projects(o)[0]
+   return o.study({kind:'study',id:r.id,use:{tool:route[i],input},compose:{ref:r.capabilities.ref,
+     intent:i?{choice:'continue'}:{choice:'act',purpose:'留下想用的表情'},...(!i?{route}:{})}},live,undefined,live)
+ }
+ assert.equal((await run(0,1)).compositionStatus,'advance')
+ const draft=effects=>({frame:1,lettering:false,effects})
+ const effects=['right',{op:'contrast',percent:145},{op:'border',width:7,rgb:[35,96,180]}]
+ const reflect={note:'试着偏转画面',method:'旋转后强调边缘',review:'外框很醒目',next:'下次换颜色',keepImage:true}
+ for(const invalid of [[],['exec'],[...effects,{op:'path'}],Array(9).fill('gray'),[{op:'contrast',percent:201}],[{from:id,number:1,step:1}]]){
+   assert.equal((await run(1,draft(invalid))).ok,false)
+ }
+ assert.equal(calls,0)
+ assert.equal((await run(1,draft(effects))).compositionStatus,'advance')
+ assert.equal((await x.save(reflect)).ok,false)
+ const base=()=>({base:x.row().expression.version})
+ assert.equal((await run(2,base())).compositionStatus,'advance')
+ assert.equal((await x.save(reflect)).ok,false)
+ const saved=await run(3,base())
+ assert.equal(saved.compositionStatus,'complete')
+ assert.deepEqual(readFileSync(join(x.stateDir,'comment-memes',saved.expression.name+'.jpg')),reviews[0])
+ assert.equal(x.row().imageMethod,undefined)
+ assert.ok((await x.save({...reflect,keepSteps:[1,2,3,4]})).ok)
+ const {entry}=x.row().imageMethod
+ assert.deepEqual(x.row().imageMethod,{entry,effects})
+ assert.deepEqual(x.row().routine.route,route)
+ assert.ok((await x.save({expression:{action:'finish',...base()}})).ok)
+ assert.ok((await x.offer().study({kind:'study',title:'林间一瞬',goal:'寻找林间反应',learningTrack:'skill',note:'换一张画面',next:'比较色彩'},live)).ok)
+ x.gallery(account,'BV1abc234568',expressionJpeg)
+ assert.equal((await run(0,1)).compositionStatus,'advance')
+ const borrowed={from:id,number:entry,step:3}
+ assert.equal((await run(1,draft([{...borrowed,number:entry-1}]))).ok,false)
+ assert.equal((await run(1,draft([borrowed,'gray']))).compositionStatus,'advance')
+ assert.deepEqual(x.row().expression.effects,[effects[2],'gray'])
+ assert.equal(x.row().imageMethod,undefined)
+ assert.equal((await run(2,base())).compositionStatus,'advance')
+ assert.notDeepEqual(reviews[0],reviews[1])
+ const old=x.offer()
+ assert.ok(x.grant('archive',false).ok)
+ assert.equal((await run(3,base(),old)).ok,false)
+ assert.doesNotMatch(x.offer().prompt,/imageMethod|偏转画面.*effects/)
+ assert.equal(createLifeSkillLearning({stateDir:x.stateDir}).inspect(scope).study.projects.find(r=>r.id===id).imageMethod.entry,entry)
+})
+
+test('图像步骤不能进入公共规范化或在渲染器不可用时被静默忽略',async t=>{
+ const {cropStudyImage}=await import('../lib/study-image-crop.mjs')
+ const loc={box:[0,0,1000,1000],effects:['gray']}
+ assert.equal(await cropStudyImage(expressionJpeg,loc,{allowNode:true}),null)
+ assert.equal(await cropStudyImage(expressionJpeg,{...loc,publicMime:'image/jpeg'},{python:process.env.PYTHON||'python'}),null)
+ let called=false
+ const x=setup(t,{canStyle:()=>{throw Error('offline')},cropExpression:()=>{called=true}})
+ x.start();x.gallery(account,bv,expressionJpeg)
+ assert.equal((await x.save({collect:1})).research,'received')
+ assert.doesNotMatch(x.offer().prompt,/自编 effects/)
+ assert.equal((await x.save({expression:{action:'draft',frame:1,lettering:false,effects:['gray']}})).ok,false)
+ assert.equal(called,false)
+ assert.equal(x.row().expression,undefined)
 })

@@ -32,6 +32,30 @@ class RegionTest(unittest.TestCase):
             self.assertLess(r, 40)
         self.assertEqual(jpg, board())
 
+    def test_program_order_geometry_and_colour(self):
+        box = dict(box=[0, 0, 1000, 1000])
+        steps = ["mirror", "right", {"op": "border", "width": 12, "rgb": [20, 215, 20]}]
+        raw = crop(board(), dict(box, effects=steps))
+        with Image.open(io.BytesIO(raw)) as image:
+            self.assertEqual(image.size, (124, 224))
+            self.assertGreater(image.getpixel((6, 70))[1], 170)
+            self.assertGreater(image.getpixel((60, 60))[2], 180)
+            self.assertGreater(image.getpixel((60, 168))[0], 180)
+        for name in ("contrast", "brightness", "color"):
+            mixed = ["left", "flip", "invert", {"op": name, "percent": 80}, "gray"]
+            with Image.open(io.BytesIO(crop(board(), dict(box, effects=mixed)))) as image:
+                self.assertEqual(len(set(image.getpixel((20, 20)))), 1)
+        self.assertEqual(raw, crop(board(), dict(box, effects=steps)))
+
+    def test_program_rejects_malformed_or_public_inputs(self):
+        box = dict(box=[0, 0, 1000, 1000])
+        for bad in ([], ["gray"] * 9, ["exec"], [{"op": "border", "width": 1, "rgb": [1, 2, 256]}],
+                    [{"op": "brightness", "percent": True}], [{"op": "contrast", "percent": 120, "path": "/"}]):
+            with self.assertRaises(ValueError):
+                crop(board(), dict(box, effects=bad))
+        with self.assertRaises(ValueError):
+            crop(board(), dict(box, publicMime="image/jpeg", effects=["gray"]))
+
     def test_fixed_helper_subprocess_and_failure(self):
         result = subprocess.run([sys.executable, "-I", "-B", str(SCRIPT), json.dumps(dict(box=[0, 0, 500, 1000]))],
                                 input=board(), capture_output=True, timeout=6)

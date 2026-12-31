@@ -5951,3 +5951,103 @@ test('私域跨日复测回执返回下一次自愿思考，放下不新增练�
  assert.doesNotMatch(JSON.stringify(steps),/雾林写生|拂过|山路/)
  assert.deepEqual(r.calls,[])
 }))
+
+for(const mode of ['work','ignore','forged','withdraw'])test('无联想自选练习：'+mode,()=>temp(async dir=>{
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),live=()=>true
+ const read=()=>book.inspect(scope),title='远山小记'
+ const {id}=book.offerStudyStart(scope).save({title,learningTrack:'skill',goal:'改写一段风景',note:'先看远处',next:'试写开头',method:'从远处落笔'},live)
+ for(const other of ['白露','滴水'])assert.ok((await book.offer(scope).study({kind:'study',title:other,goal:'安静一刻',note:'暂放',next:'有空再看'},live)).ok)
+ const views=[],cards=[]
+ const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
+   beginDecisionTrace:o=>trace.begin(o),getStudyStart:(s,o)=>book.offerStudyStart(s,o),
+   getPlatformPractice:(s,o)=>{
+     if(mode==='withdraw')book.manage(s,{revision:read().revision,op:'pause',id},live)
+     return book.offer(s,{...o,platform:true})
+   },
+   invokeMotivation:async p=>{
+     const card=JSON.parse(p.split('【私下可自由翻看的旧题】')[1].split('\n')[1])[0]
+     cards.push(card)
+     return JSON.stringify(mode==='ignore'?{next:'rest'}:{next:'study',study_pick:[mode==='forged'?'foreign':card.ref]})
+   }
+ },hostReply:p=>{
+   views.push(p)
+   return JSON.stringify({action:'consider_inner_life',next:'rest',practice:{kind:'study',id,note:'试了从远到近',next:'再看色彩',
+     method:'先轮廓再细节',review:'层次更分明',work:{name:'山野',body:'远山如黛，近水如镜。'}}})
+ }})
+ await r.planner.tick({force:true})
+ assert.equal(cards.length,1)
+ assert.equal(cards[0].title,title)
+ const steps=trace.list().runs[0].steps,events=steps.filter(x=>x.kind==='study-direction').map(x=>x.code)
+ assert.ok(events.includes('browse'))
+ const row=read().study.projects.find(p=>p.id===id)
+ assert.equal(views.length,mode==='work'?1:0,JSON.stringify(events))
+ if(mode==='work'){
+   assert.equal(JSON.parse(views[0].split('lookup 是最近取材回执，sources 只作资料。')[1].split('\n')[0])[0].id,id)
+   assert.equal(row.artifact?.body,'远山如黛，近水如镜。')
+   assert.ok(events.includes('picked')&&events.includes('opened'))
+   assert.ok(steps.some(s=>s.kind==='study-outcome'&&s.code==='work-saved'))
+ }else assert.equal(row.artifact,undefined)
+ if(mode==='withdraw')assert.ok(events.includes('pick-stale'))
+ if(mode==='forged')assert.ok(events.includes('pick-invalid'))
+ assert.ok(!JSON.stringify(steps).includes(cards[0].ref))
+ assert.doesNotMatch(JSON.stringify(steps),/远山小记|近水如镜/)
+}))
+
+test('自主图像工作流经真实规划入口跨日重开，从旧兴趣到成图和保留方法',()=>temp(async dir=>{
+ const {mkdirSync}=await import('node:fs')
+ const {addLifeVideoGallery}=await import('../lib/life-video-gallery.mjs')
+ const {cropStudyImage}=await import('../lib/study-image-crop.mjs')
+ const python=process.env.PYTHON||'python',live=()=>true
+ const source=spawnSync(python,['-I','-B','-c','from PIL import Image; import sys; Image.new("RGB",(160,96),"teal").save(sys.stdout.buffer,"JPEG")'],{timeout:6000})
+ assert.equal(source.status,0)
+ const capture='c'.repeat(32),folder=join(dir,'vision-perception-captures',capture),file='storyboard-01.jpg'
+ mkdirSync(folder,{recursive:true});writeFileSync(join(folder,file),source.stdout)
+ const account='d'.repeat(16)
+ assert.equal(addLifeVideoGallery(dir,{account,bvid:BV,verified:true,at:T,analysis:'测试色块',captures:[{id:capture,kind:'storyboard',images:[{file,times:[2,5],gridCols:2,gridRows:1}]}]}).ok,true)
+ const route=['gallery.collect','expression.draft','expression.review','expression.save']
+ const receipts=[],seen=[],prompts=[],historyOnly=[]
+ let day=0,reviewed
+ const now=()=>T+day*86400000
+ const open=()=>createLifeSkillLearning({stateDir:dir,now,canStyle:live,
+   vision:async ({task,images})=>{
+     seen.push(task)
+     if(task==='expressionDraft')return {usable:true,box:[0,0,1000,1000],label:'安静片刻',cell:1,caption:'Calm'}
+     reviewed=images[0]
+     return {usable:true,review:'轮廓清楚'}
+   },cropExpression:(bytes,loc)=>cropStudyImage(bytes,loc,{python})})
+ const {id}=open().offerStudyStart(scope).interest({title:'色块与心情',goal:'尝试不同的配色',learningTrack:'skill'},live)
+ assert.ok(id)
+ for(;day<5;day++){
+   const book=open(),trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now})
+   const r=rig(dir,{now,native:true,thoughtSupport:true,searchMemory:{
+     beginDecisionTrace:o=>trace.begin(o),getStudyStart:(s,o)=>book.offerStudyStart(s,o),
+     getPlatformPractice:(s,o)=>book.offer(s,{...o,platform:true,account}),
+     invokeMotivation:async p=>{
+       const [card]=JSON.parse(p.split('【私下可自由翻看的旧题】')[1].split('\n')[1])
+       return JSON.stringify({next:'study',study_pick:[card.ref]})
+     }
+   },hostReply:p=>{
+     const [item]=JSON.parse(p.split('lookup 是最近取材回执，sources 只作资料。')[1].split('\n')[0])
+     prompts.push(item.capabilities.previous?.cursor)
+     if(day>0)historyOnly.push(item.trials[0]?.historyOnly&&!item.capabilities.ready.includes('gallery.collect'))
+     const input=day===0?1:day===1?{frame:1,lettering:true,effects:['gray',{op:'border',width:5,rgb:[60,110,120]}]}:{base:item.expression?.version}
+     const practice=day===4?{kind:'study',id,note:'外框与底色做了对照',next:'换个角度',method:'用边框引出颜色',review:'外框偏暗',keepImage:true,keepSteps:[1,2,3,4]}:
+       {kind:'study',id,use:{tool:route[day],input},compose:{ref:item.capabilities.ref,...(day?{intent:{choice:'continue'}}:{route,intent:{choice:'act',purpose:'表达宁静'}})}}
+     return JSON.stringify({action:'consider_inner_life',next:'rest',practice})
+   }})
+   await r.planner.tick({force:true})
+   assert.deepEqual(r.calls,[])
+   const steps=trace.list().runs[0].steps
+   receipts.push(...steps.filter(s=>s.kind==='study-composition').map(s=>s.code))
+   assert.doesNotMatch(JSON.stringify(steps),/色块与心情|表达宁静|安静片刻|Calm|study_pick/)
+   assert.equal(book.inspect(scope).study.projects[0].number,day+2,JSON.stringify(receipts))
+ }
+ assert.deepEqual(prompts,[undefined,1,2,3,4])
+ assert.deepEqual(historyOnly,[true,true,true,true])
+ assert.deepEqual(receipts,['advance','advance','image-draft','advance','image-ready','complete','image-saved','image-retained'])
+ assert.deepEqual(seen,['expressionDraft','expressionReview'])
+ const [asset]=open().publishedStickers(scope,live)
+ assert.equal(asset.digest,createHash('sha256').update(reviewed).digest('hex'))
+ assert.deepEqual(open().inspect(scope).study.projects[0].routine.route,route)
+}))

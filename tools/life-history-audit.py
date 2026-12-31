@@ -34,8 +34,8 @@ STUDY_CODES += tuple('study-'+kind+'/'+code for kind,codes in (
     ('window','life-menu continuation-menu no-study-draft interrupted'),
     ('in-life','no-card budget-omitted offered proposed conflict interrupted invalid not-saved decided practiced shelved work-saved'),
     ('outcome','work-saved located capture-only cross-day-practice cross-day-revision method-transfer check-transfer note-passed note-retry work-passed work-retry shelf-later shelf-shelved shelf-dismissed'),
-    ('direction','focused proposed other life-focused continuation-focused'),('thought','settled pending invalidated unavailable recovered'),
-    ('composition','advance complete waiting preview cancelled not-saved selected no-match'),
+    ('direction','focused proposed other life-focused continuation-focused browse picked opened pick-invalid pick-stale'),('thought','settled pending invalidated unavailable recovered'),
+    ('composition','advance complete waiting preview cancelled not-saved selected no-match paused abandoned image-draft image-ready image-revise image-saved image-retained'),
     ('processing','saved unchanged preview cancelled unverified mismatch shape integer capacity empty private'),
     ('lookup','busy full duplicate received empty unavailable deferred declined private')) for code in codes.split())
 
@@ -188,9 +188,12 @@ def study_paths(rows, inside):
     paths = {k: dict(offered=0, focused=0, details=0, practiced=0) for k in gates}
     focus = Counter()
     direct = Counter()
+    browse = Counter()
     for row in rows:
         seen = {}
         inline = set()
+        reached = set()
+        stage = None
         for step in trace_steps(row):
             if not inside(step.get('at')):
                 continue
@@ -204,23 +207,37 @@ def study_paths(rows, inside):
             # focused attempt or work to a previous inline suggestion.
             if code in STUDY_CODES and code.startswith('study-in-life/'):
                 inline.add(step['code'])
+            if code == 'study-direction/browse':
+                stage = 'offered'
+            elif code == 'study-direction/picked' and stage == 'offered':
+                stage = 'picked'
+            elif code == 'study-direction/opened' and stage == 'picked':
+                stage = 'opened'
+            elif code in ('study-direction/pick-invalid', 'study-direction/pick-stale',
+                          'study-direction/other', 'study-motivation/offered'):
+                stage = None
+            if stage:
+                reached.add(stage)
             for key, (offer, choice) in gates.items():
-                stage = seen.get(key)
-                if code == offer and not stage:
+                path_stage = seen.get(key)
+                if code == offer and not path_stage:
                     seen[key] = 'offered'
-                elif code == choice and stage == 'offered':
+                elif code == choice and path_stage == 'offered':
                     seen[key] = 'focused'
-                elif stage == 'focused' and code in ('study-window/offered','study-window/invitation-expanded'):
+                elif path_stage == 'focused' and code in ('study-window/offered','study-window/invitation-expanded'):
                     seen[key] = 'details'
-                elif stage == 'details' and code in ('study-progress/'+origin+'/'+action for origin in ('self','owner','invitation') for action in ('first','practice','revision')):
+                elif path_stage == 'details' and code in ('study-progress/'+origin+'/'+action for origin in ('self','owner','invitation') for action in ('first','practice','revision')):
                     seen[key] = 'practiced'
         direct.update(inline)
+        browse.update(reached)
         for key, stage in seen.items():
             for name in paths[key]:
                 paths[key][name] += 1
                 if name == stage:
                     break
     result = {'studyTracePaths': {k:v for k,v in paths.items() if v['offered']}, 'focusBlockedStatus': dict(focus)}
+    if browse:
+        result['privateBrowseTraces'] = dict(sorted(browse.items()))
     if direct:
         result['inlineStudyTraces'] = dict(sorted(direct.items()))
     return result

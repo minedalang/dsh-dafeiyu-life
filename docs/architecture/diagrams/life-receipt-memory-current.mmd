@@ -1676,3 +1676,8 @@ scopedWatch134 --> outbox
 
   processReceipt --> receipt60["复核候选与真实试验回执 · 更新原课题"]
 %% @code receipt60 | lib/study-composition.mjs | function settleComposition(
+
+  receipt60 --> history61["分镜过期后，成功取材只供复盘"]
+  receipt60 --> keep61["核验入库成图后自愿保留方法"]
+%% @code history61 | lib/study-capabilities.mjs | const reviewable=(row,trial)
+%% @code keep61 | lib/life-study.mjs | if(Object.hasOwn(p,'keepImage'))
