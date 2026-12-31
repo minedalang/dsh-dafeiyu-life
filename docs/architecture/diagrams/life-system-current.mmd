@@ -1995,3 +1995,11 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   route60 --> image61["受限图像处理、复看与本地入库"]
 %% @code private61 | lib/study-in-life.mjs | if(!chosen.length&&context.explore===true)
 %% @code image61 | lib/life-study-studio.mjs | if(Object.hasOwn(a,'effects'))
+
+  private61 --> edit62["自主改题或修订个人理解"]
+  edit62 --> head62["本题当前版本供私下召回"]
+  route60 --> code62["有界整数与像素指令"]
+  code62 --> image61
+%% @code edit62 | lib/study-understanding.mjs | function understandingEdit(
+%% @code head62 | lib/study-understanding.mjs | function currentInsight(
+%% @code code62 | lib/study-program.mjs | function validCode(

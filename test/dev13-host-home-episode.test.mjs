@@ -6031,7 +6031,7 @@ test('自主图像工作流经真实规划入口跨日重开，从旧兴趣到�
      const [item]=JSON.parse(p.split('lookup 是最近取材回执，sources 只作资料。')[1].split('\n')[0])
      prompts.push(item.capabilities.previous?.cursor)
      if(day>0)historyOnly.push(item.trials[0]?.historyOnly&&!item.capabilities.ready.includes('gallery.collect'))
-     const input=day===0?1:day===1?{frame:1,lettering:true,effects:['gray',{op:'border',width:5,rgb:[60,110,120]}]}:{base:item.expression?.version}
+     const input=day===0?1:day===1?{frame:1,lettering:true,effects:['gray',{op:'pixels',code:[['gt','x',100],['if','v1','b',230]],rgb:['v2','g','b']},{op:'border',width:5,rgb:[60,110,120]}]}:{base:item.expression?.version}
      const practice=day===4?{kind:'study',id,note:'外框与底色做了对照',next:'换个角度',method:'用边框引出颜色',review:'外框偏暗',keepImage:true,keepSteps:[1,2,3,4]}:
        {kind:'study',id,use:{tool:route[day],input},compose:{ref:item.capabilities.ref,...(day?{intent:{choice:'continue'}}:{route,intent:{choice:'act',purpose:'表达宁静'}})}}
      return JSON.stringify({action:'consider_inner_life',next:'rest',practice})
@@ -6045,9 +6045,88 @@ test('自主图像工作流经真实规划入口跨日重开，从旧兴趣到�
  }
  assert.deepEqual(prompts,[undefined,1,2,3,4])
  assert.deepEqual(historyOnly,[true,true,true,true])
- assert.deepEqual(receipts,['advance','advance','image-draft','advance','image-ready','complete','image-saved','image-retained'])
+ assert.deepEqual(receipts,['advance','advance','image-draft','pixels-draft','advance','image-ready','pixels-ready','complete','image-saved','pixels-saved','image-retained','pixels-retained'])
  assert.deepEqual(seen,['expressionDraft','expressionReview'])
  const [asset]=open().publishedStickers(scope,live)
  assert.equal(asset.digest,createHash('sha256').update(reviewed).digest('hex'))
  assert.deepEqual(open().inspect(scope).study.projects[0].routine.route,route)
+}))
+
+test('无材料研究题由 Life 自主换题、编程、纠正理解，重启只读当前版本',()=>temp(async dir=>{
+ let day=0
+ const live=()=>true,now=()=>T+day*86400000
+ const open=()=>createLifeSkillLearning({stateDir:dir,now})
+ const {id}=open().offerStudyStart(scope).interest({title:'探究曲线',goal:'先想做法',learningTrack:'research'},live)
+ const events=[],inputs=[]
+ const instructions=[
+   item=>({reframe:{base:item.number,title:'花期观察',goal:'核对两地花期差',learningTrack:'skill',why:'想从材料比较开始'}}),
+   item=>({note:'写下观测',next:'逐行验证',work:{name:'记录',body:'甲\t7\t2\n乙\t4\t9'}}),
+   item=>({rethink:{base:item.number,basis:'attempt',text:'暂猜差距不同',why:'还未核对'}}),
+   item=>({use:{tool:'workbench.process',input:{workRef:item.workRef,steps:[{op:'compute',columns:[2,3],code:[['diff','c1','c2']]}],
+     check:{required:['甲\t7\t2\t5']},table:{columns:4,totals:[{column:4,value:10}]}}}}),
+   item=>({rethink:{base:item.number,basis:'work',text:'两个差值相同',why:'逐行都算出五'}})
+ ]
+ for(;day<instructions.length;day++){
+   const book=open(),trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now})
+   const r=rig(dir,{now,native:true,thoughtSupport:true,searchMemory:{
+     beginDecisionTrace:o=>trace.begin(o),getStudyStart:(s,o)=>book.offerStudyStart(s,o),
+     getPlatformPractice:(s,o)=>book.offer(s,{...o,platform:true}),
+     invokeMotivation:async p=>{
+       const [card]=JSON.parse(p.split('【私下可自由翻看的旧题】')[1].split('\n')[1])
+       return JSON.stringify({next:'study',study_pick:[card.ref]})
+     }
+   },hostReply:p=>{
+     const [item]=JSON.parse(p.split('lookup 是最近取材回执，sources 只作资料。')[1].split('\n')[0])
+     inputs.push(item)
+     return JSON.stringify({action:'consider_inner_life',next:'rest',practice:{kind:'study',id,...instructions[day](item)}})
+   }})
+   await r.planner.tick({force:true})
+   assert.deepEqual(r.calls,[])
+   const steps=trace.list().runs[0].steps
+   assert.doesNotMatch(JSON.stringify(steps),/花期观察|暂猜差距|逐行都算出|"c1"|workRef/)
+   events.push(...steps.filter(s=>s.kind==='study-entry'||s.kind==='study-processing').map(s=>s.code))
+   assert.equal(book.inspect(scope).study.projects[0].number,day+2,JSON.stringify(events))
+ }
+ assert.ok(inputs[0].canReframe)
+ assert.equal(inputs[1].title,'花期观察')
+ assert.equal(inputs[3].insight.text,'暂猜差距不同')
+ assert.equal(inputs[4].artifact.body,'甲\t7\t2\t5\n乙\t4\t9\t5')
+ assert.deepEqual(events,['reframe','learn','rethink','compute-saved','research','saved','rethink'])
+ const [item]=open().skillRecall(scope,'花期观察',live,{owner:true})
+ assert.match(item.summary,/两个差值相同/)
+ assert.doesNotMatch(item.summary,/暂猜差距不同/)
+ assert.equal(open().inspect(scope).study.projects[0].progress.attempts,1)
+}))
+
+for(const retry of [true,false])test('写错计算程序只在自愿继续时收到说明并重新选参 '+retry,()=>temp(async dir=>{
+ const book=createLifeSkillLearning({stateDir:dir,now:()=>T})
+ const {id}=await book.offer(scope).study({kind:'study',title:'比大小',goal:'逐行找更大的数',learningTrack:'skill',
+   note:'列出样本',next:'算一次',work:{name:'样本',body:'4\t7'}},()=>true)
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ const prompts=[],refs=[]
+ const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
+   beginDecisionTrace:o=>trace.begin(o),getStudyStart:s=>book.offerStudyStart(s),
+   getPlatformPractice:(s,o)=>book.offer(s,{...o,platform:true}),
+   invokeMotivation:async()=>JSON.stringify({next:'study'})
+ },hostReply:p=>{
+   prompts.push(p)
+   const [{workRef}]=JSON.parse(p.split('lookup 是最近取材回执，sources 只作资料。')[1].split('\n')[0])
+   refs.push(workRef)
+   const input={workRef,steps:[{op:'compute',columns:[1,2],code:[['max','c1',prompts.length===1?'不可回显的寄存器':'c2']]}],check:{required:['4\t7\t7']}}
+   return JSON.stringify({action:'consider_inner_life',next:retry&&prompts.length===1?'think':'rest',
+     practice:{kind:'study',id,use:{tool:'workbench.process',input}}})
+ }})
+ await r.planner.tick({force:true})
+ const row=book.inspect(scope).study.projects[0],steps=trace.list().runs[0].steps
+ assert.equal(prompts.length,retry?2:1)
+ assert.deepEqual(r.calls,[])
+ assert.equal(row.number,retry?2:1)
+ assert.equal(row.artifact.body,retry?'4\t7\t7':'4\t7')
+ assert.ok(steps.some(s=>s.kind==='study-processing'&&s.code==='invalid-compute'))
+ assert.doesNotMatch(JSON.stringify(steps)+prompts.join(''),/不可回显的寄存器/)
+ if(retry){
+   assert.match(prompts[1],/上次程序没有执行/)
+   assert.notEqual(refs[0],refs[1])
+   assert.ok(steps.some(s=>s.code==='compute-saved'))
+ }
 }))

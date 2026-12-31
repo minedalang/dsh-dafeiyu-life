@@ -79,6 +79,34 @@ class RegionTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 crop(board(), dict(box=[0, 0, 1000, 1000], caption=text))
 
+    def test_pixel_registers_masks_coordinates_and_determinism(self):
+        code = [["gt", "x", 127], ["if", "v1", "b", "r"], ["diff", "g", "b"],
+                ["mul", "x", 100], ["max", "v3", "v4"], ["min", "y", 180]]
+        step = dict(op="pixels", code=code, rgb=["v2", "v5", "v6"])
+        apply = runpy.run_path(str(SCRIPT))["apply_effects"]
+        image = Image.new("RGB", (3, 2), (200, 10, 30))
+        result = apply(image, [step])
+        self.assertEqual(result.getpixel((0, 0)), (200, 20, 0))
+        self.assertEqual(result.getpixel((1, 1)), (200, 49, 180))
+        self.assertEqual(result.getpixel((2, 1)), (30, 100, 180))
+        self.assertEqual(image.getpixel((0, 0)), (200, 10, 30))
+        opts = dict(box=[0, 0, 1000, 1000], effects=[step])
+        self.assertEqual(crop(board(), opts), crop(board(), opts))
+        self.assertNotEqual(crop(board(), opts), crop(board(), dict(box=opts["box"])))
+
+    def test_pixels_reject_invalid_operands_unknown_code_and_combined_overrun(self):
+        opts = dict(box=[0, 0, 1000, 1000])
+        good = dict(op="pixels", code=[["add", "x", 1]], rgb=["v1", "y", 0])
+        for bad in (dict(good, rgb=[1, 2, "v2"]), dict(good, code=[]), dict(good, code=[["sub", True, 2]]),
+                    dict(good, code=[["gt", "v1", 5]]), dict(good, code=[["read", "x", "y"]]),
+                    dict(good, code=[["if", "g", 2, -1]]), dict(good, path="/"), dict(good, rgb=[1, 2, 256])):
+            with self.assertRaises(ValueError):
+                crop(board(), dict(opts, effects=[bad]))
+        full = dict(good, code=good["code"] * 16)
+        self.assertTrue(crop(board(), dict(opts, effects=[full])))
+        with self.assertRaises(ValueError):
+            crop(board(), dict(opts, effects=[full, good]))
+
     def test_invalid_box_and_grid(self):
         for loc in (dict(box=[0, 0, 1001, 1000]), dict(box=[1, 0, 1, 1000]), dict(box=[0, 0, True, 1000]),
                     dict(grid=[2, 1], cell=3, box=[0, 0, 1000, 1000]), dict(grid=[5, 1], cell=1, box=[0, 0, 1000, 1000])):

@@ -754,3 +754,59 @@ test('unseen layout: same grand total in two units, retry on original and rechec
   assert.deepEqual(w.row(b).processingProof.table,table)
   assert.equal(w.row(a).processingProof,undefined)
 })
+
+test('整数指令按行执行、预览、重启后复算并跨题重绑，错列不覆盖作品',async t=>{
+  const w=setup(t)
+  const id=await w.start('按数量折算','东\t3\t5\n西\t1\t7')
+  const code=[['mul','c1','c2'],['gt','v1',10],['sub','v1',2],['if','v2','v3','v1']]
+  const step={op:'compute',columns:[2,3],code}
+  const process=(id,input)=>{
+    const o=w.offer(),row=windowRows(o).find(p=>p.id===id)
+    return o.study(draft(id,{workRef:row.workRef,...input}),live)
+  }
+  const criteria={check:{required:['东\t3\t5\t13']},table:{columns:4,totals:[{column:4,value:20}]}}
+  const receipt=await process(id,{steps:[step],preview:true,...criteria})
+  assert.equal(receipt.computed,true)
+  assert.equal(receipt.processingOutcome,'preview')
+  assert.equal(w.row(id).processingMethod,undefined)
+  const preview=windowRows(w.offer())[0].preview
+  assert.equal(preview.body,'东\t3\t5\t13\n西\t1\t7\t7')
+  assert.equal((await process(id,{previewRef:preview.previewRef,action:'save'})).ok,false)
+  const o=w.offer(),r=windowRows(o)[0]
+  const saved=await o.study(draft(id,{workRef:r.workRef,previewRef:r.preview.previewRef,action:'save'}),live)
+  assert.equal(saved.processingOutcome,'saved')
+  assert.deepEqual(w.row(id).processingMethod.steps,[step])
+  assert.equal(verifiedStep(['东\t3\t5'],step,['东\t3\t5\t12']),false)
+  const target=await w.start('换一个排版','4\t北\t6')
+  const attempt=async columns=>{
+    const o=w.offer(),[a,b]=windowRows(o)
+    return o.study(draft(target,{workRef:a.workRef,recipeRef:b.recipeRef,bindings:[{step:1,columns}],
+      check:{required:['北']},table:{totals:[{column:4,value:22}]}}),live)
+  }
+  assert.equal((await attempt([1,2])).processingOutcome,'integer')
+  assert.equal(w.row(target).artifact.version,1)
+  assert.equal((await attempt([1,3])).processingOutcome,'saved')
+  assert.equal(w.row(target).artifact.body,'4\t北\t6\t22')
+  assert.deepEqual(w.row(target).processingMethod.steps,[{...step,columns:[1,3]}])
+  assert.deepEqual(w.row(id).processingMethod.steps,[step])
+})
+
+test('拒绝脚本、越界引用和伪造赋权，溢出或表格核验失败保留原稿',async t=>{
+  const w=setup(t),id=await w.start('极值测算','100000')
+  const before=w.inspect().revision
+  const step=code=>({op:'compute',columns:[1],code})
+  for(const code of [[],[['run','c1',2]],[['add','c1','v1']],[['gt','c2',0]],[['add',true,0]],
+     [['if',1,1]],[['mul',2,{}]],Array(17).fill(['min','c1',2]),[['add','c1',12345678]],[['add','c1','process.env']]]){
+    assert.equal((await w.run(id,[step(code)])).ok,false)
+  }
+  assert.equal((await w.run(id,[{...step([['min',1,2]]),emotion:1}])).ok,false)
+  assert.equal(w.inspect().revision,before)
+  const result=await w.run(id,[step([['mul','c1','c1'],['mul','v1','v1'],['min','v2',1]])])
+  assert.equal(result.processingOutcome,'integer')
+  assert.equal(w.row(id).artifact.version,1)
+  assert.equal(w.row(id).processingMethod,undefined)
+  assert.equal((await w.run(id,[step([['min','c1',2]])],{required:['缺失']})).processingOutcome,'mismatch')
+  assert.equal(w.row(id).artifact.version,1)
+  assert.ok(w.allow(id,false).ok)
+  assert.equal((await w.run(id,[step([['min','c1',2]])])).ok,false)
+})

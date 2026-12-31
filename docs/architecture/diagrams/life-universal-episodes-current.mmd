@@ -1509,3 +1509,10 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   episodeStudy45 --> mix61["按当前材料重组图像步骤"]
 %% @code pause61 | lib/study-composition.mjs | return {control:{event:'deferRoute'
 %% @code mix61 | lib/study-image-program.mjs | function expandEffects(
+
+  trial60 --> numeric62["逐行计算并用精确整数复算"]
+  mix61 --> pixels62["校验像素程序与累计指令数"]
+  pixels62 --> check62["重查渲染能力与实际成图"]
+%% @code numeric62 | lib/study-transform.mjs | const n=formula(row,step,true)
+%% @code pixels62 | lib/study-image-program.mjs | steps.reduce((n,s)=>
+%% @code check62 | lib/life-study-studio.mjs | if(d.effects&&!styleCurrent())

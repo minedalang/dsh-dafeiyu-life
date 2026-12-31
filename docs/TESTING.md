@@ -1,5 +1,9 @@
 # 当前测试入口（2.8.8）
 
+## dev.62 自主编辑、认知更新和程序执行
+
+优先复跑 dev13-host-home-episode、v288-study-recall、v288-workbench-processing、v287-study-studio 和 v281-dev3b3321-scheduler-live-export 对应的 test/*.test.mjs。关注实际模型输入、两个五日场景、继续或休息、情绪越权、公开隔离、失效凭据、算术溢出、旧程序复用和渲染中断。Python 用 unittest discover 在 test 目录分别指定 test_v287_study_image_crop.py 和 test_life_history_audit.py。详见[验收记录](release/2.8.8-dev62-audit.md)。
+
 ## dev.61 自主选题、图像方法与跨日复盘
 
 定向入口为 test/dev13-host-home-episode.test.mjs、test/v287-study-studio.test.mjs、test/v288-study-composition.test.mjs。分别检查无情景自选及五天模拟、真实 JPEG 与跨题重组、撤权和路线控制。运行 Python 的 test_v287_study_image_crop.py 与 test_life_history_audit.py。另查 [验收](release/2.8.8-dev61-audit.md) 中的实际测试范围。

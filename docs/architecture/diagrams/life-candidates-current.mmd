@@ -1497,3 +1497,9 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   pin61 --> choice60
 %% @code pick61 | lib/study-in-life.mjs | function focusSelection(
 %% @code pin61 | lib/life-skill-learning.mjs | pinned=studyQuestion.selection(scope)
+
+  practiceOffer --> browse62["未练习的研究题也可轮换"]
+  browse62 --> pick61
+  pin61 --> scope62["已展开原题按来源提供编辑能力"]
+%% @code browse62 | lib/study-in-life.mjs | const independent=rows.filter(selfTopic)
+%% @code scope62 | lib/life-study.mjs | if(canReframe(row))p.canReframe=true

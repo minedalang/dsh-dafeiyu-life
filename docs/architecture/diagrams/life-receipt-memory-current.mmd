@@ -1681,3 +1681,10 @@ scopedWatch134 --> outbox
   receipt60 --> keep61["核验入库成图后自愿保留方法"]
 %% @code history61 | lib/study-capabilities.mjs | const reviewable=(row,trial)
 %% @code keep61 | lib/life-study.mjs | if(Object.hasOwn(p,'keepImage'))
+
+  processReceipt --> revision62["原题追加修订并绑定尝试或作品"]
+  revision62 --> visibility62["校验依据和权限，撤回不再召回"]
+  visibility62 --> private62["独处与主人共用当前私域摘要"]
+%% @code revision62 | lib/life-study.mjs | if(update.insight)row.insight=
+%% @code visibility62 | lib/study-understanding.mjs | function currentInsight(
+%% @code private62 | lib/life-skill-learning.mjs | const insight=currentInsight(r,study.state)

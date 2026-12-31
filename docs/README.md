@@ -1,6 +1,8 @@
 # 大肥鱼 · 文档导航
 
-**当前开发入口（2.8.8-dev.61，尚未发行）**
+**当前开发入口（2.8.8-dev.62，尚未发行）**
+
+- 自主改题、认知修订与受限编程 · [架构图与实现](architecture/2.8.8-dev62-programs.md) · [验收](release/2.8.8-dev62-audit.md)
 
 - 自主选题、跨日续作与图像方法 · [架构图与实现](architecture/2.8.8-dev61-practice.md) · [验收](release/2.8.8-dev61-audit.md)
 

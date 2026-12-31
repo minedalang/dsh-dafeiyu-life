@@ -2002,6 +2002,14 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   route60 --> image61["受限图像处理、复看与本地入库"]
 %% @code private61 | lib/study-in-life.mjs | if(!chosen.length&&context.explore===true)
 %% @code image61 | lib/life-study-studio.mjs | if(Object.hasOwn(a,'effects'))
+
+  private61 --> edit62["自主改题或修订个人理解"]
+  edit62 --> head62["本题当前版本供私下召回"]
+  route60 --> code62["有界整数与像素指令"]
+  code62 --> image61
+%% @code edit62 | lib/study-understanding.mjs | function understandingEdit(
+%% @code head62 | lib/study-understanding.mjs | function currentInsight(
+%% @code code62 | lib/study-program.mjs | function validCode(
 ```
 
 ## 二、八类候选细目
@@ -3506,6 +3514,12 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   pin61 --> choice60
 %% @code pick61 | lib/study-in-life.mjs | function focusSelection(
 %% @code pin61 | lib/life-skill-learning.mjs | pinned=studyQuestion.selection(scope)
+
+  practiceOffer --> browse62["未练习的研究题也可轮换"]
+  browse62 --> pick61
+  pin61 --> scope62["已展开原题按来源提供编辑能力"]
+%% @code browse62 | lib/study-in-life.mjs | const independent=rows.filter(selfTopic)
+%% @code scope62 | lib/life-study.mjs | if(canReframe(row))p.canReframe=true
 ```
 
 ## 三、可信回执与记忆闭环
@@ -5194,6 +5208,13 @@ scopedWatch134 --> outbox
   receipt60 --> keep61["核验入库成图后自愿保留方法"]
 %% @code history61 | lib/study-capabilities.mjs | const reviewable=(row,trial)
 %% @code keep61 | lib/life-study.mjs | if(Object.hasOwn(p,'keepImage'))
+
+  processReceipt --> revision62["原题追加修订并绑定尝试或作品"]
+  revision62 --> visibility62["校验依据和权限，撤回不再召回"]
+  visibility62 --> private62["独处与主人共用当前私域摘要"]
+%% @code revision62 | lib/life-study.mjs | if(update.insight)row.insight=
+%% @code visibility62 | lib/study-understanding.mjs | function currentInsight(
+%% @code private62 | lib/life-skill-learning.mjs | const insight=currentInsight(r,study.state)
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6710,4 +6731,11 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   episodeStudy45 --> mix61["按当前材料重组图像步骤"]
 %% @code pause61 | lib/study-composition.mjs | return {control:{event:'deferRoute'
 %% @code mix61 | lib/study-image-program.mjs | function expandEffects(
+
+  trial60 --> numeric62["逐行计算并用精确整数复算"]
+  mix61 --> pixels62["校验像素程序与累计指令数"]
+  pixels62 --> check62["重查渲染能力与实际成图"]
+%% @code numeric62 | lib/study-transform.mjs | const n=formula(row,step,true)
+%% @code pixels62 | lib/study-image-program.mjs | steps.reduce((n,s)=>
+%% @code check62 | lib/life-study-studio.mjs | if(d.effects&&!styleCurrent())
 ```

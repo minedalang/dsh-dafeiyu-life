@@ -2,7 +2,7 @@
 import io
 import json
 import sys
-from PIL import Image, ImageFont, ImageDraw, ImageEnhance, ImageOps
+from PIL import Image, ImageFont, ImageDraw, ImageEnhance, ImageOps, ImageChops
 
 LIMIT = 600000
 Image.MAX_IMAGE_PIXELS = 8_000_000
@@ -45,9 +45,41 @@ def letter(image, text):
     return canvas
 
 
+def pixels(image, step):
+    """Run a bounded straight-line program on 8-bit planes, with no eval."""
+    code, rgb = step["code"], step["rgb"]
+    if type(code) is not list or not 1 <= len(code) <= 16 or type(rgb) is not list or len(rgb) != 3:
+        raise ValueError("invalid pixel program")
+    planes = dict(zip("rgb", image.split()))
+
+    def plane(arg):
+        if type(arg) is int and 0 <= arg <= 255:
+            return Image.new("L", image.size, arg)
+        if type(arg) is not str or arg not in planes and arg not in ("x", "y"):
+            raise ValueError("invalid register")
+        if arg not in planes:
+            n = image.width if arg == "x" else image.height
+            axis = Image.new("L", (n, 1) if arg == "x" else (1, n))
+            axis.putdata([i * 255 // max(1, n - 1) for i in range(n)])
+            planes[arg] = axis.resize(image.size, Image.Resampling.NEAREST)
+        return planes[arg]
+
+    mask = [0] + [255] * 255
+    ops = {"add": ImageChops.add, "sub": ImageChops.subtract, "mul": ImageChops.multiply,
+           "diff": ImageChops.difference, "min": ImageChops.darker, "max": ImageChops.lighter,
+           "gt": lambda a, b: ImageChops.subtract(a, b).point(mask),
+           "if": lambda a, b, c: Image.composite(b, c, a.point(mask))}
+    for index, line in enumerate(code, 1):
+        if (type(line) is not list or not line or type(line[0]) is not str or line[0] not in ops
+                or len(line) != (4 if line[0] == "if" else 3)):
+            raise ValueError("invalid instruction")
+        planes["v" + str(index)] = ops[line[0]](*(plane(x) for x in line[1:]))
+    return Image.merge("RGB", tuple(plane(x) for x in rgb))
+
+
 def apply_effects(image, steps):
     # Input already fits 1024 square. Bound each intermediate too, even for
-    # repeated borders. The worker accepts no expressions or external input.
+    # repeated borders. No Python source or external input.
     if type(steps) is not list or not 1 <= len(steps) <= 8:
         raise ValueError("invalid steps")
     transforms = {"mirror": ImageOps.mirror, "flip": ImageOps.flip,
@@ -56,9 +88,15 @@ def apply_effects(image, steps):
                   "gray": lambda im: ImageOps.grayscale(im).convert("RGB"), "invert": ImageOps.invert}
     adjustments = {"brightness": ImageEnhance.Brightness, "contrast": ImageEnhance.Contrast,
                    "color": ImageEnhance.Color}
+    remaining = 16
     for step in steps:
         if type(step) is str and step in transforms:
             image = transforms[step](image)
+        elif type(step) is dict and set(step) == {"op", "code", "rgb"} and step["op"] == "pixels":
+            if type(step["code"]) is not list or len(step["code"]) > remaining:
+                raise ValueError("pixel instruction budget")
+            remaining -= len(step["code"])
+            image = pixels(image, step)
         elif type(step) is dict and set(step) == {"op", "percent"} and step["op"] in adjustments:
             percent = step["percent"]
             if type(percent) is not int or not 0 <= percent <= 200:

@@ -1,6 +1,8 @@
 # 发布说明与升级资料
 
-**当前开发交付 2.8.8-dev.61** · [架构图与实现](../architecture/2.8.8-dev61-practice.md) · [验收](2.8.8-dev61-audit.md)
+**当前开发交付 2.8.8-dev.62** · [架构图与实现](../architecture/2.8.8-dev62-programs.md) · [验收](2.8.8-dev62-audit.md)
+
+**此前开发交付 2.8.8-dev.61** · [架构图与实现](../architecture/2.8.8-dev61-practice.md) · [验收](2.8.8-dev61-audit.md)
 
 **此前开发交付 2.8.8-dev.60** · [按课题发现能力、组合工具与隔离试算](../architecture/2.8.8-dev60-composition.md) · [验收](2.8.8-dev60-audit.md)
 

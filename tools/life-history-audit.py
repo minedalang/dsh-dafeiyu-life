@@ -22,7 +22,7 @@ STUDY_CODES = ('study-window/invitation-expanded','study-window/offered','study-
                                       'study-decision/decision-id','study-decision/decision-fields','study-decision/decision-format','study-decision/decision-attempt','study-decision/decision-material','study-decision/decision-state',
                                       'local-practice/invalid','local-practice/conflict','local-practice/capacity','study-entry/prepare','study-entry/research',
                                       'study-memory/created','study-memory/duplicate','study-memory/unavailable','study-memory/not-saved','study-memory/not-attempted',
-                                      'study-entry/learn','study-entry/suggest','study-entry/merge','study-entry/planSkill','study-entry/linkIdea','study-entry/confirmCard','study-entry/dismissCard','study-entry/reconsider','study-entry/setTrack','study-entry/promote','study-entry/recall','study-entry/shelve','study-entry/resume',
+                                      'study-entry/reframe','study-entry/rethink','study-entry/learn','study-entry/suggest','study-entry/merge','study-entry/planSkill','study-entry/linkIdea','study-entry/confirmCard','study-entry/dismissCard','study-entry/reconsider','study-entry/setTrack','study-entry/promote','study-entry/recall','study-entry/shelve','study-entry/resume',
                                       'local-practice/no-draft','local-practice/saved','local-practice/not-saved','local-practice/interrupted',
                                       'local-practice/unchanged','local-practice/review-existing','local-practice/considering')
 
@@ -35,13 +35,15 @@ STUDY_CODES += tuple('study-'+kind+'/'+code for kind,codes in (
     ('in-life','no-card budget-omitted offered proposed conflict interrupted invalid not-saved decided practiced shelved work-saved'),
     ('outcome','work-saved located capture-only cross-day-practice cross-day-revision method-transfer check-transfer note-passed note-retry work-passed work-retry shelf-later shelf-shelved shelf-dismissed'),
     ('direction','focused proposed other life-focused continuation-focused browse picked opened pick-invalid pick-stale'),('thought','settled pending invalidated unavailable recovered'),
-    ('composition','advance complete waiting preview cancelled not-saved selected no-match paused abandoned image-draft image-ready image-revise image-saved image-retained'),
-    ('processing','saved unchanged preview cancelled unverified mismatch shape integer capacity empty private'),
+    ('composition','advance complete waiting preview cancelled not-saved selected no-match paused abandoned image-draft image-ready image-revise image-saved image-retained pixels-draft pixels-ready pixels-revise pixels-saved pixels-retained'),
+    ('processing','invalid-compute invalid-pixels saved unchanged preview cancelled unverified mismatch shape integer capacity empty private'),
     ('lookup','busy full duplicate received empty unavailable deferred declined private')) for code in codes.split())
 
 
+STUDY_CODES += tuple('study-processing/compute-'+result
+                     for result in 'preview saved unchanged integer shape capacity unverified mismatch private empty'.split())
 STUDY_CODES += tuple('study-selection/'+op+'-'+result
-                     for op in 'classification role source revisit portrait collect watch inspect draw locate recognize verifyRecognition'.split()
+                     for op in 'reframe rethink classification role source revisit portrait collect watch inspect draw locate recognize verifyRecognition'.split()
                      for result in ('saved','not-saved'))
 STUDY_CODES += tuple('study-outcome/'+provider+'-'+status
                      for provider in 'bili subtitle watch collect observe draw critique prepare privateReference public'.split()

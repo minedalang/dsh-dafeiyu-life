@@ -2161,7 +2161,8 @@ test('自编图像处理、复看真实成图、入库后跨题重组，原材�
  }
  assert.equal((await run(0,1)).compositionStatus,'advance')
  const draft=effects=>({frame:1,lettering:false,effects})
- const effects=['right',{op:'contrast',percent:145},{op:'border',width:7,rgb:[35,96,180]}]
+ const effects=['right',{op:'contrast',percent:145},{op:'border',width:7,rgb:[35,96,180]},
+   {op:'pixels',code:[['diff','r','b'],['max','v1','y']],rgb:['v2','g','r']}]
  const reflect={note:'试着偏转画面',method:'旋转后强调边缘',review:'外框很醒目',next:'下次换颜色',keepImage:true}
  for(const invalid of [[],['exec'],[...effects,{op:'path'}],Array(9).fill('gray'),[{op:'contrast',percent:201}],[{from:id,number:1,step:1}]]){
    assert.equal((await run(1,draft(invalid))).ok,false)
@@ -2186,8 +2187,8 @@ test('自编图像处理、复看真实成图、入库后跨题重组，原材�
  assert.equal((await run(0,1)).compositionStatus,'advance')
  const borrowed={from:id,number:entry,step:3}
  assert.equal((await run(1,draft([{...borrowed,number:entry-1}]))).ok,false)
- assert.equal((await run(1,draft([borrowed,'gray']))).compositionStatus,'advance')
- assert.deepEqual(x.row().expression.effects,[effects[2],'gray'])
+ assert.equal((await run(1,draft([{...borrowed,step:4},borrowed,'gray']))).compositionStatus,'advance')
+ assert.deepEqual(x.row().expression.effects,[effects[3],effects[2],'gray'])
  assert.equal(x.row().imageMethod,undefined)
  assert.equal((await run(2,base())).compositionStatus,'advance')
  assert.notDeepEqual(reviews[0],reviews[1])
@@ -2211,4 +2212,44 @@ test('图像步骤不能进入公共规范化或在渲染器不可用时被静�
  assert.equal((await x.save({expression:{action:'draft',frame:1,lettering:false,effects:['gray']}})).ok,false)
  assert.equal(called,false)
  assert.equal(x.row().expression,undefined)
+})
+
+test('渲染器在取材后或复看时退出，迟到的程序结果无权升级草稿',async t=>{
+ let ready=true,reads=0,stop=false
+ const x=setup(t,{canStyle:()=>ready,vision:async input=>{
+   if(input.task==='expressionDraft')return {usable:true,box:[0,0,1000,1000],cell:1,label:'好奇'}
+   if(stop)ready=false
+   return {usable:true,review:'有层次'}
+ },cropExpression:async bytes=>{reads++;return bytes}})
+ x.start();x.gallery(account,bv,expressionJpeg)
+ assert.equal((await x.save({collect:1})).research,'received')
+ const effects=[{op:'pixels',code:[['max','x','r']],rgb:['v1','b','g']}]
+ assert.equal((await x.save({expression:{action:'draft',frame:1,lettering:false,effects}})).pixelStatus,'pixels-draft')
+ const draft=x.row().expression
+ const review=()=>x.save({expression:{action:'review',base:draft.version}})
+ ready=false
+ assert.notEqual((await review()).research,'received')
+ assert.deepEqual(x.row().expression,draft)
+ assert.equal(reads,1)
+ ready=true;stop=true
+ assert.notEqual((await review()).research,'received')
+ assert.deepEqual(x.row().expression,draft)
+ assert.equal(reads,2)
+})
+
+test('图像程序先验证引用与跨步骤预算，拒绝时不调用视觉和渲染',async t=>{
+ let calls=0
+ const x=setup(t,{canStyle:live,vision:async()=>{calls++},cropExpression:async()=>{calls++}})
+ x.start();x.gallery(account,bv,expressionJpeg)
+ assert.equal((await x.save({collect:1})).research,'received')
+ const pixel={op:'pixels',code:[['min','g',128]],rgb:['v1','g','b']}
+ const before=x.read().revision
+ for(const effects of [[{...pixel,rgb:['v2',0,0]}],[{...pixel,code:[['gt','v1',0]]}],
+   [{...pixel,code:Array(16).fill(pixel.code[0])},pixel],[{...pixel,code:[['add','x',-1]]}],
+   [{...pixel,code:[['run','r','g']]}],[{...pixel,mood:'joyful'}]]){
+   const result=await x.save({expression:{action:'draft',frame:1,lettering:false,effects}})
+   assert.equal(result.issue,'invalid-pixels')
+ }
+ assert.equal(x.read().revision,before)
+ assert.equal(calls,0)
 })

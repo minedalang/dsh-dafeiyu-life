@@ -999,14 +999,15 @@ if trace_root.is_dir():
         # Include only the bounded, non-overlapping continuation receipts.
         for s in steps+tail:
             if not isinstance(s,dict):continue
-            if s.get('type')=='context-evidence' and s.get('kind')=='study-entry' and s.get('code') in ('learn','suggest','research','prepare','recall','resume','shelve','merge','setTrack','promote','planSkill','linkIdea','reconsider','confirmCard','dismissCard'):
+            if s.get('type')=='context-evidence' and s.get('kind')=='study-entry' and s.get('code') in ('learn','suggest','research','prepare','recall','resume','shelve','merge','setTrack','promote','planSkill','reframe','rethink','linkIdea','reconsider','confirmCard','dismissCard'):
                 inner_evidence['study-entry/'+s['code']]+=1
             if s.get('type')=='context-evidence':
                 kind,label=s.get('kind'),s.get('code')
                 if (kind=='study-thought' and label in ('settled','pending','invalidated','unavailable','recovered') or
                     kind=='study-direction' and label in ('focused','proposed','other','life-focused','continuation-focused','browse','picked','opened','pick-invalid','pick-stale') or
-                    kind=='study-composition' and label in ('advance', 'complete', 'waiting', 'preview', 'cancelled', 'not-saved', 'selected', 'no-match', 'paused', 'abandoned', 'image-draft', 'image-ready', 'image-revise', 'image-saved', 'image-retained') or
-                    kind=='study-processing' and label in ('saved','unchanged','preview','cancelled','unverified','mismatch','shape','integer','capacity','empty','private') or
+                    kind=='study-composition' and label in ('advance', 'complete', 'waiting', 'preview', 'cancelled', 'not-saved', 'selected', 'no-match', 'paused', 'abandoned', 'image-draft', 'image-ready', 'image-revise', 'image-saved', 'image-retained', 'pixels-draft', 'pixels-ready', 'pixels-revise', 'pixels-saved', 'pixels-retained') or
+                    kind=='study-processing' and label in tuple('compute-'+v for v in 'preview saved unchanged integer shape capacity unverified mismatch private empty'.split()) or
+                    kind=='study-processing' and label in ('invalid-compute','invalid-pixels','saved','unchanged','preview','cancelled','unverified','mismatch','shape','integer','capacity','empty','private') or
                     kind=='study-lookup' and label in ('busy','full','duplicate','received','empty','unavailable','deferred','declined','private')):
                     inner_evidence[kind+'/'+label]+=1
                 if kind=='study-in-life' and label in ('no-card','budget-omitted','offered','proposed','conflict','interrupted','invalid','not-saved','decided','practiced','shelved','work-saved'):
@@ -1023,7 +1024,7 @@ if trace_root.is_dir():
                         inner_evidence[kind+'/'+label]+=1
                 if kind=='study-coverage' and label in ('classification','role','unpracticed','revisit','revisitWaiting','collect','watch','classificationWaiting','invitationWaiting','discovery','quiz','frameReview'):
                     inner_evidence[kind+'/'+label]+=1
-                if kind=='study-selection' and label in tuple(action+suffix for action in ('classification','role','source','revisit','portrait','collect','watch','inspect','draw','locate','recognize','verifyRecognition') for suffix in ('-saved','-not-saved')):
+                if kind=='study-selection' and label in tuple(action+suffix for action in ('reframe','rethink','classification','role','source','revisit','portrait','collect','watch','inspect','draw','locate','recognize','verifyRecognition') for suffix in ('-saved','-not-saved')):
                     inner_evidence[kind+'/'+label]+=1
                 if kind=='study-progress' and s.get('origin') in ('self','invitation','owner') and label in ('suggest','first','practice','revision','research','recall','prepare','shelve','resume','decision'):
                     inner_evidence[kind+'/'+s['origin']+'/'+label]+=1

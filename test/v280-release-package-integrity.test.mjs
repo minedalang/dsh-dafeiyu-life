@@ -87,3 +87,12 @@ test('current packaged release documents do not link to excluded developer-only 
     }
   }
 });
+
+test('当前开发交付入口引用的验收记录必须随包安装',()=>{
+  const release=readFileSync(resolve(root,'docs/release/README.md'),'utf8')
+  const line=release.split(/\r?\n/).find(s=>s.includes('当前开发交付'))
+  if(!line&&!pkg.version.includes('-dev.'))return
+  const audit=line?.match(/\]\(([^/()]+-audit\.md)\)/)?.[1]
+  assert.ok(audit&&included.has('docs/release/'+audit))
+  assert.ok(readFileSync(resolve(root,'docs/release',audit),'utf8').trim())
+})
