@@ -1,5 +1,9 @@
 # 当前测试入口（2.8.8）
 
+## dev.60 组合与隔离试算
+
+执行 `node --test test/v288-study-composition.test.mjs`。真实规划入口执行 `node --test --test-name-pattern="planner receives scoped routes" test/dev13-host-home-episode.test.mjs`。另见[验收记录](release/2.8.8-dev60-audit.md)。
+
 ## dev.58 学习续作与停止回执
 
 [定向回归及证据](release/2.8.8-dev58-audit.md)。暂停保护的六项 Python 断言现由原 unittest 入口直接发现。专项可运行 `python -m unittest discover -s test -p test_master_pause.py -v`。注意核对实际用例数。Node 侧同时复核真实 Planner、工作台和运行采样，不以源码匹配代替行为验证。

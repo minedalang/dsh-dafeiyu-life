@@ -1,6 +1,10 @@
 # 发布说明与升级资料
 
-**当前开发交付 2.8.8-dev.58** · [学习续作与实际停止](../architecture/2.8.8-dev58-study.md) · [验证记录](2.8.8-dev58-audit.md) · [升级与回退](2.8.8-user-upgrade-guide.md)
+**当前开发交付 2.8.8-dev.60** · [按课题发现能力、组合工具与隔离试算](../architecture/2.8.8-dev60-composition.md) · [验收](2.8.8-dev60-audit.md)
+
+**此前开发交付 2.8.8-dev.59** · [自主权与记忆来源](../architecture/life-autonomy-memory-stage1.md) · [验收](2.8.8-dev59-audit.md)
+
+**此前开发交付 2.8.8-dev.58** · [学习续作与实际停止](../architecture/2.8.8-dev58-study.md) · [验证记录](2.8.8-dev58-audit.md) · [升级与回退](2.8.8-user-upgrade-guide.md)
 
 **此前开发交付 2.8.8-dev.57** · [活动生命周期完整闭环](../architecture/2.8.8-dev57-activity-lifecycle.md) · [验证记录](2.8.8-dev57-audit.md) · [升级与回退](2.8.8-user-upgrade-guide.md)
 

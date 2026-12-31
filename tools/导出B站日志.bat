@@ -1005,6 +1005,7 @@ if trace_root.is_dir():
                 kind,label=s.get('kind'),s.get('code')
                 if (kind=='study-thought' and label in ('settled','pending','invalidated','unavailable','recovered') or
                     kind=='study-direction' and label in ('focused','proposed','other','life-focused','continuation-focused') or
+                    kind=='study-composition' and label in ('advance', 'complete', 'waiting', 'preview', 'cancelled', 'not-saved', 'selected', 'no-match') or
                     kind=='study-processing' and label in ('saved','unchanged','preview','cancelled','unverified','mismatch','shape','integer','capacity','empty','private') or
                     kind=='study-lookup' and label in ('busy','full','duplicate','received','empty','unavailable','deferred','declined','private')):
                     inner_evidence[kind+'/'+label]+=1

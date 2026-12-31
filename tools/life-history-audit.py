@@ -35,6 +35,7 @@ STUDY_CODES += tuple('study-'+kind+'/'+code for kind,codes in (
     ('in-life','no-card budget-omitted offered proposed conflict interrupted invalid not-saved decided practiced shelved work-saved'),
     ('outcome','work-saved located capture-only cross-day-practice cross-day-revision method-transfer check-transfer note-passed note-retry work-passed work-retry shelf-later shelf-shelved shelf-dismissed'),
     ('direction','focused proposed other life-focused continuation-focused'),('thought','settled pending invalidated unavailable recovered'),
+    ('composition','advance complete waiting preview cancelled not-saved selected no-match'),
     ('processing','saved unchanged preview cancelled unverified mismatch shape integer capacity empty private'),
     ('lookup','busy full duplicate received empty unavailable deferred declined private')) for code in codes.split())
 

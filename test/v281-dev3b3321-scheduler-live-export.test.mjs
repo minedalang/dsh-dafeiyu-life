@@ -918,6 +918,7 @@ test('business export excludes private pending study deltas and reports only bou
   writeFileSync(join(traces,'older.json'),JSON.stringify({pluginVersion:'PRIVATE_DELTA',at:-1,steps:[step('study-lookup','empty')]}))
   writeFileSync(join(traces,'next.json'),JSON.stringify({pluginVersion:'2.8.8-dev.42',at:Date.UTC(2026,11,30),steps:[step('study-direction','other')]}))
   writeFileSync(join(traces,'run.json'),JSON.stringify({pluginVersion:'2.8.8-dev.42',at:Date.UTC(2026,11,29),steps:[
+    step('study-composition','selected'),step('study-composition','advance'),step('study-composition','PRIVATE_DELTA'),
     step('study-in-life','no-card'),step('study-in-life','budget-omitted'),step('study-in-life','offered'),step('study-in-life','proposed'),step('study-in-life','practiced'),
     step('study-in-life','work-saved'),step('study-outcome','work-saved'),step('study-in-life','PRIVATE_DELTA'),
     step('study-motivation','revisits'),step('study-coverage','revisitWaiting'),step('study-outcome','method-transfer'),
@@ -934,7 +935,7 @@ test('business export excludes private pending study deltas and reports only bou
  assert.equal(windows.length,3)
  const today=windows.find(x=>x.day==='2026-12-29')
  assert.equal(today.version,'2.8.8-dev.42')
- for(const key of ['study-in-life/no-card','study-in-life/budget-omitted','study-in-life/offered','study-in-life/proposed','study-in-life/practiced','study-in-life/work-saved','study-outcome/work-saved',
+ for(const key of ['study-composition/selected','study-composition/advance','study-in-life/no-card','study-in-life/budget-omitted','study-in-life/offered','study-in-life/proposed','study-in-life/practiced','study-in-life/work-saved','study-outcome/work-saved',
    'study-motivation/revisits','study-coverage/revisitWaiting','study-outcome/method-transfer','study-outcome/watch-received','study-coverage/collect','study-selection/inspect-saved','study-motivation/roleLeads',
    'study-window/life-menu','study-window/no-study-draft','study-direction/continuation-focused','study-coverage/frameReview','study-outcome/cross-day-practice','study-selection/verifyRecognition-saved','study-coverage/discovery','study-coverage/quiz','study-outcome/located','study-outcome/capture-only'])
    assert.equal(today.counts[key],1)

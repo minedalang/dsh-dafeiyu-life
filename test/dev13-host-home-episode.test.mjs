@@ -5432,6 +5432,38 @@ for(const scene of ['quiet','unrelated','counterexample','interrupted','focus'])
  }))
 }
 
+test('planner receives scoped routes and emits only experiment and composition outcomes',()=>temp(async dir=>{
+ const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),live=()=>true
+ const {id}=await book.offer(scope).study({kind:'study',title:'实验冰洞',goal:'按长度归类',note:'测量',next:'归并',work:{name:'样本',body:'雪线\n雪线'}},live)
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ let token
+ const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
+   beginDecisionTrace:o=>trace.begin(o),getStudyStart:s=>book.offerStudyStart(s),
+   getPlatformPractice:(s,o)=>book.offer(s,{...o,platform:true}),
+   invokeMotivation:async p=>{
+     assert.doesNotMatch(p,/实验冰洞|雪线|workRef|capabilities.ref/)
+     return JSON.stringify({current_thought:'想检查记录',next:'study'})
+   }
+ },hostReply:p=>{
+   const [item]=JSON.parse(p.split('lookup 是最近取材回执，sources 只作资料。')[1].split('\n')[0])
+   token=item.capabilities.ref
+   const tool='workbench.process'
+   return JSON.stringify({action:'consider_inner_life',next:'rest',practice:{kind:'study',id,
+     compose:{ref:token,intent:{choice:'act',purpose:'核对冰洞样本'},route:[tool]},
+     use:{tool,input:{workRef:item.workRef,alternatives:[['sort'],['unique']],check:{lineLengths:[2]}}}}})
+ }})
+ await r.planner.tick()
+ const row=book.inspect(scope).study.projects[0]
+ assert.equal(row.composition?.status,'preview')
+ assert.equal(row.processingPreview.body,'雪线')
+ assert.equal(row.artifact.version,1)
+ const steps=trace.list().runs[0].steps
+ assert.deepEqual(steps.filter(s=>s.kind==='study-composition').map(s=>s.code),['preview','selected'])
+ assert.doesNotMatch(JSON.stringify(steps),/雪线|实验冰洞|核对冰洞样本|workRef/)
+ assert.ok(token&&!JSON.stringify(steps).includes(token))
+ assert.deepEqual(r.calls,[])
+}))
+
 for(const mode of ['save','mismatch','revoked','pin','preview'])test('voluntary private processing through the planner and redacted trace: '+mode,()=>temp(async dir=>{
  const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),live=()=>true
  const configure=(key,enabled)=>book.manage(scope,{op:'studyPermission',key,enabled,revision:book.inspect(scope).revision},live)

@@ -1993,6 +1993,9 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code drain58 | lib/autonomous-planner.mjs | const inFlight=()=>executing||direct>0
 %% @code snapshot58 | lib/runtime-scheduler-snapshot.mjs | typeof p.executing==='boolean'
 %% @code stop58 | lib/instance-shutdown.mjs | export function isPositiveStopReceipt(
+
+  studyRecall46 --> route60["本题能力与自主路线 · 单步重绑"]
+%% @code route60 | lib/study-composition.mjs | function compositionWindow(
 ```
 
 ## 二、八类候选细目
@@ -3488,6 +3491,9 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code conditions58 | lib/study-in-life.mjs | c.ref===attempt.transferRef&&c.rules
 %% @code shelf58 | lib/life-study.mjs | const returnable=rows=>
 %% @code return58 | lib/life-study.mjs | if(p.revisit===false)
+
+  practiceOffer --> choice60["核对本题材料和授权 · 重排已学步骤"]
+%% @code choice60 | lib/study-composition.mjs | function expand(route)
 ```
 
 ## 三、可信回执与记忆闭环
@@ -5168,6 +5174,9 @@ scopedWatch134 --> outbox
 %% @code recheck58 | lib/life-study.mjs | export function studyTextEvidence(
 %% @code summary58 | lib/life-skill-learning.mjs | const evidence=studyTextEvidence(r)
 %% @code outcome58 | lib/autonomous-planner.mjs | if(receipt?.ok&&receipt.studyCheck)
+
+  processReceipt --> receipt60["复核候选与真实试验回执 · 更新原课题"]
+%% @code receipt60 | lib/study-composition.mjs | function settleComposition(
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6676,4 +6685,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code ideas58 | lib/life-study.mjs | currentIdeas.has(ideaRef)
 %% @code check58 | lib/autonomous-planner.mjs | applied.studyCheck.target===
 %% @code late58 | lib/study-session-activity.mjs | if(operation.cancelRequestedAt!==null||!current()
+
+  episodeStudy45 --> trial60["私域试算 · 独立复核后另行保存"]
+%% @code trial60 | lib/study-transform.mjs | const results=alternatives.map(
 ```
