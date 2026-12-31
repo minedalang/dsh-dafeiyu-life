@@ -962,3 +962,5 @@
 - [2.8.3-dev.2 存储位置与浅／深记忆内核](./2.8.3-dev2-storage-and-memory.md)：当前开发候选实现、冷热迁移与遗忘／备份边界。
 
 - [2.8.7 AI 自然语义衰减与成本治理](2.8.7-semantic-decay-cost-plan.md)：讨论稿，原阶段安全门禁及模型路由不变，候选、预算与写回协议待批准。
+
+- [dev.59 统一自主权与记忆来源契约](life-autonomy-memory-stage1.md) · [阶段架构图](diagrams/life-autonomy-memory-stage1.mmd)

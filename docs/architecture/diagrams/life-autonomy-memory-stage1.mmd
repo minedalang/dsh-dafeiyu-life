@@ -1,0 +1,18 @@
+flowchart TB
+  life[统一 Life 自主主体] --> policy[自主权与来源契约]
+  policy --> learning[开放式学习意图]
+  policy --> execution[受授权能力执行]
+  policy --> emotion[状态控制器]
+  learning --> memory[现有权威记忆网关]
+  execution --> memory
+  emotion --> memory
+  memory --> contexts[跨场景受限上下文]
+  contexts --> life
+
+  %% @code life | lib/life-agent-read-runtime.mjs | executeLifeDecision
+  %% @code policy | lib/life-autonomy-contract.mjs | normalizeLifeAutonomyIntent
+  %% @code learning | lib/life-skill-learning.mjs | createLifeSkillLearning
+  %% @code execution | lib/life-capabilities.mjs | createLifeCapabilities
+  %% @code emotion | lib/emotional-state.mjs | createEmotionalState
+  %% @code memory | lib/life-memory-coordinator.mjs | createLifeMemoryCoordinator
+  %% @code contexts | lib/life-memory-gateway.mjs | createLifeMemoryGateway
