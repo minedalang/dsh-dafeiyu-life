@@ -45,6 +45,7 @@ test('初练没有方法也能私下回想，重启跨日保留首练时间，�
  const stateDir=dir(t)
  let at=Date.UTC(2026,9,22)
  const open=()=>createLifeSkillLearning({stateDir,now:()=>at})
+ assert.ok(open().manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},live).ok)
  const book=open(),read=(query,opts)=>open().skillRecall(scope,query,live,opts)
  assert.ok(book.inspect(scope).works.every(w=>w.enabled))
  const settings=book.inspect(scope).study
@@ -75,6 +76,7 @@ test('临时语义排序连接主人、独处和视觉线索，撤销纠正后�
  }
  const index=createEmbeddingMemoryIndex({dataDir:stateDir,provider,dimension:2})
  const book=createLifeSkillLearning({stateDir,rankPrivate:index.rankTransient})
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},live).ok)
  const topic=book.offerStudyStart(scope).save({title:'短句写作',goal:'控制长度',note:'草稿不能进入索引',next:'朗读'},live)
  assert.ok(topic.ok)
  const reference={label:'潮汐',edition:'雨季版',features:'蓝发少女，鱼形发卡',aliases:['汐酱']}
@@ -114,6 +116,7 @@ test('语义运行时失败、无效向量或运行期间撤权时不产生猜�
    return [[0,1]]
  }}
  const book=createLifeSkillLearning({stateDir,rankPrivate:createEmbeddingMemoryIndex({dataDir:stateDir,provider,dimension:2}).rankTransient})
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},live).ok)
  book.offerStudyStart(scope).save({title:'短句写作',goal:'篇幅',note:'一次尝试',next:'继续'},live)
  for(mode of ['error','invalid','revoke']){
    const hints=await book.recallHints(scope,'精简表达',()=>allowed)
@@ -136,6 +139,7 @@ test('只有文字的已审核角色也能在场景中按别名提供线索，�
      {kind:'梗',name:'海浪',meaning:'这是梗',review_status:'approved'}]
  }})
  const book=createLifeSkillLearning({stateDir,getSceneRoles:lookup.sceneRoles})
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},live).ok)
  const scenes=[{source:'旧画面',note:'小海浪站在海边'}]
  const first=await book.recallScenes(scope,scenes,live)
  assert.equal(first.rows[0].candidates[0].label,'潮汐')
@@ -178,6 +182,7 @@ test('临时排序逐批计分，多查询保持原顺序，迟到或损坏的�
 
 test('画面中的名称与外形指向不同档案时并列保留，重命名后不再沿用旧名',async t=>{
  const stateDir=dir(t),book=createLifeSkillLearning({stateDir})
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},live).ok)
  const create=(title,label,features)=>manage(book,{op:'suggest',title,goal:'比较形象',reference:{label,features}})
  const {id}=create('远山练习','远山','蓝色发带')
  create('山雀练习','山雀','红色帽子')
@@ -468,6 +473,7 @@ test('两个并行旧稿提案仅一个能写入，共存的新课题保留',asy
 
 test('无练习的推测跨独处、主人和私下回想共用一个版本，纠正、撤回和撤权都失效',async t=>{
  const stateDir=dir(t),open=()=>createLifeSkillLearning({stateDir})
+ assert.ok(open().manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},live).ok)
  const {id}=open().offerStudyStart(scope).interest({title:'窗边色彩',goal:'理解光影',learningTrack:'research'},live)
  const save=(base,text)=>study(open(),id,{rethink:{base,why:'重新比较',...(text?{text,basis:'reflection'}:{basis:'withdraw'})}})
  const recall=(options={},q='窗边色彩')=>open().skillRecall(scope,q,live,options)
@@ -507,6 +513,7 @@ test('无练习的推测跨独处、主人和私下回想共用一个版本，�
 
 test('只有展开且可自主编辑的课题能换目标，旧版本、重复、情绪与权限混写无副作用',async t=>{
  const book=createLifeSkillLearning({stateDir:dir(t)})
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},live).ok)
  const {id}=book.offerStudyStart(scope).save({title:'小调',goal:'学习节奏',learningTrack:'skill',note:'拍手',next:'比较',
    method:'拍一次',check:{required:['拍手']}},live)
  const before=book.offer(scope)
@@ -516,7 +523,7 @@ test('只有展开且可自主编辑的课题能换目标，旧版本、重复�
    for(const draft of [{reframe:{...reframe,[field]:1}},{rethink:{...rethink,[field]:1}},{reframe,[field]:1}])
      assert.equal((await study(book,id,draft)).ok,false)
  }
- assert.equal(book.inspect(scope).revision,1)
+ assert.equal(book.inspect(scope).revision,2)
  assert.ok((await study(book,id,{rethink})).ok)
  assert.equal((await before.study({kind:'study',id,reframe},live)).reason,'revoked')
  assert.equal((await study(book,id,{reframe})).ok,false)
@@ -539,6 +546,7 @@ test('只有展开且可自主编辑的课题能换目标，旧版本、重复�
 
 test('作品或练习更新后，对应版本的见解不再作为当前认知',async t=>{
  const book=createLifeSkillLearning({stateDir:dir(t)})
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},live).ok)
  const {id}=book.offerStudyStart(scope).interest({title:'泉水',goal:'辨音'},live)
  const rethink=(base,basis)=>study(book,id,{rethink:{base,basis,text:'很轻柔',why:'根据原稿'}})
  for(const basis of ['work','attempt','fact','emotion'])assert.equal((await rethink(1,basis)).ok,false)

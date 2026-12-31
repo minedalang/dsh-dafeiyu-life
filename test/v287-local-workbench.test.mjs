@@ -23,7 +23,7 @@ function setup(t){
 }
 test('independent grants, version comparison, method transfer and restoration create real new revisions',t=>{
  const {w,read,grant,stateDir}=setup(t)
- assert.ok(read().works.every(x=>x.enabled))
+ assert.ok(read().works.every(x=>!x.enabled))
  assert.ok(grant('drawing',false).ok)
  assert.ok(grant().ok)
  assert.equal(w.offer(scope).save(drawing,live).ok,false)
@@ -309,8 +309,8 @@ test('platform skills uses the real account projection, independent grants and s
  assert.equal(initial.status,200)
  assert.equal(initial.body.localLifePlansRevision,api.revision())
  assert.equal(initial.body.works[0].latest,null)
- assert.ok(initial.body.works.every(w=>w.enabled))
- assert.ok((await api.getPlatformPractice(account,{isCurrent:live})).current())
+ assert.ok(initial.body.works.every(w=>!w.enabled))
+ assert.equal(await api.getPlatformPractice(account,{isCurrent:live}),null)
  assert.equal((await call(null,'10.0.0.2')).status,403)
  const enable={kind:'text',op:'permission',revision:0,enabled:true,localLifePlansRevision:api.revision()}
  assert.equal((await call(()=>enable)).status,200)

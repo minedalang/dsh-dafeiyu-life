@@ -10,10 +10,11 @@ import jpeg from 'jpeg-js'
 
 const scope='e'.repeat(16),live=()=>true
 const plot={lines:2,points:9,a:140,b:20,code:[['mul','t','t'],['mul','v1','a'],['mul','i','b'],['add','v2','v3']],xy:['t','v4']}
-function fixture(t){
+function fixture(t,{enabled=true}={}){
   const root=mkdtempSync(join(tmpdir(),'creative-'))
   t.after(()=>rmSync(root,{recursive:true,force:true}))
   const open=()=>createLifeSkillLearning({stateDir:root})
+  if(enabled)assert.ok(open().manage(scope,{op:'studyPermission',key:'enabled',enabled:true,revision:0},live).ok)
   const book=open(),info=()=>open().inspect(scope)
   const manage=args=>book.manage(scope,{revision:info().revision,...args},live)
   const start=async title=>(await book.offer(scope).study({kind:'study',interestOnly:true,title,goal:'学习'+title,learningTrack:'skill'},live)).id
@@ -146,8 +147,8 @@ const cli=(...args)=>{
   assert.equal(r.status,result.ok?0:1)
   return result
 }
-function art(t){
-  const f=fixture(t),parent=mkdtempSync(join(tmpdir(),'艺术 空间-'))
+function art(t,options){
+  const f=fixture(t,options),parent=mkdtempSync(join(tmpdir(),'艺术 空间-'))
   const old=process.env.DAFEIYU_ART_SPACE
   t.after(()=>{
     if(old===undefined)delete process.env.DAFEIYU_ART_SPACE
@@ -260,7 +261,7 @@ test('超出私域软目标时用原有篇幅交付可选索引，不泄露方�
   assert.equal(chosen(scope),null)
 })
 test('目录自检走真实 Python 与渲染，目录不可用和解释器不可用分别报告',t=>{
-  const {root}=fixture(t)
+  const {root}=fixture(t,{enabled:false})
   const python=process.env.PYTHON||'python'
   assert.ok(cli('probe',root,python).ok)
   assert.equal(cli('probe',join(root,'missing'),python).reason,'host-directory')
@@ -282,6 +283,7 @@ test('多工作台必须明确选择，另一私域不能向已绑定目录同�
   const {book,root,start,parent}=art(t)
   await start('练习甲')
   const other='a'.repeat(16)
+  assert.ok(book.manage(other,{op:'studyPermission',key:'enabled',enabled:true,revision:0},live).ok)
   assert.ok(book.offerStudyStart(other).interest({title:'练习乙',goal:'试一试',learningTrack:'skill'},live).ok)
   assert.equal(cli('init',root,parent).reason,'select-one-local-workbench')
   assert.deepEqual(readdirSync(parent),[])

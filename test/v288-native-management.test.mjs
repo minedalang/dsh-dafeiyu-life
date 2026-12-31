@@ -10,7 +10,7 @@ import {projectGrant} from '../lib/study-project.mjs'
 import {hostDouble} from './helpers/native-study-host-fixture.mjs'
 
 const scope='c'.repeat(16),current=()=>true
-function setup(t){
+function setup(t,{enabled=true}={}){
   const home=mkdtempSync(join(tmpdir(),'native-manage-')),stateDir=join(home,'state'),base=join(home,'授权目录')
   mkdirSync(stateDir);mkdirSync(base)
   for(const folder of ['学习','归档','其他'])mkdirSync(join(base,folder))
@@ -26,6 +26,7 @@ function setup(t){
   const host=createNativeStudyHost({ctx,stateDir})
   const make=()=>createLifeSkillLearning({stateDir,nativeHost:host,onWorkspaceActivity:e=>events.push(e)})
   const book=make()
+  if(enabled)assert.ok(book.manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},current).ok)
   const revision=()=>book.inspect(scope).revision
   const call=(action,args={},live=current)=>book.workspace(scope,{action,revision:revision(),...args},live)
   const status=async()=>(await call('status')).workspace
@@ -70,7 +71,7 @@ test('managed init survives reopen, isolates offers, reports real usage and inva
   const id=(await w.status()).session
   assert.equal(w.grant().nativePath,root)
   assert.equal((await w.call('initialize',pick)).ok,false)
-  assert.equal((await w.make().workspace(scope,{action:'status',revision:0},current)).workspace.root,root)
+  assert.equal((await w.make().workspace(scope,{action:'status',revision:w.revision()},current)).workspace.root,root)
   const sid=[...nativeSessionIds(w.stateDir)][0]
   assert.equal(sid.slice(0,8),id)
   assert.ok(w.host.isDedicated(sid))
@@ -183,7 +184,7 @@ test('production route requires loopback intent, current account epoch and bindi
     explicitManagementIntent,localSkillLearning:w.book,url:new URL('http://localhost/'),refreshCfg(){},
     localOwnerThoughtReadScope:()=>scope,integrationAvailable:current,accountBinding:{generation:()=>generation},
     localOwnerThoughtReadiness:()=>({localLifePlansRevision:'demo'}),readBody:req=>req.body(),sendJson:(_,status,body,headers)=>({status,body,headers})})
-  const api=(fields,extra={})=>handler('/api/bili-duty/local-skill-learning',{method:'POST',body:()=>({op:'nativeWorkspace',revision:0,localLifePlansRevision:'demo',...fields}),
+  const api=(fields,extra={})=>handler('/api/bili-duty/local-skill-learning',{method:'POST',body:()=>({op:'nativeWorkspace',revision:w.revision(),localLifePlansRevision:'demo',...fields}),
     headers:{host:'localhost','x-dafeiyu-management-intent':'1'},socket:{remoteAddress:'127.0.0.1'},...extra})
   const view=await api({action:'status'})
   assert.equal(view.status,200)
@@ -238,7 +239,7 @@ test('fresh owner initializes the recommended folder from UI without environment
   assert.equal(projectGrant('a'.repeat(16),{},w.stateDir),undefined)
   assert.equal((await w.book.workspace('a'.repeat(16),{action:'initialize',revision:0,...pick},current)).ok,false)
   const second=w.make()
-  const status=(await second.workspace(scope,{action:'status',revision:0},current)).workspace
+  const status=(await second.workspace(scope,{action:'status',revision:w.revision()},current)).workspace
   assert.equal(status.root,root)
   const reopened=projectGrant(scope,second.inspect(scope).study,w.stateDir)
   assert.equal(reopened.identity,w.grant().identity)
@@ -400,5 +401,28 @@ test('explicit reprobe reruns canaries and withdraws cached successes on the sam
   assert.equal(w.state.stats.created,1)
   assert.equal(w.state.stats.probes,12)
   assert.deepEqual(readdirSync(root),[])
-  assert.deepEqual(w.events.at(-1),{action:'probe',status:'ready',protocol:'direct',tools:['read','write','edit']})
+  assert.deepEqual(w.events.at(-1),{action:'probe',status:'ready',protocol:'direct',tools:['read','write','edit'],toolChecks:{read:'ready',write:'ready',edit:'ready',bash:'disabled',pwsh:'disabled'}})
+})
+
+test('new autonomy is opt-in; initialization, tool probes and model offers stay off until confirmed',async t=>{
+  const w=setup(t,{enabled:false})
+  assert.equal(w.book.inspect(scope).study.enabled,false)
+  assert.ok(w.book.inspect(scope).works.every(x=>!x.enabled))
+  assert.equal(w.book.offer(scope),null)
+  assert.equal(w.book.offerStudyStart(scope),null)
+  const pick=await w.choose()
+  assert.equal((await w.call('initialize',pick)).status,'disabled')
+  assert.equal(w.state.stats.created,0)
+  assert.equal((await w.status()).status,'empty')
+  assert.ok(w.book.manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:w.revision()},current).ok)
+  assert.equal(w.make().inspect(scope).study.enabled,true)
+  assert.ok(w.make().inspect(scope).works.every(x=>x.enabled))
+  const {root,token}=await w.init()
+  assert.equal(w.state.stats.created,0)
+  w.state.cwd=root
+  assert.equal((await w.call('probe',{token})).status,'ready')
+  assert.ok(w.book.manage(scope,{op:'studyPermission',key:'autonomy',enabled:false,revision:w.revision()},current).ok)
+  assert.equal(w.make().offer(scope),null)
+  assert.equal((await w.call('probe',{token})).status,'disabled')
+  assert.equal((await w.status()).root,root)
 })

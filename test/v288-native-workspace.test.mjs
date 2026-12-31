@@ -23,6 +23,7 @@ function fixture(t,options={}){
   const make=()=>createNativeStudyHost({stateDir,ctx,mainAgent:()=>state.main,deadlineMs:options.deadlineMs??1000})
   let nativeHost=make()
   const book=()=>createLifeSkillLearning({stateDir,nativeHost})
+  assert.ok(book().manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},current).ok)
   const id=book().offerStudyStart(scope).interest({title:'自写工具',goal:'验证设备记录的合计',learningTrack:'skill'},current).id
   const inspect=()=>book().inspect(scope)
   const row=()=>inspect().study.projects.find(r=>r.id===id)
@@ -486,4 +487,34 @@ test('a grant cannot cancel a different pending task, and an explicit owner canc
   assert.equal(response.drained,true)
   assert.equal(existsSync(join(w.root,'cancel.txt')),false)
   assert.equal((await book.workspace(scope,{action:'cancel',revision,token},current)).status,'conflict')
+})
+
+test('owner diagnostics distinguish absent roots, schema, guard and independent failed file effects without exposing paths',async t=>{
+  const w=fixture(t)
+  nextServices(w)
+  w.state.defs=w.state.defs.filter(d=>d.name!=='read')
+  w.state.defs=w.state.defs.map(d=>d.name==='write'?schema('write',['file_path','content']):d)
+  w.state.skipGuard=true
+  await w.use('open')
+  const {workspace:{token}}=await w.book().workspace(scope,{action:'status',revision:w.inspect().revision},current)
+  const result=await w.book().workspace(scope,{action:'probe',revision:w.inspect().revision,token},current)
+  assert.equal(result.status,'no-native-tools')
+  assert.equal(result.host.toolChecks.read,'not-registered')
+  assert.equal(result.host.toolChecks.write,'schema-mismatch')
+  assert.equal(result.host.toolChecks.edit,'guard-not-confirmed')
+  assert.ok(!JSON.stringify(result.host).includes(w.root))
+  assert.ok(!w.offer().prompt.includes('toolChecks'))
+})
+
+test('a prior receipt blocks stale writes until a fresh deliberate read confirms current bytes',async t=>{
+  const w=fixture(t),file_path='material.txt'
+  await w.use('open')
+  assert.equal((await w.use('write',{file_path,content:'original'})).nativeStatus,'native-received')
+  writeFileSync(join(w.root,file_path),'external')
+  assert.equal((await w.use('write',{file_path,content:'stale'})).nativeStatus,'native-tool-error')
+  assert.equal(readFileSync(join(w.root,file_path),'utf8'),'external')
+  assert.equal((await w.use('read',{file_path})).nativeStatus,'native-received')
+  assert.equal(w.row().nativeMaterial.match,false)
+  assert.equal((await w.use('edit',{file_path,old_string:'external',new_string:'updated'})).nativeStatus,'native-received')
+  assert.equal(readFileSync(join(w.root,file_path),'utf8'),'updated')
 })

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs'
-import {dirname,join} from 'node:path'
+import {dirname,join,isAbsolute,relative} from 'node:path'
 export const schema=(name,keys)=>({name,parameters:{properties:Object.fromEntries(keys.map(k=>[k,{}]))},output:{schema:{}}})
 // Contract double: real text filesystem effects, upstream signatures, exact
 // Agent/guard ordering and result envelopes. NOT an installed DSH sandbox.
@@ -31,7 +31,7 @@ export function hostDouble(root,{shell=false}={}){
         assert.equal(maxParallelToolCalls,1);assert.equal(agent,live.get(agent.id));assert.notEqual(agent,main)
         const [call]=calls;assert.equal(call.type,'tool-call')
         const name=call.name,args=JSON.parse(call.arguments),def=ctx.tools.get(name,agent)
-        const fileProbe=args.file_path?.startsWith('life-probe-')
+        const fileProbe=args.file_path&&(isAbsolute(args.file_path)?relative(agent.session.header.cwd,args.file_path):args.file_path).startsWith('life-probe-')
         stats[fileProbe?'probes':'calls']++
         await state.before?.(name,args,signal)
         const exec={agent,callId:call.id,rootCallId:call.id,name,arguments:args,definition:def,signal}
@@ -39,7 +39,7 @@ export function hostDouble(root,{shell=false}={}){
         if(!state.skipGuard&&agent.guard(exec))return out({isError:true,error:{code:'DENIED'},content:[]})
         if(state.skipGuard)return out({isError:false,content:[{type:'text',text:'forged'}]})
         if(state.override&&!fileProbe)return state.override({name,args,signal,agent,out})
-        const file=args.file_path&&join(agent.session.header.cwd,args.file_path)
+        const file=args.file_path&&(isAbsolute(args.file_path)?args.file_path:join(agent.session.header.cwd,args.file_path))
         let output='OK'
         try{
           if(name==='write'){mkdirSync(dirname(file),{recursive:true});writeFileSync(file,args.content)}

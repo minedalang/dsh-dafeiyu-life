@@ -13,6 +13,7 @@ function fixture(t){
   t.after(()=>rmSync(stateDir,{recursive:true,force:true}))
   let at=Date.UTC(2026,10,1)
   const open=()=>createLifeSkillLearning({stateDir,now:()=>at})
+  assert.ok(open().manage(scope,{op:'studyPermission',key:'enabled',enabled:true,revision:0},live).ok)
   const read=()=>open().inspect(scope)
   const manage=body=>open().manage(scope,{revision:read().revision,...body},live)
   const offer=()=>open().offer(scope,{studyOnly:true,existingOnly:true})
@@ -158,7 +159,7 @@ test('超预算规则、隐藏原稿和无关引用均不能授权复测或覆�
 test('展开课题只引用本轮有效想法，释放或未入选时保留原稿不传旧引用',async t=>{
  const {open,read,save}=fixture(t)
  const ref='c'.repeat(16)
- const added=open().manage(scope,{op:'ideaToSkill',revision:0,ideaRef:ref,title,goal:'练习远景'},live,null,r=>r===ref)
+ const added=open().manage(scope,{op:'ideaToSkill',revision:read().revision,ideaRef:ref,title,goal:'练习远景'},live,null,r=>r===ref)
  assert.ok(added.ok)
  assert.ok((await save({id:added.id,note:'试写',next:'朗读',work:{name:'初稿',body:'山间吹来风'}})).ok)
  const build=ideaCandidates=>open().offer(scope,{ideaCandidates,studyOnly:true,existingOnly:true})

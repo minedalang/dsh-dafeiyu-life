@@ -5,6 +5,7 @@
 ## 一、系统全景
 
 ```mermaid
+%% 2.8.8-dev.72 初始关闭，显式主授权开启后初始化；NX 逐项证据与实际文件效果。
 %% 2.8.8-dev.71 工作目录按宿主协议核验，NEXT 复用专属 Session 与作用域工具，PTC-only 不派发。
 %% 2.8.8-dev.54：后台宿主模型区分运行中、取消请求与实际流结束；stopping 不等于 idle，未新增权限或调度。
 %% 2.8.8-dev.53：原回忆结果按参与课题、授权代际与当前显式关联想法重查；能力预检纳入宿主原期限，实际退出才释放。
@@ -2035,6 +2036,12 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 
   route60 --> native66["专属 DSH Session 真实 scoped 工具"]
   native66 --> hostCheck70["宿主实时接口预检"]
+  autonomy72["初始默认关闭 · 主人显式勾选"] --> setup72["选目录 → 初始化 → 专属 Session 检测"]
+  setup72 --> hostCheck70
+  hostCheck70 --> checks72["逐项候选 / 守卫 / 文件效果"]
+%% @code autonomy72 | lib/life-skill-learning.mjs | enabled:{text:false,drawing:false}
+%% @code setup72 | lib/life-skill-learning.mjs | action==='initialize'&&!open(scope).study.state.enabled
+%% @code checks72 | lib/study-native-host.mjs | function inventory(
   hostCheck70 --> next71["NEXT 直接入口与本机目录映射"]
   next71 --> boundary66
   hostCheck70 --> boundary66["有效 workspace-write · 自动探针"]
@@ -2068,6 +2075,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 ## 二、八类候选细目
 
 ```mermaid
+%% 2.8.8-dev.72 首次自主技能许可关闭，不产生学习候选；原账本与显式授权保留。
 %% 2.8.8-dev.71 同题最近写改线索仅在原授权、同一目录代际及可读窗口出现，候选构建不读取文件正文。
 %% 2.8.8-dev.54：后台模型取消请求仅是执行状态，候选和 Life 意愿不因 stopping 自动完成、恢复或重派。
 %% 2.8.8-dev.53：角色/场景候选记录实际参与的课题与对照，私域显式想法接回课题，冻结依据不授予新权限。
@@ -3608,6 +3616,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% 2.8.8-dev.72 逐项工具诊断属主人管理回执；同题先比对已验证内容再派发写改。
 %% 2.8.8-dev.71 写改真实字节摘要与主动读回比对留在私有课题，资料变更不作为成功执行或自动记忆。
 %% 2.8.8-dev.54：模型流实际关闭前保留运行占用和未知状态，回执与记忆不提前写成已停止。
 %% 2.8.8-dev.53：当前保留想法的版本与实际历史练习/作品独立，旧依据失效不改历史。
@@ -5336,6 +5345,7 @@ scopedWatch134 --> outbox
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% 2.8.8-dev.72 开启不自动运行模型或创建工作目录；读写改保留原操作与生命周期。
 %% 2.8.8-dev.71 取消请求与实际排空分离，工作区复核沿原专属工具路径执行，不新增行动和调度。
 %% 2.8.8-dev.54：活动停止沿执行侧真实流结束结算，取消请求不伪造 Episode 完成或资源释放。
 %% 2.8.8-dev.53：独处、主人原回忆及私域思考复用原课题来源，迟到模型片段不产生意愿或行动凭据。

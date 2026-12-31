@@ -60,7 +60,8 @@ async function check(mode){
   try{
     ctx.provide('llm',{}) // no model methods, accounts or external traffic
     const plugins=['session-projection','session','session-persistence-jsonl','system-prompt','agent','tools',
-      'sandbox-policy','fs-sandbox','working-directory','agent-loop','tool-fs','fs-observation-policy']
+      'sandbox-policy','fs-sandbox','working-directory','agent-loop','tool-fs']
+    if(mode!=='default')plugins.push('fs-observation-policy')
     if(mode==='ptc')plugins.push('subprocess-local','sandbox-local','ptc-runtime-node','tool-executor-ptc')
     else plugins.push('tool-executor-native')
     if(mode==='shell')plugins.push('subprocess-local','sandbox-local','bash-sandbox','shell-env','tool-bash')
@@ -74,6 +75,7 @@ async function check(mode){
     const make=()=>createNativeStudyHost({ctx,stateDir})
     host=make()
     const book=()=>createLifeSkillLearning({stateDir,nativeHost:host})
+    assert.ok(book().manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},live).ok)
     const inspect=()=>book().inspect(scope)
     const manage=(action,args={})=>book().workspace(scope,{action,revision:inspect().revision,...args},live)
     const {workspace:initial}=await manage('status')
@@ -155,7 +157,7 @@ async function check(mode){
     console.log('guard denial + JSONL resume + material match PASS')
     const started=Promise.withResolvers(),release=Promise.withResolvers()
     const off=ctx.on('tools/pre-execute',async(exec,next)=>{
-      if(exec.arguments.file_path==='cancel.txt'){
+      if(exec.arguments.file_path?.endsWith('cancel.txt')){
         started.resolve()
         await release.promise
       }
@@ -191,5 +193,5 @@ async function check(mode){
     rmSync(base,{recursive:true,force:true})
   }
 }
-for(const mode of ['native','readonly','ptc'])await check(mode)
+for(const mode of ['native','default','readonly','ptc'])await check(mode)
 if(process.argv.includes('--process'))await check('shell')

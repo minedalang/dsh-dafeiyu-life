@@ -5833,6 +5833,7 @@ test('选片只在本次已核实标题的私下思考对照，未给菜单或�
 for(const code of ['no-card','budget-omitted'])test('未交付的技能不产生引用或练习：'+code,()=>temp(async dir=>{
  const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
  const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),live=()=>true
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},()=>true).ok)
  const title='扇面留白'
  assert.ok(book.fromSession(scope,{title,goal:'比较两边的弧度',learningTrack:'skill'},'想画折扇',live).ok)
  const r=rig(dir,{native:true,thoughtSupport:true,seedThoughts:[code==='no-card'?'河畔的回声':'扇面留白'],
@@ -5922,6 +5923,7 @@ test('私域跨日复测回执返回下一次自愿思考，放下不新增练�
  const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
  const title='雾林写生',trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
  const old=createLifeSkillLearning({stateDir:dir,now:()=>T-86400000})
+ assert.ok(old.manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},()=>true).ok)
  const first=await old.offer(scope).study({kind:'study',title,goal:'用动词表现天气',learningTrack:'skill',
    note:'先写景色',next:'试试动态',method:'描写颜色',check:{required:['拂过']},work:{name:'山路',body:'雨后山路'}} ,()=>true)
  assert.ok(first.ok)
@@ -5955,6 +5957,7 @@ test('私域跨日复测回执返回下一次自愿思考，放下不新增练�
 for(const mode of ['work','ignore','forged','withdraw'])test('无联想自选练习：'+mode,()=>temp(async dir=>{
  const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
  const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),live=()=>true
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},()=>true).ok)
  const read=()=>book.inspect(scope),title='远山小记'
  const {id}=book.offerStudyStart(scope).save({title,learningTrack:'skill',goal:'改写一段风景',note:'先看远处',next:'试写开头',method:'从远处落笔'},live)
  for(const other of ['白露','滴水'])assert.ok((await book.offer(scope).study({kind:'study',title:other,goal:'安静一刻',note:'暂放',next:'有空再看'},live)).ok)
@@ -6016,6 +6019,7 @@ test('自主图像工作流经真实规划入口跨日重开，从旧兴趣到�
      reviewed=images[0]
      return {usable:true,review:'轮廓清楚'}
    },cropExpression:(bytes,loc)=>cropStudyImage(bytes,loc,{python})})
+ assert.ok(open().manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},live).ok)
  const {id}=open().offerStudyStart(scope).interest({title:'色块与心情',goal:'尝试不同的配色',learningTrack:'skill'},live)
  assert.ok(id)
  for(;day<5;day++){
@@ -6100,6 +6104,7 @@ test('无材料研究题由 Life 自主换题、编程、纠正理解，重启�
 
 for(const retry of [true,false])test('写错计算程序只在自愿继续时收到说明并重新选参 '+retry,()=>temp(async dir=>{
  const book=createLifeSkillLearning({stateDir:dir,now:()=>T})
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},()=>true).ok)
  const {id}=await book.offer(scope).study({kind:'study',title:'比大小',goal:'逐行找更大的数',learningTrack:'skill',
    note:'列出样本',next:'算一次',work:{name:'样本',body:'4\t7'}},()=>true)
  const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
@@ -6133,6 +6138,7 @@ for(const retry of [true,false])test('写错计算程序只在自愿继续时收
 
 test('匿名画面经生活意愿自选双题并用原程序创作，重启后可回忆',()=>temp(async dir=>{
  const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),live=()=>true
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},()=>true).ok)
  const {id}=book.offerStudyStart(scope).interest({title:'青禾线条',goal:'试画青禾的发带',learningTrack:'skill'},live)
  const plot={lines:2,points:8,a:96,b:30,code:[['mul','t','a'],['mul','i','b'],['add','v1','v2']],xy:['t','v3']}
  assert.ok((await book.offer(scope).study({kind:'study',id,plot,note:'先画两条线',method:'用参数控制弧度和间隔',next:'换种间距'},live)).ok)
@@ -6179,6 +6185,7 @@ test('长语境只交付题名索引，展开后跨题实作并独立确认外�
    rmSync(parent,{recursive:true,force:true})
  })
  const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),live=()=>true
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},()=>true).ok)
  const {id}=book.offerStudyStart(scope).interest({title:'青禾线条',goal:'试画青禾的发带',learningTrack:'skill'},live)
  const plot={lines:2,points:8,a:96,b:30,code:[['mul','t','a'],['mul','i','b'],['add','v1','v2']],xy:['t','v3']}
  assert.ok((await book.offer(scope).study({kind:'study',id,plot,note:'先画两条线',method:'用参数控制弧度和间隔',next:'换种间距'},live)).ok)
@@ -6234,6 +6241,7 @@ test('自主 Python 项目跨日修复并保留方法，真实独处只记录回
  }
  let day=0
  const now=()=>T+day*86400000,open=()=>createLifeSkillLearning({stateDir:dir,now})
+ assert.ok(open().manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},()=>true).ok)
  const {id}=open().offerStudyStart(scope).interest({title:'三角数',goal:'算前四项的和',learningTrack:'skill'},()=>true)
  const events=[],inputs=[]
  for(;day<3;day++){
@@ -6280,6 +6288,7 @@ test('DSH 原生工作 Session 自主跨日读写与认知复盘，Planner 仅�
  }
  let day=0
  const now=()=>T+day*86400000,open=()=>createLifeSkillLearning({stateDir:dir,nativeHost:host,now})
+ assert.ok(open().manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},()=>true).ok)
  const {id}=open().offerStudyStart(scope).interest({title:'序列程序',goal:'检查样例累加',learningTrack:'skill'},()=>true)
  const events=[],inputs=[]
  for(;day<5;day++){

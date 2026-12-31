@@ -11,6 +11,7 @@ function fixture(t){
  const stateDir=mkdtempSync(join(tmpdir(),'cognition-source-'))
  t.after(()=>rmSync(stateDir,{recursive:true,force:true}))
  const open=()=>createLifeSkillLearning({stateDir,now:()=>Date.UTC(2026,10,3)})
+ assert.ok(open().manage(scope,{op:'studyPermission',key:'enabled',enabled:true,revision:0},live).ok)
  const book=open(),manage=body=>book.manage(scope,{...body,revision:book.inspect(scope).revision},live)
  return {book,manage,open,create:()=>book.offerStudyStart(scope).save({title:'木刻练习',goal:'辨认木纹方向',note:'试了一道线',next:'换个方向',method:'沿纹理刻线'},live)}
 }
@@ -88,6 +89,7 @@ test('主人与独处从已关联想法找回同一课题，更正和释放不�
  let at=Date.UTC(2026,10,3),tag='b'.repeat(16)
  const ledger=createLifeOpportunities({stateDir,getAccountTag:()=>tag,getThoughtScope:()=>tag,getThoughtReadScope:()=>tag,getCredential:()=>null,now:()=>at})
  const book=createLifeSkillLearning({stateDir,now:()=>at})
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},live).ok)
  const edit=(updates,offered=ledger.retainedThoughts(tag))=>ledger.updateThoughts({accountTag:tag,offered,updates,isCurrent:live})
  const initial='想做关于海边风声的纪念'
  assert.ok(edit([{op:'retain',text:initial}]).ok)

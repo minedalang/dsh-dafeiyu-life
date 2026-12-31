@@ -25,6 +25,7 @@ function fixture(t){
   }
   t.after(()=>rmSync(root,{recursive:true,force:true}))
   const open=()=>createLifeSkillLearning({stateDir})
+  assert.ok(open().manage(scope,{op:'studyPermission',key:'enabled',enabled:true,revision:0},live).ok)
   const inspect=()=>open().inspect(scope)
   const row=id=>inspect().study.projects.find(r=>r.id===id)
   const manage=x=>open().manage(scope,{...x,revision:inspect().revision},live)
@@ -56,7 +57,7 @@ test('storage alone writes a private draft, persists and migrates without Python
   assert.equal(auditWorkspace(w.stateDir,scope,copy.path).count,1)
   assert.throws(()=>openWorkspace(w.stateDir,'b'.repeat(16),w.path))
   assert.throws(()=>createWorkspace(w.stateDir,scope,w.stateDir))
-  const folder=readdirSync(w.path).find(n=>n.startsWith('p1-'))
+  const folder=readdirSync(w.path).find(n=>n.startsWith('p'+w.id+'-'))
   const file=join(w.path,folder,'main.py')
   assert.equal(readFileSync(file,'utf8'),code)
   writeFileSync(file,'print(99)')
@@ -170,7 +171,7 @@ test('generated materials survive reopen and require an explicit collision-free 
   const w=fixture(t),id=w.id
   const source="outputs['list.csv']='甲,2\\n乙,3'\nprint('两行')"
   assert.equal((await w.use(id,{code:source,files:{'list.csv':'原件'}})).programStatus,'python-ran')
-  const folder=readdirSync(w.path).find(n=>n.startsWith('p1-'))
+  const folder=readdirSync(w.path).find(n=>n.startsWith('p'+w.id+'-'))
   assert.equal(JSON.parse(readFileSync(join(w.path,folder,'outputs.json')))['list.csv'],'甲,2\n乙,3')
   assert.equal((await w.use(id,{useOutputs:true})).ok,false)
   const next={useOutputs:true,files:{},code:"import csv\nprint(sum(int(n) for k,n in csv.reader(files['list.csv'].splitlines())))",expected:'5'}

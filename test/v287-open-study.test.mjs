@@ -15,13 +15,14 @@ function setup(t,options={}){
  const stateDir=mkdtempSync(join(tmpdir(),'study-'))
  t.after(()=>rmSync(stateDir,{recursive:true,force:true}))
  const open=()=>createLifeSkillLearning({stateDir,...options})
+ assert.ok(open().manage(scope,{op:'studyPermission',key:'enabled',enabled:true,revision:0},live).ok)
  const book=open(),read=()=>open().inspect(scope),manage=x=>book.manage(scope,{...x,revision:read().revision},live)
  const grant=(key='enabled',enabled=true)=>manage({op:'studyPermission',key,enabled})
  const offer=(platform=false)=>open().offer(scope,{platform})
  const save=(data,platform=false)=>offer(platform).study({kind:'study',...data},live)
  return {stateDir,book,read,manage,grant,offer,save}
 }
-test('enabled by default, autonomous projects and owner guidance survive restart, pause, shelving and older journal pages',async t=>{
+test('explicitly enabled autonomous projects and owner guidance survive restart, pause, shelving and older journal pages',async t=>{
  const {book,manage,grant,offer,read,save}=setup(t)
  assert.ok(offer())
  assert.ok(grant('autonomy',false).ok)
@@ -274,7 +275,7 @@ test('创作能力随学习开放，旧明确撤权保留，恢复仅覆盖创�
  const restored=read().study
  assert.ok(restored.sketch&&restored.visualRecognition&&restored.visualPractice)
  assert.ok(!restored.web&&!restored.bili&&!restored.archive&&!restored.inbox)
- assert.ok(book.offerStudyStart('f'.repeat(16)).empty)
+ assert.equal(book.offerStudyStart('f'.repeat(16)),null)
 })
 test('自由思考首记仅写本题，不允许编辑、重复、取材、旧修订或失去授权后保存',t=>{
  const {book,read,grant,offer}=setup(t)

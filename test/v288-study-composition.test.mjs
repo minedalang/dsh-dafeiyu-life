@@ -19,6 +19,7 @@ async function fixture(t,options={}){
   const stateDir=mkdtempSync(join(tmpdir(),'study-route-'))
   t.after(()=>rmSync(stateDir,{recursive:true,force:true}))
   const open=()=>createLifeSkillLearning({stateDir,...options})
+  assert.ok(open().manage(scope,{op:'studyPermission',key:'enabled',enabled:true,revision:0},live).ok)
   const read=()=>open().inspect(scope)
   const manage=p=>open().manage(scope,{...p,revision:read().revision},live)
   const offer=()=>open().offer(scope,{studyOnly:true,existingOnly:true,reviewNew:true})
