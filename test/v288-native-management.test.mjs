@@ -313,3 +313,18 @@ test('an inactive old binding can be intentionally adopted without startup flags
   w.files(true)
   assert.equal(w.grant().nativePath,root)
 })
+
+test('workspace cancel endpoint is idempotent and reports a drained native host',async t=>{
+  const w=setup(t)
+  await w.init()
+  const {token}=await w.status()
+  const result=await w.call('cancel',{token})
+  assert.equal(result.ok,true)
+  assert.equal(result.status,'cancelled')
+  assert.equal(result.drained,true)
+  assert.equal(result.host.status,'not-open')
+  const again=await w.call('cancel',{token:(await w.status()).token})
+  assert.equal(again.ok,true)
+  assert.equal(again.status,'cancelled')
+  assert.equal(again.drained,true)
+})

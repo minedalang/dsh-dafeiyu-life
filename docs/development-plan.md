@@ -1,3 +1,11 @@
+## 2.8.8-dev.70 · 原生任务取消、排空与退出码
+
+[架构与流程图](architecture/2.8.8-dev70-native-cancel-and-receipts.md) · [验收](release/2.8.8-dev70-audit.md)
+
+本批把管理中心的取消动作接到专属 Native Host。调用方发出取消后，Host 只中止当前任务并等待 provider 真实退出，保留同一 Session 供后续继续；工作账本记录 `cancelled`，前台程序非零退出记录 `program-error` 和退出码。没有完成宿主退出回执时，界面继续显示忙碌，不会重放或改走 Python。
+
+下一阶段在真实 Windows/DSH 上采集启动、前台退出、取消、重启和断盘证据。PTC 仍保持关闭，只有取得真实 `run_code` 委托协议、运行时和边界证据后再单独设计。技能资料复用继续以真实回执为准。
+
 # 后续阶段实施总纲（dev.59 起）
 
 ## 2.8.8-dev.69 · 工作区免命令行配置

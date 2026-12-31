@@ -1,5 +1,12 @@
 ## 2.8.8 · 开发阶段
 
+## 2.8.8-dev.70 · 原生任务取消与退出回执
+
+- 专属 Native Host 支持显式取消，等待 provider 真实排空并保留当前 Session，取消后可以继续使用同一工作区。
+- 原生工作账本记录 `cancelled`，前台 Shell 非零退出记录 `program-error` 与真实退出码，管理中心提供取消入口。
+- [架构与流程图](docs/architecture/2.8.8-dev70-native-cancel-and-receipts.md) · [验收](docs/release/2.8.8-dev70-audit.md)
+
+
 ### 2.8.8-dev.69 · 工作区首次配置改为纯管理界面
 
 - 推荐本机位置或输入自定义绝对父目录，确认后创建工作区，免环境变量和重启。

@@ -278,3 +278,37 @@ test('management permissions narrow native grants persistently without Python fa
   assert.equal(w.inspect().study.nativeShell,false)
   assert.equal(w.manage({op:'studyPermission',key:'nativeShell',enabled:'yes'}).ok,false)
 })
+
+test('explicit cancel drains the provider, records cancellation, and keeps the dedicated session resumable',async t=>{
+  const w=fixture(t,{deadlineMs:1000})
+  await w.use('open')
+  let release
+  w.state.before=()=>new Promise(r=>{release=r})
+  const running=w.use('write',{file_path:'cancel.txt',content:'must-not-land'})
+  for(let i=0;i<20&&!w.host().isBusy();i++)await new Promise(r=>setTimeout(r,2))
+  assert.equal(w.host().isBusy(),true)
+  for(let i=0;i<100&&!release;i++)await new Promise(r=>setTimeout(r,2))
+  assert.equal(typeof release,'function')
+  const cancelling=w.host().cancel()
+  release()
+  assert.deepEqual(await cancelling,{status:'cancelled',drained:true})
+  const result=await running
+  assert.equal(result.nativeStatus,'native-cancelled')
+  assert.equal(existsSync(join(w.root,'cancel.txt')),false)
+  assert.equal(cards(w.offer())[0].nativeWorkspace.status,'ready')
+  w.state.before=undefined
+  assert.equal((await w.use('write',{file_path:'after-cancel.txt',content:'ok'})).nativeStatus,'native-received')
+  assert.equal(readFileSync(join(w.root,'after-cancel.txt'),'utf8'),'ok')
+})
+
+test('nonzero foreground exit is a durable program-error receipt with exit code',async t=>{
+  const w=fixture(t,{shell:true})
+  w.state.override=({args,out})=>{ if(args.description==='Check disposable workspace canaries'){ const m=args.command.match(/printf %s '([^']+)' > '([^']+)'/); if(m)writeFileSync(m[2],m[1]); return out({isError:false,value:{kind:'foreground',cwd:w.root,exitCode:0,sandbox:{mode:'workspace-write',enforcement:'full',denied:false}},content:[{type:'text',text:'probe'}]}) } return out({isError:false,value:{kind:'foreground',cwd:w.root,exitCode:7,sandbox:{mode:'workspace-write',enforcement:'full',denied:false}},content:[{type:'text',text:'failed safely'}]}) }
+  await w.use('open')
+  const result=await w.use('bash',{command:'exit 7'})
+  assert.equal(result.nativeStatus,'native-program-error')
+  const row=w.row().nativeWork
+  assert.equal(row.status,'program-error')
+  assert.equal(row.exitCode,7)
+  assert.equal(row.output,'failed safely')
+})

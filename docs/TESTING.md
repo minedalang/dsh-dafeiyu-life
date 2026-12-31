@@ -1,3 +1,20 @@
+## 2.8.8-dev.70 · 取消、排空与退出回执
+
+[阶段验收](release/2.8.8-dev70-audit.md) · [架构流程](architecture/2.8.8-dev70-native-cancel-and-receipts.md)
+
+定向回归使用以下命令，先创建容器临时目录以避免受限环境缺少 `/tmp`：
+
+```sh
+mkdir -p /tmp
+node --test --test-timeout=30000 test/v288-native-workspace.test.mjs test/v288-native-management.test.mjs test/v288-study-composition.test.mjs
+node --check lib/study-native-host.mjs
+node --check lib/study-native-window.mjs
+node --check lib/life-skill-learning.mjs
+node --check lib/management-console.js
+```
+
+重点核对取消请求必须等待真实 provider 排空、取消后同一 Session 能继续写入、非零前台退出带 `exitCode`、管理接口重复取消保持幂等，以及 PTC 仍然不因本批变更而开放。
+
 # 当前测试入口（2.8.8）
 
 ## 2.8.8-dev.69 · 工作区免命令行配置
