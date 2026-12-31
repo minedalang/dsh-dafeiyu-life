@@ -2023,6 +2023,14 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   retire64 --> head62
 %% @code compact64 | lib/life-prompt-budget.mjs | const index=offer?.window?.indexOnly
 %% @code retire64 | lib/study-understanding.mjs | const retire=Object.hasOwn(a,'retirePlot')
+
+  route60 --> project65["自选课题按本轮授权编辑源码和资料"]
+  project65 --> runner65["单次 Python · 宿主验证输出与样例"]
+  runner65 --> head62
+  head62 --> space65["可选外置版本 · Node 写入并读回"]
+%% @code project65 | lib/study-project.mjs | function projectWindow(
+%% @code runner65 | lib/study-python.mjs | function runPython(
+%% @code space65 | lib/study-workspace.mjs | function exportProject(
 ```
 
 ## 二、八类候选细目
@@ -3543,6 +3551,12 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   pair63 --> short64["完整题名与专用引用 · 不在此执行"]
   short64 --> pick61
 %% @code short64 | lib/study-in-life.mjs | function indexOnly(
+
+  scope62 --> grant65["核对工作台、处理权限和两条展开题"]
+  grant65 --> choice65["可编写草稿 · 已配置时可请求运行"]
+  choice65 --> practiceOffer
+%% @code grant65 | lib/study-project.mjs | const programAllowed=
+%% @code choice65 | lib/study-capabilities.mjs | case 'runPython':
 ```
 
 ## 三、可信回执与记忆闭环
@@ -5250,6 +5264,14 @@ scopedWatch134 --> outbox
   external64 --> artReceipt64["另记新增、已有或未写入"]
 %% @code external64 | lib/study-art-space.mjs | function exportDrawing(
 %% @code artReceipt64 | lib/autonomous-planner.mjs | code:receipt.artStatus
+
+  practiceLedger --> result65["最近程序回执与同版跨题结果"]
+  result65 --> skill65["样例吻合后自选保留 · 可复盘停用"]
+  skill65 --> visibility62
+  practiceLedger --> disk65["原题提交后另记外盘结果"]
+%% @code result65 | lib/study-project.mjs | const feedback=skill?
+%% @code skill65 | lib/study-understanding.mjs | if(a.skill==='keep')
+%% @code disk65 | lib/life-skill-learning.mjs | saved=exportProject(
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6786,4 +6808,12 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code verify64 | lib/study-image-crop.py | def verify_scratch():
 %% @code journal64 | lib/life-skill-learning.mjs | const path=process.env.DAFEIYU_ART_SPACE
 %% @code copy64 | lib/study-art-space.mjs | function auditArtSpace(
+
+  trial60 --> code65["自写 Python · 新一轮仅执行当前步骤"]
+  code65 --> isolated65["普通用户进程 · 先限制系统调用与资源"]
+  isolated65 --> check62
+  code65 --> projectCopy65["程序、输入输出资料和技能快照仅可导出"]
+%% @code code65 | lib/life-study.mjs | return coding.execute(
+%% @code isolated65 | lib/study-python.py | def confine():
+%% @code projectCopy65 | lib/study-workspace.mjs | function auditWorkspace(
 ```

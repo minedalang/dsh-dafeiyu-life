@@ -1,6 +1,11 @@
 # 大肥鱼 · 文档导航
 
-**当前开发入口（2.8.8-dev.62，尚未发行）**
+**当前开发入口（2.8.8-dev.65，尚未发行）**
+
+- 自主编程、工作区与技能复盘 · [配置与架构图](architecture/2.8.8-dev65-project.md) · [验收](release/2.8.8-dev65-audit.md)
+- 独立成图与视觉临时目录 · [dev.64](architecture/2.8.8-dev64-workspace.md)
+
+**此前开发资料**
 
 - 自主改题、认知修订与受限编程 · [架构图与实现](architecture/2.8.8-dev62-programs.md) · [验收](release/2.8.8-dev62-audit.md)
 

@@ -35,7 +35,7 @@ STUDY_CODES += tuple('study-'+kind+'/'+code for kind,codes in (
     ('in-life','no-card budget-omitted offered proposed conflict interrupted invalid not-saved decided practiced shelved work-saved'),
     ('outcome','work-saved located capture-only cross-day-practice cross-day-revision method-transfer check-transfer note-passed note-retry work-passed work-retry shelf-later shelf-shelved shelf-dismissed'),
     ('direction','focused proposed other life-focused continuation-focused browse picked opened related-offered related-picked compact pick-invalid pick-stale'),('thought','settled pending invalidated unavailable recovered'),
-    ('composition','advance complete waiting preview cancelled not-saved selected no-match paused abandoned image-draft image-ready image-revise image-saved image-retained pixels-draft pixels-ready pixels-revise pixels-saved pixels-retained plot-saved plot-adapted plot-retired art-saved art-existing art-unavailable'),
+    ('composition','advance complete waiting preview cancelled not-saved selected no-match paused abandoned image-draft image-ready image-revise image-saved image-retained pixels-draft pixels-ready pixels-revise pixels-saved pixels-retained plot-saved plot-adapted plot-retired art-saved art-existing art-unavailable python-draft python-offline python-limit python-error python-invalid-output python-ran python-matched python-mismatch python-kept python-reviewed python-retired workspace-saved workspace-existing workspace-unavailable'),
     ('processing','invalid-compute invalid-pixels saved unchanged preview cancelled unverified mismatch shape integer capacity empty private'),
     ('lookup','busy full duplicate received empty unavailable deferred declined private')) for code in codes.split())
 

@@ -1,5 +1,19 @@
 # 当前测试入口（2.8.8）
 
+## dev.65 项目运行与外置资料
+
+[配置与架构图](architecture/2.8.8-dev65-project.md) · [验收](release/2.8.8-dev65-audit.md)
+
+在普通用户 Linux 环境运行，需 /usr/bin/python3、libseccomp.so.2 与可写的测试临时目录。先以实际启动用户执行 runner 探测。仅存储场景可在没有 Python 运行器时独立测试。不能把平台跳过计为运行通过。
+
+```sh
+node --test --test-timeout=30000 test/v288-python-project.test.mjs
+node --test --test-timeout=30000 --test-name-pattern="自主 Python" test/dev13-host-home-episode.test.mjs
+node --test --test-timeout=30000 test/v288-study-composition.test.mjs test/v288-private-creative-loop.test.mjs
+```
+
+观察失配不推进、跨题资料不串用、失效引用不可重放、撤权不入账、链接与篡改被拒。用运行中的真实进程分别验证计算、文件、联网、进程、超时和输出上限。
+
 ## dev.64 外置作品区与受限复盘
 
 [开发验收](release/2.8.8-dev64-audit.md)。在项目根目录按批运行，跨平台使用匹配的 Python 解释器。

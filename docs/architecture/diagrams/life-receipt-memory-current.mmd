@@ -1700,3 +1700,11 @@ scopedWatch134 --> outbox
   external64 --> artReceipt64["另记新增、已有或未写入"]
 %% @code external64 | lib/study-art-space.mjs | function exportDrawing(
 %% @code artReceipt64 | lib/autonomous-planner.mjs | code:receipt.artStatus
+
+  practiceLedger --> result65["最近程序回执与同版跨题结果"]
+  result65 --> skill65["样例吻合后自选保留 · 可复盘停用"]
+  skill65 --> visibility62
+  practiceLedger --> disk65["原题提交后另记外盘结果"]
+%% @code result65 | lib/study-project.mjs | const feedback=skill?
+%% @code skill65 | lib/study-understanding.mjs | if(a.skill==='keep')
+%% @code disk65 | lib/life-skill-learning.mjs | saved=exportProject(

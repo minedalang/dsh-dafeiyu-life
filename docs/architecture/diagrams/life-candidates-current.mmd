@@ -1513,3 +1513,9 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   pair63 --> short64["完整题名与专用引用 · 不在此执行"]
   short64 --> pick61
 %% @code short64 | lib/study-in-life.mjs | function indexOnly(
+
+  scope62 --> grant65["核对工作台、处理权限和两条展开题"]
+  grant65 --> choice65["可编写草稿 · 已配置时可请求运行"]
+  choice65 --> practiceOffer
+%% @code grant65 | lib/study-project.mjs | const programAllowed=
+%% @code choice65 | lib/study-capabilities.mjs | case 'runPython':

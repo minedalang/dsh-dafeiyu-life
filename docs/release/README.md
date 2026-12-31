@@ -1,6 +1,8 @@
 # 发布说明与升级资料
 
-**当前开发交付 2.8.8-dev.64** · [自主复盘与工作目录](../architecture/2.8.8-dev64-workspace.md) · [验收](2.8.8-dev64-audit.md)
+**当前开发交付 2.8.8-dev.65** · [配置与架构图](../architecture/2.8.8-dev65-project.md) · [验收](2.8.8-dev65-audit.md)
+
+**此前开发交付 2.8.8-dev.64** · [自主复盘与工作目录](../architecture/2.8.8-dev64-workspace.md) · [验收](2.8.8-dev64-audit.md)
 
 **此前开发交付 2.8.8-dev.63** · [认知联想与程序绘图](../architecture/2.8.8-dev63-creation.md) · [验收](2.8.8-dev63-audit.md)
 

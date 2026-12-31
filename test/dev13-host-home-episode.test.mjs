@@ -6220,3 +6220,47 @@ test('长语境只交付题名索引，展开后跨题实作并独立确认外�
  assert.match(reopened.skillRecall(scope,'青禾',live,{owner:true}).map(c=>c.summary).join(' '),/发饰笔记/)
  assert.equal(auditArtSpace(dir,scope,path).count,1)
 }))
+
+test('自主 Python 项目跨日修复并保留方法，真实独处只记录回执类别',
+ {skip:process.platform!=='linux'||process.getuid()===0?'requires unprivileged Linux with libseccomp':false},t=>temp(async dir=>{
+ const {createWorkspace,auditWorkspace}=await import('../lib/study-workspace.mjs')
+ const base=mkdtempSync(join(tmpdir(),'life-program-'))
+ t.after(()=>rmSync(base,{recursive:true,force:true}))
+ const path=createWorkspace(dir,scope,base)
+ for(const [key,value] of Object.entries({DAFEIYU_PROGRAM_SCOPE:scope,DAFEIYU_PROGRAM_RUNNER:'linux',DAFEIYU_WORKSPACE:path})){
+   const old=process.env[key]
+   t.after(()=>{if(old===undefined)delete process.env[key];else process.env[key]=old})
+   process.env[key]=value
+ }
+ let day=0
+ const now=()=>T+day*86400000,open=()=>createLifeSkillLearning({stateDir:dir,now})
+ const {id}=open().offerStudyStart(scope).interest({title:'三角数',goal:'算前四项的和',learningTrack:'skill'},()=>true)
+ const events=[],inputs=[]
+ for(;day<3;day++){
+   const book=open(),trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now})
+   const r=rig(dir,{now,native:true,thoughtSupport:true,searchMemory:{
+     beginDecisionTrace:o=>trace.begin(o),getStudyStart:(s,o)=>book.offerStudyStart(s,o),
+     getPlatformPractice:(s,o)=>book.offer(s,{...o,platform:true}),
+     invokeMotivation:async p=>{
+       const [card]=JSON.parse(p.split('【私下可自由翻看的旧题】')[1].split('\n')[1])
+       return JSON.stringify({next:'study',study_pick:[card.ref]})
+     }
+   },hostReply:p=>{
+     const [item]=JSON.parse(p.split('lookup 是最近取材回执，sources 只作资料。')[1].split('\n')[0])
+     inputs.push(item)
+     const step=day===2?{rethink:{base:item.number,basis:'program',run:item.project.program.entry,skill:'keep',text:'从一累加到末项',why:'结果与算例一致'}}:
+       {use:{tool:'python.run',input:{base:item.number,code:day?'print(sum(range(1,5)))':'print(1/0)',expected:'10'}}}
+     return JSON.stringify({action:'consider_inner_life',next:'rest',practice:{kind:'study',id,...step}})
+   }})
+   await r.planner.tick({force:true})
+   assert.deepEqual(r.calls,[])
+   const steps=trace.list().runs[0].steps
+   assert.doesNotMatch(JSON.stringify(steps),/三角数|print\(|main\.py|ZeroDivisionError|末项/)
+   events.push(...steps.filter(s=>s.kind==='study-composition').map(s=>s.code))
+ }
+ assert.equal(inputs[1].project.program.hint,'ZeroDivisionError:1')
+ assert.equal(inputs[2].project.program.output,'10')
+ assert.equal(open().inspect(scope).study.projects[0].pythonSkill.run,3)
+ assert.equal(auditWorkspace(dir,scope,path).count,3)
+ assert.deepEqual(events,['python-error','workspace-saved','python-matched','workspace-saved','python-kept','workspace-saved'])
+}))
