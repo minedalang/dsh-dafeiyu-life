@@ -1,5 +1,9 @@
 # 大肥鱼 · 版本台账
 
+## dev.67 · DSH 管理中心权限收束
+
+新增原生文件及 Shell 独立暂停/恢复，复用原学习账本与授权代际；启动环境仍是权限上限，不自动回退 Python。目录初始化、迁移及真实宿主验收仍待推进。详见 [架构](architecture/2.8.8-dev67-native-settings.md)。
+
 ## dev.66 当前状态
 
 [架构及配置](architecture/2.8.8-dev66-native-workspace.md) · [验收](release/2.8.8-dev66-audit.md)

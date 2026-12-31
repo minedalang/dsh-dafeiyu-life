@@ -1,5 +1,9 @@
 # 大肥鱼 · 版本路线图
 
+## dev.67 · DSH 管理中心权限收束
+
+新增原生文件及 Shell 独立暂停/恢复，复用原学习账本与授权代际；启动环境仍是权限上限，不自动回退 Python。目录初始化、迁移及真实宿主验收仍待推进。详见 [架构](architecture/2.8.8-dev67-native-settings.md)。
+
 ## 2.8.8-dev.66 · DSH 专属工作 Session
 
 当前开发交付为 **2.8.8-dev.66**，尚未正式发行。复用 DSH 原生 Session 和限定目录工具，让肥鱼在独立工作区写程序、保存技术资料、按实际回执续作。Shell 完整强制写隔离需单独探测；旧运行器暂保留。后续实际 Windows 验收、长期技能资料与工具组合、迁移配额、宿主兼容收敛。[架构及配置](architecture/2.8.8-dev66-native-workspace.md) · [验收](release/2.8.8-dev66-audit.md)

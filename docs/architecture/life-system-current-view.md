@@ -2039,6 +2039,8 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code native66 | lib/study-native-host.mjs | function createNativeStudyHost(
 %% @code boundary66 | lib/study-native-host.mjs | function policy(
 %% @code files66 | lib/study-native-workspace.mjs | function createNativeWorkspace(
+
+  nativeSettings67["管理中心原学习权限与代际"] --> native66
 ```
 
 ## 二、八类候选细目
