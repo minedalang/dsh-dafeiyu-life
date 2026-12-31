@@ -2000,7 +2000,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   planner --> private61["无匹配时自愿翻看自己的课题"]
   private61 --> route60
   route60 --> image61["受限图像处理、复看与本地入库"]
-%% @code private61 | lib/study-in-life.mjs | if(!chosen.length&&context.explore===true)
+%% @code private61 | lib/study-in-life.mjs | if((method||!chosen.length)&&context.explore===true)
 %% @code image61 | lib/life-study-studio.mjs | if(Object.hasOwn(a,'effects'))
 
   private61 --> edit62["自主改题或修订个人理解"]
@@ -2010,6 +2010,12 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code edit62 | lib/study-understanding.mjs | function understandingEdit(
 %% @code head62 | lib/study-understanding.mjs | function currentInsight(
 %% @code code62 | lib/study-program.mjs | function validCode(
+
+  head62 --> roles63["当前认知与另一课题的练法"]
+  roles63 --> choice63["生活意愿可选双题或放下"]
+  choice63 --> route60
+%% @code roles63 | lib/life-skill-learning.mjs | function relatedPractice(
+%% @code choice63 | lib/study-in-life.mjs | const method=associated.find(
 ```
 
 ## 二、八类候选细目
@@ -3520,6 +3526,12 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   pin61 --> scope62["已展开原题按来源提供编辑能力"]
 %% @code browse62 | lib/study-in-life.mjs | const independent=rows.filter(selfTopic)
 %% @code scope62 | lib/life-study.mjs | if(canReframe(row))p.canReframe=true
+
+  practiceOffer --> scene63["同一私域的画面来源核验"]
+  scene63 --> pair63["关联的练习和依据可一起展开"]
+  pair63 --> pick61
+%% @code scene63 | lib/life-skill-learning.mjs | const origin=sceneOrigins.get(
+%% @code pair63 | lib/study-in-life.mjs | const basis=practice.get(method)
 ```
 
 ## 三、可信回执与记忆闭环
@@ -5215,6 +5227,13 @@ scopedWatch134 --> outbox
 %% @code revision62 | lib/life-study.mjs | if(update.insight)row.insight=
 %% @code visibility62 | lib/study-understanding.mjs | function currentInsight(
 %% @code private62 | lib/life-skill-learning.mjs | const insight=currentInsight(r,study.state)
+
+  visibility62 --> insight63["画面候选携带当前理解，身份待核"]
+  private62 --> related63["别名与外形关联只提供摘要"]
+  processReceipt --> saved63["作品提交后才登记绘图回执"]
+%% @code insight63 | lib/life-skill-learning.mjs | return insight?{understanding:
+%% @code related63 | lib/life-skill-learning.mjs | for(const row of matches)linked.delete(row)
+%% @code saved63 | lib/life-skill-learning.mjs | if(entry.plotMethod&&entry.artifact)
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6738,4 +6757,10 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code numeric62 | lib/study-transform.mjs | const n=formula(row,step,true)
 %% @code pixels62 | lib/study-image-program.mjs | steps.reduce((n,s)=>
 %% @code check62 | lib/life-study-studio.mjs | if(d.effects&&!styleCurrent())
+
+  trial60 --> plot63["受限寄存器绘线与渲染"]
+  pixels62 --> scratch63["宿主选择的逐次临时工作目录"]
+  scratch63 --> check62
+%% @code plot63 | lib/study-plot.mjs | function renderPlot(
+%% @code scratch63 | lib/study-image-crop.mjs | scratch=mkdtempSync(
 ```

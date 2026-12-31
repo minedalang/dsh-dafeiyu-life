@@ -1503,3 +1503,9 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   pin61 --> scope62["已展开原题按来源提供编辑能力"]
 %% @code browse62 | lib/study-in-life.mjs | const independent=rows.filter(selfTopic)
 %% @code scope62 | lib/life-study.mjs | if(canReframe(row))p.canReframe=true
+
+  practiceOffer --> scene63["同一私域的画面来源核验"]
+  scene63 --> pair63["关联的练习和依据可一起展开"]
+  pair63 --> pick61
+%% @code scene63 | lib/life-skill-learning.mjs | const origin=sceneOrigins.get(
+%% @code pair63 | lib/study-in-life.mjs | const basis=practice.get(method)

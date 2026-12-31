@@ -1993,7 +1993,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   planner --> private61["无匹配时自愿翻看自己的课题"]
   private61 --> route60
   route60 --> image61["受限图像处理、复看与本地入库"]
-%% @code private61 | lib/study-in-life.mjs | if(!chosen.length&&context.explore===true)
+%% @code private61 | lib/study-in-life.mjs | if((method||!chosen.length)&&context.explore===true)
 %% @code image61 | lib/life-study-studio.mjs | if(Object.hasOwn(a,'effects'))
 
   private61 --> edit62["自主改题或修订个人理解"]
@@ -2003,3 +2003,9 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code edit62 | lib/study-understanding.mjs | function understandingEdit(
 %% @code head62 | lib/study-understanding.mjs | function currentInsight(
 %% @code code62 | lib/study-program.mjs | function validCode(
+
+  head62 --> roles63["当前认知与另一课题的练法"]
+  roles63 --> choice63["生活意愿可选双题或放下"]
+  choice63 --> route60
+%% @code roles63 | lib/life-skill-learning.mjs | function relatedPractice(
+%% @code choice63 | lib/study-in-life.mjs | const method=associated.find(

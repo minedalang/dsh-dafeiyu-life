@@ -1516,3 +1516,9 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code numeric62 | lib/study-transform.mjs | const n=formula(row,step,true)
 %% @code pixels62 | lib/study-image-program.mjs | steps.reduce((n,s)=>
 %% @code check62 | lib/life-study-studio.mjs | if(d.effects&&!styleCurrent())
+
+  trial60 --> plot63["受限寄存器绘线与渲染"]
+  pixels62 --> scratch63["宿主选择的逐次临时工作目录"]
+  scratch63 --> check62
+%% @code plot63 | lib/study-plot.mjs | function renderPlot(
+%% @code scratch63 | lib/study-image-crop.mjs | scratch=mkdtempSync(

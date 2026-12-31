@@ -6130,3 +6130,42 @@ for(const retry of [true,false])test('写错计算程序只在自愿继续时收
    assert.ok(steps.some(s=>s.code==='compute-saved'))
  }
 }))
+
+test('匿名画面经生活意愿自选双题并用原程序创作，重启后可回忆',()=>temp(async dir=>{
+ const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),live=()=>true
+ const {id}=book.offerStudyStart(scope).interest({title:'青禾线条',goal:'试画青禾的发带',learningTrack:'skill'},live)
+ const plot={lines:2,points:8,a:96,b:30,code:[['mul','t','a'],['mul','i','b'],['add','v1','v2']],xy:['t','v3']}
+ assert.ok((await book.offer(scope).study({kind:'study',id,plot,note:'先画两条线',method:'用参数控制弧度和间隔',next:'换种间距'},live)).ok)
+ const {id:role}=book.manage(scope,{revision:book.inspect(scope).revision,op:'suggest',title:'发饰笔记',
+   goal:'试画轮廓',reference:{label:'青禾',features:'蓝发少女，鱼形发卡'}},live)
+ const visual=structuredClone(validVisual)
+ visual.perceptionHandoff.video.modelDescription=visual.visual.description='蓝发少女举起雨伞'
+ const seen=[],trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ const r=rig(dir,{native:true,thoughtSupport:true,visual,searchMemory:{
+   beginDecisionTrace:o=>trace.begin(o),
+   getSceneCognition:({scope:s,scenes,isCurrent})=>book.sceneRecall(s,scenes,isCurrent),
+   getStudyStart:(s,o)=>book.offerStudyStart(s,{...o,platform:true}),
+   getPlatformPractice:(s,o)=>book.offer(s,{...o,platform:true}),
+   invokeMotivation:async p=>{
+     if(!p.includes('【由认知想起的课题】'))return '{}'
+     const cards=JSON.parse(p.split('【由认知想起的课题】')[1].split('\n')[1])
+     seen.push(cards.map(c=>c.title))
+     return JSON.stringify({next:'study',study_pick:cards.map(c=>c.ref).reverse()})
+   }
+ },onContinuationPrompt:p=>{
+   if(!p.includes('plotMethod'))return
+   const [target,source]=JSON.parse(p.split('lookup 是最近取材回执，sources 只作资料。')[1].split('\n')[0])
+   return {action:'consider_inner_life',next:'rest',practice:{kind:'study',id:target.id,note:'改了两线间距',next:'再比较',method:'沿用线条方法',
+    plot:{from:source.id,entry:source.plotMethod.entry,a:120,b:25}}}
+ }})
+ await r.planner.tick({force:true})
+ assert.deepEqual(seen[0],['青禾线条','发饰笔记'])
+ const steps=trace.list().runs[0].thoughtFlow.events.filter(x=>['related-offered','related-picked','plot-adapted'].includes(x.code))
+ assert.deepEqual(steps.map(x=>x.code),['related-offered','related-picked','plot-adapted'])
+ assert.doesNotMatch(JSON.stringify(steps),/青禾|发饰笔记|xy|plotMethod/)
+ const reopened=createLifeSkillLearning({stateDir:dir,now:()=>T})
+ const result=reopened.inspect(scope).study.projects.find(p=>p.id===role)
+ assert.deepEqual(result.artifact?.lines[1].at(-1),[255,145])
+ assert.match(reopened.skillRecall(scope,'青禾',live,{owner:true}).map(c=>c.summary).join(' '),/发饰笔记/)
+ assert.doesNotMatch(JSON.stringify(visual),/青禾/)
+}))

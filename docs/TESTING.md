@@ -1,5 +1,9 @@
 # 当前测试入口（2.8.8）
 
+## dev.63 画面联想、程序绘图、目录分离
+
+先跑 `node --test --test-timeout=30000 test/v288-private-creative-loop.test.mjs`，再用 `node --test --test-name-pattern="匿名画面经" test/dev13-host-home-episode.test.mjs` 验证真实规划路径。需项目依赖和带 Pillow 的 Python。检查投影失效、匿名输入不变、成图坐标、并发清理与无效路径拒绝。按 dev.62 的 Python 命令复核历史诊断和渲染。保留 full 和实机发行门禁。
+
 ## dev.62 自主编辑、认知更新和程序执行
 
 优先复跑 dev13-host-home-episode、v288-study-recall、v288-workbench-processing、v287-study-studio 和 v281-dev3b3321-scheduler-live-export 对应的 test/*.test.mjs。关注实际模型输入、两个五日场景、继续或休息、情绪越权、公开隔离、失效凭据、算术溢出、旧程序复用和渲染中断。Python 用 unittest discover 在 test 目录分别指定 test_v287_study_image_crop.py 和 test_life_history_audit.py。详见[验收记录](release/2.8.8-dev62-audit.md)。

@@ -1688,3 +1688,10 @@ scopedWatch134 --> outbox
 %% @code revision62 | lib/life-study.mjs | if(update.insight)row.insight=
 %% @code visibility62 | lib/study-understanding.mjs | function currentInsight(
 %% @code private62 | lib/life-skill-learning.mjs | const insight=currentInsight(r,study.state)
+
+  visibility62 --> insight63["画面候选携带当前理解，身份待核"]
+  private62 --> related63["别名与外形关联只提供摘要"]
+  processReceipt --> saved63["作品提交后才登记绘图回执"]
+%% @code insight63 | lib/life-skill-learning.mjs | return insight?{understanding:
+%% @code related63 | lib/life-skill-learning.mjs | for(const row of matches)linked.delete(row)
+%% @code saved63 | lib/life-skill-learning.mjs | if(entry.plotMethod&&entry.artifact)

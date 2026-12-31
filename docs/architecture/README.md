@@ -1,6 +1,8 @@
 # 技术架构索引
 
-**当前开发交付 2.8.8-dev.62** · [架构图与实现](2.8.8-dev62-programs.md) · [验收](../release/2.8.8-dev62-audit.md)
+**当前开发交付 2.8.8-dev.63** · [认知联想与程序绘图](2.8.8-dev63-creation.md) · [验收](../release/2.8.8-dev63-audit.md)
+
+**此前开发交付 2.8.8-dev.62** · [架构图与实现](2.8.8-dev62-programs.md) · [验收](../release/2.8.8-dev62-audit.md)
 
 **此前开发交付 2.8.8-dev.61** · [架构图与实现](2.8.8-dev61-practice.md) · [验收](../release/2.8.8-dev61-audit.md)
 

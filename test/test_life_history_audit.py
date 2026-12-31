@@ -12,6 +12,16 @@ audit = runpy.run_path(str(Path(__file__).parents[1]/'tools'/'life-history-audit
 
 
 class LifeHistoryTest(unittest.TestCase):
+    def test_private_creative_evidence(self):
+        coverage=runpy.run_path(str(Path(__file__).parents[1]/'tools'/'life-history-audit.py'))['trace_version_coverage']
+        events=['study-direction/related-offered','study-direction/related-picked',
+                'study-composition/plot-saved','study-composition/plot-adapted']
+        rows=[dict(type='context-evidence',kind=k,code=c,text='secret') for k,c in
+              (s.split('/') for s in events+['study-composition/secret'])]
+        result=coverage([dict(steps=rows,state='finished')])
+        self.assertEqual(result['unknown']['events'],dict.fromkeys(events,1))
+        self.assertNotIn('secret',json.dumps(result))
+
     def test_prompt_usage_partitions_valid_parts_without_repeating_the_tail(self):
         usage=runpy.run_path(str(Path(__file__).parents[1]/'tools'/'life-history-audit.py'))['prompt_usage']
         b=dict(voice=1,material=2,study=3,skills=4,menu=0,selection=0,other=1,target=10,text='secret')
