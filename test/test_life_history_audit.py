@@ -15,7 +15,7 @@ class LifeHistoryTest(unittest.TestCase):
     def test_private_creative_evidence(self):
         coverage=runpy.run_path(str(Path(__file__).parents[1]/'tools'/'life-history-audit.py'))['trace_version_coverage']
         events=['study-direction/related-offered','study-direction/related-picked',
-                'study-composition/plot-saved','study-composition/plot-adapted']
+                'study-composition/plot-saved','study-composition/plot-adapted','study-direction/compact','study-composition/plot-retired','study-composition/art-saved','study-composition/art-existing','study-composition/art-unavailable']
         rows=[dict(type='context-evidence',kind=k,code=c,text='secret') for k,c in
               (s.split('/') for s in events+['study-composition/secret'])]
         result=coverage([dict(steps=rows,state='finished')])

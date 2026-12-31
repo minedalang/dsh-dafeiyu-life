@@ -1519,6 +1519,13 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 
   trial60 --> plot63["受限寄存器绘线与渲染"]
   pixels62 --> scratch63["宿主选择的逐次临时工作目录"]
-  scratch63 --> check62
 %% @code plot63 | lib/study-plot.mjs | function renderPlot(
 %% @code scratch63 | lib/study-image-crop.mjs | scratch=mkdtempSync(
+
+  scratch63 --> verify64["真实解释器核验临时目录读写与清理"]
+  verify64 --> check62
+  plot63 --> journal64["原题提交后才核对作品导出权限"]
+  journal64 --> copy64["独立作品目录 · 可停机核验与迁移"]
+%% @code verify64 | lib/study-image-crop.py | def verify_scratch():
+%% @code journal64 | lib/life-skill-learning.mjs | const path=process.env.DAFEIYU_ART_SPACE
+%% @code copy64 | lib/study-art-space.mjs | function auditArtSpace(

@@ -1,5 +1,7 @@
 """Real Pillow crops using generated geometry only; no network or inference."""
 import io
+import os
+import tempfile
 import json
 import runpy
 import subprocess
@@ -21,6 +23,24 @@ def board():
 
 
 class RegionTest(unittest.TestCase):
+    def test_process_rejects_misrouted_temp_and_exclusive_write_failure(self):
+        with tempfile.TemporaryDirectory() as root:
+            env = dict(os.environ, TMP=root, TEMP=root, TMPDIR=root)
+            def run(**override):
+                return subprocess.run([sys.executable, "-I", "-B", str(SCRIPT),
+                    json.dumps({"box": [0, 0, 1000, 1000]}), "--scratch"],
+                    cwd=root, env={**env, **override}, input=board(), capture_output=True, timeout=8)
+            self.assertEqual(run(TEMP=str(Path(root).parent)).returncode, 3)
+            marker = Path(root) / "access.tmp"
+            marker.write_bytes(b"existing")
+            denied = run()
+            self.assertEqual((denied.returncode, denied.stdout, denied.stderr), (3, b"", b""))
+            self.assertEqual(marker.read_bytes(), b"existing")
+            marker.unlink()
+            self.assertEqual(run().returncode, 0)
+            self.assertEqual(list(Path(root).iterdir()), [])
+
+
     def test_crop_real_jpeg_cell_and_region(self):
         jpg = board()
         selection = dict(grid=[2, 1], cell=2, box=[100, 200, 900, 800])

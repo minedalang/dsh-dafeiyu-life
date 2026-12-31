@@ -2016,6 +2016,13 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   choice63 --> route60
 %% @code roles63 | lib/life-skill-learning.mjs | function relatedPractice(
 %% @code choice63 | lib/study-in-life.mjs | const method=associated.find(
+
+  choice63 --> compact64["篇幅不足时只列本轮旧题索引"]
+  compact64 --> route60
+  edit62 --> retire64["按当前作品复盘停用绘图程序"]
+  retire64 --> head62
+%% @code compact64 | lib/life-prompt-budget.mjs | const index=offer?.window?.indexOnly
+%% @code retire64 | lib/study-understanding.mjs | const retire=Object.hasOwn(a,'retirePlot')
 ```
 
 ## 二、八类候选细目
@@ -3532,6 +3539,10 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   pair63 --> pick61
 %% @code scene63 | lib/life-skill-learning.mjs | const origin=sceneOrigins.get(
 %% @code pair63 | lib/study-in-life.mjs | const basis=practice.get(method)
+
+  pair63 --> short64["完整题名与专用引用 · 不在此执行"]
+  short64 --> pick61
+%% @code short64 | lib/study-in-life.mjs | function indexOnly(
 ```
 
 ## 三、可信回执与记忆闭环
@@ -5234,6 +5245,11 @@ scopedWatch134 --> outbox
 %% @code insight63 | lib/life-skill-learning.mjs | return insight?{understanding:
 %% @code related63 | lib/life-skill-learning.mjs | for(const row of matches)linked.delete(row)
 %% @code saved63 | lib/life-skill-learning.mjs | if(entry.plotMethod&&entry.artifact)
+
+  saved63 --> external64["可选本地成图副本 · 不导回记忆"]
+  external64 --> artReceipt64["另记新增、已有或未写入"]
+%% @code external64 | lib/study-art-space.mjs | function exportDrawing(
+%% @code artReceipt64 | lib/autonomous-planner.mjs | code:receipt.artStatus
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6760,7 +6776,14 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 
   trial60 --> plot63["受限寄存器绘线与渲染"]
   pixels62 --> scratch63["宿主选择的逐次临时工作目录"]
-  scratch63 --> check62
 %% @code plot63 | lib/study-plot.mjs | function renderPlot(
 %% @code scratch63 | lib/study-image-crop.mjs | scratch=mkdtempSync(
+
+  scratch63 --> verify64["真实解释器核验临时目录读写与清理"]
+  verify64 --> check62
+  plot63 --> journal64["原题提交后才核对作品导出权限"]
+  journal64 --> copy64["独立作品目录 · 可停机核验与迁移"]
+%% @code verify64 | lib/study-image-crop.py | def verify_scratch():
+%% @code journal64 | lib/life-skill-learning.mjs | const path=process.env.DAFEIYU_ART_SPACE
+%% @code copy64 | lib/study-art-space.mjs | function auditArtSpace(
 ```

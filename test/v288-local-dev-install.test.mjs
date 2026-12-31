@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os'
 import {fileURLToPath} from 'node:url'
 import {spawnSync} from 'node:child_process'
 
-const lifeFiles=['lib/management-appearance.mjs','lib/management-console.html','lib/management-console.js','lib/autonomous-planner.mjs','lib/life-study.mjs','lib/life-skill-learning.mjs','lib/study-in-life.mjs','lib/life-prompt-budget.mjs','lib/life-interests.mjs','lib/life-continuation.mjs','lib/skill-directory.mjs','lib/life-decision-trace.mjs','lib/study-encounters.mjs','lib/dshm-runtime.mjs','lib/dshm-embedding.mjs','lib/dshm_embedding.py','lib/embedding-runtime-manager.mjs','lib/python-runtime-health.mjs','lib/management-host-auth.mjs','lib/first-start.mjs','lib/main-session-bridge.mjs','lib/life-video-gallery.mjs','lib/life-study-vision.mjs','lib/life-study-studio.mjs','lib/meme-memory-admin.py']
+const lifeFiles=['lib/management-appearance.mjs','lib/management-console.html','lib/management-console.js','lib/autonomous-planner.mjs','lib/life-study.mjs','lib/life-skill-learning.mjs','lib/study-in-life.mjs','lib/study-art-space.mjs','lib/study-image-crop.mjs','lib/study-image-crop.py','lib/study-plot.mjs','lib/study-understanding.mjs','tools/study-space.mjs','lib/life-prompt-budget.mjs','lib/life-interests.mjs','lib/life-continuation.mjs','lib/skill-directory.mjs','lib/life-decision-trace.mjs','lib/study-encounters.mjs','lib/dshm-runtime.mjs','lib/dshm-embedding.mjs','lib/dshm_embedding.py','lib/embedding-runtime-manager.mjs','lib/python-runtime-health.mjs','lib/management-host-auth.mjs','lib/first-start.mjs','lib/main-session-bridge.mjs','lib/life-video-gallery.mjs','lib/life-study-vision.mjs','lib/life-study-studio.mjs','lib/meme-memory-admin.py']
 const psPath=fileURLToPath(new URL('../UPDATE_LOCAL_DSH.ps1',import.meta.url))
 const ps=readFileSync(psPath,'utf8'),cmd=readFileSync(new URL('../UPDATE_LOCAL_DSH.cmd',import.meta.url),'utf8')
 test('local pack launcher preserves exact profile, supported CLI forms and default no-profile semantics',()=>{
@@ -30,9 +30,9 @@ test('Windows PowerShell local TGZ fixture: current-session function, explicit s
  const root=mkdtempSync(join(tmpdir(),'fish-local-install-'))
  t.after(()=>rmSync(root,{recursive:true,force:true}))
  const source=join(root,'source'),home=join(root,'dsh'),local=join(root,'local')
- mkdirSync(join(source,'lib'),{recursive:true});mkdirSync(local)
+ mkdirSync(join(source,'lib'),{recursive:true});mkdirSync(join(source,'tools'));mkdirSync(local)
  const name='dsh-dafeiyu-life',version='2.8.8-dev.1'
- writeFileSync(join(source,'package.json'),JSON.stringify({name,version,files:['index.js','client.js','cordis.patch.yml','lib']}))
+ writeFileSync(join(source,'package.json'),JSON.stringify({name,version,files:['index.js','client.js','cordis.patch.yml','lib','tools']}))
  for(const file of ['index.js','client.js','cordis.patch.yml','lib/plugin-upgrade.mjs','lib/dsh-upgrade-process.mjs',...lifeFiles])writeFileSync(join(source,file),'fixture '+file)
  const fake=join(root,'fixture-dsh.ps1'),marker=join(root,'argv.txt')
  writeFileSync(fake,`$ErrorActionPreference='Stop'

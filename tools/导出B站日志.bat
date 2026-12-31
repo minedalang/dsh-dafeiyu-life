@@ -1004,8 +1004,8 @@ if trace_root.is_dir():
             if s.get('type')=='context-evidence':
                 kind,label=s.get('kind'),s.get('code')
                 if (kind=='study-thought' and label in ('settled','pending','invalidated','unavailable','recovered') or
-                    kind=='study-direction' and label in ('focused','proposed','other','life-focused','continuation-focused','browse','picked','opened','related-offered','related-picked','pick-invalid','pick-stale') or
-                    kind=='study-composition' and label in ('advance', 'complete', 'waiting', 'preview', 'cancelled', 'not-saved', 'selected', 'no-match', 'paused', 'abandoned', 'image-draft', 'image-ready', 'image-revise', 'image-saved', 'image-retained', 'pixels-draft', 'pixels-ready', 'pixels-revise', 'pixels-saved', 'pixels-retained', 'plot-saved', 'plot-adapted') or
+                    kind=='study-direction' and label in ('focused','proposed','other','life-focused','continuation-focused','browse','picked','opened','related-offered','related-picked','compact','pick-invalid','pick-stale') or
+                    kind=='study-composition' and label in ('advance', 'complete', 'waiting', 'preview', 'cancelled', 'not-saved', 'selected', 'no-match', 'paused', 'abandoned', 'image-draft', 'image-ready', 'image-revise', 'image-saved', 'image-retained', 'pixels-draft', 'pixels-ready', 'pixels-revise', 'pixels-saved', 'pixels-retained', 'plot-saved', 'plot-adapted', 'plot-retired', 'art-saved', 'art-existing', 'art-unavailable') or
                     kind=='study-processing' and label in tuple('compute-'+v for v in 'preview saved unchanged integer shape capacity unverified mismatch private empty'.split()) or
                     kind=='study-processing' and label in ('invalid-compute','invalid-pixels','saved','unchanged','preview','cancelled','unverified','mismatch','shape','integer','capacity','empty','private') or
                     kind=='study-lookup' and label in ('busy','full','duplicate','received','empty','unavailable','deferred','declined','private')):

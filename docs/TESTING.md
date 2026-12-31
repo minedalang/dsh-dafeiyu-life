@@ -1,5 +1,18 @@
 # 当前测试入口（2.8.8）
 
+## dev.64 外置作品区与受限复盘
+
+[开发验收](release/2.8.8-dev64-audit.md)。在项目根目录按批运行，跨平台使用匹配的 Python 解释器。
+
+```sh
+node --test --test-timeout=30000 test/v288-private-creative-loop.test.mjs
+node --test --test-timeout=30000 --test-name-pattern="长语境只交付|匿名画面经|未交付的技能" test/dev13-host-home-episode.test.mjs
+python -m unittest discover -s test -p test_v287_study_image_crop.py
+python -m unittest discover -s test -p test_life_history_audit.py
+```
+
+确认长语境只提供真实可用的引用，暂停、撤权和异域不可写。对比原稿及独立保存回执。Windows 实机在普通用户与管理员下分别使用宿主选中的解释器，核对临时区、目录离线、取消、迁移及校验失败后的保全。
+
 ## dev.63 画面联想、程序绘图、目录分离
 
 先跑 `node --test --test-timeout=30000 test/v288-private-creative-loop.test.mjs`，再用 `node --test --test-name-pattern="匿名画面经" test/dev13-host-home-episode.test.mjs` 验证真实规划路径。需项目依赖和带 Pillow 的 Python。检查投影失效、匿名输入不变、成图坐标、并发清理与无效路径拒绝。按 dev.62 的 Python 命令复核历史诊断和渲染。保留 full 和实机发行门禁。

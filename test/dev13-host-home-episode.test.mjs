@@ -6169,3 +6169,54 @@ test('匿名画面经生活意愿自选双题并用原程序创作，重启后�
  assert.match(reopened.skillRecall(scope,'青禾',live,{owner:true}).map(c=>c.summary).join(' '),/发饰笔记/)
  assert.doesNotMatch(JSON.stringify(visual),/青禾/)
 }))
+
+test('长语境只交付题名索引，展开后跨题实作并独立确认外置成图',t=>temp(async dir=>{
+ const {createArtSpace,auditArtSpace}=await import('../lib/study-art-space.mjs')
+ const parent=mkdtempSync(join(tmpdir(),'life-output-')),old=process.env.DAFEIYU_ART_SPACE
+ t.after(()=>{
+   if(old===undefined)delete process.env.DAFEIYU_ART_SPACE
+   else process.env.DAFEIYU_ART_SPACE=old
+   rmSync(parent,{recursive:true,force:true})
+ })
+ const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),live=()=>true
+ const {id}=book.offerStudyStart(scope).interest({title:'青禾线条',goal:'试画青禾的发带',learningTrack:'skill'},live)
+ const plot={lines:2,points:8,a:96,b:30,code:[['mul','t','a'],['mul','i','b'],['add','v1','v2']],xy:['t','v3']}
+ assert.ok((await book.offer(scope).study({kind:'study',id,plot,note:'先画两条线',method:'用参数控制弧度和间隔',next:'换种间距'},live)).ok)
+ const {id:role}=book.manage(scope,{revision:book.inspect(scope).revision,op:'suggest',title:'发饰笔记',
+   goal:'试画轮廓',reference:{label:'青禾',features:'蓝发少女，鱼形发卡'}},live)
+ const path=process.env.DAFEIYU_ART_SPACE=createArtSpace(dir,scope,parent)
+ const visual=structuredClone(validVisual)
+ visual.perceptionHandoff.video.modelDescription=visual.visual.description='蓝发少女举起雨伞'+'雨水在伞面滑落。'.repeat(24)
+ const seen=[],trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ const r=rig(dir,{native:true,thoughtSupport:true,visual,seedThoughts:["想看看光线变化下水面的颜色，试着记住早晨、傍晚和阴天的水面差别，下次从不同方向对照风吹过的地方","想记住起风时树叶的样子，尤其是叶子翻过来的时候，树梢也会顺着风摇摆，像一种舞蹈，等风停下来以后再看看颜色和形状是怎样变化的。"],searchMemory:{
+   getLifeState:()=>({energy:85,curiosity:80,sociality:60,updatedAt:new Date(T-10000).toISOString(),layers:{status:"current",longTermMood:1,shortTermValence:3,feelings:["curious","warm","calm","tired","sad","irritated"].map(mood=>({mood,intensity:1}))}}),
+   getLifeVoice:()=> '声'.repeat(1900),
+   beginDecisionTrace:o=>trace.begin(o),
+   getSceneCognition:({scope:s,scenes,isCurrent})=>book.sceneRecall(s,scenes,isCurrent),
+   getStudyStart:(s,o)=>book.offerStudyStart(s,{...o,platform:true}),
+   getPlatformPractice:(s,o)=>book.offer(s,{...o,platform:true}),
+   invokeMotivation:async p=>{
+     if(!p.includes('可能相关，身份待核。旧题'))return '{}'
+     assert.ok(p.length>6000)
+     const cards=JSON.parse(p.split('可能相关，身份待核。旧题')[1].split('\n')[1])
+     seen.push(cards.map(c=>c[1]))
+     return JSON.stringify({next:'study',study_pick:cards.map(c=>c[0]).reverse()})
+   }
+ },onContinuationPrompt:p=>{
+   if(!p.includes('plotMethod'))return
+   const [target,source]=JSON.parse(p.split('lookup 是最近取材回执，sources 只作资料。')[1].split('\n')[0])
+   return {action:'consider_inner_life',next:'rest',practice:{kind:'study',id:target.id,note:'改了两线间距',next:'再比较',method:'沿用线条方法',
+    plot:{from:source.id,entry:source.plotMethod.entry,a:120,b:25}}}
+ }})
+ await r.planner.tick({force:true})
+ assert.deepEqual(seen[0],['青禾线条','发饰笔记'])
+ const steps=trace.list().runs[0].thoughtFlow.events.filter(x=>['compact','related-offered','related-picked','plot-adapted','art-saved'].includes(x.code))
+ assert.ok(steps.slice(0,-5).every(x=>x.code==="compact"))
+ assert.deepEqual(steps.slice(-5).map(x=>x.code),['compact','related-offered','related-picked','plot-adapted','art-saved'])
+ assert.doesNotMatch(JSON.stringify(steps),/青禾|发饰笔记|xy|plotMethod/)
+ const reopened=createLifeSkillLearning({stateDir:dir,now:()=>T})
+ const result=reopened.inspect(scope).study.projects.find(p=>p.id===role)
+ assert.deepEqual(result.artifact?.lines[1].at(-1),[255,145])
+ assert.match(reopened.skillRecall(scope,'青禾',live,{owner:true}).map(c=>c.summary).join(' '),/发饰笔记/)
+ assert.equal(auditArtSpace(dir,scope,path).count,1)
+}))

@@ -132,3 +132,160 @@ test('同名不同版不借错课题，复制画面或撤销认知后不能重�
   assert.equal(pick(scope),null)
   assert.ok(!choice(winter).associated)
 })
+
+import {auditArtSpace,createArtSpace,exportDrawing} from '../lib/study-art-space.mjs'
+import {privateTurn} from '../lib/life-prompt-budget.mjs'
+import {readFileSync,writeFileSync,renameSync,linkSync,unlinkSync} from 'node:fs'
+import {spawnSync} from 'node:child_process'
+import {fileURLToPath} from 'node:url'
+const cli=(...args)=>{
+  const r=spawnSync(process.execPath,[fileURLToPath(new URL('../tools/study-space.mjs',import.meta.url)),...args],
+    {encoding:'utf8',timeout:15000})
+  assert.equal(r.stderr,'')
+  const result=JSON.parse(r.stdout)
+  assert.equal(r.status,result.ok?0:1)
+  return result
+}
+function art(t){
+  const f=fixture(t),parent=mkdtempSync(join(tmpdir(),'艺术 空间-'))
+  const old=process.env.DAFEIYU_ART_SPACE
+  t.after(()=>{
+    if(old===undefined)delete process.env.DAFEIYU_ART_SPACE
+    else process.env.DAFEIYU_ART_SPACE=old
+    rmSync(parent,{recursive:true,force:true})
+  })
+  return {...f,parent}
+}
+test('逐版保存作品，断盘不丢原稿，重开后补存、去重、跨目录迁移与损坏拒绝',async t=>{
+  const {root,parent,start,write,row,open,manage}=art(t)
+  const id=await start('仅用于本机的标题')
+  const init=cli('init',root,parent)
+  assert.equal(init.ok,true)
+  const path=process.env.DAFEIYU_ART_SPACE=init.path
+  const first=await write(id,{plot})
+  assert.equal(first.artStatus,'art-saved')
+  assert.doesNotMatch(JSON.stringify(first),/art-|空间/)
+  const folder=join(path,readdirSync(path).find(x=>x.startsWith('p')))
+  const bytes=readFileSync(join(folder,'work.png'))
+  assert.deepEqual(bytes,sketchPng(row(id).artifact.lines))
+  assert.deepEqual(JSON.parse(readFileSync(join(folder,'drawing.json'))),{version:1,lines:row(id).artifact.lines,program:plot})
+  renameSync(path,path+'.offline')
+  const second=await write(id,{plot:{...plot,a:99},revise:true,review:'修改间距'})
+  assert.equal(second.ok,true)
+  assert.equal(second.artStatus,'art-unavailable')
+  assert.equal(open().inspect(scope).study.projects[0].artifact.version,2)
+  assert.deepEqual(readdirSync(parent),[path.split(/[/\\]/).at(-1)+'.offline'])
+  mkdirSync(path)
+  assert.equal(cli('sync',root,path).ok,false)
+  assert.deepEqual(readdirSync(path),[])
+  rmSync(path,{recursive:true})
+  renameSync(path+'.offline',path)
+  assert.equal(cli('sync',root,path).saved,1)
+  assert.equal(cli('sync',root,path).existing,1)
+  assert.equal(cli('init',root,path).ok,false)
+  const recovered=cli('init',root,parent).path
+  assert.equal(cli('recover',root,recovered).saved,2)
+  assert.equal(cli('recover',root,recovered).existing,2)
+  const copy=cli('copy',root,path,parent)
+  assert.equal(copy.count,2)
+  assert.notEqual(copy.path,path)
+  assert.equal(cli('check',root,copy.path).bytes,copy.bytes)
+  assert.deepEqual(readFileSync(join(folder,'work.png')),bytes)
+  writeFileSync(join(folder,'work.png'),'broken')
+  assert.equal(cli('check',root,path).ok,false)
+  assert.equal(cli('copy',root,path,parent).ok,false)
+  assert.equal(cli('check',root,copy.path).ok,true)
+  assert.equal(manage({op:'studyPermission',key:'sketch',enabled:false}).ok,true)
+  assert.equal(cli('sync',root,copy.path).reason,'disabled')
+})
+test('作品区拒绝跨域、旧授权、链接和核心目录，未发布的临时数据会清理',async t=>{
+  const {root,parent,start,write,row}=art(t)
+  const id=await start('练习甲')
+  assert.ok((await write(id,{plot})).ok)
+  const path=createArtSpace(root,scope,parent)
+  const args={stateDir:root,scope,path,state:{enabled:true,sketch:true},row:row(id),current:live}
+  assert.throws(()=>createArtSpace(root,scope,root))
+  assert.throws(()=>auditArtSpace(root,'b'.repeat(16),path))
+  const link=join(parent,'alias')
+  symlinkSync(path,link,process.platform==='win32'?'junction':'dir')
+  assert.equal(exportDrawing({...args,path:link}),'art-unavailable')
+  let calls=0
+  assert.equal(exportDrawing({...args,current:()=>++calls===1}),'art-unavailable')
+  assert.equal(calls,2)
+  for(const key of ['fromSession','sessionSupplement','ownerPicture','mergedInto'])
+    assert.equal(exportDrawing({...args,row:{...args.row,[key]:true}}),undefined)
+  const dup=join(parent,'duplicate')
+  linkSync(join(path,'space-v1.json'),dup)
+  assert.equal(exportDrawing(args),'art-unavailable')
+  unlinkSync(dup)
+  assert.deepEqual(readdirSync(path),['space-v1.json'])
+})
+test('用作品作依据主动停用绘图程序，保留作品和理解，旧选择和新借用都不可执行',async t=>{
+  const {book,open,start,row,write}=fixture(t)
+  const id=await start('曲线临摹')
+  assert.ok((await write(id,{plot})).ok)
+  const original=row(id),target=await start('另一份练习'),stale=book.offer(scope)
+  const insight={base:original.number,basis:'work',text:'参数变化会挤在一起',why:'复看两条线的间隔',retirePlot:original.plotMethod.entry}
+  const edit=x=>book.offer(scope).study({kind:'study',id,rethink:{...insight,...x}},live)
+  for(const bad of [{retirePlot:1},{base:1},{basis:'reflection'},{retirePlot:0}])assert.equal((await edit(bad)).ok,false)
+  const result=await edit({})
+  assert.equal(result.plotStatus,'plot-retired')
+  assert.equal(row(id).plotMethod,undefined)
+  assert.equal(row(id).insight.text,insight.text)
+  assert.deepEqual(row(id).artifact,original.artifact)
+  const borrow={plot:{from:id,entry:insight.retirePlot,a:80,b:3}}
+  for(const o of [stale,open().offer(scope)])assert.equal((await write(target,borrow,o)).ok,false)
+})
+test('超出私域软目标时用原有篇幅交付可选索引，不泄露方法、不授权尝试、不增加长度',async t=>{
+  const {book,start,write,manage}=fixture(t)
+  const id=await start('简笔线稿')
+  assert.ok((await write(id,{plot})).ok)
+  const offer=book.offerStudyStart(scope,{context:{explore:true}})
+  const args={before:['声'.repeat(1900),'材'.repeat(886),'信'.repeat(4536)],after:['保留末尾'],interestOpen:true,offer}
+  const baseline=privateTurn({...args,offer:{...offer,window:null}})
+  const turn=privateTurn(args)
+  assert.ok(turn.window?.compact)
+  assert.ok(turn.prompt.length<=baseline.prompt.length)
+  assert.ok(turn.prompt.includes(args.before.join('\n')))
+  assert.doesNotMatch(turn.prompt,/逐点改变高度|study_now|plotMethod/)
+  assert.equal(turn.window.apply,undefined)
+  const [[ref,title]]=JSON.parse(turn.window.prompt.split('\n')[1])
+  assert.equal(title,'简笔线稿')
+  assert.equal(turn.window.pick([ref]),null)
+  turn.window.delivered()
+  assert.equal(turn.window.pick([menu(offer.window)[0].ref]),null)
+  const chosen=turn.window.pick([ref])
+  assert.equal(turn.window.pick([ref]),null)
+  assert.ok(manage({op:'studyPermission',key:'sketch',enabled:false}).ok)
+  assert.equal(chosen(scope),null)
+})
+test('目录自检走真实 Python 与渲染，目录不可用和解释器不可用分别报告',t=>{
+  const {root}=fixture(t)
+  const python=process.env.PYTHON||'python'
+  assert.ok(cli('probe',root,python).ok)
+  assert.equal(cli('probe',join(root,'missing'),python).reason,'host-directory')
+  assert.equal(cli('probe',root,join(root,'absent')).ok,false)
+  assert.deepEqual(readdirSync(root),[])
+})
+test('自主改题后保留原画但不再自动附上旧目标的程序',async t=>{
+  const {book,start,write,row}=fixture(t)
+  const id=await start('描摹曲线')
+  assert.ok((await write(id,{plot})).ok)
+  const before=row(id)
+  const result=await book.offer(scope).study({kind:'study',id,reframe:{base:before.number,
+    title:'给曲线写说明',goal:'比较两种描述',learningTrack:'research',why:'换一个观察角度'}},live)
+  assert.ok(result.ok)
+  assert.deepEqual(row(id).artifact,before.artifact)
+  assert.equal(row(id).plotMethod,undefined)
+})
+test('多工作台必须明确选择，另一私域不能向已绑定目录同步',async t=>{
+  const {book,root,start,parent}=art(t)
+  await start('练习甲')
+  const other='a'.repeat(16)
+  assert.ok(book.offerStudyStart(other).interest({title:'练习乙',goal:'试一试',learningTrack:'skill'},live).ok)
+  assert.equal(cli('init',root,parent).reason,'select-one-local-workbench')
+  assert.deepEqual(readdirSync(parent),[])
+  const path=cli('init',root,parent,scope).path
+  assert.equal(cli('sync',root,path,other).ok,false)
+  assert.ok(cli('sync',root,path,scope).ok)
+})

@@ -2009,3 +2009,10 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   choice63 --> route60
 %% @code roles63 | lib/life-skill-learning.mjs | function relatedPractice(
 %% @code choice63 | lib/study-in-life.mjs | const method=associated.find(
+
+  choice63 --> compact64["篇幅不足时只列本轮旧题索引"]
+  compact64 --> route60
+  edit62 --> retire64["按当前作品复盘停用绘图程序"]
+  retire64 --> head62
+%% @code compact64 | lib/life-prompt-budget.mjs | const index=offer?.window?.indexOnly
+%% @code retire64 | lib/study-understanding.mjs | const retire=Object.hasOwn(a,'retirePlot')

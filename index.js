@@ -9244,6 +9244,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     return live()&&platformPracticeActive()&&platformReady()&&lifeOpportunityAccountReady()&&
       automaticSession.current()&&cfg.visionEnabled===true&&!accountBinding.status().blocked
   }
+  function studyCropFailure(code){
+    if(code!=='cancelled')log('学习图像处理未完成 '+code)
+  }
   function studyCropPython(mode){
     if(dshm)return venvReadyNow()?venvPython():''
     return productionVisionPython({mode,mainPython:cfg.pythonPath||'python',
@@ -9286,7 +9289,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(!current())return null
       const python=studyCropPython(mode)
       if(!python&&!dshm)return null
-      const result=await instanceWork.run(()=>pauseableHostModels.run(signal=>cropStudyImage(bytes,location,{python,allowNode:dshm,cwd:stateDir,signal,env:storagePyEnv()})),'表达素材局部裁剪')
+      const result=await instanceWork.run(()=>pauseableHostModels.run(signal=>cropStudyImage(bytes,location,{python,allowNode:dshm,cwd:stateDir,signal,env:storagePyEnv(),onFailure:studyCropFailure})),'表达素材局部裁剪')
       return current()?result:null
     },
     watch:async(bvid,live,selection)=>{
@@ -9335,7 +9338,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         const python=studyCropPython(mode)
         if(!python&&!dshm||!current())return null
         const transformed=await instanceWork.run(()=>pauseableHostModels.run(signal=>cropStudyInput(input,
-          (bytes,location)=>cropStudyImage(bytes,location,{python,allowNode:dshm,cwd:stateDir,signal,env:storagePyEnv()}),current)),
+          (bytes,location)=>cropStudyImage(bytes,location,{python,allowNode:dshm,cwd:stateDir,signal,env:storagePyEnv(),onFailure:studyCropFailure}),current)),
           '技能学习主体局部裁剪')
         if(!transformed||!current())return null
         input=transformed

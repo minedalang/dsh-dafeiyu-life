@@ -162,8 +162,33 @@ def crop(raw, loc):
         return result
 
 
+def verify_scratch():
+    # Test the actual interpreter, not just the host. Never fall through to
+    # tempfile's search path or write any image data to the probe file.
+    import os
+    from pathlib import Path
+    root = Path.cwd()
+    if not all(os.path.samefile(root, os.environ[k]) for k in ("TMP", "TEMP", "TMPDIR")):
+        raise OSError("unexpected scratch")
+    probe = root / "access.tmp"
+    renamed = root / "access.done"
+    with probe.open("xb") as f:
+        f.write(b"ok")
+        f.flush()
+        os.fsync(f.fileno())
+    probe.rename(renamed)
+    if renamed.read_bytes() != b"ok":
+        raise OSError("readback")
+    renamed.unlink()
+
+
 if __name__ == "__main__":
     try:
+        if sys.argv[2:] == ["--scratch"]:
+            try:
+                verify_scratch()
+            except OSError:
+                sys.exit(3)
         sys.stdout.buffer.write(crop(sys.stdin.buffer.read(3000001), json.loads(sys.argv[1])))
     except Exception:
         sys.exit(1)

@@ -1695,3 +1695,8 @@ scopedWatch134 --> outbox
 %% @code insight63 | lib/life-skill-learning.mjs | return insight?{understanding:
 %% @code related63 | lib/life-skill-learning.mjs | for(const row of matches)linked.delete(row)
 %% @code saved63 | lib/life-skill-learning.mjs | if(entry.plotMethod&&entry.artifact)
+
+  saved63 --> external64["可选本地成图副本 · 不导回记忆"]
+  external64 --> artReceipt64["另记新增、已有或未写入"]
+%% @code external64 | lib/study-art-space.mjs | function exportDrawing(
+%% @code artReceipt64 | lib/autonomous-planner.mjs | code:receipt.artStatus
