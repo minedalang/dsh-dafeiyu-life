@@ -115,6 +115,45 @@ test('owner diagnostic performs real file canaries on demand without a Life turn
   w.files(false)
   assert.equal((await w.call('diagnostic',{token})).status,'disabled')
 })
+test('learning diagnostic exercises the production offer, temporary journal and actual repair without real learning',async t=>{
+  const w=setup(t),{root,token}=await w.init()
+  w.state.cwd=root
+  const before=w.book.inspect(scope)
+  const d=(await w.call('diagnostic',{token,learning:true})).diagnostic
+  assert.equal(d.learning.status,'verified',JSON.stringify(d.learning))
+  assert.deepEqual(d.learning.steps.map(x=>x.stage),['topic','write','check-mismatch','edit','retry','reflect'])
+  assert.ok(d.learning.steps.every(x=>x.status==='ready'))
+  assert.equal(d.learning.cleanup,'removed')
+  assert.equal(w.state.stats.calls,4)
+  assert.equal(w.revision(),before.revision)
+  assert.deepEqual(w.book.inspect(scope).study.projects,before.study.projects)
+  assert.deepEqual(readdirSync(root),[])
+  assert.deepEqual(d.shellAdmission,{autonomy:true,owner:true,startupScope:'matched',startupFlag:'missing'})
+  w.state.override=({out})=>out({isError:true,error:{info:{code:'FS_IO_ERROR'},message:'private '+w.home},content:[]})
+  const fail=(await w.call('diagnostic',{token,learning:true})).diagnostic
+  assert.equal(fail.hostPassed,true)
+  assert.equal(fail.passed,false)
+  assert.equal(fail.conclusion,'failed')
+  assert.equal(w.events.at(-1).status,'learning-diagnostic-failed')
+  assert.equal(fail.learning.status,'failed')
+  assert.equal(fail.learning.stage,'write')
+  assert.deepEqual(fail.learning.steps.at(-1),{stage:'write',status:'tool-error',issue:'FS_IO_ERROR'})
+  assert.equal(fail.learning.cleanup,'removed')
+  assert.ok(!JSON.stringify(fail).includes(w.home))
+  assert.ok(!JSON.stringify(fail).includes('private'))
+  assert.equal(w.revision(),before.revision)
+  assert.deepEqual(readdirSync(root),[])
+  w.state.override=undefined
+  assert.ok(w.book.manage(scope,{op:'studyPermission',key:'processSelf',enabled:false,revision:w.revision()},current).ok)
+  const calls=w.state.stats.calls
+  const denied=(await w.call('diagnostic',{token,learning:true})).diagnostic
+  assert.equal(denied.passed,false)
+  assert.equal(denied.hostPassed,true)
+  assert.equal(denied.conclusion,'partial')
+  assert.equal(denied.learning.status,'not-authorized')
+  assert.equal(denied.learning.stage,'self-processing')
+  assert.equal(w.state.stats.calls,calls)
+})
 test('diagnostic exposes actual Shell refusal code but never provider message or new permission',async t=>{
   const w=setup(t,{shell:true}),{root,token}=await w.init()
   w.state.cwd=root

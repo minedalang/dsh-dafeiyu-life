@@ -1,5 +1,9 @@
 # 当前测试入口（2.8.8）
 
+## dev.77 · 学习链路主动诊断检查点
+
+定向运行 `node --test --test-concurrency=2 --test-timeout=30000 test/v288-native-management.test.mjs test/v288-native-workspace.test.mjs`。检查临时课题六阶段、实际失败回执、宿主与学习结果分离、授权关闭、真实账本不变、样本清理、原权限与互斥。hostDouble 为真实文件效果和受控宿主契约，不是官方沙箱实测；Windows/Chromium 页面需后续独立复验。
+
 ## 2.8.8-dev.76 · 文件练习、复测与认知修正
 
 [架构与操作](architecture/2.8.8-dev76-native-practice.md) · [验收记录](release/2.8.8-dev76-audit.md)

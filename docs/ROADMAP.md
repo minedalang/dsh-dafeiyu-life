@@ -1,5 +1,14 @@
 # 大肥鱼 · 版本路线图
 
+## dev.77 · 学习链路主动诊断检查点（待浏览器与宿主复核）
+
+[架构、使用和边界](architecture/2.8.8-dev77-learning-diagnostic.md)
+
+- 现场 dev.77 的 242ms 检查只证明 read/write/edit；Shell 启动授权未满足、PTC 未执行。增加启动作用域/标志的脱敏分项。
+- 首页按钮现在请求实际临时课题演练：原 studyOffer、原宿主调用、原 studyBook 校验与读回，先识别差异，再修订、复测和复盘。失败阶段独立于 hostPassed。没有模型、真实课题或持久学习账本写入；不能证明自然选择、磁盘账本恢复或长期技能成长。
+- 优先验证真实 Windows 宿主上的页面、每步回执与清理；然后增加隔离持久账本的中断恢复、跨题及跨日验证。Shell/PTC 仍分别遵循旧授权与真实隔离门禁，未满足不得运行。
+- 当前提供可恢复检查点，不前移正式交付基线；浏览器和 Windows DSH 实机仍待验收，不称正式发行。
+
 ## 2.8.8-dev.77 · 工作区即时专项诊断
 
 [架构与操作](architecture/2.8.8-dev77-workspace-diagnostic.md) · [验收记录](release/2.8.8-dev77-audit.md)
