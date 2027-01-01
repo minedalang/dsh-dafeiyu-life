@@ -1761,6 +1761,17 @@ scopedWatch134 --> outbox
   preflight78 -.->|仅报告宿主能力| proof79
   proof79 --> snapshotShell["本题版本核对与 DSH 原生 read"]
   snapshotShell --> virtualShell["一次性内存 Bash · Lua · 可选 QuickJS"]
+  virtualShell --> streamTables["只读初始文本与脚本参数 · 表格转换"]
+  streamTables --> shellReceipt
+  proof79 --> hostChoice["本机主人另行确认 · 绑定目录与权限版本"]
+  hostChoice --> dshWriteChecks["仅原生选项 · 目录内写及目录外新建和覆盖检查"]
+  dshWriteChecks --> hostRun["直接 Bash 或 PowerShell · 可能跨目录读取"]
+  hostRun --> hostResult["核对前台回执和隔离等级 · 真实文件直接生效"]
+%% @code streamTables | lib/study-shell-data.mjs | export function streamCommands(
+%% @code hostChoice | lib/life-skill-learning.mjs | if(action==='hostShell')
+%% @code dshWriteChecks | lib/study-dsh-command.mjs | export async function checkDshWrites(
+%% @code hostRun | lib/study-native-host.mjs | async function executeProgram(
+%% @code hostResult | lib/study-dsh-command.mjs | export function foreground(
   virtualShell --> shellReceipt["退出状态与私有回执 · 原生 write 保存指定新文件"]
 %% @code snapshotShell | lib/study-native-host.mjs | async function executeShell(
 %% @code virtualShell | lib/study-shell-worker.mjs | const shell=new Bash(

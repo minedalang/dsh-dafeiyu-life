@@ -1,10 +1,10 @@
 # 交互场景与工具能力指南
 
-## 自主学习跨平台隔离执行 · dev.79 后续检查点
+## 隔离技能与可选原生 DSH · dev.79 增量检查点
 
 [现行方案与验收范围](architecture/study-isolated-shell.md)
 
-开启学习并授权目录后仍能使用原生 read/write/edit 撰写脚本。dsh.shell 在内存 /work 中运行，可通过 files 引入本题文件、save 导出新作品。Shell 不可用时仅保留通过守卫的文件能力；主人可以随时关闭 Shell。
+管理中心 → 鱼鱼的技能 → 配置工作区。隔离 Shell 默认可用时支持带参数的 Lua、可选 JS 及 CSV、TSV、JSON、Markdown 转换。确需本机工具时点「允许原生 DSH」，阅读风险后确认。仅实际就绪的命令可用。点「关闭原生 DSH」保留隔离 Shell。原生进程可能读取其他目录，写入即时生效。
 
 ## 2.8.8-dev.79 · 选目录开启自主学习
 

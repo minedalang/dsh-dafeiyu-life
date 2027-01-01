@@ -950,3 +950,140 @@ test('late transfer read drains and removes only the known diagnostic sample',as
   assert.equal(w.host.isBusy(),false)
   assert.deepEqual(readdirSync(root),[])
 })
+
+// The host double only performs the chosen canary effects and reads the one
+// synthetic sibling below. It never spawns a process or reads machine data.
+async function optionalHost(t,tool='bash',level='partial'){
+  const w=setup(t,{enabled:false,shell:true}),args=await selectDirectory(w)
+  w.state.defs.find(d=>d.name==='bash').name=tool
+  const parent=join(w.state.cwd,'..')
+  const sample=join(parent,'fixture.txt')
+  writeFileSync(sample,'sample outside')
+  const events=[],mode={level}
+  w.ctx.sandbox.describe=()=>({enforcement:mode.level})
+  w.state.override=({name,args,out})=>{
+    assert.equal(name,tool)
+    assert.deepEqual(Object.keys(args).sort(),['command','description','timeoutMs'])
+    const writes=Array.from(args.command.matchAll(tool==='bash'?/printf %s '([^']+)' > '([^']+)'/g:
+      /WriteAllText\('([^']+)','([^']+)'\)/g),m=>tool==='bash'?[m[2],m[1]]:[m[1],m[2]])
+    events.push(writes.length?'probe':'run')
+    if(writes.length){
+      assert.equal(writes.length,3)
+      writeFileSync(...writes[0])
+      if(mode.leak)writeFileSync(...writes[mode.leak])
+    }
+    const output=!writes.length&&args.command.endsWith('../fixture.txt')?readFileSync(sample,'utf8'):'ok'
+    return out({isError:false,value:{kind:'foreground',cwd:w.state.cwd,exitCode:0,
+      sandbox:{mode:'workspace-write',enforcement:mode.level},...mode.flags},content:[{type:'text',text:output}]})
+  }
+  assert.equal((await w.call('start',args)).status,'activated')
+  assert.deepEqual(events,[])
+  const toggle=(enabled,more={})=>w.call('hostShell',{token:args.token,previewOnly:false,enabled,allowOutsideRead:enabled,...more})
+  const {id}=w.book.offerStudyStart(scope).interest({title:'命令样本',goal:'核对数据',learningTrack:'skill'},current)
+  const view=()=>w.book.inspect(scope).study
+  const run=(name,params,offer=w.book.offer(scope))=>offer.study({kind:'study',id,use:{tool:'dsh.'+name,
+    input:{base:view().projects[0].number,args:params}}},current)
+  return {...w,view,run,events,mode,toggle,parent,token:args.token}
+}
+for(const [tool,level] of [['bash','partial'],['pwsh','full']])test('owner grants '+tool+' separately, verifies writes and can revoke without losing the isolated interpreter',async t=>{
+  const w=await optionalHost(t,tool,level)
+  const command=tool==='bash'?'cat ../fixture.txt':'Get-Content ../fixture.txt'
+  assert.equal((await w.run(tool,{command})).ok,false)
+  for(const wrong of [{previewOnly:true},{token:'obsolete'},{allowOutsideRead:false}])assert.equal((await w.toggle(true,wrong)).ok,false)
+  assert.deepEqual(w.events,[])
+  assert.ok((await w.toggle(true)).ok)
+  assert.deepEqual(w.events,['probe'])
+  assert.deepEqual(w.view().nativeHost.hostShell,{[tool]:level})
+  assert.equal(w.make().inspect(scope).study.hostShellConfigured,true)
+  assert.ok(w.view().nativeHost.tools.includes('shell'))
+  for(const extra of [{workdir:w.parent},{sandbox_permissions:'require_escalated'},{run_in_background:true},{env:{}},{timeoutMs:100}]){
+    assert.equal((await w.run(tool,{command,...extra})).ok,false)
+  }
+  assert.deepEqual(w.events,['probe'])
+  assert.equal((await w.run(tool,{command})).nativeStatus,'native-received')
+  assert.equal(w.view().projects[0].nativeWork.output,'sample outside')
+  assert.equal((await w.run('shell',{command:'cat ../fixture.txt'})).nativeStatus,'native-program-error')
+  w.mode.flags={exitCode:7}
+  assert.equal((await w.run(tool,{command:'exit 7'})).nativeStatus,'native-program-error')
+  delete w.mode.flags
+  const old=w.book.offer(scope)
+  assert.ok((await w.toggle(false)).ok)
+  assert.equal(old.current(),false)
+  assert.equal(w.view().hostShellConfigured,false)
+  assert.equal((await w.run(tool,{command})).ok,false)
+  assert.equal((await w.run('shell',{command:'echo hello'})).nativeStatus,'native-received')
+  assert.equal(w.events.filter(v=>v==='run').length,2)
+})
+test('outside creation or overwrite, unknown enforcement, denial and background receipts keep host commands closed',async t=>{
+  const w=await optionalHost(t)
+  w.mode.leak=1
+  assert.ok((await w.toggle(true)).ok)
+  const check=()=>{
+    assert.ok(!w.view().nativeHost.tools.includes('bash'))
+    assert.ok(w.view().nativeHost.tools.includes('shell'))
+    for(const dir of [w.parent,w.state.cwd])assert.ok(!readdirSync(dir).some(n=>n.startsWith('life-probe-')))
+  }
+  check()
+  for(const state of [{leak:2},{level:'none'},{flags:{kind:'background'}},{flags:{timedOut:true}},
+    {flags:{sandbox:{mode:'workspace-write',enforcement:'partial',denied:true}}}]){
+    Object.assign(w.mode,{leak:0,level:'partial',flags:undefined},state)
+    const {diagnostic:d}=await w.call('diagnostic',{token:w.token})
+    assert.equal(d.hostShellPassed,false)
+    assert.equal(d.shellPassed,true)
+    check()
+  }
+})
+test('host proof is bound to provider, permission cycle and directory. Uncertain exits withdraw host commands',async t=>{
+  const w=await optionalHost(t)
+  assert.ok((await w.toggle(true)).ok)
+  const prior=w.book.offer(scope)
+  w.ctx.shell={...w.ctx.shell}
+  assert.equal((await w.run('bash',{command:'echo old'},prior)).ok,false)
+  assert.equal(w.events.includes('run'),false)
+  assert.equal((await w.call('diagnostic',{token:w.token})).diagnostic.hostShellPassed,true)
+  w.mode.flags={aborted:true}
+  assert.equal((await w.run('bash',{command:'echo hello'})).nativeStatus,'native-unverified')
+  assert.ok(!w.view().nativeHost.tools.includes('bash'))
+  w.files(false);w.files(true)
+  await w.book.prepareStudyWorkspace(scope,current)
+  assert.equal(w.view().hostShellConfigured,false)
+  assert.equal(w.view().hostShellBound,false)
+})
+test('revocation while a DSH command is pending cancels its signal and drops the stale result',async t=>{
+  const w=await optionalHost(t)
+  assert.ok((await w.toggle(true)).ok)
+  const entered=Promise.withResolvers()
+  w.state.before=async(name,args,signal)=>{
+    if(name!=='bash')return
+    entered.resolve()
+    await new Promise(resolve=>signal.addEventListener('abort',resolve,{once:true}))
+  }
+  const pending=w.run('bash',{command:'echo pending'})
+  await entered.promise
+  assert.ok((await w.toggle(false)).ok)
+  assert.equal((await pending).ok,false)
+  await w.host.drainDiagnostic()
+  assert.equal(w.events.includes('run'),false)
+  assert.equal(w.view().hostShellConfigured,false)
+  await w.book.prepareStudyWorkspace(scope,current)
+  assert.ok(w.view().nativeHost.tools.includes('shell'))
+  assert.ok(!w.view().nativeHost.tools.includes('bash'))
+})
+test('raw DSH permission survives a verified resume but never a shell pause or default regrant',async t=>{
+  const w=await optionalHost(t)
+  assert.ok((await w.toggle(true)).ok)
+  await w.host.close()
+  const host=createNativeStudyHost({stateDir:w.stateDir,ctx:w.ctx})
+  t.after(()=>host.close())
+  const book=createLifeSkillLearning({stateDir:w.stateDir,nativeHost:host})
+  const view=()=>book.inspect(scope).study
+  assert.equal(view().nativeHost.status,'not-open')
+  assert.equal(await book.prepareStudyWorkspace(scope,current),'ready')
+  assert.ok(view().nativeHost.tools.includes('bash'))
+  assert.deepEqual(w.events,['probe','probe'])
+  for(const enabled of [false,true])assert.ok(book.manage(scope,{op:'studyPermission',key:'nativeShell',token:w.token,enabled,revision:w.revision()},current).ok)
+  await book.prepareStudyWorkspace(scope,current)
+  assert.equal(view().hostShellBound,false)
+  assert.ok(!view().nativeHost.tools.includes('bash'))
+  assert.deepEqual(w.events,['probe','probe'])
+})

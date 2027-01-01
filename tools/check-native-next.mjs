@@ -336,6 +336,30 @@ async function check(mode){
       assert.equal(existsSync(join(root,'started.txt')),false)
       assert.equal(await use(shell,{command:'echo resumed'}),'native-received')
       assert.match(row().nativeWork.output,/resumed/)
+      assert.equal(await use(shell,{command:"printf 'item,n\\na,7' | csv2json | jq -r '.[0].n'"}),'native-received')
+      assert.equal(row().nativeWork.output,'7')
+      if(process.argv.includes('--host-shell')||process.argv.includes('--require-host-shell')){
+        const tool=process.platform==='win32'?'pwsh':'bash'
+        const toggle=enabled=>manage('hostShell',{enabled,token,allowOutsideRead:enabled,previewOnly:false})
+        assert.ok((await toggle(true)).ok)
+        const view=inspect().study.nativeHost
+        if(view.tools.includes(tool)){
+          // Only this fixture's temporary file. Never read arbitrary machine files.
+          const path=join(root,'..','fixture.txt')
+          writeFileSync(path,'outside-fixture',{flag:'wx'})
+          assert.equal(await use(tool,{command:tool==='bash'?'cat ../fixture.txt':'Get-Content ../fixture.txt'}),'native-received')
+          assert.match(row().nativeWork.output,/outside-fixture/)
+          console.log('Host opt-in + fixture read PASS',view.hostShell)
+        }else{
+          const {diagnostic:d}=await manage('diagnostic',{token})
+          console.log('Host command unavailable, checking denial',d.toolChecks,d.process)
+          assert.equal(d.hostShellPassed,false)
+          assert.ok(!process.argv.includes('--require-host-shell'),'Host shell required but unavailable')
+          assert.ok(view.tools.includes('shell'))
+        }
+        assert.ok((await toggle(false)).ok)
+        assert.ok(!inspect().study.nativeHost.tools.includes(tool))
+      }
       console.log('DSH read/write + virtual Lua + exit 7 + isolation + cancellation + resume PASS')
       return
     }

@@ -1082,3 +1082,46 @@ test('snapshot read and export require native guard receipts and cannot replace 
   assert.notEqual((await run({command:'echo sample > dest',save:'dest'})).nativeStatus,'native-received')
   assert.equal(readFileSync(join(w.root,'dest'),'utf8'),'owner')
 })
+
+test('isolated parameterized scripts use only selected snapshots and pipe tables into one guarded report',async t=>{
+  const w=fixture(t,{shell:true,deadlineMs:5000})
+  await w.use('open')
+  const run=(command,files=[],save)=>w.use('shell',{command,files,...(save?{save}:{})})
+  for(const [file_path,content] of [['data.csv','item,n\n"alpha,beta",2\nsecond,3'],['other.txt','internal'],['report.lua','print(arg[1],files["other.txt"],files["data.csv"]:sub(1,4))']])
+    assert.equal((await w.use('write',{file_path,content})).nativeStatus,'native-received')
+  assert.equal((await run("lua report.lua 'a b'",['data.csv','report.lua'])).nativeStatus,'native-received')
+  assert.equal(w.row().nativeWork.output,'a b\tnil\titem')
+  if(typeof WebAssembly==='object'){
+    assert.equal((await run(`js -e 'print(argv[0], typeof files["other.txt"], files["data.csv"].slice(0,4))' ok`,['data.csv'])).nativeStatus,'native-received')
+    assert.equal(w.row().nativeWork.output,'ok undefined item')
+  }
+  const command=`csv2json < data.csv | jq 'map(.n |= (tonumber * 2))' | json2md > report.md && cat report.md`
+  assert.equal((await run(command,['data.csv'],'report.md')).nativeStatus,'native-received')
+  assert.equal(readFileSync(join(w.root,'report.md'),'utf8'),'| item | n |\n| --- | --- |\n| alpha,beta | 4 |\n| second | 6 |\n')
+  assert.equal((await run(command,['data.csv'],'report.md')).ok,false)
+  assert.equal((await run("printf 'x,x\\n1,2' | csv2json > bad",'', 'bad')).ok,false)
+  assert.equal((await run("printf 'x,x\\n1,2' | csv2json > bad",[], 'bad')).nativeStatus,'native-program-error')
+  assert.equal(existsSync(join(w.root,'bad')),false)
+})
+test('isolated table adapters preserve quoted Unicode data and reject damaged rows and output expansion',async()=>{
+  const {streamCommands}=await import('../lib/study-shell-data.mjs')
+  const commands=streamCommands(65536)
+  const convert=(name,stdin)=>commands.find(c=>c.name===name).execute([],{stdin})
+  const text='\ufeff__proto__,label,value\r\n"甲,乙","a""b\nc",""\r\n'
+  const r=await convert('csv2json',text)
+  assert.deepEqual(JSON.parse(r.stdout),[{['__proto__']:'甲,乙',label:'a"b\nc',value:''}])
+  for(const sep of ['csv','tsv']){
+    const out=await convert('json2'+sep,r.stdout)
+    assert.equal((await convert(sep+'2json',out.stdout)).stdout,r.stdout)
+  }
+  for(const bad of ['x,y\n1','x\n"ab','x\na"b','x\n"a"b','x,\na,b','x,x\n1,2','x'.repeat(1000)+'\n'+'1\n'.repeat(80)]){
+    const result=await convert('csv2json',bad)
+    assert.equal(result.exitCode,1)
+    assert.equal(result.stdout,'')
+  }
+  for(const bad of ['[{"x":1},{"y":1}]','[{"x":[]}]','[{"x":1e500}]','{']){
+    const result=await convert('json2csv',bad)
+    assert.equal(result.exitCode,1)
+    assert.equal(result.stdout,'')
+  }
+})
