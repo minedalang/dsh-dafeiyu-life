@@ -151,12 +151,26 @@ async function check(mode){
     if(!guided)assert.ok(book().manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},live).ok)
     const inspect=()=>book().inspect(scope)
     const manage=(action,args={})=>book().workspace(scope,{action,revision:inspect().revision,...args},live)
-    const {workspace:initial}=await manage('status')
+    const {workspace:initial,compatibility}=await manage('status')
+    assert.equal(compatibility.family,registry?'registry':'next')
     const pick={token:initial.token,parent:initial.suggestedParent,path:''}
     const {folder}=await manage('browse',pick)
     const {workspace:{root,token}}=await manage('initialize',{...pick,proof:folder.proof,...setup})
     if(guided){
-      assert.equal((await manage('start',{token,...setup})).status,'activated')
+      if(mode==='shell'&&(process.argv.includes('--host-shell')||process.argv.includes('--require-host-shell'))){
+        const trial=await manage('start',{token,...setup,mode:'native',allowOutsideRead:true})
+        if(trial.status==='activated'){
+          assert.ok(inspect().study.hostShellConfigured)
+          assert.ok(Object.keys(inspect().study.nativeHost.hostShell).length)
+          console.log('Native start PASS',series,inspect().study.nativeHost.hostShell)
+          assert.ok((await manage('hostShell',{enabled:false,token,previewOnly:false})).ok)
+        }else{
+          assert.equal(trial.status,'native-unavailable')
+          assert.ok(!inspect().study.enabled&&!inspect().study.hostShellBound)
+          console.log('Native start denied without grant',series,trial.host?.toolChecks)
+        }
+      }
+      if(!inspect().study.enabled)assert.equal((await manage('start',{token,...setup,mode:'isolated'})).status,'activated')
       assert.ok(inspect().study.nativeShellConfigured)
       assert.ok(!process.env.DAFEIYU_PROGRAM_SCOPE&&!process.env.DAFEIYU_DSH_SHELL)
       if(mode==='web-start'){
@@ -341,7 +355,8 @@ async function check(mode){
       if(process.argv.includes('--host-shell')||process.argv.includes('--require-host-shell')){
         const tool=process.platform==='win32'?'pwsh':'bash'
         const toggle=enabled=>manage('hostShell',{enabled,token,allowOutsideRead:enabled,previewOnly:false})
-        assert.ok((await toggle(true)).ok)
+        const selected=await toggle(true)
+        assert.ok(selected.ok)
         const view=inspect().study.nativeHost
         if(view.tools.includes(tool)){
           // Only this fixture's temporary file. Never read arbitrary machine files.
@@ -351,9 +366,9 @@ async function check(mode){
           assert.match(row().nativeWork.output,/outside-fixture/)
           console.log('Host opt-in + fixture read PASS',view.hostShell)
         }else{
-          const {diagnostic:d}=await manage('diagnostic',{token})
-          console.log('Host command unavailable, checking denial',d.toolChecks,d.process)
-          assert.equal(d.hostShellPassed,false)
+          assert.equal(selected.status,'native-unavailable')
+          assert.equal(inspect().study.hostShellBound,false)
+          console.log('Host command unavailable, checking denial',selected.host?.toolChecks)
           assert.ok(!process.argv.includes('--require-host-shell'),'Host shell required but unavailable')
           assert.ok(view.tools.includes('shell'))
         }

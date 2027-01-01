@@ -1,5 +1,11 @@
 # 发布说明与升级资料
 
+## 2.8.8-dev.81 · 自主学习双模式与 DSH 兼容
+
+[开启与权限](../architecture/2.8.8-dev81-study-modes.md) · [实测与交付](2.8.8-dev81-audit.md)
+
+开发增量。当前上传版使用 FROM-LAST-DELIVERY.patch，上一检查点使用 FROM-LAST-CHECKPOINT.patch，按完整树二选一。未发布 Tag。
+
 ## 2.8.8-dev.80 · 工作区脚本复用与自主编程
 
 [操作和权限](../architecture/2.8.8-dev80-workspace.md) · [增量与验收](2.8.8-dev80-audit.md)

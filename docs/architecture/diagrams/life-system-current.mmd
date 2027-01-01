@@ -2097,8 +2097,15 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code ledger78 | lib/study-native-diagnostic.mjs | 'journal-reopen'
 %% @code recent78 | lib/study-native-diagnostic.mjs | export function nativeTrace(
 
-  choose79["主人选择专属目录 · 校验身份和版本"] --> verify79["核验文件 · 缺少直接工具保留账本"]
-  verify79 --> resume79["自选练习时恢复专属会话"]
+  modes81["首次选模式 · 预选原生 DSH 完整模式"] --> choose79["主人选择专属目录 · 校验身份和版本"]
+  choose79 --> family81["识别 NEXT、注册表或直连接口"] --> verify79["核验所选模式与实际工具"]
+  verify79 -->|原生风险确认| stage81["仅固定探测 · 通过才提交目录和命令授权"]
+  stage81 --> dshWriteChecks
+  stage81 -.->|未通过 · 不新增授权| modes81
+%% @code modes81 | lib/management-console.js | 选择自主学习模式
+%% @code family81 | lib/study-native-host.mjs | function compatibility(
+%% @code stage81 | lib/life-skill-learning.mjs | async function verifyNative(
+  verify79 -->|隔离授权或仅账本| resume79["自选练习时恢复专属会话"]
   resume79 --> proof79["目录授权与原生文件证明"]
   preflight78 -.->|仅报告宿主能力| proof79
   proof79 --> workspaceCode80["私下提示当前执行能力"] --> hint79
@@ -2111,8 +2118,8 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   virtualShell --> streamTables["只读初始文本与脚本参数 · 表格转换"]
   streamTables --> shellReceipt
   proof79 --> hostChoice["本机主人另行确认 · 绑定目录与权限版本"]
-  hostChoice --> dshWriteChecks["仅原生选项 · 目录内写及目录外新建和覆盖检查"]
-  dshWriteChecks --> hostRun["直接 Bash 或 PowerShell · 可能跨目录读取"]
+  hostChoice --> dshWriteChecks["样本核对 · 内部正向、外部新建覆盖删除移动及子进程写入"]
+  dshWriteChecks -->|验证通过且授权生效| hostRun["直接 Bash 或 PowerShell · 可能跨目录读取"]
   hostRun --> hostResult["核对前台回执和隔离等级 · 真实文件直接生效"]
 %% @code streamTables | lib/study-shell-data.mjs | export function streamCommands(
 %% @code hostChoice | lib/life-skill-learning.mjs | if(action==='hostShell')

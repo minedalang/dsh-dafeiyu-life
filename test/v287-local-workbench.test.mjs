@@ -27,7 +27,7 @@ async function enableFromConsole(post,revision){
  const saved=await request('initialize',{...pick,proof:folder.proof})
  const current={token:saved.workspace.token}
  assert.equal((await request('probe',current)).status,'ready')
- assert.equal((await request('activate',current)).status,'activated')
+ assert.equal((await request('activate',{...current,mode:'isolated'})).status,'activated')
 }
 function setup(t,withHost=false){
  const parent=mkdtempSync(join(tmpdir(),'life-works-')),stateDir=join(parent,'core')

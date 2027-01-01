@@ -6372,7 +6372,7 @@ test('DSH 原生工作 选目录重启后首次自选练习直接写入，次日
  const {folder}=await call('browse',pick),approve={setup:true,previewOnly:false}
  const {workspace}=await call('initialize',{...pick,...approve,proof:folder.proof})
  state.cwd=workspace.root
- assert.equal((await call('start',{...approve,token:workspace.token})).status,'activated')
+ assert.equal((await call('start',{...approve,mode:'isolated',token:workspace.token})).status,'activated')
  const {id}=setup.offerStudyStart(scope).interest({title:'试写短文',goal:'核对自己的短文',learningTrack:'skill'},live)
  const src=readFileSync(new URL('../index.js',import.meta.url),'utf8'),begin=src.indexOf('    getPlatformPractice:async')
  const block=src.slice(begin,src.indexOf('    automaticSession,',begin))

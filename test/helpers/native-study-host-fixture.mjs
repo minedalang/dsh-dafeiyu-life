@@ -54,3 +54,34 @@ export function hostDouble(root,{shell=false}={}){
   }
   return {ctx,state}
 }
+
+// NEXT resolves the current definition through the per-call admitted set;
+// Cordis wraps the same service again on each lookup.
+export function nextServices(w){
+  const {ctx,state}=w
+  const {getAll,execute}=ctx.tools
+  delete ctx.tools.getAll
+  delete ctx.workingDirectory.host
+  ctx.workingDirectory.ensure=async()=>state.cwd
+  ctx.fs.processPathFromHostPath=p=>p
+  ctx.sessions={flush:async()=>true}
+  state.executor={describe:defs=>({schemas:defs})}
+  ctx.tools.definitions=getAll
+  ctx.tools.executable=ctx.tools.get
+  ctx.tools.selectExecutor=()=>state.executor
+  ctx.get=name=>{
+    const service=ctx[name]
+    return service&&new Proxy(service,{get:(target,key)=>key===Symbol.for('cordis.original')?target:target[key]})
+  }
+  ctx.tools.execute=async input=>{
+    const {agent,toolSet,calls:[call]}=input
+    assert.deepEqual([...toolSet.view(agent).keys()],[call.name])
+    assert.equal(toolSet.view(state.main).size,0)
+    const guard=agent.guard
+    agent.guard=exec=>{
+      const {definition,...rest}=exec
+      return guard({...rest,toolSet,...state.overrideExec})
+    }
+    try{return await execute(input)}finally{agent.guard=guard}
+  }
+}

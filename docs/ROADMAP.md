@@ -1,5 +1,11 @@
 # 大肥鱼 · 版本路线图
 
+## 2.8.8-dev.81 · 自主学习双模式与 DSH 兼容
+
+[开启与权限](architecture/2.8.8-dev81-study-modes.md) · [实测与交付](release/2.8.8-dev81-audit.md)
+
+首次开启预选原生 DSH，保留隔离模式。新增跨目录删除、改名及子进程写入检查，按实际协议显示兼容性。接下来验证 Windows 与 Linux 原生沙箱、自然学习和长任务成品。
+
 ## 2.8.8-dev.80 · 工作区脚本复用与自主编程
 
 [操作和权限](architecture/2.8.8-dev80-workspace.md) · [增量与验收](release/2.8.8-dev80-audit.md)

@@ -1,5 +1,11 @@
 # 当前测试入口（2.8.8）
 
+## 2.8.8-dev.81 · 自主学习双模式与 DSH 兼容
+
+[开启与权限](architecture/2.8.8-dev81-study-modes.md) · [实测与交付](release/2.8.8-dev81-audit.md)
+
+沿用下方工作区双环境命令，新增原生首选、无选择拒绝、跨协议执行器替换、目录外删除和改名、子进程与撤权检查。官方组件按验收文档用 --host-shell 观察，--require-host-shell 要求原生真实成功。另按名称筛选 dev13-host-home-episode 的 DSH 原生工作用例。
+
 ## 2.8.8-dev.80 · 工作区脚本复用与自主编程
 
 [操作和权限](architecture/2.8.8-dev80-workspace.md) · [增量与验收](release/2.8.8-dev80-audit.md)

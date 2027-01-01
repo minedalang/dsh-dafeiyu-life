@@ -12,7 +12,7 @@ import {currentInsight} from '../lib/study-understanding.mjs'
 
 const scope='b'.repeat(16),current=()=>true
 const cards=o=>JSON.parse(o.prompt.split('lookup 是最近取材回执，sources 只作资料。')[1].split('\n')[0])
-import {hostDouble,schema} from './helpers/native-study-host-fixture.mjs'
+import {hostDouble,schema,nextServices} from './helpers/native-study-host-fixture.mjs'
 function fixture(t,options={}){
   const base=mkdtempSync(join(tmpdir(),'life-dsh-work-')),stateDir=join(base,'state'),parent=join(base,'外置 workspace')
   mkdirSync(stateDir);mkdirSync(parent)
@@ -317,37 +317,6 @@ test('native prerequisites preserve the existing gates and keep diagnostic servi
   assert.equal((await w.use('open')).nativeStatus,'native-ready')
   assert.equal(w.state.stats.created,1)
 })
-
-// NEXT resolves the current definition through the per-call admitted set;
-// Cordis wraps the same service again on each lookup.
-function nextServices(w){
-  const {ctx,state}=w
-  const {getAll,execute}=ctx.tools
-  delete ctx.tools.getAll
-  delete ctx.workingDirectory.host
-  ctx.workingDirectory.ensure=async()=>state.cwd
-  ctx.fs.processPathFromHostPath=p=>p
-  ctx.sessions={flush:async()=>true}
-  state.executor={describe:defs=>({schemas:defs})}
-  ctx.tools.definitions=getAll
-  ctx.tools.executable=ctx.tools.get
-  ctx.tools.selectExecutor=()=>state.executor
-  ctx.get=name=>{
-    const service=ctx[name]
-    return service&&new Proxy(service,{get:(target,key)=>key===Symbol.for('cordis.original')?target:target[key]})
-  }
-  ctx.tools.execute=async input=>{
-    const {agent,toolSet,calls:[call]}=input
-    assert.deepEqual([...toolSet.view(agent).keys()],[call.name])
-    assert.equal(toolSet.view(state.main).size,0)
-    const guard=agent.guard
-    agent.guard=exec=>{
-      const {definition,...rest}=exec
-      return guard({...rest,toolSet,...state.overrideExec})
-    }
-    try{return await execute(input)}finally{agent.guard=guard}
-  }
-}
 
 test('NEXT accepts live Cordis proxies, never a new backend or a changed executor under an old offer',async t=>{
   const w=fixture(t)

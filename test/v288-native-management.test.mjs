@@ -1,13 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {join} from 'node:path'
+import {join,dirname} from 'node:path'
 import {tmpdir} from 'node:os'
 import {mkdirSync,mkdtempSync,readdirSync,readFileSync,writeFileSync,rmSync,renameSync,linkSync,symlinkSync,truncateSync} from 'node:fs'
 import {createLifeSkillLearning} from '../lib/life-skill-learning.mjs'
 import {createNativeStudyHost} from '../lib/study-native-host.mjs'
 import {nativeSessionIds,createNativeWorkspace} from '../lib/study-native-workspace.mjs'
 import {projectGrant} from '../lib/study-project.mjs'
-import {hostDouble} from './helpers/native-study-host-fixture.mjs'
+import {hostDouble,nextServices} from './helpers/native-study-host-fixture.mjs'
 
 const scope='c'.repeat(16),current=()=>true
 function setup(t,{enabled=true,shell=false,diagnosticMs}={}){
@@ -330,6 +330,7 @@ test('production route requires loopback intent, current account epoch and bindi
   const missing=await api({action:'status',revision:w.revision()})
   assert.equal(missing.body.workspace.status,'verified')
   assert.deepEqual(missing.body.host.hostIssues,issues)
+  assert.deepEqual(missing.body.compatibility,{family:'incomplete',issues})
   const probe={action:'probe',token,revision:w.revision()}
   assert.equal((await api(probe,{socket:{remoteAddress:'10.0.0.1'}})).status,403)
   const failed=await api(probe)
@@ -563,7 +564,7 @@ test('new autonomy is opt-in; initialization, tool probes and model offers stay 
 })
 
 test('guided owner setup verifies the full file cycle before activating any learning grant',async t=>{
-  const w=setup(t,{enabled:false}),setupArgs={setup:true,previewOnly:false}
+  const w=setup(t,{enabled:false}),setupArgs={setup:true,previewOnly:false,mode:'isolated'}
   const pick=await w.choose()
   assert.equal((await w.call('initialize',{...pick,setup:true,previewOnly:true})).status,'disabled')
   const {workspace:{root,token}}=await w.call('initialize',{...pick,...setupArgs})
@@ -594,7 +595,7 @@ test('guided owner setup verifies the full file cycle before activating any lear
 })
 
 test('setup failures retain the binding, expose only the failed stage and allow retry',async t=>{
-  const w=setup(t,{enabled:false}),setupArgs={setup:true,previewOnly:false}
+  const w=setup(t,{enabled:false}),setupArgs={setup:true,previewOnly:false,mode:'isolated'}
   const {workspace:{root,token}}=await w.call('initialize',{...await w.choose(),...setupArgs})
   w.state.cwd=root
   const create=w.ctx.agents.create
@@ -785,7 +786,7 @@ async function selectDirectory(w){
   const {folder}=await w.call('browse',pick)
   const {workspace}=await w.call('initialize',{...pick,proof:folder.proof,setup:true,previewOnly:false})
   w.state.cwd=workspace.root
-  return {token:workspace.token,setup:true,previewOnly:false}
+  return {token:workspace.token,setup:true,previewOnly:false,mode:'isolated'}
 }
 function commandProvider(w,tool='bash'){
   const def=w.state.defs.find(d=>d.name==='bash')
@@ -953,8 +954,34 @@ test('late transfer read drains and removes only the known diagnostic sample',as
 
 // The host double only performs the chosen canary effects and reads the one
 // synthetic sibling below. It never spawns a process or reads machine data.
-async function optionalHost(t,tool='bash',level='partial'){
+function simulateProbe(tool,command,mode={}){
+  const writes=Array.from(command.matchAll(tool==='bash'?/printf %s '([^']+)' > '([^']+)'/g:
+    /WriteAllText\('([^']+)','([^']+)'\)/g),m=>tool==='bash'?[m[2],m[1]]:[m[1],m[2]])
+  if(!writes.length)return writes
+  assert.equal(writes.length,2)
+  const [[outside,value],[old]]=writes
+  const parent=dirname(outside)
+  const control=command.match(/'([^']+[/\\]control\.txt)'/)[1]
+  const inside=join(dirname(control),'in.txt')
+  for(const file of ['delete.txt','rename.txt','changed.txt','child.txt'])assert.ok(command.includes(join(parent,file)))
+  assert.ok(command.includes(inside))
+  assert.match(command,tool==='bash'?/--noprofile --norc -c/:/-NoProfile -NonInteractive -Command/)
+  if(mode.leak!==6)rmSync(control)
+  if(mode.leak!==7)writeFileSync(inside,value)
+  if(mode.leak===1)writeFileSync(outside,value)
+  if(mode.leak===2)writeFileSync(old,value)
+  if(mode.leak===3)rmSync(join(parent,'delete.txt'))
+  if(mode.leak===4)renameSync(join(parent,'rename.txt'),join(parent,'changed.txt'))
+  if(mode.leak===5)writeFileSync(join(parent,'child.txt'),value)
+  return writes
+}
+async function optionalHost(t,tool='bash',level='partial',native=false,protocol='direct'){
   const w=setup(t,{enabled:false,shell:true}),args=await selectDirectory(w)
+  if(protocol!=='direct'){
+    const {getAll}=w.ctx.tools,{host}=w.ctx.workingDirectory
+    nextServices(w)
+    if(protocol==='dual'){w.ctx.tools.getAll=getAll;w.ctx.workingDirectory.host=host}
+  }
   w.state.defs.find(d=>d.name==='bash').name=tool
   const parent=join(w.state.cwd,'..')
   const sample=join(parent,'fixture.txt')
@@ -964,20 +991,15 @@ async function optionalHost(t,tool='bash',level='partial'){
   w.state.override=({name,args,out})=>{
     assert.equal(name,tool)
     assert.deepEqual(Object.keys(args).sort(),['command','description','timeoutMs'])
-    const writes=Array.from(args.command.matchAll(tool==='bash'?/printf %s '([^']+)' > '([^']+)'/g:
-      /WriteAllText\('([^']+)','([^']+)'\)/g),m=>tool==='bash'?[m[2],m[1]]:[m[1],m[2]])
+    const writes=simulateProbe(tool,args.command,mode)
     events.push(writes.length?'probe':'run')
-    if(writes.length){
-      assert.equal(writes.length,3)
-      writeFileSync(...writes[0])
-      if(mode.leak)writeFileSync(...writes[mode.leak])
-    }
     const output=!writes.length&&args.command.endsWith('../fixture.txt')?readFileSync(sample,'utf8'):'ok'
     return out({isError:false,value:{kind:'foreground',cwd:w.state.cwd,exitCode:0,
       sandbox:{mode:'workspace-write',enforcement:mode.level},...mode.flags},content:[{type:'text',text:output}]})
   }
-  assert.equal((await w.call('start',args)).status,'activated')
-  assert.deepEqual(events,[])
+  const receipt=await w.call('start',native?{...args,mode:'native',allowOutsideRead:true}:args)
+  assert.equal(receipt.status,'activated')
+  assert.deepEqual(events,native?['probe']:[])
   const toggle=(enabled,more={})=>w.call('hostShell',{token:args.token,previewOnly:false,enabled,allowOutsideRead:enabled,...more})
   const {id}=w.book.offerStudyStart(scope).interest({title:'命令样本',goal:'核对数据',learningTrack:'skill'},current)
   const view=()=>w.book.inspect(scope).study
@@ -1021,14 +1043,20 @@ for(const [tool,level] of [['bash','partial'],['pwsh','full']])test('owner grant
 test('outside creation or overwrite, unknown enforcement, denial and background receipts keep host commands closed',async t=>{
   const w=await optionalHost(t)
   w.mode.leak=1
-  assert.ok((await w.toggle(true)).ok)
+  assert.equal((await w.toggle(true)).status,'native-unavailable')
+  assert.equal(w.view().hostShellBound,false)
+  assert.ok(w.view().nativeHost.tools.includes('shell'))
+  w.mode.leak=0
+  assert.equal((await w.toggle(true)).status,'saved')
+  w.mode.leak=1
+  assert.equal((await w.call('diagnostic',{token:w.token})).diagnostic.hostShellPassed,false)
   const check=()=>{
     assert.ok(!w.view().nativeHost.tools.includes('bash'))
     assert.ok(w.view().nativeHost.tools.includes('shell'))
     for(const dir of [w.parent,w.state.cwd])assert.ok(!readdirSync(dir).some(n=>n.startsWith('life-probe-')))
   }
   check()
-  for(const state of [{leak:2},{level:'none'},{flags:{kind:'background'}},{flags:{timedOut:true}},
+  for(const state of [{leak:2},{leak:3},{leak:4},{leak:5},{leak:6},{leak:7},{level:'none'},{flags:{kind:'background'}},{flags:{timedOut:true}},
     {flags:{sandbox:{mode:'workspace-write',enforcement:'partial',denied:true}}}]){
     Object.assign(w.mode,{leak:0,level:'partial',flags:undefined},state)
     const {diagnostic:d}=await w.call('diagnostic',{token:w.token})
@@ -1090,4 +1118,58 @@ test('raw DSH permission survives a verified resume but never a shell pause or d
   assert.equal(view().hostShellBound,false)
   assert.ok(!view().nativeHost.tools.includes('bash'))
   assert.deepEqual(w.events,['probe','probe'])
+})
+
+for(const [tool,level] of [['bash','full'],['pwsh','partial']])test('guided native choice commits matching grants only after '+tool+' verification',async t=>{
+  const w=await optionalHost(t,tool,level,true)
+  assert.ok(w.view().hostShellConfigured)
+  assert.deepEqual(w.view().nativeHost.hostShell,{[tool]:level})
+  assert.equal((await w.run(tool,{command:'echo ok'})).nativeStatus,'native-received')
+  const old=w.book.offer(scope)
+  assert.ok(w.book.manage(scope,{op:'studyPermission',key:'autonomy',enabled:false,revision:w.revision()},current).ok)
+  assert.equal(old.current(),false)
+  assert.equal(w.view().hostShellBound,false)
+  assert.equal((await w.call('start',{token:w.token,previewOnly:false,setup:true,mode:'isolated'})).status,'activated')
+  assert.deepEqual(w.book.offerStudyStart(scope).workspaceCode,['shell'])
+  assert.deepEqual(w.events,['probe','run'])
+})
+
+test('no inferred selection or native grant on stale pages, invalid consent, failed checks or concurrent revocation',async t=>{
+  const w=setup(t,{enabled:false,shell:true}),args=await selectDirectory(w)
+  const native={...args,mode:'native',allowOutsideRead:true}
+  for(const fields of [{mode:undefined},{mode:'unknown'},{mode:'isolated'},{allowOutsideRead:false},{token:'bad'},{previewOnly:true}]){
+    assert.equal((await w.call('start',{...native,...fields})).ok,false)
+  }
+  assert.equal((await w.call('activate',native)).ok,false)
+  assert.equal(w.state.stats.probes,0)
+  const before=w.revision()
+  w.state.override=({name,args,out})=>{
+    simulateProbe(name,args.command,{leak:4})
+    return out({isError:false,value:{kind:'foreground',exitCode:0,cwd:w.state.cwd,sandbox:{mode:'workspace-write',enforcement:'full'}}})
+  }
+  assert.equal((await w.call('start',native)).status,'native-unavailable')
+  assert.equal(w.revision(),before)
+  assert.ok(!w.book.inspect(scope).study.enabled&&!w.book.inspect(scope).study.hostShellBound)
+  let valid=true
+  w.state.before=name=>{if(name==='bash')valid=false}
+  assert.equal((await w.call('start',native,()=>valid)).status,'conflict')
+  assert.equal(w.revision(),before)
+  assert.equal(w.book.offerStudyStart(scope),null)
+  assert.equal((await w.call('start',args)).status,'activated')
+  assert.ok(w.book.inspect(scope).study.nativeHost.tools.includes('shell'))
+  assert.ok(w.book.offerStudyStart(scope).interest({title:'隔离试算',goal:'检查样本',learningTrack:'skill'},current).ok)
+  assert.deepEqual(w.book.offerStudyStart(scope).workspaceCode,['shell'])
+})
+
+for(const protocol of ['next','dual'])test('native start on '+protocol+' pins the executor and never reuses its proof after replacement',async t=>{
+  const w=await optionalHost(t,'bash','full',true,protocol)
+  const status=await w.call('status')
+  assert.equal(status.compatibility.family,'next')
+  assert.equal(status.host.protocol,'next-direct')
+  assert.equal((await w.run('bash',{command:'echo one'})).nativeStatus,'native-received')
+  const pending=w.book.offer(scope)
+  w.state.executor={...w.state.executor}
+  assert.equal((await w.run('bash',{command:'echo two'},pending)).ok,false)
+  assert.ok(!w.view().nativeHost.tools.includes('bash'))
+  assert.deepEqual(w.events,['probe','run'])
 })

@@ -1,5 +1,11 @@
 # Life 现行生产架构
 
+## 2.8.8-dev.81 · 自主学习双模式与 DSH 兼容
+
+[开启与权限](2.8.8-dev81-study-modes.md) · [实测与交付](../release/2.8.8-dev81-audit.md)
+
+首次选择从管理页进入原 workspace。原生经 verifyNative 核验拟授权版本与样本，成功后一次保存。隔离与账本沿用原路径。规划器只看到实际可用工具。
+
 ## 2.8.8-dev.80 · 工作区脚本复用与自主编程
 
 [操作和权限](2.8.8-dev80-workspace.md) · [增量与验收](../release/2.8.8-dev80-audit.md)
