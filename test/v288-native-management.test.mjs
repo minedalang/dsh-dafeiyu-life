@@ -426,3 +426,54 @@ test('new autonomy is opt-in; initialization, tool probes and model offers stay 
   assert.equal((await w.call('probe',{token})).status,'disabled')
   assert.equal((await w.status()).root,root)
 })
+
+test('guided owner setup verifies the full file cycle before activating any learning grant',async t=>{
+  const w=setup(t,{enabled:false}),setupArgs={setup:true,previewOnly:false}
+  const pick=await w.choose()
+  assert.equal((await w.call('initialize',{...pick,setup:true,previewOnly:true})).status,'disabled')
+  const {workspace:{root,token}}=await w.call('initialize',{...pick,...setupArgs})
+  const args={...setupArgs,token}
+  w.state.cwd=root
+  assert.equal((await w.call('activate',args)).status,'unverified')
+  assert.equal((await w.call('probe',{token})).status,'disabled')
+  const all=w.state.defs
+  w.state.defs=all.filter(x=>x.name==='read')
+  assert.deepEqual((await w.call('probe',args)).host.tools,['read'])
+  assert.equal((await w.call('status')).workspaceReady,false)
+  assert.equal((await w.call('activate',args)).status,'unverified')
+  assert.equal(w.book.offerStudyStart(scope),null)
+  w.state.defs=all
+  assert.equal((await w.call('probe',args)).host.fileProbe,'verified')
+  assert.equal((await w.call('status')).workspaceReady,true)
+  assert.equal(w.make().inspect(scope).study.enabled,false)
+  assert.ok(w.book.inspect(scope).works.every(x=>!x.enabled))
+  assert.equal((await w.call('activate',{...args,token:'stale'})).status,'conflict')
+  assert.equal((await w.call('activate',args,()=>false)).status,'conflict')
+  w.state.mode='read-only'
+  assert.equal((await w.call('activate',args)).status,'unverified')
+  w.state.mode='workspace-write'
+  assert.equal((await w.call('activate',args)).status,'activated')
+  assert.ok(w.make().inspect(scope).study.enabled)
+  assert.ok(w.book.inspect(scope).works.every(x=>x.enabled))
+  assert.deepEqual(readdirSync(root),[])
+})
+
+test('setup failures retain the binding, expose only the failed stage and allow retry',async t=>{
+  const w=setup(t,{enabled:false}),setupArgs={setup:true,previewOnly:false}
+  const {workspace:{root,token}}=await w.call('initialize',{...await w.choose(),...setupArgs})
+  w.state.cwd=root
+  const create=w.ctx.agents.create
+  w.ctx.agents.create=async()=>{throw Error('private '+root)}
+  const first=await w.call('probe',{...setupArgs,token})
+  assert.equal(first.stage,'create')
+  assert.equal(first.host.stage,'create')
+  assert.deepEqual(w.events.at(-1),{action:'probe',status:'host-error',stage:'create'})
+  assert.ok(!JSON.stringify(first).includes(root))
+  assert.equal(w.book.offerStudyStart(scope),null)
+  w.ctx.agents.create=create
+  assert.equal((await w.call('probe',{...setupArgs,token})).status,'ready')
+  assert.equal((await w.status()).root,root)
+  w.files(false)
+  assert.equal((await w.call('activate',{...setupArgs,token})).status,'unverified')
+  assert.equal(w.make().inspect(scope).study.enabled,false)
+})

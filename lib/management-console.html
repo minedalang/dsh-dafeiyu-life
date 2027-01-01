@@ -5529,9 +5529,6 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 #skill-learning-content .studio-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
 #skill-learning-content .studio-row>*{min-width:0}
 #skill-learning-content .studio-master{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:14px 16px;border:1px solid var(--stroke);border-radius:14px;background:var(--panel)}
-#skill-learning-content .studio-master-label{display:inline-flex;flex-direction:row;align-items:center;gap:9px;margin:0;min-width:max-content;cursor:pointer}
-#skill-learning-content .studio-master-label label{margin:0;cursor:pointer}
-#skill-learning-content .studio-master-label input{width:18px;height:18px;margin:0;accent-color:var(--action)}
 #skill-learning-content .studio-master p{margin:0;flex:1 1 230px}
 #skill-learning-content .studio-master button{margin-left:auto}
 
@@ -6672,5 +6669,52 @@ html[data-theme] #management-shell #panel-personality .personality-page-heading.
  html[data-pocket] #management-shell #pocket-recent .pocket-timeline .pocket-excerpt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
  html[data-pocket] #management-shell #pocket-recent .pocket-timeline>div{grid-template-columns:4.5em minmax(0,1fr);align-items:start;gap:8px}
  html[data-pocket] #management-shell #pocket-thoughts .pocket-timeline{background:color-mix(in srgb,var(--action) 4%,var(--panel))}
+}
+/* The ambient preview contains only decorative shapes, never hidden user data. */
+#management-shell #skill-learning-content .skill-start{position:relative;isolation:isolate;display:grid;place-items:center;min-height:clamp(440px,calc(100vh - 380px),760px);padding:26px 16px;overflow:hidden;border:1px solid var(--stroke);border-radius:22px;background:color-mix(in srgb,var(--panel),#83939b 19%)}
+.skill-veil,.skill-start:after{position:absolute;inset:0;z-index:-1;pointer-events:none}
+.skill-veil{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;padding:30px;opacity:.75;filter:grayscale(1) blur(4px)}
+.skill-veil>div{background:var(--panel);padding:24px;border-radius:20px;box-shadow:0 3px 12px #20354b1f}
+.skill-veil i{display:block;height:10px;background:var(--stroke);width:84%;margin-bottom:20px;border-radius:9px}
+.skill-veil i:first-child{height:40px;width:40px;background:var(--muted);opacity:.45}
+.skill-veil i:last-child{width:57%}
+.skill-start:after{content:"";background:color-mix(in srgb,var(--page) 42%,transparent);backdrop-filter:blur(5px)}
+#skill-learning-content .skill-intro{width:min(100%,480px);min-width:0;text-align:center;display:grid;grid-template-columns:minmax(0,1fr);justify-items:stretch;gap:14px;background:var(--panel);padding:32px 38px;border-radius:24px;box-shadow:0 14px 50px #172e431a,0 2px 7px #172e4308;border:1px solid var(--stroke)}
+.skill-intro>img{width:108px;height:98px;object-fit:contain;justify-self:center}
+#management-shell #panel-skills .skill-intro h3{margin:0;font-size:clamp(21px,3vw,26px);line-height:1.4;letter-spacing:.01em;color:var(--ink)}
+#management-shell #panel-skills .skill-intro p{margin:0;font-size:15px;line-height:1.8;color:var(--muted)}
+.skill-intro label{text-align:left;font-weight:600;margin:18px 0 6px}
+.skill-intro input{width:100%;min-width:0}
+.skill-intro .native-path{margin:14px 0;text-align:left;overflow-wrap:anywhere;white-space:pre-wrap;word-break:break-all}
+.skill-intro details{text-align:left;font-size:14px;margin-top:8px;max-width:100%}
+.skill-intro details summary{padding:9px 0}
+.skill-intro .studio-caption{display:block;font-size:13px;line-height:1.6;color:var(--muted)}
+.skill-start-actions{display:grid;justify-items:center;grid-template-columns:minmax(0,1fr);gap:9px;margin-top:5px}
+.skill-start-actions:empty,.skill-feedback:empty{display:none}
+.skill-feedback{color:var(--bad);font-size:14px}
+.skill-intro[aria-busy=true] .skill-feedback{color:var(--action)}
+#management-shell #panel-skills .skill-intro button.skill-begin{width:100%;min-height:54px;font-size:17px;font-weight:700;letter-spacing:.04em;border-radius:14px;box-shadow:0 5px 14px #00646024}
+#management-shell #panel-skills .skill-intro button.skill-secondary{background:none;color:var(--action);border:0;box-shadow:none;padding:8px 12px;font-weight:600;font-size:14px}
+#management-shell #panel-skills .skill-intro button.skill-secondary:hover{text-decoration:underline}
+.skill-steps:not([hidden]){display:flex;margin:0 0 9px;list-style:none;padding:0;align-items:center;justify-content:space-between;position:relative}
+.skill-steps:before{position:absolute;content:"";height:1px;top:14px;left:10%;right:10%;background:var(--stroke)}
+.skill-steps li{position:relative;display:grid;gap:6px;justify-items:center;font-size:13px;min-width:5em;color:var(--muted)}
+.skill-steps li b{background:var(--page);border:1px solid var(--stroke);box-shadow:0 0 0 5px var(--panel);width:29px;height:29px;border-radius:50%;display:grid;place-items:center}
+.skill-steps .is-set{color:var(--action);font-weight:700}
+.skill-steps .is-set b{background:var(--tint);border-color:currentColor}
+.skill-steps [aria-current] b{background:var(--fill,#066979);color:var(--on-fill,white)}
+@media(max-width:580px){
+ #management-shell #skill-learning-content .skill-start{padding:20px 10px;min-height:65vh;border-radius:16px}
+ #skill-learning-content .skill-intro{padding:24px 16px;border-radius:18px}
+ .skill-veil{grid-template-columns:1fr 1fr;padding:12px}
+}
+#management-shell #panel-skills:has(.skill-start) .skill-page-header,#management-shell #panel-skills:has(.skill-start) .skill-page-status{display:none!important}
+#management-shell #panel-skills .skill-intro>img{background:transparent;width:104px;height:94px;min-width:0;max-width:100%;margin:0;padding:0;border:0}
+#management-shell #panel-skills .skill-intro>img[hidden]{display:none}
+@media(max-width:580px){#management-shell #skill-learning-content .skill-start{min-height:calc(100svh - 214px);padding-block:18px}}
+@media(min-width:581px) and (max-height:820px){
+ #management-shell #skill-learning-content .skill-start{min-height:350px;padding-block:16px}
+ #management-shell #panel-skills .skill-intro>img{height:70px}
+ #skill-learning-content .skill-intro{padding-block:18px;gap:10px}
 }
 </style>

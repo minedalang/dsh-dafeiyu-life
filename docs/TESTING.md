@@ -1,5 +1,21 @@
 # 当前测试入口（2.8.8）
 
+## 2.8.8-dev.74 · 专属会话兼容与学习室引导
+
+[架构与操作](architecture/2.8.8-dev74-skill-setup.md) · [验收记录](release/2.8.8-dev74-audit.md)
+
+按下方历史记录 dev.73 与其引用的 dev.71 说明准备 NEXT_PREFIX。新版使用另一个空目录。依赖只供隔离回归使用，禁止指向真实用户目录。Bash 示例使用独立超时。
+
+```bash
+NEXT3_PREFIX=$(mktemp -d)
+npm install --prefix "$NEXT3_PREFIX" --ignore-scripts --legacy-peer-deps --no-fund --no-audit --save-exact @deepseek-ai/cordis@4.2.1 @deepseek-ai/cordis-plugin-{loader,include}@1.2.1 @deepseek-ai/cordis-plugin-group@1.1.0 @deepseek-ai/dsh-{agent,agent-preset-registry,attachment,base,bash-local,compaction,credentials,error,fs,fs-local,home-paths,http-proxy,jobs,launch-environment,ptc-runtime,pwsh-local,sandbox,sandbox-policy,scope,session,session-data,session-persistence,session-query,session-telemetry,shell,spill,subprocess,tool-fs,tools,typert-protocol,workflow,working-directory,workspace}@0.3.0-rc.5
+timeout 105 node tools/check-native-next.mjs "$NEXT_PREFIX"
+timeout 105 node tools/check-native-next.mjs "$NEXT3_PREFIX" --upgrade-from "$NEXT_PREFIX"
+timeout 100 node --test --test-timeout=40000 --test-concurrency=2 test/v288-native-*.test.mjs test/v287-local-workbench.test.mjs
+```
+
+升级用例由旧版创建并刷盘，销毁旧上下文，再由新版恢复同一会话且执行真实临时文件操作。仅挂载相关官方组件。进程对照另加 --process，需要可用沙箱。浏览器任务见验收记录。
+
 ## 2.8.8-dev.73 · NEXT Web 专属预设与多文件复核
 
 [架构与操作](architecture/2.8.8-dev73-web-preset.md) · [验收记录](release/2.8.8-dev73-audit.md)

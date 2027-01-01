@@ -5,7 +5,7 @@
 ## 一、系统全景
 
 ```mermaid
-%% 2.8.8-dev.72 初始关闭，显式主授权开启后初始化；NX 逐项证据与实际文件效果。
+%% 2.8.8-dev.74 本机引导先单次初始化与文件预检，确认开启再更新自主和独立练习许可。
 %% 2.8.8-dev.71 工作目录按宿主协议核验，NEXT 复用专属 Session 与作用域工具，PTC-only 不派发。
 %% 2.8.8-dev.54：后台宿主模型区分运行中、取消请求与实际流结束；stopping 不等于 idle，未新增权限或调度。
 %% 2.8.8-dev.53：原回忆结果按参与课题、授权代际与当前显式关联想法重查；能力预检纳入宿主原期限，实际退出才释放。
@@ -2036,11 +2036,11 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 
   route60 --> native66["专属 DSH Session 真实 scoped 工具"]
   native66 --> hostCheck70["宿主实时接口预检"]
-  autonomy72["初始默认关闭 · 主人显式勾选"] --> setup72["选目录 → 初始化 → 专属 Session 检测"]
+  autonomy72["初始默认关闭 · 主人开始引导"] --> setup72["选目录 → 初始化 → 专属 Session 检测"]
   setup72 --> hostCheck70
   hostCheck70 --> checks72["逐项候选 / 守卫 / 文件效果"]
 %% @code autonomy72 | lib/life-skill-learning.mjs | enabled:{text:false,drawing:false}
-%% @code setup72 | lib/life-skill-learning.mjs | action==='initialize'&&!open(scope).study.state.enabled
+%% @code setup72 | lib/life-skill-learning.mjs | action==='initialize'&&!setup&&!open(scope).study.state.enabled
 %% @code checks72 | lib/study-native-host.mjs | function inventory(
   hostCheck70 --> next71["NEXT 直接入口与本机目录映射"]
   next71 --> boundary66
@@ -2073,6 +2073,12 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   hostCheck70 --> preset73["专属 Agent 挂载已选或默认预设"]
   preset73 --> checks72
 %% @code preset73 | lib/study-native-host.mjs | await presets.mount(agentCtx,id)
+  checks72 --> ready74["同一工作目录可读写 · 三项文件检查通过"]
+  ready74 -->|否| retry74["保留原目录与旧授权 · 显示失败环节"]
+  ready74 -->|首次明确确认| activate74["原主授权事务 · 重读学习室"]
+%% @code ready74 | lib/life-skill-learning.mjs | const readyWorkspace=
+%% @code retry74 | lib/management-console.js | 文件检查未完成
+%% @code activate74 | lib/life-skill-learning.mjs | if(action==='activate')
 ```
 
 ## 二、八类候选细目
@@ -3616,6 +3622,11 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code ownerScope69 | lib/study-native-workspace.mjs | const ui=row?.schema===3
   nativeOffer66 --> materialHints73["同题同代际 · 至多八条写改线索 · 隐去摘要"]
 %% @code materialHints73 | lib/study-native-window.mjs | function describe(row)
+  ownerScope69 --> setupIntent74["主人单次初始化或检查 · 不产生自主候选"]
+  setupIntent74 -->|最终确认并复核| grant74["更新学习与独立练习授权代际"]
+  grant74 -.->|仍由 Life 自主选择| nativeOffer66
+%% @code setupIntent74 | lib/life-skill-learning.mjs | const setup=body.setup===true
+%% @code grant74 | lib/life-skill-learning.mjs | data.studyGrantRevision=data.revision+1
 ```
 
 ## 三、可信回执与记忆闭环
@@ -5348,6 +5359,11 @@ scopedWatch134 --> outbox
   nativeReceipt66 --> versions73["按文件记录写改与稳定读回 · 换题清空"]
   versions73 --> nativeReview66
 %% @code versions73 | lib/study-native-window.mjs | const records={nativeWork:p
+  workspaceAdmin68 --> stage74["仅返回固定故障环节 · 不记录异常正文"]
+  stage74 --> workspaceEvidence68
+  bindingProof69 --> fileReady74["文件实效与本机权限分别核对 · 看板只读投影"]
+%% @code stage74 | lib/study-native-host.mjs | stage:progress.stage
+%% @code fileReady74 | lib/life-skill-learning.mjs | const workspaceReady=
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6914,4 +6930,10 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   version73 --> dsh66
 %% @code scope73 | lib/study-native-host.mjs | function presetCurrent(s)
 %% @code version73 | lib/study-native-host.mjs | const precondition=()=>{
+  currentBinding68 --> scoped74["按工具注册与预设能力识别作用域"]
+  scoped74 --> scope73
+  scoped74 --> mask74["仅列实际继承的受限工具 · 原单调用守卫"]
+  mask74 --> dsh66
+%% @code scoped74 | lib/study-native-host.mjs | function scopedProtocol()
+%% @code mask74 | lib/study-native-host.mjs | const allow=s.scoped?installed(agent):all
 ```

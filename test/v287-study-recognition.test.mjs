@@ -272,7 +272,7 @@ test('真实工作台页面代码展示定位、局部裁剪、候选及清除�
   const find=(p,predicate)=>predicate(p)?p:p.children.map(el=>find(el,predicate)).find(Boolean)
   x.grant('library',false)
   const data=x.inspect()
-  render(data.study,false,x.manage,live,'identity',data.revision)
+  render({...data.study,workspaceReady:true},false,x.manage,live,'identity',data.revision)
   const filter=find(root,e=>e['aria-label']==='更多课题筛选')
   assert.ok(filter.options.some(o=>o.value==='unclassified'))
   filter.value='unclassified';filter.listeners.change()

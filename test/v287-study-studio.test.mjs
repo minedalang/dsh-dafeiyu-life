@@ -290,7 +290,7 @@ test('production studio panel uses scoped preview, confirms an image and offers 
  const render=vm.runInNewContext(block+'\nrenderStudy',ctx)
  const find=(p,test)=>test(p)?p:p.children.map(el=>find(el,test)).find(Boolean)
  const data=x.read()
- render(data.study,false,x.manage,live,'identity',data.revision)
+ render({...data.study,workspaceReady:true},false,x.manage,live,'identity',data.revision)
  const filter=find(root,e=>e['aria-label']==='更多课题筛选');filter.value='unclassified';filter.listeners.change()
  find(root,e=>e.dataset.section==='records').listeners.click()
  const file=find(root,e=>e.download)

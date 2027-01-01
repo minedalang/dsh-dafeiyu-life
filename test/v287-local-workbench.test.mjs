@@ -5,6 +5,8 @@ import {mkdtempSync,readFileSync,rmSync,writeFileSync,cpSync,symlinkSync,mkdirSy
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import vm from 'node:vm'
+import {createNativeStudyHost} from '../lib/study-native-host.mjs'
+import {hostDouble} from './helpers/native-study-host-fixture.mjs'
 import {createLifeSkillLearning} from '../lib/life-skill-learning.mjs'
 import {createColdSnapshot,verifyColdSnapshot} from '../lib/cold-state-snapshot.mjs'
 import {collectBackupFiles} from '../lib/data-backup.mjs'
@@ -13,11 +15,32 @@ import {explicitManagementIntent} from '../lib/management-host-auth.mjs'
 const scope='b'.repeat(16),other='c'.repeat(16),live=()=>true
 const draft={kind:'text',title:'风',body:'从树梢到水面',method:'先远后近',review:'顺序清楚',next:'试写声音'}
 const drawing={kind:'drawing',title:'小舟',body:[[[0,0],[128,64],[256,0]]]}
-function setup(t){
+async function enableFromConsole(post,revision){
+ const request=async(action,args={})=>{
+  const result=await post({op:'nativeWorkspace',action,revision,setup:true,previewOnly:false,...args})
+  assert.equal(result.status,200,JSON.stringify(result.body))
+  return result.body
+ }
+ const {workspace:{token,suggestedParent}}=await request('status')
+ const pick={token,parent:suggestedParent,path:''}
+ const {folder}=await request('browse',pick)
+ const saved=await request('initialize',{...pick,proof:folder.proof})
+ const current={token:saved.workspace.token}
+ assert.equal((await request('probe',current)).status,'ready')
+ assert.equal((await request('activate',current)).status,'activated')
+}
+function setup(t,withHost=false){
  const parent=mkdtempSync(join(tmpdir(),'life-works-')),stateDir=join(parent,'core')
  mkdirSync(stateDir)
  t.after(()=>rmSync(parent,{force:true,recursive:true}))
- const w=createLifeSkillLearning({stateDir})
+ let nativeHost
+ if(withHost){
+  const {ctx,state}=hostDouble(parent)
+  ctx.workingDirectory.get=session=>state.cwd=session.header.cwd
+  nativeHost=createNativeStudyHost({stateDir,ctx})
+  t.after(()=>nativeHost.close())
+ }
+ const w=createLifeSkillLearning({stateDir,nativeHost})
  const read=()=>w.inspect(scope),grant=(kind='text',enabled=true)=>w.manage(scope,{op:'permission',kind,enabled,revision:read().revision},live)
  return {parent,stateDir,w,read,grant}
 }
@@ -98,7 +121,7 @@ test('private versions survive verified full cold image and stay outside general
  assert.equal(createLifeSkillLearning({stateDir:copy}).inspect(scope).study.projects[0].title,'潮汐课题')
 })
 test('management route requires explicit loopback intent, same identity after body and current revision',async t=>{
- const {w,stateDir}=setup(t)
+ const {w,stateDir}=setup(t,true)
  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  const start=source.indexOf("    if(path==='/api/bili-duty/local-skill-learning')"),end=source.indexOf('    const localThoughtAccess=',start)
  let identity=scope,generation=1
@@ -128,7 +151,9 @@ test('management route requires explicit loopback intent, same identity after bo
  assert.equal((await post({op:'studyHistory',id,revision:1})).status,409)
  assert.equal((await post({op:'guide',id,revision:2,guidance:'换一天试试',term:''})).status,200)
  const data='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aGl8AAAAASUVORK5CYII='
- for(const [i,key] of ['enabled','sessionImages'].entries())assert.equal((await post({op:'studyPermission',revision:3+i,key,enabled:true})).status,200)
+ for(const key of ['enabled','autonomy'])assert.equal((await post({op:'studyPermission',revision:3,key,enabled:true})).status,409)
+ await enableFromConsole(post,3)
+ assert.equal((await post({op:'studyPermission',revision:4,key:'sessionImages',enabled:true})).status,200)
  assert.equal((await post({op:'ownerImage',revision:5,id,data})).status,200)
  assert.doesNotMatch(JSON.stringify((await api()).body),/iVBOR/)
  const readImage={op:'readOwnerImage',revision:6,id}
@@ -282,7 +307,7 @@ test('two months of alternating private work survive daily reopen, independent r
 
 test('platform skills uses the real account projection, independent grants and stale response guards',async t=>{
  const {createHash}=await import('node:crypto')
- const {w,grant}=setup(t)
+ const {w,grant}=setup(t,true)
  assert.ok(grant().ok)
  assert.ok(w.offer(scope).save(draft,live).ok)
  let account=scope,epoch=1,revision=10,ready=true
@@ -331,7 +356,8 @@ test('platform skills uses the real account projection, independent grants and s
  revision++
  assert.equal(active.current(),false)
  const permission={op:'studyPermission',key:'enabled',enabled:true,localLifePlansRevision:api.revision(),revision:2}
- assert.equal((await call(()=>permission)).status,200)
+ assert.equal((await call(()=>permission)).status,409)
+ await enableFromConsole(body=>call(()=>({...body,localLifePlansRevision:api.revision()})),2)
  const setting=async(key,enabled)=>{const state=(await call()).body;return call(()=>({op:'studyPermission',key,enabled,revision:state.revision,localLifePlansRevision:api.revision()}))}
  assert.equal((await call()).body.study.ownerVision,true)
  assert.equal((await call()).body.study.ownerShowcase,true)

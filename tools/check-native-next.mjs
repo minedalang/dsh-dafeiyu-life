@@ -14,11 +14,15 @@ import {projectGrant} from '../lib/study-project.mjs'
 
 assert.ok(process.argv[2],'Provide the trusted fixture npm prefix')
 const packages=resolve(process.argv[2],'node_modules','@deepseek-ai')
-async function load(name){
-  const dir=join(packages,name)
+const series=JSON.parse(readFileSync(join(packages,'dsh-tools','package.json'),'utf8')).version
+assert.ok(['0.2.2-rc.5','0.3.0-rc.5'].includes(series))
+const registry=series==='0.3.0-rc.5'
+async function load(name,prefix=packages,version=series){
+  const newer=version==='0.3.0-rc.5'
+  const dir=join(prefix,name)
   const meta=JSON.parse(readFileSync(join(dir,'package.json'),'utf8'))
   assert.equal(meta.name,'@deepseek-ai/'+name)
-  assert.equal(meta.version,name==='cordis'?'4.1.0':name==='cordis-plugin-loader'?'1.1.0':'0.2.2-rc.5')
+  assert.equal(meta.version,name==='cordis'?(newer?'4.2.1':'4.1.0'):name==='cordis-plugin-loader'?(newer?'1.2.1':'1.1.0'):version)
   return import(pathToFileURL(join(dir,meta.main)))
 }
 const {Context}=await load('cordis')
@@ -39,12 +43,12 @@ async function checkTransport(ctx,base){
     })
   }})
   try{
-    const id='control',args={code:'return (await tools.read({file_path:"sample.txt"})).lines',description:'Read fixture data'}
+    const id='control',args={code:registry?'inspect(await tools.read({file_path:"sample.txt"}))':'return (await tools.read({file_path:"sample.txt"})).lines',description:'Read fixture data'}
     const {results}=await ctx.get('tools').execute({agent:handle.agent,signal:AbortSignal.timeout(12000),maxParallelToolCalls:1,
       calls:[{id,type:'tool-call',name:'run_code',arguments:JSON.stringify(args)}]})
     const r=results[0].result
     assert.equal(r.isError,false,JSON.stringify(r.content))
-    assert.match(JSON.stringify(r.value),/only fixture data/)
+    assert.match(JSON.stringify(registry?r.content:r.value),/only fixture data/)
     assert.equal(observed.length,2)
     assert.deepEqual(observed[0],['run_code',id,id,undefined])
     assert.equal(observed[1][0],'read')
@@ -54,6 +58,27 @@ async function checkTransport(ctx,base){
     console.log('separate PTC control: root + nested read PASS')
   }finally{await handle.dispose()}
 }
+// Optional isolated upgrade fixture. Produce the JSONL header with the old
+// official writer, dispose that host, then use the new reader on the same ID.
+async function seedPrevious(base,root,sessionId){
+  const oldDir=resolve(process.argv[process.argv.indexOf('--upgrade-from')+1],'node_modules','@deepseek-ai')
+  const previous=name=>load(name,oldDir,'0.2.2-rc.5')
+  const {Context}=await previous('cordis')
+  const ctx=new Context()
+  try{
+    ctx.provide('llm',{})
+    for(const name of ['session-projection','session','session-persistence-jsonl','system-prompt','agent','tools',
+      'sandbox-policy','fs-sandbox','working-directory','agent-loop','tool-executor-native']){
+      const p=await previous('dsh-'+name)
+      const config={'session-persistence-jsonl':{root:join(base,'sessions')},
+        'sandbox-policy':{mode:'workspace-write'},'working-directory':{defaultDirectory:base}}[name]||{}
+      await ctx.plugin(p.default??p,config).await()
+    }
+    const handle=await ctx.get('agents').create({sessionId,meta:{cwd:root}})
+    try{assert.ok(await ctx.get('sessions').flush(handle.agent.session))}finally{await handle.dispose()}
+    assert.equal((await ctx.get('sessionPersistence').stat(sessionId)).header.id,sessionId)
+  }finally{await ctx.fiber.dispose()}
+}
 async function check(mode){
   const ctx=new Context(),base=mkdtempSync(join(tmpdir(),'next-')),stateDir=join(base,'state')
   mkdirSync(stateDir)
@@ -62,6 +87,7 @@ async function check(mode){
     ctx.provide('llm',{}) // no model methods, accounts or external traffic
     const plugins=['session-projection','session','session-persistence-jsonl','system-prompt','agent','tools',
       'sandbox-policy','fs-sandbox','working-directory','agent-loop']
+    if(registry)plugins.splice(1,2,'session-store','session-persistence-jsonl','session-data-persisted')
     const web=mode.startsWith('web')
     if(!web)plugins.push('tool-fs') // Web disables the global tool-fs row.
     if(!web&&mode!=='default')plugins.push('fs-observation-policy')
@@ -70,7 +96,7 @@ async function check(mode){
     else plugins.push('tool-executor-native')
     if(mode==='shell')plugins.push('subprocess-local','sandbox-local','bash-sandbox','shell-env','tool-bash')
     for(const name of plugins){
-      const p=await load('dsh-'+name)
+      const p=await load('dsh-'+(registry?name.replace('tool-executor','tool-registry'):name))
       const config={'session-persistence-jsonl':{root:join(base,'sessions')},
         'sandbox-policy':{mode:mode==='readonly'?'read-only':'workspace-write'},
         'working-directory':{defaultDirectory:base}}[name]||{}
@@ -86,7 +112,7 @@ async function check(mode){
       const presets=ctx.get('agentPresets')
       const fsRow={id:'tool-fs',name:'@deepseek-ai/dsh-tool-fs',config:{applyPatch:false}}
       const rows=[fsRow]
-      if(mode==='web-ptc')rows.push({id:'tool-executor-ptc',name:'@deepseek-ai/dsh-tool-executor-ptc'})
+      if(mode==='web-ptc')rows.push({id:'tool-executor-ptc',name:registry?'@deepseek-ai/dsh-tool-registry-ptc':'@deepseek-ai/dsh-tool-executor-ptc'})
       registerFiles=()=>presets.register({id:'standard',plugins:rows})
       if(mode!=='web-late')await registerFiles()
       await presets.register({id:'minimal',plugins:[{...fsRow,config:{read:false,write:false,edit:false}}]})
@@ -111,6 +137,12 @@ async function check(mode){
     }
     const probe=()=>manage('probe',{token})
     const grant=()=>projectGrant(scope,inspect().study,stateDir)
+    let migrated
+    if(mode==='web-upgrade'){
+      migrated=openNativeWorkspace(stateDir,scope,root,grant().nativeGeneration).sessionId
+      await seedPrevious(base,root,migrated)
+      assert.equal((await ctx.get('sessionPersistence').stat(migrated))?.header.id,migrated)
+    }
     if(mode==='web'||mode==='web-selected'){
       // An old dev.72 header without a composition, or a persisted, narrower
       // choice different from the host default. Keep the same durable ID.
@@ -138,10 +170,11 @@ async function check(mode){
       assert.equal(ctx.get('tools').get('read'),undefined)
       assert.ok(!JSON.stringify(events).includes(root))
       const agent=host.capture(grant()).session.agent
+      if(migrated){assert.equal(agent.id,migrated);console.log('previous official JSONL + same ID PASS')}
       const presets=ctx.get('agentPresets')
       assert.equal(presets.composedPreset(agent.ctx),mode==='web-selected'?'reader':'standard')
       if(mode==='web-ptc'){
-        assert.equal(first.host.protocol,'next-ptc-only')
+        assert.equal(first.host.protocol,registry?'ptc-only':'next-ptc-only')
         assert.deepEqual(first.host.tools,[])
         console.log('preset-only PTC rejected PASS')
         return
@@ -168,15 +201,15 @@ async function check(mode){
       assert.equal(first.status,mode==='ptc'?'no-native-tools':'host-error')
       assert.deepEqual(first.host.tools,[])
       if(mode==='ptc'){
-        assert.equal(first.host.protocol,'next-ptc-only')
+        assert.equal(first.host.protocol,registry?'ptc-only':'next-ptc-only')
         if(process.argv.includes('--process'))await checkTransport(ctx,base)
         const tools=ctx.get('tools')
-        assert.deepEqual(tools.selectExecutor().describe(tools.definitions()).schemas.map(d=>d.name),['run_code'])
+        assert.deepEqual(registry?tools.getAll().map(d=>d.name):tools.selectExecutor().describe(tools.definitions()).schemas.map(d=>d.name),['run_code'])
       }
       console.log(mode,first.status,'PASS')
       return
     }
-    assert.equal(first.host.protocol,'next-direct')
+    assert.equal(first.host.protocol,registry?'direct':'next-direct')
     if(mode==='shell'){
       assert.equal(first.host.shell,'verified-full')
       assert.ok(first.host.tools.includes('bash'))
@@ -274,5 +307,6 @@ async function check(mode){
     rmSync(base,{recursive:true,force:true})
   }
 }
+if(process.argv.includes('--upgrade-from')){assert.ok(registry);await check('web-upgrade')}
 for(const mode of ['web','web-late','web-selected','web-ptc','native','default','readonly','ptc'])await check(mode)
 if(process.argv.includes('--process'))await check('shell')

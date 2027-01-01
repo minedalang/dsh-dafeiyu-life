@@ -1536,3 +1536,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code ownerScope69 | lib/study-native-workspace.mjs | const ui=row?.schema===3
   nativeOffer66 --> materialHints73["同题同代际 · 至多八条写改线索 · 隐去摘要"]
 %% @code materialHints73 | lib/study-native-window.mjs | function describe(row)
+  ownerScope69 --> setupIntent74["主人单次初始化或检查 · 不产生自主候选"]
+  setupIntent74 -->|最终确认并复核| grant74["更新学习与独立练习授权代际"]
+  grant74 -.->|仍由 Life 自主选择| nativeOffer66
+%% @code setupIntent74 | lib/life-skill-learning.mjs | const setup=body.setup===true
+%% @code grant74 | lib/life-skill-learning.mjs | data.studyGrantRevision=data.revision+1

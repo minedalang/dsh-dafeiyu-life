@@ -1,6 +1,8 @@
 # 发布说明与升级资料
 
-**当前开发交付 2.8.8-dev.73** · [架构与操作](../architecture/2.8.8-dev73-web-preset.md) · [验收记录](../release/2.8.8-dev73-audit.md)
+**当前开发交付 2.8.8-dev.74** · [架构与操作](../architecture/2.8.8-dev74-skill-setup.md) · [验收记录](../release/2.8.8-dev74-audit.md)
+
+**此前开发交付 2.8.8-dev.73** · [架构与操作](../architecture/2.8.8-dev73-web-preset.md) · [验收记录](../release/2.8.8-dev73-audit.md)
 
 **此前开发交付 2.8.8-dev.72** · [架构](../architecture/2.8.8-dev72-workspace-opt-in.md) · [验收](../release/2.8.8-dev72-audit.md)
 

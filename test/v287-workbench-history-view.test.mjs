@@ -65,7 +65,7 @@ test('desktop selection and mobile selector share numeric project identity and c
  const actions=[]
  const context={$:id=>node('div',id),node,add,btn:(text,click)=>Object.assign(node('button',text),{click}),info:text=>node('p',text),skillLearningContent:mount,mobileViewOnly:false}
  const render=vm.runInNewContext(studioBlock+'\nrenderStudy',context)
- const data={projects:[51,22].map(id=>({id,status:'active',learningTrack:'skill',title:'学习'+id,goal:'目标',sources:[]}))}
+ const data={enabled:true,workspaceReady:true,projects:[51,22].map(id=>({id,status:'active',learningTrack:'skill',title:'学习'+id,goal:'目标',sources:[]}))}
  const find=(root,predicate)=>predicate(root)?root:root.children.map(el=>find(el,predicate)).find(Boolean)
  const draw=scope=>{
   mount.replaceChildren();render(data,true,x=>actions.push(x),()=>true,scope,4)
@@ -116,7 +116,7 @@ test('主会话回执在零课题时可见，临时自述需明确提交，带�
  let refresh
  const draw=archive=>{
    root.replaceChildren()
-   refresh=render({enabled:true,bili:true,archive,projects:[],recentActivity},false,x=>saved.push(plain(x)),()=>true,'account',2)
+   refresh=render({enabled:true,workspaceReady:true,bili:true,archive,projects:[],recentActivity},false,x=>saved.push(plain(x)),()=>true,'account',2)
  }
  draw(false)
  assert.ok(byText('还没有学习课题'))

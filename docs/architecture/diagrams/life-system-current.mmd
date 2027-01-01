@@ -1,4 +1,4 @@
-%% 2.8.8-dev.72 初始关闭，显式主授权开启后初始化；NX 逐项证据与实际文件效果。
+%% 2.8.8-dev.74 本机引导先单次初始化与文件预检，确认开启再更新自主和独立练习许可。
 %% 2.8.8-dev.71 工作目录按宿主协议核验，NEXT 复用专属 Session 与作用域工具，PTC-only 不派发。
 %% 2.8.8-dev.54：后台宿主模型区分运行中、取消请求与实际流结束；stopping 不等于 idle，未新增权限或调度。
 %% 2.8.8-dev.53：原回忆结果按参与课题、授权代际与当前显式关联想法重查；能力预检纳入宿主原期限，实际退出才释放。
@@ -2029,11 +2029,11 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 
   route60 --> native66["专属 DSH Session 真实 scoped 工具"]
   native66 --> hostCheck70["宿主实时接口预检"]
-  autonomy72["初始默认关闭 · 主人显式勾选"] --> setup72["选目录 → 初始化 → 专属 Session 检测"]
+  autonomy72["初始默认关闭 · 主人开始引导"] --> setup72["选目录 → 初始化 → 专属 Session 检测"]
   setup72 --> hostCheck70
   hostCheck70 --> checks72["逐项候选 / 守卫 / 文件效果"]
 %% @code autonomy72 | lib/life-skill-learning.mjs | enabled:{text:false,drawing:false}
-%% @code setup72 | lib/life-skill-learning.mjs | action==='initialize'&&!open(scope).study.state.enabled
+%% @code setup72 | lib/life-skill-learning.mjs | action==='initialize'&&!setup&&!open(scope).study.state.enabled
 %% @code checks72 | lib/study-native-host.mjs | function inventory(
   hostCheck70 --> next71["NEXT 直接入口与本机目录映射"]
   next71 --> boundary66
@@ -2066,3 +2066,9 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   hostCheck70 --> preset73["专属 Agent 挂载已选或默认预设"]
   preset73 --> checks72
 %% @code preset73 | lib/study-native-host.mjs | await presets.mount(agentCtx,id)
+  checks72 --> ready74["同一工作目录可读写 · 三项文件检查通过"]
+  ready74 -->|否| retry74["保留原目录与旧授权 · 显示失败环节"]
+  ready74 -->|首次明确确认| activate74["原主授权事务 · 重读学习室"]
+%% @code ready74 | lib/life-skill-learning.mjs | const readyWorkspace=
+%% @code retry74 | lib/management-console.js | 文件检查未完成
+%% @code activate74 | lib/life-skill-learning.mjs | if(action==='activate')
