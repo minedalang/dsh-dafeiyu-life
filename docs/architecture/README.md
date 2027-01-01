@@ -1,5 +1,9 @@
 # 技术架构索引
 
+## dev.83 双模式工作目录
+
+[受管 Python 复用与原生/隔离诊断](2.8.8-dev83-managed-python.md)：从既有插件运行时接入专属 DSH，原授权/沙箱不变；Windows 发现兼容及真实 Linux 四版本复验。
+
 ## 2.8.8-dev.82 · 四版原生 DSH 与 Python 媒体链路
 
 [原生宿主排查与使用](2.8.8-dev82-native-python.md) · [实测与交付](../release/2.8.8-dev82-audit.md)

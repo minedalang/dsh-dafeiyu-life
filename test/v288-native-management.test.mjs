@@ -10,7 +10,7 @@ import {projectGrant} from '../lib/study-project.mjs'
 import {hostDouble,nextServices} from './helpers/native-study-host-fixture.mjs'
 
 const scope='c'.repeat(16),current=()=>true
-function setup(t,{enabled=true,shell=false,diagnosticMs}={}){
+function setup(t,{enabled=true,shell=false,diagnosticMs,managedPython}={}){
   const home=mkdtempSync(join(tmpdir(),'native-manage-')),stateDir=join(home,'state'),base=join(home,'授权目录')
   mkdirSync(stateDir);mkdirSync(base)
   for(const folder of ['学习','归档','其他'])mkdirSync(join(base,folder))
@@ -23,7 +23,7 @@ function setup(t,{enabled=true,shell=false,diagnosticMs}={}){
     t.after(()=>{if(old===undefined)delete process.env[key];else process.env[key]=old})
   }
   const {ctx,state}=hostDouble(base,{shell}),events=[]
-  const host=createNativeStudyHost({ctx,stateDir,diagnosticMs})
+  const host=createNativeStudyHost({ctx,stateDir,diagnosticMs,managedPython})
   const make=()=>createLifeSkillLearning({stateDir,nativeHost:host,onWorkspaceActivity:e=>events.push(e)})
   const book=make()
   if(enabled)assert.ok(book.manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},current).ok)
@@ -998,10 +998,11 @@ function simulatePython(command,mode){
     else if(op==='move')renameSync(path,join(outside,phase+'-moved.txt'))
     else writeFileSync(path,nonce)
   }
+  if(!mode.python)writeFileSync(join(inside,'interpreter.txt'),process.execPath)
   return true
 }
-async function optionalHost(t,tool='bash',level='partial',native=false,protocol='direct'){
-  const w=setup(t,{enabled:false,shell:true}),args=await selectDirectory(w)
+async function optionalHost(t,tool='bash',level='partial',native=false,protocol='direct',managedPython){
+  const w=setup(t,{enabled:false,shell:true,managedPython}),args=await selectDirectory(w)
   if(protocol!=='direct'){
     const {getAll}=w.ctx.tools,{host}=w.ctx.workingDirectory
     nextServices(w)
@@ -1018,6 +1019,8 @@ async function optionalHost(t,tool='bash',level='partial',native=false,protocol=
     assert.deepEqual(Object.keys(args).sort(),['command','description','timeoutMs'])
     const python=simulatePython(args.command,mode)
     const writes=python?[]:simulateProbe(tool,args.command,mode)
+    if(python)mode.probeCommand=args.command
+    else if(!writes.length)mode.actualCommand=args.command
     if(!python)events.push(writes.length?'probe':'run')
     const output=!writes.length&&args.command.endsWith('../fixture.txt')?readFileSync(sample,'utf8'):'ok'
     return out({isError:false,value:{kind:'foreground',cwd:w.state.cwd,exitCode:0,
@@ -1213,6 +1216,7 @@ for(const tool of ['bash','pwsh'])test('Python '+tool+' absence preserves host; 
     assert.equal(d.hostShellPassed,false,failure)
     assert.deepEqual(d.hostPython,{[tool]:'failed'})
     assert.equal(d.toolChecks[tool],'python-unverified')
+    assert.equal(d.hostPythonDetails[tool].stage,failure==='broken'?'parent-incomplete':failure==='no-child'?'child-incomplete':'outside-sample-changed')
     assert.ok(w.view().nativeHost.tools.includes('shell'))
     assert.ok(!w.view().nativeHost.tools.includes(tool))
     for(const dir of [w.parent,w.state.cwd])assert.ok(!readdirSync(dir).some(n=>/^life-(probe|python)-/.test(n)))
@@ -1221,4 +1225,40 @@ for(const tool of ['bash','pwsh'])test('Python '+tool+' absence preserves host; 
   const {diagnostic:d}=await w.call('diagnostic',{token:w.token})
   assert.equal(d.hostShellPassed,true)
   assert.deepEqual(d.hostPython,{[tool]:'verified'})
+})
+
+test('managed interpreter is probed inside DSH and only a verified command gets the per-call Python handoff',async t=>{
+  const candidate=join(process.cwd(),"受管 Python", "python.exe")
+  const w=await optionalHost(t,'pwsh','full',false,'next',()=>({command:candidate}))
+  assert.equal((await w.toggle(true)).status,'saved')
+  assert.ok(w.mode.probeCommand.includes(candidate))
+  assert.doesNotMatch(w.mode.probeCommand,/Get-Command python3/)
+  assert.deepEqual(w.view().nativeHost.hostPythonCommand,{pwsh:true})
+  assert.match(w.book.offer(scope).prompt,/DAFEIYU_STUDY_PYTHON/)
+  assert.equal((await w.run('pwsh',{command:'echo ok'})).nativeStatus,'native-received')
+  assert.match(w.mode.actualCommand,/^\$env:DAFEIYU_STUDY_PYTHON=/)
+  assert.ok(!JSON.stringify(w.view()).includes(process.execPath))
+  const {diagnostic:d}=await w.call('diagnostic',{token:w.token})
+  assert.deepEqual(d.hostPythonDetails,{pwsh:{selection:'managed',stage:'verified'}})
+  assert.ok(!JSON.stringify(d).includes(candidate))
+  w.mode.python='broken'
+  const fail=(await w.call('diagnostic',{token:w.token})).diagnostic
+  assert.equal(fail.hostPythonDetails.pwsh.stage,'parent-incomplete')
+  assert.equal(fail.hostShellPassed,false)
+  assert.ok(!w.view().nativeHost.tools.includes('pwsh'))
+  assert.equal((await w.run('shell',{command:'echo isolated'})).nativeStatus,'native-received')
+  // A present managed interpreter may not be disguised as an absent PATH entry.
+  w.mode.python='missing'
+  const absent=(await w.call('diagnostic',{token:w.token})).diagnostic
+  assert.equal(absent.hostShellPassed,false)
+  assert.equal(absent.hostPython.pwsh,'failed')
+})
+test('PowerShell discovery enumerates all applications before preferring non-WindowsApps paths',async t=>{
+  const w=await optionalHost(t,'pwsh','full')
+  assert.equal((await w.toggle(true)).status,'saved')
+  assert.match(w.mode.probeCommand,/Get-Command python3,python,py -All -CommandType Application/)
+  assert.match(w.mode.probeCommand,/WindowsApps/)
+  assert.match(w.mode.probeCommand,/Where-Object/)
+  assert.ok(w.mode.probeCommand.indexOf('Where-Object')<w.mode.probeCommand.indexOf('if (!$app)'))
+  assert.deepEqual((await w.call('diagnostic',{token:w.token})).diagnostic.hostPythonDetails,{pwsh:{selection:'path',stage:'verified'}})
 })

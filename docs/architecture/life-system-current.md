@@ -1,5 +1,9 @@
 # Life 现行生产架构
 
+## dev.83 双模式解释器接线
+
+现有 Life → 学习账本 / grant → study-native-host → DSH 专属 Session 链路，复用插件现有 managedVenvPython 与实际配置解释器提示；在同一原生沙箱核验，解释器实际绝对路径仅驻留 Session 证明，命令内临时变量供 Life 调用。隔离 Shell 维持独立内存运行，权限、预算和写根不变。详见 [本轮架构](2.8.8-dev83-managed-python.md)。
+
 ## 2.8.8-dev.82 · 四版原生 DSH 与 Python 媒体链路
 
 [原生宿主排查与使用](2.8.8-dev82-native-python.md) · [实测与交付](../release/2.8.8-dev82-audit.md)

@@ -1,5 +1,9 @@
 # 发布说明与升级资料
 
+## 2.8.8-dev.83 · 双模式工作目录与受管 Python
+
+[本阶段审计、安装与待验](2.8.8-dev83-audit.md) · [架构及使用](../architecture/2.8.8-dev83-managed-python.md)。开发阶段增量，非正式发行；Windows 真实设备复验及全量 CI 尚待完成。
+
 ## 2.8.8-dev.82 · 四版原生 DSH 与 Python 媒体链路
 
 [原生宿主排查与使用](../architecture/2.8.8-dev82-native-python.md) · [实测与交付](2.8.8-dev82-audit.md)

@@ -1,5 +1,7 @@
 # 自主学习的跨平台隔离执行
 
+> dev.83：优先核验插件受管 Python 或已配置真实解释器，宿主 PATH 使用全部 Application 候选，已核验解释器仅以命令内变量供原生模式使用。隔离内存解释器仍独立，不需要 Python。见[本轮方案](2.8.8-dev83-managed-python.md)。
+
 > dev.82：原生准入增加 Python 父子进程边界核验，未发现解释器时保留其他已核验命令。真实四版官方 Linux DSH 与 Pillow/FFmpeg 验收、诊断及环境排查见[本轮操作文档](2.8.8-dev82-native-python.md)。隔离内存解释器不受这一检查影响。
 
 自 dev.80 起，另支持[自写脚本的跨题受控复用](2.8.8-dev80-workspace.md)。下文的 dev.79 设计沿用原授权。

@@ -9271,7 +9271,17 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       }
     }catch{/* Optional material cannot block the original read. */}
   }
-  const nativeStudyHost=createNativeStudyHost({stateDir,ctx,mainAgent:()=>mainSessionBridge?.boundLiveAgent(),mainId:()=>cfg.mainSessionId})
+  const nativeStudyHost=createNativeStudyHost({stateDir,ctx,mainAgent:()=>mainSessionBridge?.boundLiveAgent(),mainId:()=>cfg.mainSessionId,
+    // Same plugin-managed main runtime as the dependency installer. Merely
+    // discovering an installed file is not proof it can run inside DSH.
+    managedPython:()=>{
+      const managed=managedVenvPython()
+      if(existsSync(managed))return {command:managed,source:'managed'}
+      const command=String(cfg.pythonPath||'')
+      if(isAbsolute(command)&&existsSync(command)&&
+        !(process.platform==='win32'&&command.replaceAll('\\','/').toLowerCase().includes('/microsoft/windowsapps/')))
+        return {command,source:'configured'}
+    }})
   ctx.effect(()=>()=>{void nativeStudyHost.close().catch(()=>{})},'bili-duty: DSH 专属工作 Session')
   const localSkillLearning=createLifeSkillLearning({stateDir,nativeHost:nativeStudyHost,
     nativeRuns:scope=>{

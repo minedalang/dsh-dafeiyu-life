@@ -2127,8 +2127,8 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   streamTables --> shellReceipt
   proof79 --> hostChoice["本机主人另行确认 · 绑定目录与权限版本"]
   hostChoice --> dshWriteChecks["样本核对 · 内部正向、外部新建覆盖删除移动及子进程写入"]
-  dshWriteChecks --> python82["发现 Python · 父进程及新 Python 子进程正反样本"]
-  python82 -->|通过或未发现解释器 · 已授权| hostRun["直接 Bash 或 PowerShell · 可能跨目录读取"]
+  dshWriteChecks --> python82["优先插件受管 Python，否则宿主真实解释器 · 父子进程正反样本"]
+  python82 -->|通过或未发现解释器 · 已授权| hostRun["直接 Bash 或 PowerShell · 仅当次已核验 Python 变量 · 可能跨目录读取"]
   hostRun --> hostResult["核对前台回执和隔离等级 · 真实文件直接生效"]
 %% @code streamTables | lib/study-shell-data.mjs | export function streamCommands(
 %% @code hostChoice | lib/life-skill-learning.mjs | if(action==='hostShell')
@@ -3738,8 +3738,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   streamTables --> shellReceipt
   proof79 --> hostChoice["本机主人另行确认 · 绑定目录与权限版本"]
   hostChoice --> dshWriteChecks["样本核对 · 内部正向、外部新建覆盖删除移动及子进程写入"]
-  dshWriteChecks --> python82["发现 Python · 父进程及新 Python 子进程正反样本"]
-  python82 -->|通过或未发现解释器 · 已授权| hostRun["直接 Bash 或 PowerShell · 可能跨目录读取"]
+  dshWriteChecks --> python82["优先插件受管 Python，否则宿主真实解释器 · 父子进程正反样本"]
+  python82 -->|通过或未发现解释器 · 已授权| hostRun["直接 Bash 或 PowerShell · 仅当次已核验 Python 变量 · 可能跨目录读取"]
   hostRun --> hostResult["核对前台回执和隔离等级 · 真实文件直接生效"]
 %% @code streamTables | lib/study-shell-data.mjs | export function streamCommands(
 %% @code hostChoice | lib/life-skill-learning.mjs | if(action==='hostShell')
@@ -5543,8 +5543,8 @@ scopedWatch134 --> outbox
   streamTables --> shellReceipt
   proof79 --> hostChoice["本机主人另行确认 · 绑定目录与权限版本"]
   hostChoice --> dshWriteChecks["样本核对 · 内部正向、外部新建覆盖删除移动及子进程写入"]
-  dshWriteChecks --> python82["发现 Python · 父进程及新 Python 子进程正反样本"]
-  python82 -->|通过或未发现解释器 · 已授权| hostRun["直接 Bash 或 PowerShell · 可能跨目录读取"]
+  dshWriteChecks --> python82["优先插件受管 Python，否则宿主真实解释器 · 父子进程正反样本"]
+  python82 -->|通过或未发现解释器 · 已授权| hostRun["直接 Bash 或 PowerShell · 仅当次已核验 Python 变量 · 可能跨目录读取"]
   hostRun --> hostResult["核对前台回执和隔离等级 · 真实文件直接生效"]
 %% @code streamTables | lib/study-shell-data.mjs | export function streamCommands(
 %% @code hostChoice | lib/life-skill-learning.mjs | if(action==='hostShell')
@@ -7181,8 +7181,8 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   streamTables --> shellReceipt
   proof79 --> hostChoice["本机主人另行确认 · 绑定目录与权限版本"]
   hostChoice --> dshWriteChecks["样本核对 · 内部正向、外部新建覆盖删除移动及子进程写入"]
-  dshWriteChecks --> python82["发现 Python · 父进程及新 Python 子进程正反样本"]
-  python82 -->|通过或未发现解释器 · 已授权| hostRun["直接 Bash 或 PowerShell · 可能跨目录读取"]
+  dshWriteChecks --> python82["优先插件受管 Python，否则宿主真实解释器 · 父子进程正反样本"]
+  python82 -->|通过或未发现解释器 · 已授权| hostRun["直接 Bash 或 PowerShell · 仅当次已核验 Python 变量 · 可能跨目录读取"]
   hostRun --> hostResult["核对前台回执和隔离等级 · 真实文件直接生效"]
 %% @code streamTables | lib/study-shell-data.mjs | export function streamCommands(
 %% @code hostChoice | lib/life-skill-learning.mjs | if(action==='hostShell')

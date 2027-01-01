@@ -1,5 +1,10 @@
 # 当前测试入口（2.8.8）
 
+## 2.8.8-dev.83 · 双模式与受管解释器
+
+定向：`node --test --test-concurrency=1 test/v288-native-management.test.mjs test/v288-native-workspace.test.mjs`，覆盖两种模式、管理授权和目录、受管候选、Windows Application 枚举、父子进程失败与实际调用、撤权。并行重负载可能使旧有时间敏感夹具超时，串行复跑须记录首次失败。
+真实四版：`bash tools/check-native-linux-lab.sh /trusted/prefix --require-python-media --require-managed-python`，受管虚拟环境在临时 stateDir 中准备（不安装新依赖），脚本使用生产 DSH 解释器变量，独立验收媒体；另 `--require-no-python` 检验宿主 PATH 缺失。参考 [审计](release/2.8.8-dev83-audit.md)，Windows 真实 PowerShell 不以合约夹具代替。
+
 ## 2.8.8-dev.82 · 四版原生 DSH 与 Python 媒体链路
 
 [原生宿主排查与使用](architecture/2.8.8-dev82-native-python.md) · [实测与交付](release/2.8.8-dev82-audit.md)

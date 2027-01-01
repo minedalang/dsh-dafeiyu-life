@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,mkdirSync,rmSync,readFileSync,renameSync,existsSync,writeFileSync} from 'node:fs'
 import {setTimeout as wait} from 'node:timers/promises'
 import {randomUUID} from 'node:crypto'
+import {spawnSync} from 'node:child_process'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
@@ -15,6 +16,8 @@ import {checkPythonMedia} from './native-python-media-fixture.mjs'
 
 assert.ok(process.argv[2],'Provide the trusted fixture npm prefix')
 const requireMedia=process.argv.includes('--require-python-media'),requireNoPython=process.argv.includes('--require-no-python')
+const requireManaged=process.argv.includes('--require-managed-python')
+assert.ok(!requireManaged||requireMedia,'Managed runtime acceptance also requires Python media')
 assert.ok(!(requireMedia&&requireNoPython),'Select one Python acceptance mode')
 if(requireMedia||requireNoPython)assert.ok(process.argv.includes('--require-host-shell'),'Python acceptance requires --require-host-shell')
 const packages=resolve(process.argv[2],'node_modules','@deepseek-ai')
@@ -146,7 +149,15 @@ async function check(mode){
       assert.equal(ctx.get('tools').get('read'),undefined)
       if(mode!=='web-late')await presets.resolve()
     }
-    const make=()=>createNativeStudyHost({ctx,stateDir})
+    let managed
+    if(mode==='shell'&&requireManaged){
+      const venv=join(stateDir,'.venv')
+      const r=spawnSync(process.platform==='win32'?'python':'python3',['-m','venv','--without-pip','--system-site-packages',venv],{encoding:'utf8',timeout:30000})
+      assert.equal(r.status,0,r.stderr)
+      managed=join(venv,process.platform==='win32'?'Scripts/python.exe':'bin/python')
+      assert.ok(existsSync(managed))
+    }
+    const make=()=>createNativeStudyHost({ctx,stateDir,managedPython:()=>managed?{command:managed}:undefined})
     host=make()
     const events=[]
     const book=()=>createLifeSkillLearning({stateDir,nativeHost:host,onWorkspaceActivity:e=>events.push(e)})
@@ -375,8 +386,15 @@ async function check(mode){
           }
           if(requireMedia){
             assert.equal(view.hostPython[tool],'verified')
-            const python=tool==='bash'?'python3':'python'
-            await checkPythonMedia({root,use,row,tool,python})
+            const python=tool==='bash'?'"$DAFEIYU_STUDY_PYTHON"':'& $env:DAFEIYU_STUDY_PYTHON'
+            assert.equal(view.hostPythonCommand[tool],true)
+            if(requireManaged){
+              const {host}=await manage('status')
+              assert.equal(host.hostPythonDetails[tool].selection,'managed')
+              assert.equal(await use(tool,{command:python+' -c "import sys; assert sys.prefix != sys.base_prefix; print(42)"'}),'native-received')
+              console.log('Plugin-managed virtual environment selected inside actual native DSH PASS')
+            }
+            await checkPythonMedia({root,use,row,tool,python,hostPython:managed||(tool==='bash'?'python3':'python')})
             // Restart the Life adapter on the same persisted Session and grant;
             // no cached command/Python proof may be carried across.
             await host.close()

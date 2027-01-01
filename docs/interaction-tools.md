@@ -1,5 +1,9 @@
 # 交互场景与工具能力指南
 
+## dev.83 自主学习解释器
+
+原生为默认推荐，受管 Python 在原 DSH 沙箱内完成父子进程核验才可用于命令；无解释器保留其他已验证能力，不需要用户额外安装 Python 才能开启隔离学习。专项诊断区分来源和失败阶段，解释器路径不进入插件诊断；已有授权若核验失败仍不开放对应命令。详见[使用与故障恢复](architecture/2.8.8-dev83-managed-python.md)。
+
 ## 2.8.8-dev.82 · 四版原生 DSH 与 Python 媒体链路
 
 [原生宿主排查与使用](architecture/2.8.8-dev82-native-python.md) · [实测与交付](release/2.8.8-dev82-audit.md)

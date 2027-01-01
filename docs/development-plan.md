@@ -1,5 +1,12 @@
 # 后续阶段实施总纲（dev.59 起）
 
+## 2.8.8-dev.83 · 双模式工作目录与受管 Python
+
+[操作及架构](architecture/2.8.8-dev83-managed-python.md) · [本轮验收](release/2.8.8-dev83-audit.md)
+
+本轮主线：修复用户 Windows PowerShell 的 Python 发现兼容问题，复用插件原有 .venv / 已配置真实解释器；原生和隔离工作目录、真实文件写入/隔离计算、恢复、授权撤销、Python 修图视频分别验证。不放宽父子进程样本准入，不新增下载或授权。
+下一步：用户 Windows PowerShell 5.1 和 7 真实 DSH 专项诊断，按脱敏来源/阶段复现；其后推进自然模型多课题调试、复用和长任务，保留既有移动真机、同点恢复、全量 CI 门禁。
+
 ## 2.8.8-dev.82 · 四版原生 DSH 与 Python 媒体链路
 
 [原生宿主排查与使用](architecture/2.8.8-dev82-native-python.md) · [实测与交付](release/2.8.8-dev82-audit.md)

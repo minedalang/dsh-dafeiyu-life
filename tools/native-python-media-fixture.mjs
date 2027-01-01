@@ -29,7 +29,7 @@ function checked(program,args){
   assert.equal(result.status,0,result.error?.message||result.stderr)
   return result.stdout
 }
-export async function checkPythonMedia({root,use,row,tool,python}){
+export async function checkPythonMedia({root,use,row,tool,python,hostPython=python}){
   const run=async(command,pattern)=>{
     assert.equal(await use(tool,{command}),'native-received')
     assert.match(row().nativeWork.output,pattern)
@@ -46,7 +46,7 @@ export async function checkPythonMedia({root,use,row,tool,python}){
   const original=readFileSync(join(root,'original.png'))
   assert.equal(original.readUInt32BE(16),64)
   assert.equal(original.readUInt32BE(20),48)
-  checked(python,['-c','from PIL import Image; import sys; a=Image.open(sys.argv[1]); b=Image.open(sys.argv[2]); assert a.getpixel((0,0))==(20,80,160) and a.getpixel((16,8))==(220,40,10); assert set(b.getdata())=={(35,215,245)}',join(root,'original.png'),join(root,'edited.png')])
+  checked(hostPython,['-c','from PIL import Image; import sys; a=Image.open(sys.argv[1]); b=Image.open(sys.argv[2]); assert a.getpixel((0,0))==(20,80,160) and a.getpixel((16,8))==(220,40,10); assert set(b.getdata())=={(35,215,245)}',join(root,'original.png'),join(root,'edited.png')])
   const output=join(root,'lesson.mp4')
   assert.ok(statSync(output).size>0)
   const probe=JSON.parse(checked('ffprobe',['-v','error','-count_frames','-show_streams','-show_format','-of','json',output]))

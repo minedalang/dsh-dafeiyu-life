@@ -1,5 +1,9 @@
 # 大肥鱼 · 版本路线图
 
+## 2.8.8-dev.83 · 双模式工作目录与受管 Python
+
+原生优先复用已准备的插件 Python；Windows 枚举真实解释器而非优先占位别名。增加当前命令解释器交接与脱敏阶段诊断，保留原有隔离运行及严格准入。四版官方 Linux 复验，Windows 真机仍开放。详见 [操作与架构](architecture/2.8.8-dev83-managed-python.md)。
+
 ## 2.8.8-dev.82 · 四版原生 DSH 与 Python 媒体链路
 
 [原生宿主排查与使用](architecture/2.8.8-dev82-native-python.md) · [实测与交付](release/2.8.8-dev82-audit.md)
