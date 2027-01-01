@@ -2079,6 +2079,12 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code ready74 | lib/life-skill-learning.mjs | const readyWorkspace=
 %% @code retry74 | lib/management-console.js | 文件检查未完成
 %% @code activate74 | lib/life-skill-learning.mjs | if(action==='activate')
+  hostCheck70 --> compat75["双完整协议按能力识别 · 半混合不降级"]
+  compat75 --> checks72
+  binding68 --> offlineRestore75["离线登记仍保留 · 暂停后恢复核验历史"]
+  offlineRestore75 --> binding68
+%% @code compat75 | lib/study-native-host.mjs | function nextProtocol()
+%% @code offlineRestore75 | lib/study-native-workspace.mjs | registeredRoot:r.root
 ```
 
 ## 二、八类候选细目
@@ -3627,6 +3633,9 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   grant74 -.->|仍由 Life 自主选择| nativeOffer66
 %% @code setupIntent74 | lib/life-skill-learning.mjs | const setup=body.setup===true
 %% @code grant74 | lib/life-skill-learning.mjs | data.studyGrantRevision=data.revision+1
+  nativeOffer66 --> reference75["另一展开自选题 · 仅唯一当前版资料引用"]
+  reference75 --> practiceOffer
+%% @code reference75 | lib/study-native-window.mjs | const references=rows.filter
 ```
 
 ## 三、可信回执与记忆闭环
@@ -5364,6 +5373,12 @@ scopedWatch134 --> outbox
   bindingProof69 --> fileReady74["文件实效与本机权限分别核对 · 看板只读投影"]
 %% @code stage74 | lib/study-native-host.mjs | stage:progress.stage
 %% @code fileReady74 | lib/life-skill-learning.mjs | const workspaceReady=
+  nativeReceipt66 --> source75["只读引用回执 · 来源题头、授权及目录代际"]
+  source75 --> nativeReview66
+  workspaceAdmin68 --> drain75["取消等待有界 · 真退出前仍忙碌"]
+  drain75 --> workspaceEvidence68
+%% @code source75 | lib/study-native-window.mjs | if(borrowed&&p.path)p.source
+%% @code drain75 | lib/study-native-host.mjs | async function cancel(grant)
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6926,7 +6941,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   currentBinding68 --> confirmed69["界面绑定优先 · 启动兼容"]
 %% @code confirmed69 | lib/study-project.mjs | const managed=
   currentBinding68 --> scope73["重验预设与执行器"]
-  scope73 --> version73["按路径比对字节 · 已满时保护表外文件"]
+  scope73 --> version73["按路径比对字节 · 表外已有文件先读回"]
   version73 --> dsh66
 %% @code scope73 | lib/study-native-host.mjs | function presetCurrent(s)
 %% @code version73 | lib/study-native-host.mjs | const precondition=()=>{
@@ -6936,4 +6951,10 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   mask74 --> dsh66
 %% @code scoped74 | lib/study-native-host.mjs | function scopedProtocol()
 %% @code mask74 | lib/study-native-host.mjs | const allow=s.scoped?installed(agent):all
+  version73 --> refCheck75["引用前后字节一致 · 仅只读 · 撤权冲突拒绝"]
+  refCheck75 --> dsh66
+  shellProof66 --> canary75["外部创建与覆写均被拦截 · 退出事实完整"]
+  canary75 --> check62
+%% @code refCheck75 | lib/study-native-host.mjs | if(readOnlyReference&&(before!==expectedDigest||after!==expectedDigest))
+%% @code canary75 | lib/study-native-host.mjs | outsideUnchanged
 ```

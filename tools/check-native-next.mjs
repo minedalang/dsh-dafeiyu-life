@@ -34,16 +34,22 @@ async function checkTransport(ctx,base){
   const cwd=join(base,'control')
   mkdirSync(cwd)
   writeFileSync(join(cwd,'sample.txt'),'only fixture data')
+  writeFileSync(join(cwd,'blocked.txt'),'blocked fixture sentinel')
+  let allowedRoot
   const observed=[]
   const handle=await ctx.get('agents').create({sessionId:randomUUID(),meta:{cwd},setup(c){
     c.tools.restrict({allow:['read']})
     c.tools.guard(exec=>{
       observed.push([exec.name,exec.callId,exec.rootCallId,exec.parent])
-      if(exec.name!=='run_code'&&exec.name!=='read')return {reason:'fixture scope'}
+      if(exec.rootCallId!==allowedRoot||exec.host!==undefined||
+        (exec.name==='run_code'?exec.callId!==allowedRoot||exec.parent!==undefined:
+          exec.name!=='read'||!exec.parent||exec.callId===allowedRoot||exec.arguments.file_path!=='sample.txt'))
+        return {reason:'fixture scope'}
     })
   }})
   try{
     const id='control',args={code:registry?'inspect(await tools.read({file_path:"sample.txt"}))':'return (await tools.read({file_path:"sample.txt"})).lines',description:'Read fixture data'}
+    allowedRoot=id
     const {results}=await ctx.get('tools').execute({agent:handle.agent,signal:AbortSignal.timeout(12000),maxParallelToolCalls:1,
       calls:[{id,type:'tool-call',name:'run_code',arguments:JSON.stringify(args)}]})
     const r=results[0].result
@@ -56,6 +62,13 @@ async function checkTransport(ctx,base){
     assert.equal(observed[1][2],id)
     assert.ok(observed[1][3])
     console.log('separate PTC control: root + nested read PASS')
+    allowedRoot='control-denied'
+    const badCode=registry?'inspect(await tools.read({file_path:"blocked.txt"}))':'return (await tools.read({file_path:"blocked.txt"})).lines'
+    const blocked=await ctx.get('tools').execute({agent:handle.agent,signal:AbortSignal.timeout(12000),maxParallelToolCalls:1,
+      calls:[{id:allowedRoot,type:'tool-call',name:'run_code',arguments:JSON.stringify({code:badCode,description:'Denied fixture reference'})}]})
+    assert.ok(observed.some(([name,callId,root,parent])=>name==='read'&&root===allowedRoot&&callId!==root&&parent))
+    assert.doesNotMatch(JSON.stringify(blocked.results),/blocked fixture sentinel/)
+    console.log('separate PTC control: nested guard denial PASS')
   }finally{await handle.dispose()}
 }
 // Optional isolated upgrade fixture. Produce the JSONL header with the old
@@ -94,7 +107,7 @@ async function check(mode){
     if(mode==='web-ptc')plugins.push('subprocess-local','sandbox-local','ptc-runtime-node')
     if(mode==='ptc')plugins.push('subprocess-local','sandbox-local','ptc-runtime-node','tool-executor-ptc')
     else plugins.push('tool-executor-native')
-    if(mode==='shell')plugins.push('subprocess-local','sandbox-local','bash-sandbox','shell-env','tool-bash')
+    if(mode==='shell')plugins.push('subprocess-local','sandbox-local',process.platform==='win32'?'pwsh-sandbox':'bash-sandbox','shell-env',process.platform==='win32'?'tool-pwsh':'tool-bash')
     for(const name of plugins){
       const p=await load('dsh-'+(registry?name.replace('tool-executor','tool-registry'):name))
       const config={'session-persistence-jsonl':{root:join(base,'sessions')},
@@ -202,6 +215,11 @@ async function check(mode){
       assert.deepEqual(first.host.tools,[])
       if(mode==='ptc'){
         assert.equal(first.host.protocol,registry?'ptc-only':'next-ptc-only')
+        const dedicated=host.capture(grant()).session.agent
+        const denied=await ctx.get('tools').execute({agent:dedicated,signal:AbortSignal.timeout(12000),maxParallelToolCalls:1,
+          calls:[{id:'unsolicited-ptc',type:'tool-call',name:'run_code',arguments:JSON.stringify({code:registry?'inspect(1)':'return 1',description:'Inert fixture'})}]})
+        assert.equal(denied.results[0].result.isError,true)
+        console.log('dedicated PTC root denied by actual host PASS')
         if(process.argv.includes('--process'))await checkTransport(ctx,base)
         const tools=ctx.get('tools')
         assert.deepEqual(registry?tools.getAll().map(d=>d.name):tools.selectExecutor().describe(tools.definitions()).schemas.map(d=>d.name),['run_code'])
@@ -212,7 +230,7 @@ async function check(mode){
     assert.equal(first.host.protocol,registry?'direct':'next-direct')
     if(mode==='shell'){
       assert.equal(first.host.shell,'verified-full')
-      assert.ok(first.host.tools.includes('bash'))
+      assert.ok(first.host.tools.includes(process.platform==='win32'?'pwsh':'bash'))
     }else assert.deepEqual(first.host.tools,['read','write','edit'])
     const {id}=book().offerStudyStart(scope).interest({title:'合计',goal:'核对样本',learningTrack:'skill'},live)
     const row=()=>inspect().study.projects.find(r=>r.id===id)
@@ -221,21 +239,23 @@ async function check(mode){
       return res.nativeStatus
     }
     if(mode==='shell'){
-      assert.equal(await use('bash',{command:'printf ok'}),'native-received')
+      const shell=process.platform==='win32'?'pwsh':'bash'
+      const ps=shell==='pwsh'
+      assert.equal(await use(shell,{command:ps?'Write-Output ok':'printf ok'}),'native-received')
       assert.equal(row().nativeWork.exitCode,0)
-      assert.equal(await use('bash',{command:'exit 7'}),'native-program-error')
+      assert.equal(await use(shell,{command:'exit 7'}),'native-program-error')
       assert.equal(row().nativeWork.exitCode,7)
       console.log('full sandbox + foreground exit 0/7 PASS')
       const started=join(root,'started.txt')
-      const pending=use('bash',{command:'printf started > started.txt && exec sleep 15'})
+      const pending=use(shell,{command:ps?"[IO.File]::WriteAllText((Join-Path (Get-Location) 'started.txt'),'started'); Start-Sleep -Seconds 15":'printf started > started.txt && exec sleep 15'})
       for(let i=0;i<150&&!existsSync(started);i++)await wait(20)
       assert.equal(readFileSync(started,'utf8'),'started')
       const cancel=manage('cancel',{token})
       assert.equal(await pending,'native-cancelled')
       assert.equal((await cancel).drained,true)
-      assert.equal(await use('bash',{command:'printf resumed'}),'native-received')
+      assert.equal(await use(shell,{command:ps?'Write-Output resumed':'printf resumed'}),'native-received')
       assert.match(row().nativeWork.output,/resumed/)
-      console.log('running Bash cancellation + reuse PASS')
+      console.log('running foreground cancellation + reuse PASS')
       return
     }
     const file_path='资料/样本.txt',file=join(root,file_path)
@@ -301,6 +321,25 @@ async function check(mode){
     assert.equal(row().nativeMaterial.path,file_path)
     assert.equal(row().nativeMaterials[0].path,'other.txt')
     console.log('multi-file conflict + offline/restore + reviewed edit PASS')
+    // Actual component transfer through the private offer, not a simulated
+    // provider or a copied source. The source head and current write pin
+    // must still match on dispatch.
+    const source=row()
+    const target=(await book().offer(scope).study({kind:'study',interestOnly:true,title:'引用样例',goal:'校验借阅资料',learningTrack:'skill'},live)).id
+    assert.ok(target)
+    const targetRow=()=>inspect().study.projects.find(r=>r.id===target)
+    const borrow=(from,offered=book().offer(scope))=>offered.study({kind:'study',id:target,use:{tool:'dsh.read',
+      input:{base:targetRow().number,args:{file_path},...(from?{from}:{})}}},live)
+    const pin={id,number:source.number,entry:source.nativeMaterial.entry}
+    assert.equal((await borrow(pin)).nativeStatus,'native-received')
+    assert.match(targetRow().nativeWork.output,/reviewed/)
+    assert.equal(targetRow().nativeMaterial,undefined)
+    const oldOffer=book().offer(scope)
+    assert.ok(book().manage(scope,{op:'processingPermission',id,enabled:false,revision:inspect().revision},live).ok)
+    assert.equal((await borrow(pin,oldOffer)).ok,false)
+    assert.equal((await borrow()).ok,false)
+    assert.equal((await borrow(pin)).ok,false)
+    console.log('cross-topic versioned read + source revocation PASS')
   }finally{
     await host?.close()
     await ctx.fiber.dispose()
@@ -308,5 +347,13 @@ async function check(mode){
   }
 }
 if(process.argv.includes('--upgrade-from')){assert.ok(registry);await check('web-upgrade')}
-for(const mode of ['web','web-late','web-selected','web-ptc','native','default','readonly','ptc'])await check(mode)
-if(process.argv.includes('--process'))await check('shell')
+for(const mode of ['web','web-late','web-selected','web-ptc','native','default','readonly'])await check(mode)
+if(process.argv.includes('--process')){
+  // PTC failure must not suppress independent shell evidence, and vice versa.
+  for(const mode of ['ptc','shell']){
+    try{await check(mode)}catch(error){
+      console.error(mode,'process acceptance failed:',String(error.message))
+      process.exitCode=1
+    }
+  }
+}else await check('ptc')

@@ -1,0 +1,63 @@
+name: Native workspace compatibility matrix
+on:
+  workflow_dispatch:
+    inputs:
+      process_probe:
+        description: 'Try isolated process/PTC acceptance (requires full sandbox)'
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - 'lib/study-native-*.mjs'
+      - 'lib/study-project.mjs'
+      - 'lib/life-study.mjs'
+      - 'lib/life-skill-learning.mjs'
+      - 'tools/check-native-next.mjs'
+      - 'test/v288-native-*.test.mjs'
+      - 'test/helpers/native-study-host-fixture.mjs'
+      - '.github/workflows/native-workspace-matrix.yml'
+permissions:
+  contents: read
+jobs:
+  workspace:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        node: ['22', '24.20.0']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Direct, NEXT and dual-protocol contract tests
+        timeout-minutes: 3
+        run: |
+          node --version
+          node --test --test-concurrency=2 --test-timeout=40000 test/v288-native-*.test.mjs
+      - name: Install isolated pinned official component fixtures
+        timeout-minutes: 5
+        run: |
+          NEXT2="$RUNNER_TEMP/native-next2"
+          NEXT3="$RUNNER_TEMP/native-next3"
+          npm install --prefix "$NEXT2" --ignore-scripts --legacy-peer-deps --save-exact --no-audit --no-fund --fetch-retries=1 --fetch-timeout=30000 @deepseek-ai/cordis@4.1.0 @deepseek-ai/cordis-plugin-{loader,include,group}@1.1.0 @deepseek-ai/dsh-{agent,base,fs,fs-local,sandbox,sandbox-policy,session,session-persistence,tool-fs,tools,working-directory,agent-preset-registry,attachment,compaction,credentials,error,home-paths,jobs,launch-environment,ptc-runtime,scope,session-query,session-telemetry,shell,spill,subprocess,workflow,workspace,http-proxy,bash-local,pwsh-local,typert-protocol}@0.2.2-rc.5
+          npm install --prefix "$NEXT3" --ignore-scripts --legacy-peer-deps --save-exact --no-audit --no-fund --fetch-retries=1 --fetch-timeout=30000 @deepseek-ai/cordis@4.2.1 @deepseek-ai/cordis-plugin-{loader,include}@1.2.1 @deepseek-ai/cordis-plugin-group@1.1.0 @deepseek-ai/dsh-{agent,agent-preset-registry,attachment,base,bash-local,compaction,credentials,error,fs,fs-local,home-paths,http-proxy,jobs,launch-environment,ptc-runtime,pwsh-local,sandbox,sandbox-policy,scope,session,session-data,session-persistence,session-query,session-telemetry,shell,spill,subprocess,tool-fs,tools,typert-protocol,workflow,working-directory,workspace}@0.3.0-rc.5
+      - name: Official 0.2.2-rc.5 components
+        timeout-minutes: 3
+        run: node tools/check-native-next.mjs "$RUNNER_TEMP/native-next2"
+      - name: Official 0.3.0-rc.5 components and same-ID upgrade
+        timeout-minutes: 3
+        run: node tools/check-native-next.mjs "$RUNNER_TEMP/native-next3" --upgrade-from "$RUNNER_TEMP/native-next2"
+      - name: Process isolation and PTC (explicit optional run)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.process_probe }}
+        timeout-minutes: 3
+        run: |
+          result=0
+          node tools/check-native-next.mjs "$RUNNER_TEMP/native-next2" --process || result=1
+          node tools/check-native-next.mjs "$RUNNER_TEMP/native-next3" --process || result=1
+          exit "$result"

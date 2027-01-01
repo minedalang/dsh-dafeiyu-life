@@ -1,5 +1,21 @@
 # 当前测试入口（2.8.8）
 
+## 2.8.8-dev.75 · 跨版本兼容、资料复用与工作区恢复
+
+[架构与操作](architecture/2.8.8-dev75-native-recovery.md) · [验收记录](release/2.8.8-dev75-audit.md)
+
+矩阵见 `.github/workflows/native-workspace-matrix.yml`：Windows/Linux × Node 22/24；各自隔离、固定两代官方组件、同 ID 升级。每步超时，fail-fast=false；进程专项手动触发，失败不改用宽权限。
+
+```bash
+# TMPDIR 指向仓库外可写的临时目录
+node --test --test-concurrency=2 --test-timeout=40000 test/v288-native-workspace.test.mjs test/v288-native-management.test.mjs
+node tools/check-native-next.mjs "$NEXT_PREFIX"
+node tools/check-native-next.mjs "$NEXT3_PREFIX" --upgrade-from "$NEXT_PREFIX"
+# 可用完整沙箱时另外执行，两类真实进程证据独立报告
+node tools/check-native-next.mjs "$NEXT3_PREFIX" --process
+```
+失败保留首次证据。覆盖双协议包装、半混合拒绝、断盘或同名替换、恢复历史、旧授权撤回、挂起取消、表外文件复核、只读跨题、过期引用、Shell 创建/覆写探针、PTC-only 根拒绝。定向结果不等于全量或实际客户端通过。
+
 ## 2.8.8-dev.74 · 专属会话兼容与学习室引导
 
 [架构与操作](architecture/2.8.8-dev74-skill-setup.md) · [验收记录](release/2.8.8-dev74-audit.md)

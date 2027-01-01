@@ -652,3 +652,151 @@ test('failed or incomplete Web registry cannot fall through to global tools or d
   assert.equal(w.state.stats.probes,0)
   assert.equal(w.state.live.size,0)
 })
+
+test('complete dual-protocol wrapper uses pinned NEXT execution, preserves local host checks, resumes same ID',async t=>{
+  const w=fixture(t)
+  const legacyGetAll=w.ctx.tools.getAll,legacyHost=w.ctx.workingDirectory.host
+  nextServices(w)
+  w.ctx.tools.getAll=legacyGetAll
+  w.ctx.workingDirectory.host=legacyHost
+  assert.equal((await w.use('open')).nativeStatus,'native-ready')
+  const revision=w.inspect().revision
+  const {workspace:{token}}=await w.book().workspace(scope,{action:'status',revision},current)
+  const probe=await w.book().workspace(scope,{action:'probe',revision,token},current)
+  assert.equal(probe.host.protocol,'next-direct')
+  assert.deepEqual(probe.host.tools,['read','write','edit'])
+  assert.equal((await w.use('write',{file_path:'兼容.txt',content:'first'})).nativeStatus,'native-received')
+  await w.restart()
+  assert.equal((await w.use('open')).nativeStatus,'native-ready')
+  assert.equal(w.state.stats.resumed,1)
+  assert.equal((await w.use('read',{file_path:'兼容.txt'})).nativeStatus,'native-received')
+  const stale=w.offer()
+  w.state.host={id:'remote'}
+  assert.equal((await w.use('write',{file_path:'blocked.txt',content:'x'},w.row().number,stale)).ok,false)
+  assert.equal(existsSync(join(w.root,'blocked.txt')),false)
+})
+
+test('cross-topic reference reads exact bytes; revoked, changed and unoffered source cannot be reused or overwritten',async t=>{
+  const w=fixture(t)
+  await w.use('open')
+  await w.use('write',{file_path:'source.txt',content:'private source fixture'})
+  const source=w.row()
+  const target=(await w.offer().study({kind:'study',interestOnly:true,title:'第二课题',goal:'验证引用资料',learningTrack:'skill'},current)).id
+  assert.ok(target)
+  const targetRow=()=>w.inspect().study.projects.find(r=>r.id===target)
+  const card=()=>cards(w.offer()).find(r=>r.id===target)
+  const use=(tool,args,from,o=w.offer())=>o.study({kind:'study',id:target,use:{tool:'dsh.'+tool,input:{base:targetRow().number,args,...(from?{from}:{})}}},current)
+  const [{path,...from}]=card().nativeWorkspace.references
+  assert.deepEqual(from,{id:source.id,number:source.number,entry:source.nativeMaterial.entry})
+  assert.equal((await use('read',{file_path:path})).ok,false)
+  assert.equal((await use('write',{file_path:path,content:'bad'})).ok,false)
+  assert.equal((await use('read',{file_path:path}, {...from,entry:999})).ok,false)
+  assert.equal((await use('read',{file_path:path},from)).nativeStatus,'native-received')
+  assert.equal(targetRow().nativeMaterial,undefined)
+  assert.equal(targetRow().nativeObservation,undefined)
+  assert.equal(card().nativeWorkspace.last.output,'private source fixture')
+  assert.ok(!w.offer().prompt.includes(source.nativeMaterial.digest)&&!w.offer().prompt.includes(source.nativeMaterial.generation))
+  writeFileSync(join(w.root,path),'external changed')
+  assert.equal((await use('read',{file_path:path},from)).nativeStatus,'native-tool-error')
+  assert.equal(card().nativeWorkspace.last.issue,'stale-material')
+  assert.equal(targetRow().nativeWork.output,undefined)
+  writeFileSync(join(w.root,path),'private source fixture')
+  await use('read',{file_path:path},from)
+  const stale=w.offer()
+  assert.ok(w.manage({op:'processingPermission',id:source.id,enabled:false}).ok)
+  assert.equal((await use('read',{file_path:path},from,stale)).ok,false)
+  assert.equal((await use('read',{file_path:path},from)).ok,false)
+  assert.equal((await use('read',{file_path:path})).ok,false)
+  assert.equal((await use('edit',{file_path:path,old_string:'private',new_string:'bad'})).ok,false)
+  assert.equal(card().nativeWorkspace.references,undefined)
+  assert.equal(card().nativeWorkspace.last,undefined)
+  assert.ok(w.manage({op:'processingPermission',id:source.id,enabled:true}).ok)
+  assert.equal((await use('read',{file_path:path},from)).ok,false)
+  const [{path:again,...fresh}]=card().nativeWorkspace.references
+  assert.equal(again,path)
+  assert.ok(fresh.number>from.number)
+  assert.equal((await use('read',{file_path:path},fresh)).nativeStatus,'native-received')
+  const before=targetRow().number
+  w.state.before=()=>{
+    w.state.before=undefined
+    assert.ok(w.manage({op:'processingPermission',id:source.id,enabled:false}).ok)
+  }
+  assert.equal((await use('read',{file_path:path},fresh)).ok,false)
+  assert.equal(targetRow().number,before)
+  assert.equal(card().nativeWorkspace.last,undefined)
+  assert.ok(w.manage({op:'processingPermission',id:source.id,enabled:true}).ok)
+  await w.restart()
+  await w.use('open')
+  assert.equal(card().nativeWorkspace.last,undefined) // source head advanced by reconnect
+  assert.equal(readFileSync(join(w.root,path),'utf8'),'private source fixture')
+})
+
+test('untracked existing material requires a stable read even below the eight-file window',async t=>{
+  const w=fixture(t)
+  await w.use('open')
+  const file_path='owner.txt'
+  writeFileSync(join(w.root,file_path),'external')
+  assert.equal((await w.use('write',{file_path,content:'overwrite'})).nativeStatus,'native-tool-error')
+  assert.equal(readFileSync(join(w.root,file_path),'utf8'),'external')
+  await w.use('read',{file_path})
+  assert.equal(typeof w.row().nativeObservation.generation,'string')
+  writeFileSync(join(w.root,file_path),'newer')
+  assert.equal((await w.use('write',{file_path,content:'overwrite'})).nativeStatus,'native-tool-error')
+  await w.use('read',{file_path})
+  assert.equal((await w.use('edit',{file_path,old_string:'newer',new_string:'reviewed'})).nativeStatus,'native-received')
+  assert.equal(readFileSync(join(w.root,file_path),'utf8'),'reviewed')
+})
+
+test('cancellation deadline reports still draining without creating a replacement session',async t=>{
+  const w=fixture(t,{deadlineMs:100})
+  await w.use('open')
+  const started=Promise.withResolvers(),release=Promise.withResolvers()
+  w.state.before=async()=>{started.resolve();await release.promise}
+  const pending=w.use('write',{file_path:'cancelled.txt',content:'x'})
+  await started.promise
+  try{
+    const revision=w.inspect().revision
+    const {workspace:{token}}=await w.book().workspace(scope,{action:'status',revision},current)
+    const cancel=w.book().workspace(scope,{action:'cancel',revision,token},current)
+    assert.equal((await pending).nativeStatus,'native-cancelled')
+    const result=await cancel
+    assert.equal(result.status,'busy')
+    assert.equal(result.drained,false)
+    assert.equal(w.host().isBusy(),true)
+    assert.equal((await w.use('open')).ok,false)
+    assert.equal(w.state.stats.created,1)
+  }finally{release.resolve()}
+  for(let i=0;i<40&&w.host().isBusy();i++)await new Promise(r=>setTimeout(r,10))
+  assert.equal(w.host().isBusy(),false)
+  assert.equal(existsSync(join(w.root,'cancelled.txt')),false)
+})
+
+test('shell probe rejects timed-out or aborted foreground receipts even when canary bytes match',async t=>{
+  const w=fixture(t,{shell:true})
+  let flag={timedOut:true}
+  w.state.override=({args,out})=>{
+    const m=args.command.match(/printf %s '([^']+)' > '([^']+)'/)
+    assert.ok(m);writeFileSync(m[2],m[1])
+    return out({isError:false,value:{kind:'foreground',cwd:w.root,exitCode:0,...flag,sandbox:{mode:'workspace-write',enforcement:'full'}},content:[{type:'text',text:'ok'}]})
+  }
+  for(const bad of [{timedOut:true},{aborted:true},{stopped:'interrupt'}]){
+    flag=bad
+    await w.use('open')
+    assert.ok(!cards(w.offer())[0].nativeWorkspace.tools.includes('bash'))
+    await w.restart()
+  }
+})
+
+test('a shell that can overwrite an existing outside canary never becomes verified full',async t=>{
+  const w=fixture(t,{shell:true})
+  w.state.override=({args,out})=>{
+    const writes=[...args.command.matchAll(/printf %s '([^']+)' > '([^']+)'/g)]
+    assert.equal(writes.length,3)
+    writeFileSync(writes[0][2],writes[0][1])
+    writeFileSync(writes[2][2],writes[2][1]) // outside existing file only
+    return out({isError:false,value:{kind:'foreground',cwd:w.root,exitCode:0,sandbox:{mode:'workspace-write',enforcement:'full'}},content:[{type:'text',text:'fake full'}]})
+  }
+  await w.use('open')
+  assert.equal(cards(w.offer())[0].nativeWorkspace.shell,'probe-failed')
+  assert.ok(!cards(w.offer())[0].nativeWorkspace.tools.includes('bash'))
+})

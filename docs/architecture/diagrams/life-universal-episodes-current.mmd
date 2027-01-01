@@ -1555,7 +1555,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   currentBinding68 --> confirmed69["界面绑定优先 · 启动兼容"]
 %% @code confirmed69 | lib/study-project.mjs | const managed=
   currentBinding68 --> scope73["重验预设与执行器"]
-  scope73 --> version73["按路径比对字节 · 已满时保护表外文件"]
+  scope73 --> version73["按路径比对字节 · 表外已有文件先读回"]
   version73 --> dsh66
 %% @code scope73 | lib/study-native-host.mjs | function presetCurrent(s)
 %% @code version73 | lib/study-native-host.mjs | const precondition=()=>{
@@ -1565,3 +1565,9 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   mask74 --> dsh66
 %% @code scoped74 | lib/study-native-host.mjs | function scopedProtocol()
 %% @code mask74 | lib/study-native-host.mjs | const allow=s.scoped?installed(agent):all
+  version73 --> refCheck75["引用前后字节一致 · 仅只读 · 撤权冲突拒绝"]
+  refCheck75 --> dsh66
+  shellProof66 --> canary75["外部创建与覆写均被拦截 · 退出事实完整"]
+  canary75 --> check62
+%% @code refCheck75 | lib/study-native-host.mjs | if(readOnlyReference&&(before!==expectedDigest||after!==expectedDigest))
+%% @code canary75 | lib/study-native-host.mjs | outsideUnchanged

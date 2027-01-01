@@ -1541,3 +1541,6 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   grant74 -.->|仍由 Life 自主选择| nativeOffer66
 %% @code setupIntent74 | lib/life-skill-learning.mjs | const setup=body.setup===true
 %% @code grant74 | lib/life-skill-learning.mjs | data.studyGrantRevision=data.revision+1
+  nativeOffer66 --> reference75["另一展开自选题 · 仅唯一当前版资料引用"]
+  reference75 --> practiceOffer
+%% @code reference75 | lib/study-native-window.mjs | const references=rows.filter
