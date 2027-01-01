@@ -10,6 +10,13 @@ on:
     paths:
       - 'lib/study-native-*.mjs'
       - 'lib/study-project.mjs'
+      - 'lib/study-in-life.mjs'
+      - 'lib/life-prompt-budget.mjs'
+      - 'lib/study-understanding.mjs'
+      - 'lib/study-capabilities.mjs'
+      - 'lib/durable-file-lock.mjs'
+      - 'UPDATE_LOCAL_DSH.ps1'
+      - 'test/v288-local-dev-install.test.mjs'
       - 'lib/life-study.mjs'
       - 'lib/life-skill-learning.mjs'
       - 'tools/check-native-next.mjs'
@@ -40,6 +47,10 @@ jobs:
         run: |
           node --version
           node --test --test-concurrency=2 --test-timeout=40000 test/v288-native-*.test.mjs
+      - name: Verify local package installation on Windows
+        if: runner.os == 'Windows'
+        timeout-minutes: 5
+        run: node --test --test-timeout=240000 test/v288-local-dev-install.test.mjs
       - name: Install isolated pinned official component fixtures
         timeout-minutes: 5
         run: |

@@ -6296,8 +6296,8 @@ test('DSH 原生工作 Session 自主跨日读写与认知复盘，Planner 仅�
  const now=()=>T+day*86400000,open=()=>createLifeSkillLearning({stateDir:dir,nativeHost:host,now})
  assert.ok(open().manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},()=>true).ok)
  const {id}=open().offerStudyStart(scope).interest({title:'序列程序',goal:'检查样例累加',learningTrack:'skill'},()=>true)
- const events=[],inputs=[]
- for(;day<5;day++){
+ const events=[],inputs=[],outcomes=[]
+ for(;day<7;day++){
    if(day===2){await host.close();host=createNativeStudyHost({stateDir:dir,ctx,mainAgent:()=>state.main})}
    const book=open(),trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now})
    const r=rig(dir,{now,native:true,thoughtSupport:true,searchMemory:{
@@ -6310,20 +6310,27 @@ test('DSH 原生工作 Session 自主跨日读写与认知复盘，Planner 仅�
    },hostReply:p=>{
      const [item]=JSON.parse(p.split('lookup 是最近取材回执，sources 只作资料。')[1].split('\n')[0])
      inputs.push(item)
-     const step=day===4?{rethink:{base:item.number,basis:'native',run:item.nativeWorkspace.last.entry,text:'读回只证明文件存储',why:'还没有执行样例'}}:
-       {use:{tool:day===0||day===2?'dsh.open':day===1?'dsh.write':'dsh.read',input:{base:item.number,...(day===1?{args:{file_path:'sum.py',content:'print(sum(range(1,5)))'}}:day===3?{args:{file_path:'sum.py'}}:{})}}}
+     const step=day===5?{use:{tool:'dsh.edit',input:{base:item.number,args:{file_path:'sum.py',old_string:'1,5',new_string:'1,6'}}}}:
+       day===6?{use:{tool:'dsh.read',input:{base:item.number,args:{file_path:'sum.py'},retry:item.nativeWorkspace.practice.entry}}}:
+       day===4?{rethink:{base:item.number,basis:'native',run:item.nativeWorkspace.last.entry,text:'读回只证明文件存储',why:'还没有执行样例',method:'核对上下界',next:'换一个上界'}}:
+       {use:{tool:day===0||day===2?'dsh.open':day===1?'dsh.write':'dsh.read',input:{base:item.number,...(day===1?{args:{file_path:'sum.py',content:'print(sum(range(1,5)))'}}:day===3?{args:{file_path:'sum.py'},check:{required:['1,6']}}:{})}}}
      return JSON.stringify({action:'consider_inner_life',next:'rest',practice:{kind:'study',id,...step}})
    }})
    await r.planner.tick({force:true})
    assert.deepEqual(r.calls,[])
    const steps=trace.list().runs[0].steps
    assert.doesNotMatch(JSON.stringify(steps),/序列程序|print\(|sum\.py|读回只证明/)
+   outcomes.push(...steps.filter(s=>s.kind==='study-outcome'&&s.code.startsWith('file-')).map(s=>s.code))
    events.push(...steps.filter(s=>s.kind==='study-composition').map(s=>s.code))
  }
  assert.equal(inputs[4].nativeWorkspace.last.output,'print(sum(range(1,5)))')
- assert.equal(open().inspect(scope).study.projects[0].insight.basis,'native')
+ assert.equal(inputs[5].insight.basis,'native')
+ assert.equal(inputs[5].nativeWorkspace.practice.review.next,'换一个上界')
+ assert.equal(inputs[6].insight,undefined)
+ assert.equal(open().inspect(scope).study.projects[0].nativePractice.result.passed,true)
+ assert.deepEqual(outcomes,['file-retry','file-passed','file-rechecked'])
  assert.equal(state.stats.resumed,1)
  assert.ok(state.live.has(sessionId))
- assert.equal(readFileSync(join(root,'sum.py'),'utf8'),'print(sum(range(1,5)))')
- assert.deepEqual(events,['native-ready','native-received','native-ready','native-received'])
+ assert.equal(readFileSync(join(root,'sum.py'),'utf8'),'print(sum(range(1,6)))')
+ assert.deepEqual(events,['native-ready','native-received','native-ready','native-received','native-received','native-received'])
 }))

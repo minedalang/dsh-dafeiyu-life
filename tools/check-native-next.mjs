@@ -234,8 +234,8 @@ async function check(mode){
     }else assert.deepEqual(first.host.tools,['read','write','edit'])
     const {id}=book().offerStudyStart(scope).interest({title:'合计',goal:'核对样本',learningTrack:'skill'},live)
     const row=()=>inspect().study.projects.find(r=>r.id===id)
-    const use=async(tool,args)=>{
-      const res=await book().offer(scope).study({kind:'study',id,use:{tool:'dsh.'+tool,input:{base:row().number,args}}},live)
+    const use=async(tool,args,options={})=>{
+      const res=await book().offer(scope).study({kind:'study',id,use:{tool:'dsh.'+tool,input:{base:row().number,args,...options}}},live)
       return res.nativeStatus
     }
     if(mode==='shell'){
@@ -261,10 +261,16 @@ async function check(mode){
     const file_path='资料/样本.txt',file=join(root,file_path)
     assert.equal(await use('write',{file_path,content:'first'}),'native-received')
     assert.equal(readFileSync(file,'utf8'),'first')
-    assert.equal(await use('read',{file_path}),'native-received')
+    assert.equal(await use('read',{file_path},{check:{required:['second']}}),'native-received')
+    const trial=row().nativePractice
+    assert.equal(trial.result.passed,false)
     assert.match(row().nativeWork.output,/first/)
     assert.equal(await use('edit',{file_path,old_string:'first',new_string:'second'}),'native-received')
     assert.equal(readFileSync(file,'utf8'),'second')
+    assert.equal(await use('read',{file_path},{retry:trial.entry}),'native-received')
+    assert.equal(row().nativePractice.previous.result.passed,false)
+    assert.equal(row().nativePractice.result.passed,true)
+    console.log('verified file check + revised sample under same rules PASS')
     console.log('managed initialization + scoped write/read/edit PASS')
     assert.equal(await use('write',{file_path:'other.txt',content:'other'}),'native-received')
     assert.equal(row().nativeMaterials[0].path,file_path)

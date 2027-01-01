@@ -1571,3 +1571,8 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   canary75 --> check62
 %% @code refCheck75 | lib/study-native-host.mjs | if(readOnlyReference&&(before!==expectedDigest||after!==expectedDigest))
 %% @code canary75 | lib/study-native-host.mjs | outsideUnchanged
+  version73 --> reserve76["写改路径退出八条展示窗口后保留拒绝标记"]
+  reserve76 --> refCheck75
+  dsh66 --> check76["实测结果与工具收到回执分开统计"]
+%% @code reserve76 | lib/study-native-window.mjs | export function retireNative(
+%% @code check76 | lib/autonomous-planner.mjs | if(receipt?.ok&&receipt.nativeCheck)

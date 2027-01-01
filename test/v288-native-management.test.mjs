@@ -507,3 +507,32 @@ test('offline active binding can explicitly restore a verified retired directory
   assert.ok(restored.workspace.history.some(r=>r.root===active))
   assert.equal(w.grant().nativePath,undefined)
 })
+
+test('a second process cannot migrate, probe or report cancellation drained under a live workspace operation',{timeout:15000},async t=>{
+  const {spawn}=await import('node:child_process')
+  const {once}=await import('node:events')
+  const w=setup(t),initial=await w.init()
+  const moduleURL=new URL('../lib/study-native-workspace.mjs',import.meta.url).href
+  const child=spawn(process.execPath,['--input-type=module','-e',`
+    import {withNativeOperation} from ${JSON.stringify(moduleURL)}
+    await withNativeOperation(process.argv[1],process.argv[2],async()=>{
+      console.log('held')
+      await new Promise(resolve=>process.stdin.once('end',resolve).resume())
+    })
+  `,w.stateDir,scope],{stdio:['pipe','pipe','inherit']})
+  t.after(()=>{if(child.exitCode===null)child.kill()})
+  const exit=once(child,'exit')
+  assert.equal(String((await once(child.stdout,'data'))[0]).trim(),'held')
+  const token=initial.token
+  assert.equal((await w.call('probe',{token})).status,'busy')
+  const cancel=await w.call('cancel',{token})
+  assert.equal(cancel.drained,false)
+  assert.equal(cancel.status,'busy')
+  w.files(false)
+  const target=await w.choose('其他')
+  assert.equal((await w.call('migrate',target)).status,'busy')
+  assert.equal((await w.status()).token,token)
+  child.stdin.end()
+  assert.equal((await exit)[0],0)
+  assert.equal((await w.call('migrate',target)).status,'saved')
+})

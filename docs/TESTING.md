@@ -1,5 +1,24 @@
 # 当前测试入口（2.8.8）
 
+## 2.8.8-dev.76 · 文件练习、复测与认知修正
+
+[架构与操作](architecture/2.8.8-dev76-native-practice.md) · [验收记录](release/2.8.8-dev76-audit.md)
+
+在隔离临时目录设置 TMPDIR，按组限时运行。官方组件版本与安装参数见 .github/workflows/native-workspace-matrix.yml。严禁指向真实用户数据。
+
+```bash
+node scripts/test-governance.mjs check
+node --test --test-concurrency=2 --test-timeout=45000 test/v288-native-*.test.mjs
+node --test --test-name-pattern='DSH 原生工作|长语境' test/dev13-host-home-episode.test.mjs
+node --test --test-name-pattern='长上下文' test/v288-private-creative-loop.test.mjs
+node --test --test-name-pattern='study|business export' test/v281-dev3b3321-scheduler-live-export.test.mjs
+python3 -m unittest discover -s test -p test_life_history_audit.py
+npm run check:life-architecture
+npm run check:context-budget
+```
+
+按下方 dev.75的官方夹具命令分别执行两代组件，核对先失败再通过的真实改稿、父调用拒绝和同 ID 恢复。进程专项结果独立记录。复测须检查不同进程互斥、超时排空、撤权和重新授权、路径淘汰、截断工具输出与完整文件不一致、条件伪造、重复样本、规则跨题、旧题入口和轨迹脱敏。
+
 ## 2.8.8-dev.75 · 跨版本兼容、资料复用与工作区恢复
 
 [架构与操作](architecture/2.8.8-dev75-native-recovery.md) · [验收记录](release/2.8.8-dev75-audit.md)

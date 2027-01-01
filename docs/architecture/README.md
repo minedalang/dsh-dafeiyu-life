@@ -1,6 +1,8 @@
 # 技术架构索引
 
-**当前开发交付 2.8.8-dev.75** · [架构与操作](../architecture/2.8.8-dev75-native-recovery.md) · [验收记录](../release/2.8.8-dev75-audit.md)
+**当前开发交付 2.8.8-dev.76** · [架构与操作](../architecture/2.8.8-dev76-native-practice.md) · [验收记录](../release/2.8.8-dev76-audit.md)
+
+**此前开发交付 2.8.8-dev.75** · [架构与操作](../architecture/2.8.8-dev75-native-recovery.md) · [验收记录](../release/2.8.8-dev75-audit.md)
 
 **此前开发交付 2.8.8-dev.74** · [架构与操作](../architecture/2.8.8-dev74-skill-setup.md) · [验收记录](../release/2.8.8-dev74-audit.md)
 

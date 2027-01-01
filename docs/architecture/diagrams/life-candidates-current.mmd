@@ -1544,3 +1544,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   nativeOffer66 --> reference75["另一展开自选题 · 仅唯一当前版资料引用"]
   reference75 --> practiceOffer
 %% @code reference75 | lib/study-native-window.mjs | const references=rows.filter
+  single76["长上下文仅展示可容纳的自选题名 · 一次性选择"] --> practiceOffer
+  nativeOffer66 --> rule76["仅另一展开题已复盘的条件 · 新样本自愿复用"]
+  rule76 --> practiceOffer
+%% @code single76 | lib/study-in-life.mjs | function singleIndex(
+%% @code rule76 | lib/study-native-practice.mjs | function source(ref,candidates)

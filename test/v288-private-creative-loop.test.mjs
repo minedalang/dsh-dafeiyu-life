@@ -291,3 +291,29 @@ test('多工作台必须明确选择，另一私域不能向已绑定目录同�
   assert.equal(cli('sync',root,path,other).ok,false)
   assert.ok(cli('sync',root,path,scope).ok)
 })
+
+test('长上下文仅轮换实际展示的自选旧题，精简入口不扩大预算或写权限',async t=>{
+  const {book,start}=fixture(t)
+  await start('第一题')
+  await start('第二题')
+  const turn=()=>{
+    const offer=book.offerStudyStart(scope,{context:{explore:true}})
+    const args={before:['材'.repeat(6100)],after:['尾'],offer,interestOpen:false}
+    const baseline=privateTurn({...args,offer:{...offer,window:null}})
+    const r=privateTurn(args)
+    assert.ok(r.prompt.length<=baseline.prompt.length)
+    assert.equal(r.window?.count,1)
+    assert.equal(r.window.apply,undefined)
+    return r.window
+  }
+  const first=turn(),[[ref,title]]=menu(first)
+  assert.equal(menu(turn())[0][1],title)
+  assert.equal(first.pick([ref]),null)
+  first.delivered()
+  const next=turn()
+  assert.notEqual(menu(next)[0][1],title)
+  assert.equal(first.pick([menu(next)[0][0]]),null)
+  const pick=first.pick([ref])
+  assert.equal(pick(scope).length,1)
+  assert.equal(pick(scope),null)
+})

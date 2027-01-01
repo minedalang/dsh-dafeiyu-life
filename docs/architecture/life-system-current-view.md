@@ -2085,6 +2085,11 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   offlineRestore75 --> binding68
 %% @code compat75 | lib/study-native-host.mjs | function nextProtocol()
 %% @code offlineRestore75 | lib/study-native-workspace.mjs | registeredRoot:r.root
+  files66 --> operation76["同一工作台的宿主与迁移互斥 · 超时仍等真实退出"]
+  operation76 --> sample76["原生读回核对完整短文本 · 沿用自定条件"]
+  sample76 --> material71
+%% @code operation76 | lib/study-native-workspace.mjs | export function withNativeOperation(
+%% @code sample76 | lib/study-native-practice.mjs | function measure(text,rules,checkText)
 ```
 
 ## 二、八类候选细目
@@ -3636,6 +3641,11 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   nativeOffer66 --> reference75["另一展开自选题 · 仅唯一当前版资料引用"]
   reference75 --> practiceOffer
 %% @code reference75 | lib/study-native-window.mjs | const references=rows.filter
+  single76["长上下文仅展示可容纳的自选题名 · 一次性选择"] --> practiceOffer
+  nativeOffer66 --> rule76["仅另一展开题已复盘的条件 · 新样本自愿复用"]
+  rule76 --> practiceOffer
+%% @code single76 | lib/study-in-life.mjs | function singleIndex(
+%% @code rule76 | lib/study-native-practice.mjs | function source(ref,candidates)
 ```
 
 ## 三、可信回执与记忆闭环
@@ -5379,6 +5389,12 @@ scopedWatch134 --> outbox
   drain75 --> workspaceEvidence68
 %% @code source75 | lib/study-native-window.mjs | if(borrowed&&p.path)p.source
 %% @code drain75 | lib/study-native-host.mjs | async function cancel(grant)
+  nativeReceipt66 --> measured76["原账本记录条件、差异与上次测量 · 不授予熟练等级"]
+  measured76 --> nativeReview66
+  source75 --> dependent76["引用或授权失效 · 同步隐藏依赖理解"]
+  dependent76 --> nativeReview66
+%% @code measured76 | lib/study-native-practice.mjs | export function validPractice(
+%% @code dependent76 | lib/life-study.mjs | const insight=currentInsight(row,state,!!last
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6957,4 +6973,9 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   canary75 --> check62
 %% @code refCheck75 | lib/study-native-host.mjs | if(readOnlyReference&&(before!==expectedDigest||after!==expectedDigest))
 %% @code canary75 | lib/study-native-host.mjs | outsideUnchanged
+  version73 --> reserve76["写改路径退出八条展示窗口后保留拒绝标记"]
+  reserve76 --> refCheck75
+  dsh66 --> check76["实测结果与工具收到回执分开统计"]
+%% @code reserve76 | lib/study-native-window.mjs | export function retireNative(
+%% @code check76 | lib/autonomous-planner.mjs | if(receipt?.ok&&receipt.nativeCheck)
 ```
