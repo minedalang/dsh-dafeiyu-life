@@ -11,8 +11,12 @@ import {createNativeStudyHost} from '../lib/study-native-host.mjs'
 import {createLifeSkillLearning} from '../lib/life-skill-learning.mjs'
 import {openNativeWorkspace} from '../lib/study-native-workspace.mjs'
 import {projectGrant} from '../lib/study-project.mjs'
+import {checkPythonMedia} from './native-python-media-fixture.mjs'
 
 assert.ok(process.argv[2],'Provide the trusted fixture npm prefix')
+const requireMedia=process.argv.includes('--require-python-media'),requireNoPython=process.argv.includes('--require-no-python')
+assert.ok(!(requireMedia&&requireNoPython),'Select one Python acceptance mode')
+if(requireMedia||requireNoPython)assert.ok(process.argv.includes('--require-host-shell'),'Python acceptance requires --require-host-shell')
 const packages=resolve(process.argv[2],'node_modules','@deepseek-ai')
 const series=JSON.parse(readFileSync(join(packages,'dsh-tools','package.json'),'utf8')).version
 const pinned={
@@ -162,7 +166,7 @@ async function check(mode){
         if(trial.status==='activated'){
           assert.ok(inspect().study.hostShellConfigured)
           assert.ok(Object.keys(inspect().study.nativeHost.hostShell).length)
-          console.log('Native start PASS',series,inspect().study.nativeHost.hostShell)
+          console.log('Native start PASS',series,inspect().study.nativeHost.hostShell,inspect().study.nativeHost.hostPython)
           assert.ok((await manage('hostShell',{enabled:false,token,previewOnly:false})).ok)
         }else{
           assert.equal(trial.status,'native-unavailable')
@@ -364,7 +368,25 @@ async function check(mode){
           writeFileSync(path,'outside-fixture',{flag:'wx'})
           assert.equal(await use(tool,{command:tool==='bash'?'cat ../fixture.txt':'Get-Content ../fixture.txt'}),'native-received')
           assert.match(row().nativeWork.output,/outside-fixture/)
-          console.log('Host opt-in + fixture read PASS',view.hostShell)
+          console.log('Host opt-in + fixture read PASS',view.hostShell,view.hostPython)
+          if(requireNoPython){
+            assert.equal(view.hostPython[tool],'not-installed')
+            console.log('No Python on shell PATH + native still available PASS')
+          }
+          if(requireMedia){
+            assert.equal(view.hostPython[tool],'verified')
+            const python=tool==='bash'?'python3':'python'
+            await checkPythonMedia({root,use,row,tool,python})
+            // Restart the Life adapter on the same persisted Session and grant;
+            // no cached command/Python proof may be carried across.
+            await host.close()
+            host=make()
+            assert.equal(await book().prepareStudyWorkspace(scope,live),'ready')
+            assert.equal(inspect().study.nativeHost.hostPython[tool],'verified')
+            assert.equal(await use(tool,{command:python+' -c "print(42)"'}),'native-received')
+            assert.match(row().nativeWork.output,/42/)
+            console.log('native persisted grant + fresh Python proof after resume PASS')
+          }
         }else{
           assert.equal(selected.status,'native-unavailable')
           assert.equal(inspect().study.hostShellBound,false)
@@ -374,6 +396,7 @@ async function check(mode){
         }
         assert.ok((await toggle(false)).ok)
         assert.ok(!inspect().study.nativeHost.tools.includes(tool))
+        assert.notEqual(await use(tool,{command:tool==='bash'?'echo revoked':'Write-Output revoked'}),'native-received')
       }
       console.log('DSH read/write + virtual Lua + exit 7 + isolation + cancellation + resume PASS')
       return

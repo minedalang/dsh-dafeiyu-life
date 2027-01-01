@@ -1,5 +1,11 @@
 # 交互场景与工具能力指南
 
+## 2.8.8-dev.82 · 四版原生 DSH 与 Python 媒体链路
+
+[原生宿主排查与使用](architecture/2.8.8-dev82-native-python.md) · [实测与交付](release/2.8.8-dev82-audit.md)
+
+原生完整模式继续为预选。已发现的 Python 父子进程必须通过目录样本，未发现时仅显示解释器缺失而保留其他已通过的命令。专项诊断的 Python 结论不是 Pillow/FFmpeg 安装证明；任务先检查依赖、使用获准资料、保留原件并核实成品。
+
 ## 2.8.8-dev.81 · 自主学习双模式与 DSH 兼容
 
 [开启与权限](architecture/2.8.8-dev81-study-modes.md) · [实测与交付](release/2.8.8-dev81-audit.md)

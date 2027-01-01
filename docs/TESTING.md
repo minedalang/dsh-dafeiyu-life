@@ -1,5 +1,11 @@
 # 当前测试入口（2.8.8）
 
+## 2.8.8-dev.82 · 四版原生 DSH 与 Python 媒体链路
+
+[原生宿主排查与使用](architecture/2.8.8-dev82-native-python.md) · [实测与交付](release/2.8.8-dev82-audit.md)
+
+定向：node --test --test-concurrency=1 --test-timeout=85000 test/v288-native-management.test.mjs test/v288-native-workspace.test.mjs；同组 --jitless。官方组件使用 node tools/check-native-next.mjs <独立 npm 前缀> --require-host-shell --require-python-media；实际 Python 不在可搜索 PATH 的夹具可用 --require-no-python 验收保留其他命令。可在支持用户/挂载/PID 命名空间的 Linux 用 bash tools/check-native-linux-lab.sh <独立前缀> --require-python-media（见操作文档）；不是安装或升级宿主沙箱的工具。验收生成合成 PNG/静音视频，不调用网络、模型或真实用户数据。
+
 ## 2.8.8-dev.81 · 自主学习双模式与 DSH 兼容
 
 [开启与权限](architecture/2.8.8-dev81-study-modes.md) · [实测与交付](release/2.8.8-dev81-audit.md)

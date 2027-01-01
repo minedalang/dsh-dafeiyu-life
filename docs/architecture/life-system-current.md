@@ -1,5 +1,11 @@
 # Life 现行生产架构
 
+## 2.8.8-dev.82 · 四版原生 DSH 与 Python 媒体链路
+
+[原生宿主排查与使用](2.8.8-dev82-native-python.md) · [实测与交付](../release/2.8.8-dev82-audit.md)
+
+原生 host 的 probePrograms 先通过 Shell 样本，再以同一 guarded 前台派发核对 Python 样本，不改变 workspace-write。Python 通过或 PATH 未发现解释器才发布对应主机命令；隔离与文件证据独立。
+
 ## 2.8.8-dev.81 · 自主学习双模式与 DSH 兼容
 
 [开启与权限](2.8.8-dev81-study-modes.md) · [实测与交付](../release/2.8.8-dev81-audit.md)

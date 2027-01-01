@@ -1,5 +1,11 @@
 # 大肥鱼 · 版本台账
 
+## 2.8.8-dev.82 · 四版原生 DSH 与 Python 媒体链路
+
+[原生宿主排查与使用](architecture/2.8.8-dev82-native-python.md) · [实测与交付](release/2.8.8-dev82-audit.md)
+
+本轮明确正式开发交付请求，并核准已发现 Python 的父及子进程边界检查：通过或未发现解释器保留其他工具，已发现但失败时关闭对应原生命令。未修改宿主执行器、沙箱策略、所有者权限、时限或模式默认；不自动安装软件，不新增授权表。上一已认可正式交付 dev.81 树 383d0067b705857581d96afdc6171aae476672eb，最后可独立恢复检查点 0ed133e6307d19bcb2a8c1c4852a6ee4170741e7（dev.81 交付时同一检查点，期间无新独立检查点）；未取得维护者实际 HEAD。目标树与 SHA-256 见外部交付校验。四版 Linux 官方 Bash/Python/Pillow/FFmpeg 验收通过，Windows/鸿蒙真机、自然模型/多日、长任务、全量 CI、同点恢复等门禁仍待验。
+
 ## 2.8.8-dev.81 · 自主学习双模式与 DSH 兼容
 
 [开启与权限](architecture/2.8.8-dev81-study-modes.md) · [实测与交付](release/2.8.8-dev81-audit.md)

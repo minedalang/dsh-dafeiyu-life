@@ -1,5 +1,11 @@
 # 技术架构索引
 
+## 2.8.8-dev.82 · 四版原生 DSH 与 Python 媒体链路
+
+[原生宿主排查与使用](2.8.8-dev82-native-python.md) · [实测与交付](../release/2.8.8-dev82-audit.md)
+
+原生流程仍由现有 Life 意愿和 DSH 专属会话驱动。通过 Shell 后固定探测所发现 Python 和其直接子进程，四图及对应代码索引同步。
+
 ## 2.8.8-dev.81 · 自主学习双模式与 DSH 兼容
 
 [开启与权限](2.8.8-dev81-study-modes.md) · [实测与交付](../release/2.8.8-dev81-audit.md)

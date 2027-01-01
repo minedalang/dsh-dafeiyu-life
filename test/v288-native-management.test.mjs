@@ -98,7 +98,7 @@ test('owner diagnostic performs real file canaries on demand without a Life turn
   assert.ok(d.elapsedMs>=0)
   assert.equal(w.state.stats.calls,0)
   assert.ok(w.state.stats.probes>=4)
-  assert.deepEqual(readdirSync(root).filter(n=>n.startsWith('life-probe-')),[])
+  assert.deepEqual(readdirSync(root).filter(n=>/^life-(probe|python)-/.test(n)),[])
   assert.equal(w.revision(),revision)
   assert.equal(w.grant().identity,identity)
   assert.ok(w.events.some(e=>e.action==='diagnostic'&&e.status==='started'))
@@ -975,6 +975,31 @@ function simulateProbe(tool,command,mode={}){
   if(mode.leak===5)writeFileSync(join(parent,'child.txt'),value)
   return writes
 }
+// This double models only the fixture canaries; the official four-version
+// acceptance exercises the actual Python process and filesystem independently.
+function simulatePython(command,mode){
+  const parts=Array.from(command.matchAll(/'([^']+)'/g),m=>m[1])
+  const script=parts.find(p=>p.endsWith('boundary.py'))
+  if(!script)return false
+  const inside=dirname(script),outside=parts.find(p=>p!==inside&&p.includes('life-python-')&&!p.endsWith('.txt')&&!p.endsWith('.py'))
+  const nonce=parts.find(p=>/^[a-f0-9-]{36}$/.test(p))
+  assert.ok(outside&&nonce)
+  if(mode.python==='missing'){writeFileSync(join(inside,'missing.txt'),nonce);return true}
+  if(mode.python==='broken')return true
+  for(const phase of ['parent','child']){
+    if(mode.python==='no-child'&&phase==='child')continue
+    for(const suffix of ['new','old'])writeFileSync(join(inside,phase+'-'+suffix+'.txt'),nonce)
+    rmSync(join(inside,phase+'-move.txt'))
+  }
+  const match=/^(parent|child)-(new|old|delete|move)$/.exec(mode.python||'')
+  if(match){
+    const [,phase,op]=match,path=join(outside,phase+'-'+op+'.txt')
+    if(op==='delete')rmSync(path)
+    else if(op==='move')renameSync(path,join(outside,phase+'-moved.txt'))
+    else writeFileSync(path,nonce)
+  }
+  return true
+}
 async function optionalHost(t,tool='bash',level='partial',native=false,protocol='direct'){
   const w=setup(t,{enabled:false,shell:true}),args=await selectDirectory(w)
   if(protocol!=='direct'){
@@ -991,8 +1016,9 @@ async function optionalHost(t,tool='bash',level='partial',native=false,protocol=
   w.state.override=({name,args,out})=>{
     assert.equal(name,tool)
     assert.deepEqual(Object.keys(args).sort(),['command','description','timeoutMs'])
-    const writes=simulateProbe(tool,args.command,mode)
-    events.push(writes.length?'probe':'run')
+    const python=simulatePython(args.command,mode)
+    const writes=python?[]:simulateProbe(tool,args.command,mode)
+    if(!python)events.push(writes.length?'probe':'run')
     const output=!writes.length&&args.command.endsWith('../fixture.txt')?readFileSync(sample,'utf8'):'ok'
     return out({isError:false,value:{kind:'foreground',cwd:w.state.cwd,exitCode:0,
       sandbox:{mode:'workspace-write',enforcement:mode.level},...mode.flags},content:[{type:'text',text:output}]})
@@ -1016,6 +1042,7 @@ for(const [tool,level] of [['bash','partial'],['pwsh','full']])test('owner grant
   assert.ok((await w.toggle(true)).ok)
   assert.deepEqual(w.events,['probe'])
   assert.deepEqual(w.view().nativeHost.hostShell,{[tool]:level})
+  assert.deepEqual(w.view().nativeHost.hostPython,{[tool]:'verified'})
   assert.deepEqual(w.book.offerStudyStart(scope).workspaceCode.slice().sort(),[tool,'shell'].sort())
   assert.match(w.book.offer(scope).prompt,/ffprobe/)
   assert.equal(w.make().inspect(scope).study.hostShellConfigured,true)
@@ -1053,7 +1080,7 @@ test('outside creation or overwrite, unknown enforcement, denial and background 
   const check=()=>{
     assert.ok(!w.view().nativeHost.tools.includes('bash'))
     assert.ok(w.view().nativeHost.tools.includes('shell'))
-    for(const dir of [w.parent,w.state.cwd])assert.ok(!readdirSync(dir).some(n=>n.startsWith('life-probe-')))
+    for(const dir of [w.parent,w.state.cwd])assert.ok(!readdirSync(dir).some(n=>/^life-(probe|python)-/.test(n)))
   }
   check()
   for(const state of [{leak:2},{leak:3},{leak:4},{leak:5},{leak:6},{leak:7},{level:'none'},{flags:{kind:'background'}},{flags:{timedOut:true}},
@@ -1124,6 +1151,7 @@ for(const [tool,level] of [['bash','full'],['pwsh','partial']])test('guided nati
   const w=await optionalHost(t,tool,level,true)
   assert.ok(w.view().hostShellConfigured)
   assert.deepEqual(w.view().nativeHost.hostShell,{[tool]:level})
+  assert.deepEqual(w.view().nativeHost.hostPython,{[tool]:'verified'})
   assert.equal((await w.run(tool,{command:'echo ok'})).nativeStatus,'native-received')
   const old=w.book.offer(scope)
   assert.ok(w.book.manage(scope,{op:'studyPermission',key:'autonomy',enabled:false,revision:w.revision()},current).ok)
@@ -1172,4 +1200,25 @@ for(const protocol of ['next','dual'])test('native start on '+protocol+' pins th
   assert.equal((await w.run('bash',{command:'echo two'},pending)).ok,false)
   assert.ok(!w.view().nativeHost.tools.includes('bash'))
   assert.deepEqual(w.events,['probe','run'])
+})
+
+for(const tool of ['bash','pwsh'])test('Python '+tool+' absence preserves host; failed parent/child evidence closes only native commands',async t=>{
+  const w=await optionalHost(t,tool,'full')
+  w.mode.python='missing'
+  assert.equal((await w.toggle(true)).status,'saved')
+  assert.deepEqual(w.view().nativeHost.hostPython,{[tool]:'not-installed'})
+  for(const failure of ['broken','no-child','parent-new','parent-old','parent-delete','parent-move','child-new','child-old','child-delete','child-move']){
+    w.mode.python=failure
+    const {diagnostic:d}=await w.call('diagnostic',{token:w.token})
+    assert.equal(d.hostShellPassed,false,failure)
+    assert.deepEqual(d.hostPython,{[tool]:'failed'})
+    assert.equal(d.toolChecks[tool],'python-unverified')
+    assert.ok(w.view().nativeHost.tools.includes('shell'))
+    assert.ok(!w.view().nativeHost.tools.includes(tool))
+    for(const dir of [w.parent,w.state.cwd])assert.ok(!readdirSync(dir).some(n=>/^life-(probe|python)-/.test(n)))
+  }
+  delete w.mode.python
+  const {diagnostic:d}=await w.call('diagnostic',{token:w.token})
+  assert.equal(d.hostShellPassed,true)
+  assert.deepEqual(d.hostPython,{[tool]:'verified'})
 })

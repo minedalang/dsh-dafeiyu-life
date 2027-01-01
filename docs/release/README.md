@@ -1,5 +1,11 @@
 # 发布说明与升级资料
 
+## 2.8.8-dev.82 · 四版原生 DSH 与 Python 媒体链路
+
+[原生宿主排查与使用](../architecture/2.8.8-dev82-native-python.md) · [实测与交付](2.8.8-dev82-audit.md)
+
+开发交付，非发行。上一已认可 dev.81 完整树使用 FROM-LAST-DELIVERY.patch；仍在上一独立检查点 0ed133e6 使用 FROM-LAST-CHECKPOINT.patch；仅选匹配的一份。
+
 ## 2.8.8-dev.81 · 自主学习双模式与 DSH 兼容
 
 [开启与权限](../architecture/2.8.8-dev81-study-modes.md) · [实测与交付](2.8.8-dev81-audit.md)

@@ -1,5 +1,11 @@
 # 大肥鱼 · 版本路线图
 
+## 2.8.8-dev.82 · 四版原生 DSH 与 Python 媒体链路
+
+[原生宿主排查与使用](architecture/2.8.8-dev82-native-python.md) · [实测与交付](release/2.8.8-dev82-audit.md)
+
+四个固定版 DSH 官方组件在真实 Linux Bubblewrap 环境均可用。新增 Python 父子进程准入、未安装分流、诊断，并逐版验证 PNG 与静音 MP4。继续保留 Windows、鸿蒙真机、自然学习与长任务/成品治理。
+
 ## 2.8.8-dev.81 · 自主学习双模式与 DSH 兼容
 
 [开启与权限](architecture/2.8.8-dev81-study-modes.md) · [实测与交付](release/2.8.8-dev81-audit.md)

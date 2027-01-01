@@ -2109,6 +2109,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   verify79 -->|原生风险确认| stage81["仅固定探测 · 通过才提交目录和命令授权"]
   stage81 --> dshWriteChecks
   stage81 -.->|未通过 · 不新增授权| modes81
+  python82 -.->|已发现但核验失败 · 关闭对应原生命令| modes81
 %% @code modes81 | lib/management-console.js | 选择自主学习模式
 %% @code family81 | lib/study-native-host.mjs | function compatibility(
 %% @code stage81 | lib/life-skill-learning.mjs | async function verifyNative(
@@ -2126,11 +2127,13 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   streamTables --> shellReceipt
   proof79 --> hostChoice["本机主人另行确认 · 绑定目录与权限版本"]
   hostChoice --> dshWriteChecks["样本核对 · 内部正向、外部新建覆盖删除移动及子进程写入"]
-  dshWriteChecks -->|验证通过且授权生效| hostRun["直接 Bash 或 PowerShell · 可能跨目录读取"]
+  dshWriteChecks --> python82["发现 Python · 父进程及新 Python 子进程正反样本"]
+  python82 -->|通过或未发现解释器 · 已授权| hostRun["直接 Bash 或 PowerShell · 可能跨目录读取"]
   hostRun --> hostResult["核对前台回执和隔离等级 · 真实文件直接生效"]
 %% @code streamTables | lib/study-shell-data.mjs | export function streamCommands(
 %% @code hostChoice | lib/life-skill-learning.mjs | if(action==='hostShell')
 %% @code dshWriteChecks | lib/study-dsh-command.mjs | export async function checkDshWrites(
+%% @code python82 | lib/study-dsh-command.mjs | export async function checkDshPython(
 %% @code hostRun | lib/study-native-host.mjs | async function executeProgram(
 %% @code hostResult | lib/study-dsh-command.mjs | export function foreground(
   virtualShell --> shellReceipt["退出状态与私有回执 · 原生 write 保存指定新文件"]
@@ -3717,6 +3720,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   verify79 -->|原生风险确认| stage81["仅固定探测 · 通过才提交目录和命令授权"]
   stage81 --> dshWriteChecks
   stage81 -.->|未通过 · 不新增授权| modes81
+  python82 -.->|已发现但核验失败 · 关闭对应原生命令| modes81
 %% @code modes81 | lib/management-console.js | 选择自主学习模式
 %% @code family81 | lib/study-native-host.mjs | function compatibility(
 %% @code stage81 | lib/life-skill-learning.mjs | async function verifyNative(
@@ -3734,11 +3738,13 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   streamTables --> shellReceipt
   proof79 --> hostChoice["本机主人另行确认 · 绑定目录与权限版本"]
   hostChoice --> dshWriteChecks["样本核对 · 内部正向、外部新建覆盖删除移动及子进程写入"]
-  dshWriteChecks -->|验证通过且授权生效| hostRun["直接 Bash 或 PowerShell · 可能跨目录读取"]
+  dshWriteChecks --> python82["发现 Python · 父进程及新 Python 子进程正反样本"]
+  python82 -->|通过或未发现解释器 · 已授权| hostRun["直接 Bash 或 PowerShell · 可能跨目录读取"]
   hostRun --> hostResult["核对前台回执和隔离等级 · 真实文件直接生效"]
 %% @code streamTables | lib/study-shell-data.mjs | export function streamCommands(
 %% @code hostChoice | lib/life-skill-learning.mjs | if(action==='hostShell')
 %% @code dshWriteChecks | lib/study-dsh-command.mjs | export async function checkDshWrites(
+%% @code python82 | lib/study-dsh-command.mjs | export async function checkDshPython(
 %% @code hostRun | lib/study-native-host.mjs | async function executeProgram(
 %% @code hostResult | lib/study-dsh-command.mjs | export function foreground(
   virtualShell --> shellReceipt["退出状态与私有回执 · 原生 write 保存指定新文件"]
@@ -5519,6 +5525,7 @@ scopedWatch134 --> outbox
   verify79 -->|原生风险确认| stage81["仅固定探测 · 通过才提交目录和命令授权"]
   stage81 --> dshWriteChecks
   stage81 -.->|未通过 · 不新增授权| modes81
+  python82 -.->|已发现但核验失败 · 关闭对应原生命令| modes81
 %% @code modes81 | lib/management-console.js | 选择自主学习模式
 %% @code family81 | lib/study-native-host.mjs | function compatibility(
 %% @code stage81 | lib/life-skill-learning.mjs | async function verifyNative(
@@ -5536,11 +5543,13 @@ scopedWatch134 --> outbox
   streamTables --> shellReceipt
   proof79 --> hostChoice["本机主人另行确认 · 绑定目录与权限版本"]
   hostChoice --> dshWriteChecks["样本核对 · 内部正向、外部新建覆盖删除移动及子进程写入"]
-  dshWriteChecks -->|验证通过且授权生效| hostRun["直接 Bash 或 PowerShell · 可能跨目录读取"]
+  dshWriteChecks --> python82["发现 Python · 父进程及新 Python 子进程正反样本"]
+  python82 -->|通过或未发现解释器 · 已授权| hostRun["直接 Bash 或 PowerShell · 可能跨目录读取"]
   hostRun --> hostResult["核对前台回执和隔离等级 · 真实文件直接生效"]
 %% @code streamTables | lib/study-shell-data.mjs | export function streamCommands(
 %% @code hostChoice | lib/life-skill-learning.mjs | if(action==='hostShell')
 %% @code dshWriteChecks | lib/study-dsh-command.mjs | export async function checkDshWrites(
+%% @code python82 | lib/study-dsh-command.mjs | export async function checkDshPython(
 %% @code hostRun | lib/study-native-host.mjs | async function executeProgram(
 %% @code hostResult | lib/study-dsh-command.mjs | export function foreground(
   virtualShell --> shellReceipt["退出状态与私有回执 · 原生 write 保存指定新文件"]
@@ -7154,6 +7163,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   verify79 -->|原生风险确认| stage81["仅固定探测 · 通过才提交目录和命令授权"]
   stage81 --> dshWriteChecks
   stage81 -.->|未通过 · 不新增授权| modes81
+  python82 -.->|已发现但核验失败 · 关闭对应原生命令| modes81
 %% @code modes81 | lib/management-console.js | 选择自主学习模式
 %% @code family81 | lib/study-native-host.mjs | function compatibility(
 %% @code stage81 | lib/life-skill-learning.mjs | async function verifyNative(
@@ -7171,11 +7181,13 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   streamTables --> shellReceipt
   proof79 --> hostChoice["本机主人另行确认 · 绑定目录与权限版本"]
   hostChoice --> dshWriteChecks["样本核对 · 内部正向、外部新建覆盖删除移动及子进程写入"]
-  dshWriteChecks -->|验证通过且授权生效| hostRun["直接 Bash 或 PowerShell · 可能跨目录读取"]
+  dshWriteChecks --> python82["发现 Python · 父进程及新 Python 子进程正反样本"]
+  python82 -->|通过或未发现解释器 · 已授权| hostRun["直接 Bash 或 PowerShell · 可能跨目录读取"]
   hostRun --> hostResult["核对前台回执和隔离等级 · 真实文件直接生效"]
 %% @code streamTables | lib/study-shell-data.mjs | export function streamCommands(
 %% @code hostChoice | lib/life-skill-learning.mjs | if(action==='hostShell')
 %% @code dshWriteChecks | lib/study-dsh-command.mjs | export async function checkDshWrites(
+%% @code python82 | lib/study-dsh-command.mjs | export async function checkDshPython(
 %% @code hostRun | lib/study-native-host.mjs | async function executeProgram(
 %% @code hostResult | lib/study-dsh-command.mjs | export function foreground(
   virtualShell --> shellReceipt["退出状态与私有回执 · 原生 write 保存指定新文件"]
