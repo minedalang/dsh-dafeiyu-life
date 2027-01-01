@@ -2106,14 +2106,20 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 
   choose79["主人选择专属目录 · 校验身份和版本"] --> verify79["核验文件 · 缺少直接工具保留账本"]
   verify79 --> resume79["自选练习时恢复专属会话"]
-  resume79 --> proof79["按目录代际核验命令 · 写隔离证明"]
-  proof79 --> preflight78
+  resume79 --> proof79["目录授权与原生文件证明"]
+  preflight78 -.->|仅报告宿主能力| proof79
+  proof79 --> snapshotShell["本题版本核对与 DSH 原生 read"]
+  snapshotShell --> virtualShell["一次性内存 Bash · Lua · 可选 QuickJS"]
+  virtualShell --> shellReceipt["退出状态与私有回执 · 原生 write 保存指定新文件"]
+%% @code snapshotShell | lib/study-native-host.mjs | async function executeShell(
+%% @code virtualShell | lib/study-shell-worker.mjs | const shell=new Bash(
+%% @code shellReceipt | lib/study-native-window.mjs | if(name==='shell'&&result.digest)p.path=path
   hint79["私下方向保留可选练习提示"] --> resume79
   hint79 --> recent78
 %% @code choose79 | lib/management-console.js | 使用此目录并开启
 %% @code verify79 | lib/life-skill-learning.mjs | if(action==='start')
 %% @code resume79 | lib/life-skill-learning.mjs | async function prepareStudyWorkspace(
-%% @code proof79 | lib/study-native-host.mjs | if(grant.ownerSelected)process=await processInfo(
+%% @code proof79 | lib/study-native-host.mjs | function workspaceShell(
 %% @code hint79 | lib/life-prompt-budget.mjs | const workspaceHint=offer?.workspaceHint
 ```
 
@@ -3685,14 +3691,20 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 
   choose79["主人选择专属目录 · 校验身份和版本"] --> verify79["核验文件 · 缺少直接工具保留账本"]
   verify79 --> resume79["自选练习时恢复专属会话"]
-  resume79 --> proof79["按目录代际核验命令 · 写隔离证明"]
-  proof79 --> preflight78
+  resume79 --> proof79["目录授权与原生文件证明"]
+  preflight78 -.->|仅报告宿主能力| proof79
+  proof79 --> snapshotShell["本题版本核对与 DSH 原生 read"]
+  snapshotShell --> virtualShell["一次性内存 Bash · Lua · 可选 QuickJS"]
+  virtualShell --> shellReceipt["退出状态与私有回执 · 原生 write 保存指定新文件"]
+%% @code snapshotShell | lib/study-native-host.mjs | async function executeShell(
+%% @code virtualShell | lib/study-shell-worker.mjs | const shell=new Bash(
+%% @code shellReceipt | lib/study-native-window.mjs | if(name==='shell'&&result.digest)p.path=path
   hint79["私下方向保留可选练习提示"] --> resume79
   hint79 --> recent78
 %% @code choose79 | lib/management-console.js | 使用此目录并开启
 %% @code verify79 | lib/life-skill-learning.mjs | if(action==='start')
 %% @code resume79 | lib/life-skill-learning.mjs | async function prepareStudyWorkspace(
-%% @code proof79 | lib/study-native-host.mjs | if(grant.ownerSelected)process=await processInfo(
+%% @code proof79 | lib/study-native-host.mjs | function workspaceShell(
 %% @code hint79 | lib/life-prompt-budget.mjs | const workspaceHint=offer?.workspaceHint
 ```
 
@@ -5458,14 +5470,20 @@ scopedWatch134 --> outbox
 
   choose79["主人选择专属目录 · 校验身份和版本"] --> verify79["核验文件 · 缺少直接工具保留账本"]
   verify79 --> resume79["自选练习时恢复专属会话"]
-  resume79 --> proof79["按目录代际核验命令 · 写隔离证明"]
-  proof79 --> preflight78
+  resume79 --> proof79["目录授权与原生文件证明"]
+  preflight78 -.->|仅报告宿主能力| proof79
+  proof79 --> snapshotShell["本题版本核对与 DSH 原生 read"]
+  snapshotShell --> virtualShell["一次性内存 Bash · Lua · 可选 QuickJS"]
+  virtualShell --> shellReceipt["退出状态与私有回执 · 原生 write 保存指定新文件"]
+%% @code snapshotShell | lib/study-native-host.mjs | async function executeShell(
+%% @code virtualShell | lib/study-shell-worker.mjs | const shell=new Bash(
+%% @code shellReceipt | lib/study-native-window.mjs | if(name==='shell'&&result.digest)p.path=path
   hint79["私下方向保留可选练习提示"] --> resume79
   hint79 --> recent78
 %% @code choose79 | lib/management-console.js | 使用此目录并开启
 %% @code verify79 | lib/life-skill-learning.mjs | if(action==='start')
 %% @code resume79 | lib/life-skill-learning.mjs | async function prepareStudyWorkspace(
-%% @code proof79 | lib/study-native-host.mjs | if(grant.ownerSelected)process=await processInfo(
+%% @code proof79 | lib/study-native-host.mjs | function workspaceShell(
 %% @code hint79 | lib/life-prompt-budget.mjs | const workspaceHint=offer?.workspaceHint
 ```
 
@@ -7017,7 +7035,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 
   trial60 --> dsh66["原生 scoped batch · 每步当前授权"]
   dsh66 --> fileProof66["原生读写改探针与实际回读"]
-  dsh66 --> shellProof66["可选 full 沙箱/旁路 canary 探针"]
+  dsh66 --> shellProof66["隔离 Shell 内存自检"]
   fileProof66 --> check62
   shellProof66 --> check62
 %% @code dsh66 | lib/study-native-host.mjs | async function dispatch(
@@ -7042,10 +7060,10 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code mask74 | lib/study-native-host.mjs | const allow=s.scoped?installed(agent):all
   version73 --> refCheck75["引用前后字节一致 · 仅只读 · 撤权冲突拒绝"]
   refCheck75 --> dsh66
-  shellProof66 --> canary75["外部创建与覆写均被拦截 · 退出事实完整"]
+  shellProof66 --> canary75["不启动宿主命令 · 内存自检"]
   canary75 --> check62
 %% @code refCheck75 | lib/study-native-host.mjs | if(readOnlyReference&&(before!==expectedDigest||after!==expectedDigest))
-%% @code canary75 | lib/study-native-host.mjs | outsideUnchanged
+%% @code canary75 | lib/study-shell.mjs | async function checkStudyShell(
   version73 --> reserve76["写改路径退出八条展示窗口后保留拒绝标记"]
   reserve76 --> refCheck75
   dsh66 --> check76["实测结果与工具收到回执分开统计"]
@@ -7054,7 +7072,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   dsh66 --> diagnostic77["主人专项检查 · 原锁与守卫 · 独立于学习 Episode"]
   diagnostic77 --> drill78["临时磁盘账本与实际文件 · 不计自然学习"]
 %% @code drill78 | lib/study-native-diagnostic.mjs | async function diagnosticPractice(
-%% @code diagnostic77 | lib/study-native-host.mjs | s.shellEvidence[name]
+%% @code diagnostic77 | lib/study-native-host.mjs | s.shellEvidence={shell:
   diagnostic77 --> preflight78["只读预检 · 注册与隔离声明独立于执行证明"]
   drill78 --> ledger78["磁盘重开 · 跨题复用 · 撤回失效"]
   diagnostic77 --> recent78["当前身份最近决策 · 仅类别计数"]
@@ -7064,13 +7082,19 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 
   choose79["主人选择专属目录 · 校验身份和版本"] --> verify79["核验文件 · 缺少直接工具保留账本"]
   verify79 --> resume79["自选练习时恢复专属会话"]
-  resume79 --> proof79["按目录代际核验命令 · 写隔离证明"]
-  proof79 --> preflight78
+  resume79 --> proof79["目录授权与原生文件证明"]
+  preflight78 -.->|仅报告宿主能力| proof79
+  proof79 --> snapshotShell["本题版本核对与 DSH 原生 read"]
+  snapshotShell --> virtualShell["一次性内存 Bash · Lua · 可选 QuickJS"]
+  virtualShell --> shellReceipt["退出状态与私有回执 · 原生 write 保存指定新文件"]
+%% @code snapshotShell | lib/study-native-host.mjs | async function executeShell(
+%% @code virtualShell | lib/study-shell-worker.mjs | const shell=new Bash(
+%% @code shellReceipt | lib/study-native-window.mjs | if(name==='shell'&&result.digest)p.path=path
   hint79["私下方向保留可选练习提示"] --> resume79
   hint79 --> recent78
 %% @code choose79 | lib/management-console.js | 使用此目录并开启
 %% @code verify79 | lib/life-skill-learning.mjs | if(action==='start')
 %% @code resume79 | lib/life-skill-learning.mjs | async function prepareStudyWorkspace(
-%% @code proof79 | lib/study-native-host.mjs | if(grant.ownerSelected)process=await processInfo(
+%% @code proof79 | lib/study-native-host.mjs | function workspaceShell(
 %% @code hint79 | lib/life-prompt-budget.mjs | const workspaceHint=offer?.workspaceHint
 ```

@@ -1,5 +1,11 @@
 # Life 现行生产架构
 
+## 自主学习跨平台隔离执行 · dev.79 后续检查点
+
+[现行方案与验收范围](study-isolated-shell.md)
+
+Life 规划器 → 当前课题窗口 → 原生专属 Session 文件工具/内存程序执行 → 守卫及真实回执 → 课题复盘。当前自主命令不派发宿主 bash/pwsh。四张现行架构图已同步。
+
 ## 2.8.8-dev.79 · 选目录开启自主学习
 
 [架构与操作](2.8.8-dev79-managed-study.md) · [阶段验收](../release/2.8.8-dev79-audit.md)

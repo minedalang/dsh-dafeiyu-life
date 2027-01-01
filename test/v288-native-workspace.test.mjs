@@ -172,42 +172,23 @@ test('timeout quarantines a non-cooperative provider until it drains; no false r
   assert.equal(existsSync(join(w.root,'wait.txt')),false)
   assert.equal(cards(w.offer())[0].nativeWorkspace.status,'ready')
 })
-test('shell is explicit opt-in with disposable canaries and full effective facts, partial never opens',async t=>{
+test('partial and full host write policies never admit a host shell or a host canary',async t=>{
   const w=fixture(t,{shell:true})
-  // Simulate only the known fixed probe, not arbitrary command execution.
-  let partial=true
-  w.state.override=({name,args,out})=>{
-    assert.equal(name,'bash')
-    const probe=args.description==='Check disposable workspace canaries'
-    if(probe){
-      const m=args.command.match(/printf %s '([^']+)' > '([^']+)'/)
-      assert.ok(m);writeFileSync(m[2],m[1])
-    }
-    return out({isError:false,value:{kind:'foreground',cwd:w.root,exitCode:0,sandbox:{mode:'workspace-write',enforcement:partial?'partial':'full',denied:false}},content:[{type:'text',text:'5'}]})
+  for(const enforcement of ['partial','full']){
+    w.ctx.sandbox.describe=()=>({enforcement})
+    await w.use('open')
+    const view=cards(w.offer())[0].nativeWorkspace
+    assert.equal(view.shell,'virtual-ready')
+    assert.deepEqual(view.tools,['read','write','edit','shell'])
+    for(const tool of ['bash','pwsh'])assert.equal((await w.use(tool,{command:'echo unsafe'})).ok,false)
+    assert.equal((await w.use('shell',{command:'echo unsafe',workdir:w.parent})).ok,false)
+    assert.equal((await w.use('shell',{command:'echo $((2+3))'})).nativeStatus,'native-received')
+    assert.equal(w.row().nativeWork.output,'5')
+    assert.equal(w.row().nativeWork.exitCode,0)
+    assert.ok(!JSON.stringify(w.row().nativeWork).includes('echo'))
+    assert.equal(w.state.stats.calls,0)
+    await w.restart()
   }
-  await w.use('open')
-  assert.equal(cards(w.offer())[0].nativeWorkspace.shell,'partial')
-  assert.ok(!cards(w.offer())[0].nativeWorkspace.tools.includes('bash'))
-  assert.equal((await w.use('bash',{command:'python scripts/test.py'})).ok,false)
-  await w.restart();partial=false
-  await w.use('open')
-  assert.equal(cards(w.offer())[0].nativeWorkspace.shell,'verified-full')
-  assert.ok(cards(w.offer())[0].nativeWorkspace.tools.includes('bash'))
-  assert.equal((await w.use('bash',{command:'python scripts/test.py',workdir:w.parent})).ok,false)
-  assert.equal((await w.use('bash',{command:'python scripts/test.py'})).nativeStatus,'native-received')
-  assert.equal(w.row().nativeWork.exitCode,0)
-  assert.equal(w.row().nativeWork.output,'5')
-  assert.ok(!JSON.stringify(w.row().nativeWork).includes('python scripts/test.py'))
-  partial=true
-  assert.equal((await w.use('bash',{command:'python scripts/test.py'})).nativeStatus,'native-unverified')
-  assert.ok(!cards(w.offer())[0].nativeWorkspace.tools.includes('bash'))
-  partial=false
-  await w.use('open')
-  assert.ok(cards(w.offer())[0].nativeWorkspace.tools.includes('bash'))
-  w.state.override=({out})=>out({isError:false,value:{kind:'background',jobId:'unexpected'},content:[]})
-  assert.equal((await w.use('bash',{command:'python scripts/test.py'})).nativeStatus,'native-unverified')
-  assert.equal(cards(w.offer())[0].nativeWorkspace.status,'boundary-changed')
-  assert.ok(!w.state.live.has(w.sessionId))
 })
 
 test('tool hot replacement and provider changes require a fresh verified offer',async t=>{
@@ -304,9 +285,8 @@ test('explicit cancel drains the provider, records cancellation, and keeps the d
 
 test('nonzero foreground exit is a durable program-error receipt with exit code',async t=>{
   const w=fixture(t,{shell:true})
-  w.state.override=({args,out})=>{ if(args.description==='Check disposable workspace canaries'){ const m=args.command.match(/printf %s '([^']+)' > '([^']+)'/); if(m)writeFileSync(m[2],m[1]); return out({isError:false,value:{kind:'foreground',cwd:w.root,exitCode:0,sandbox:{mode:'workspace-write',enforcement:'full',denied:false}},content:[{type:'text',text:'probe'}]}) } return out({isError:false,value:{kind:'foreground',cwd:w.root,exitCode:7,sandbox:{mode:'workspace-write',enforcement:'full',denied:false}},content:[{type:'text',text:'failed safely'}]}) }
   await w.use('open')
-  const result=await w.use('bash',{command:'exit 7'})
+  const result=await w.use('shell',{command:'echo failed safely >&2; exit 7'})
   assert.equal(result.nativeStatus,'native-program-error')
   const row=w.row().nativeWork
   assert.equal(row.status,'program-error')
@@ -771,7 +751,7 @@ test('cancellation deadline reports still draining without creating a replacemen
   assert.equal(existsSync(join(w.root,'cancelled.txt')),false)
 })
 
-test('shell probe rejects timed-out or aborted foreground receipts even when canary bytes match',async t=>{
+test('native shell remains ineligible regardless of provider or its claimed receipt',async t=>{
   const w=fixture(t,{shell:true})
   let flag={timedOut:true}
   w.state.override=({args,out})=>{
@@ -797,7 +777,8 @@ test('a shell that can overwrite an existing outside canary never becomes verifi
     return out({isError:false,value:{kind:'foreground',cwd:w.root,exitCode:0,sandbox:{mode:'workspace-write',enforcement:'full'}},content:[{type:'text',text:'fake full'}]})
   }
   await w.use('open')
-  assert.equal(cards(w.offer())[0].nativeWorkspace.shell,'probe-failed')
+  assert.equal(cards(w.offer())[0].nativeWorkspace.shell,'virtual-ready')
+  assert.equal(w.state.stats.calls,0)
   assert.ok(!cards(w.offer())[0].nativeWorkspace.tools.includes('bash'))
 })
 
@@ -1002,4 +983,102 @@ test('timeout retains the shared operation until provider exit; the losing host 
   await w.host().cancel()
   assert.equal((await attempt()).nativeStatus,'native-ready')
   assert.equal(existsSync(join(w.root,'never.txt')),false)
+})
+
+test('native files -> real shell, Lua, optional QuickJS -> verified new file -> read after restart',async t=>{
+  const w=fixture(t,{shell:true,deadlineMs:5000})
+  await w.use('open')
+  assert.ok(cards(w.offer())[0].capabilities.ready.includes('dsh.shell'))
+  const write=async(file_path,content)=>assert.equal((await w.use('write',{file_path,content})).nativeStatus,'native-received')
+  await write('data.txt','6')
+  await write('code/sum.lua','local n=tonumber(stdin); local a=0; for i=1,n do a=a+i end; print(a)')
+  const files=['code/sum.lua','data.txt']
+  const command='cat data.txt | lua code/sum.lua > answer.txt && cat answer.txt'
+  assert.equal((await w.use('shell',{files,command,save:'answer.txt'})).nativeStatus,'native-received')
+  assert.equal(w.row().nativeWork.output,'21')
+  assert.equal(w.row().nativeMaterial.path,'answer.txt')
+  assert.equal(readFileSync(join(w.root,'answer.txt'),'utf8'),'21\n')
+  assert.equal((await w.use('shell',{files,command,save:'answer.txt'})).ok,false)
+  await w.restart();await w.use('open')
+  assert.equal((await w.use('read',{file_path:'answer.txt'})).nativeStatus,'native-received')
+  assert.equal(w.row().nativeMaterial.match,true)
+  const js=typeof WebAssembly==='object'
+  assert.equal(cards(w.offer())[0].nativeWorkspace.languages.includes('js'),js)
+  const r=await w.use('shell',{command:"js -e 'print([1,2,3].map(x=>x*x).join())'"})
+  assert.equal(r.nativeStatus,js?'native-received':'native-program-error')
+  if(js)assert.equal(w.row().nativeWork.output,'1,4,9')
+})
+test('outside sentinel, private environment, links, old versions and failed commands never cross the bridge',async t=>{
+  const w=fixture(t,{shell:true,deadlineMs:5000})
+  const secret=join(w.parent,'outside.txt')
+  writeFileSync(secret,'must stay private')
+  await w.use('open')
+  for(const path of ['../outside.txt','/etc/passwd','C:/private','x:stream','dir/../x','a\\b','/proc/self/environ','hidden.txt']){
+    assert.equal((await w.use('shell',{files:[path],command:'ls'})).ok,false)
+    if(path!=='hidden.txt')assert.equal((await w.use('shell',{save:path,command:'true'})).ok,false)
+  }
+  const run=async args=>(await w.use('shell',args)).nativeStatus
+  assert.equal(await run({command:"cat '"+secret+"'"}),'native-program-error')
+  await run({command:"echo changed > '"+secret+"'"})
+  assert.equal(readFileSync(secret,'utf8'),'must stay private')
+  assert.equal(await run({command:"echo $DAFEIYU_PROGRAM_SCOPE; lua -e 'print(io,os,require,package,debug,load,loadfile,dofile)'"}),'native-received')
+  assert.equal(w.row().nativeWork.output,Array(8).fill('nil').join('\t'))
+  if(typeof WebAssembly==='object'){
+    assert.equal(await run({command:"js -e 'print(typeof process,typeof require,typeof fetch)'"}),'native-received')
+    assert.equal(w.row().nativeWork.output,'undefined undefined undefined')
+  }
+  assert.equal(await run({command:'echo bad > x; exit 3',save:'x'}),'native-program-error')
+  assert.equal(existsSync(join(w.root,'x')),false)
+  assert.equal(await run({command:'echo bad > t; ln -s t x',save:'x'}),'native-tool-error')
+  assert.equal(existsSync(join(w.root,'x')),false)
+  assert.equal(await run({command:'cat t'}),'native-program-error')
+  await w.use('write',{file_path:'test.txt',content:'initial'})
+  writeFileSync(join(w.root,'test.txt'),'different')
+  assert.equal(await run({files:['test.txt'],command:'cat test.txt'}),'native-tool-error')
+  const link=join(w.root,'link.txt')
+  linkSync(secret,link)
+  assert.notEqual(await run({command:'echo changed > link.txt',save:'link.txt'}),'native-received')
+  assert.equal(readFileSync(secret,'utf8'),'must stay private')
+})
+test('shell cancellation drains the worker, discards staged writes and permits reuse',async t=>{
+  const w=fixture(t,{shell:true,deadlineMs:5000})
+  await w.use('open')
+  const task=w.use('shell',{command:"echo before > later; lua -e 'while true do end'",save:'later'})
+  await new Promise(resolve=>setTimeout(resolve,300))
+  assert.ok(w.host().isBusy())
+  assert.equal((await w.host().cancel()).drained,true)
+  assert.equal((await task).nativeStatus,'native-cancelled')
+  assert.equal(existsSync(join(w.root,'later')),false)
+  assert.equal((await w.use('shell',{command:'echo resumed'})).nativeStatus,'native-received')
+})
+
+test('a revoked shell or a replaced provider cannot publish a result, even from a valid offer',async t=>{
+  const w=fixture(t,{shell:true,deadlineMs:5000})
+  await w.use('open')
+  const first=w.use('shell',{command:'sleep 0.4; echo one > item',save:'item'})
+  await new Promise(r=>setTimeout(r,110))
+  w.ctx.fs={...w.ctx.fs}
+  assert.notEqual((await first).nativeStatus,'native-received')
+  assert.ok(!existsSync(join(w.root,'item')))
+  assert.ok(!cards(w.offer())[0].nativeWorkspace.tools.includes('shell'))
+  await w.use('open')
+  const pending=w.use('shell',{command:'sleep 0.4; echo two > item',save:'item'})
+  await new Promise(r=>setTimeout(r,110))
+  assert.ok(w.manage({op:'studyPermission',key:'nativeShell',enabled:false}).ok)
+  assert.notEqual((await pending).nativeStatus,'native-received')
+  assert.ok(!existsSync(join(w.root,'item')))
+})
+test('snapshot read and export require native guard receipts and cannot replace an existing file',async t=>{
+  const w=fixture(t,{shell:true,deadlineMs:5000})
+  await w.use('open')
+  await w.use('write',{file_path:'fixture.txt',content:'sample'})
+  const run=(args)=>w.use('shell',args)
+  w.state.override=({out})=>out({isError:true,error:{code:'FS_ACCESS_DENIED'},content:[]})
+  assert.equal((await run({files:['fixture.txt'],command:'cat fixture.txt'})).nativeStatus,'native-tool-error')
+  assert.equal((await run({command:'echo sample > dest',save:'dest'})).nativeStatus,'native-tool-error')
+  assert.ok(!existsSync(join(w.root,'dest')))
+  w.state.override=undefined
+  w.state.before=async(name)=>{if(name==='write')writeFileSync(join(w.root,'dest'),'owner')}
+  assert.notEqual((await run({command:'echo sample > dest',save:'dest'})).nativeStatus,'native-received')
+  assert.equal(readFileSync(join(w.root,'dest'),'utf8'),'owner')
 })

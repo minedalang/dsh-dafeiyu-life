@@ -1,5 +1,11 @@
 # 后续阶段实施总纲（dev.59 起）
 
+## 自主学习跨平台隔离执行 · dev.79 后续检查点
+
+[现行方案与验收范围](architecture/study-isolated-shell.md)
+
+以目录授权与解释器能力边界取代对宿主完整沙箱的依赖。已完成实现、定向回归及四套官方 DSH 组件验证；下一阶段为 Windows 普通/管理员、DSHM 鸿蒙及 Android 真机、实际自然学习长轨迹与全量 CI。旧阶段的本机 Shell 探测方案已由本轮自主用途替代。
+
 ## 2.8.8-dev.79 · 选目录开启自主学习
 
 [架构与操作](architecture/2.8.8-dev79-managed-study.md) · [阶段验收](release/2.8.8-dev79-audit.md)

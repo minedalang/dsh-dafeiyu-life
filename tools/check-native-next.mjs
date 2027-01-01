@@ -22,6 +22,9 @@ const pinned={
   '0.4.1-alpha.1':['4.3.1-alpha.2','1.3.1-alpha.2']
 }
 assert.ok(Object.hasOwn(pinned,series))
+// npm resolves the compatible Cordis preview pair together. Do not accept a mixed pair.
+if(series==='0.4.1-alpha.1'&&JSON.parse(readFileSync(join(packages,'cordis','package.json'),'utf8')).version==='4.3.1-alpha.3')
+  pinned[series]=['4.3.1-alpha.3','1.3.1-alpha.3']
 const registry=series!=='0.2.2-rc.5'
 async function load(name,prefix=packages,version=series){
   const [cordis,loader]=pinned[version]
@@ -280,7 +283,8 @@ async function check(mode){
         assert.equal(d.shellMode,'authorized')
         assert.equal(d.fileProbe,'verified')
         assert.equal(d.shellAdmission.source,'directory')
-        assert.ok(d.shellEvidence?.[process.platform==='win32'?'pwsh':'bash'],JSON.stringify({process:d.process,checks:d.toolChecks}))
+        assert.equal(d.shellEvidence?.shell?.kind,'memory')
+        assert.equal(d.shellPassed,true)
       }
       console.log('owner diagnostic',mode,JSON.stringify(d))
     }
@@ -303,8 +307,8 @@ async function check(mode){
     }
     assert.equal(first.host.protocol,registry?'direct':'next-direct')
     if(mode==='shell'){
-      assert.equal(first.host.shell,'verified-full')
-      assert.ok(first.host.tools.includes(process.platform==='win32'?'pwsh':'bash'))
+      assert.equal(first.host.shell,'virtual-ready')
+      assert.deepEqual(first.host.tools,['read','write','edit','shell'])
     }else assert.deepEqual(first.host.tools,['read','write','edit'])
     const {id}=book().offerStudyStart(scope).interest({title:'合计',goal:'核对样本',learningTrack:'skill'},live)
     const row=()=>inspect().study.projects.find(r=>r.id===id)
@@ -313,23 +317,26 @@ async function check(mode){
       return res.nativeStatus
     }
     if(mode==='shell'){
-      const shell=process.platform==='win32'?'pwsh':'bash'
-      const ps=shell==='pwsh'
-      assert.equal(await use(shell,{command:ps?'Write-Output ok':'printf ok'}),'native-received')
-      assert.equal(row().nativeWork.exitCode,0)
+      const shell='shell'
+      assert.equal(await use('write',{file_path:'sum.lua',content:'local a=0;for i=1,6 do a=a+i end;print(a)'}),'native-received')
+      assert.equal(await use(shell,{command:'lua sum.lua > answer.txt && cat answer.txt',files:['sum.lua'],save:'answer.txt'}),'native-received')
+      assert.equal(row().nativeWork.output,'21')
+      assert.equal(readFileSync(join(root,'answer.txt'),'utf8'),'21\n')
+      assert.equal(await use('read',{file_path:'answer.txt'}),'native-received')
+      assert.equal(row().nativeMaterial.match,true)
       assert.equal(await use(shell,{command:'exit 7'}),'native-program-error')
       assert.equal(row().nativeWork.exitCode,7)
-      console.log('full sandbox + foreground exit 0/7 PASS')
-      const started=join(root,'started.txt')
-      const pending=use(shell,{command:ps?"[IO.File]::WriteAllText((Join-Path (Get-Location) 'started.txt'),'started'); Start-Sleep -Seconds 15":'printf started > started.txt && exec sleep 15'})
-      for(let i=0;i<150&&!existsSync(started);i++)await wait(20)
-      assert.equal(readFileSync(started,'utf8'),'started')
+      assert.equal(await use(shell,{command:'cat /etc/passwd'}),'native-program-error')
+      const pending=use(shell,{command:"echo incomplete > started.txt; lua -e 'while true do end'",save:'started.txt'})
+      for(let i=0;i<100&&!host.isBusy();i++)await wait(10)
+      await wait(250)
       const cancel=manage('cancel',{token})
       assert.equal(await pending,'native-cancelled')
       assert.equal((await cancel).drained,true)
-      assert.equal(await use(shell,{command:ps?'Write-Output resumed':'printf resumed'}),'native-received')
+      assert.equal(existsSync(join(root,'started.txt')),false)
+      assert.equal(await use(shell,{command:'echo resumed'}),'native-received')
       assert.match(row().nativeWork.output,/resumed/)
-      console.log('running foreground cancellation + reuse PASS')
+      console.log('DSH read/write + virtual Lua + exit 7 + isolation + cancellation + resume PASS')
       return
     }
     const file_path='资料/样本.txt',file=join(root,file_path)
@@ -427,10 +434,10 @@ async function check(mode){
   }
 }
 if(process.argv.includes('--upgrade-from')){assert.ok(registry);await check('web-upgrade')}
-for(const mode of ['web-start','web','web-late','web-selected','web-ptc','native','default','readonly','preflight'])await check(mode)
+for(const mode of ['web-start','web','web-late','web-selected','web-ptc','native','default','readonly','preflight','shell'])await check(mode)
 if(process.argv.includes('--process')){
   // PTC failure must not suppress independent shell evidence, and vice versa.
-  for(const mode of ['ptc','shell']){
+  for(const mode of ['ptc']){
     try{await check(mode)}catch(error){
       console.error(mode,'process acceptance failed:',String(error.message))
       process.exitCode=1

@@ -6376,7 +6376,7 @@ test('DSH 原生工作 选目录重启后首次自选练习直接写入，次日
  const {id}=setup.offerStudyStart(scope).interest({title:'试写短文',goal:'核对自己的短文',learningTrack:'skill'},live)
  const src=readFileSync(new URL('../index.js',import.meta.url),'utf8'),begin=src.indexOf('    getPlatformPractice:async')
  const block=src.slice(begin,src.indexOf('    automaticSession,',begin))
- for(;day<2;day++){
+ for(;day<3;day++){
    await host.close();host=connect()
    const book=open(),trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now})
    const api=runInNewContext('({'+block+'})',{platformSkillLearningScope:()=>scope,trustedLifeAccountTag:()=>scope,
@@ -6387,13 +6387,15 @@ test('DSH 原生工作 选目录重启后首次自选练习直接写入，次日
      getPlatformPractice:api.getPlatformPractice,invokeMotivation:async()=>JSON.stringify({next:'study'})
    },hostReply:p=>{
      const [item]=JSON.parse(p.split('lookup 是最近取材回执，sources 只作资料。')[1].split('\n')[0])
-     const use={tool:day?'dsh.read':'dsh.write',input:{base:item.number,args:{file_path:'draft.txt',...(!day?{content:'湖面映着晚霞'}:{})}}}
+     assert.ok(item.capabilities.ready.includes('dsh.shell'))
+     const use=day===2?{tool:'dsh.shell',input:{base:item.number,args:{command:'cat draft.txt | wc -l',files:['draft.txt']}}}:{tool:day?'dsh.read':'dsh.write',input:{base:item.number,args:{file_path:'draft.txt',...(!day?{content:'湖面映着晚霞'}:{})}}}
      return JSON.stringify({action:'consider_inner_life',next:'rest',practice:{kind:'study',id,use}})
    }})
    await r.planner.tick({force:true})
    const steps=trace.list().runs[0].steps,codes=steps.map(s=>s.code)
    for(const code of ['native-connect','native-files','native-received'])assert.ok(codes.includes(code),code+JSON.stringify(codes))
-   assert.doesNotMatch(JSON.stringify(steps),/湖面映着晚霞|draft\.txt|试写短文/)
+   if(day===2)assert.equal(book.inspect(scope).study.projects[0].nativeWork.tool,'shell')
+   assert.doesNotMatch(JSON.stringify(steps),/湖面映着晚霞|draft\.txt|试写短文|wc -l/)
    assert.deepEqual(r.calls,[])
  }
 }))

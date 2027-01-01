@@ -1,5 +1,11 @@
 # 当前测试入口（2.8.8）
 
+## 自主学习跨平台隔离执行 · dev.79 后续检查点
+
+[现行方案与验收范围](architecture/study-isolated-shell.md)
+
+定向入口为 test/v288-native-*.test.mjs、test/v288-study-*.test.mjs、tools/check-native-next.mjs 与 JITless 兼容回归。Linux Node 24/22 原生各 81 例通过，四套官方宿主集成通过；新增越界、私密环境、链接、取消、输入版本与输出守卫回归。诊断延迟测试首次失败系夹具未传 diagnosticMs，修正后通过。原 dev.79 桌面浏览器授权顺序一例已复现原有失败。未跑全量、未作移动端及 Windows 真机断言。
+
 ## 2.8.8-dev.79 · 选目录开启自主学习
 
 [架构与操作](architecture/2.8.8-dev79-managed-study.md) · [阶段验收](release/2.8.8-dev79-audit.md)

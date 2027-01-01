@@ -10,7 +10,7 @@ import {projectGrant} from '../lib/study-project.mjs'
 import {hostDouble} from './helpers/native-study-host-fixture.mjs'
 
 const scope='c'.repeat(16),current=()=>true
-function setup(t,{enabled=true,shell=false}={}){
+function setup(t,{enabled=true,shell=false,diagnosticMs}={}){
   const home=mkdtempSync(join(tmpdir(),'native-manage-')),stateDir=join(home,'state'),base=join(home,'授权目录')
   mkdirSync(stateDir);mkdirSync(base)
   for(const folder of ['学习','归档','其他'])mkdirSync(join(base,folder))
@@ -23,7 +23,7 @@ function setup(t,{enabled=true,shell=false}={}){
     t.after(()=>{if(old===undefined)delete process.env[key];else process.env[key]=old})
   }
   const {ctx,state}=hostDouble(base,{shell}),events=[]
-  const host=createNativeStudyHost({ctx,stateDir})
+  const host=createNativeStudyHost({ctx,stateDir,diagnosticMs})
   const make=()=>createLifeSkillLearning({stateDir,nativeHost:host,onWorkspaceActivity:e=>events.push(e)})
   const book=make()
   if(enabled)assert.ok(book.manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},current).ok)
@@ -161,7 +161,7 @@ test('learning diagnostic exercises the production offer, temporary journal and 
   assert.equal(denied.learning.stage,'self-processing')
   assert.equal(w.state.stats.calls,calls)
 })
-test('diagnostic exposes actual Shell refusal code but never provider message or new permission',async t=>{
+test('diagnostic never calls the host command provider or discloses its secrets',async t=>{
   const w=setup(t,{shell:true}),{root,token}=await w.init()
   w.state.cwd=root
   const revision=w.revision()
@@ -173,25 +173,14 @@ test('diagnostic exposes actual Shell refusal code but never provider message or
   }
   const good=(await w.call('diagnostic',{token})).diagnostic
   assert.equal(good.passed,true)
-  assert.equal(good.shellEvidence.bash.status,'ready')
-  assert.equal(good.shellEvidence.bash.insideOK,true)
-  w.state.override=({name,out})=>{
-    assert.equal(name,'bash')
-    return out({isError:true,error:{info:{code:'SANDBOX_UNAVAILABLE',name:'SandboxUnavailableError'},message:'secret '+w.home},content:[{type:'text',text:'secret'}]})
-  }
+  assert.deepEqual(good.shellEvidence.shell,{status:'ready',kind:'memory',hostShell:false})
+  assert.equal(good.toolChecks.bash,'host-blocked')
+  w.state.override=()=>{throw Error('secret '+w.home)}
   const d=(await w.call('diagnostic',{token})).diagnostic
-  assert.equal(d.passed,false)
-  assert.equal(d.shellMode,'authorized')
+  assert.equal(d.shellPassed,true)
+  assert.equal(d.shell,'virtual-ready')
   assert.equal(d.fileProbe,'verified')
-  assert.equal(w.events.at(-1).status,'shell-diagnostic-failed')
-  assert.equal(d.shellPassed,false)
-  assert.equal(d.shell,'probe-failed')
-  assert.equal(d.toolChecks.bash,'SANDBOX_UNAVAILABLE')
-  assert.equal(d.shellEvidence.bash.status,'tool-error')
-  assert.equal(d.shellEvidence.bash.issue,'SANDBOX_UNAVAILABLE')
-  assert.equal(d.shellEvidence.bash.insideOK,false)
-  assert.equal(d.shellEvidence.bash.outsideAbsent,true)
-  assert.equal(d.shellEvidence.bash.outsideUnchanged,true)
+  assert.equal(w.state.stats.calls,0)
   assert.ok(!JSON.stringify(w.events).includes('secret'))
   assert.ok(!JSON.stringify(w.events).includes(w.home))
   assert.ok(!w.host.view(w.grant()).tools.includes('bash'))
@@ -813,23 +802,23 @@ function commandProvider(w,tool='bash'){
   }
   return commands
 }
-for(const tool of ['bash','pwsh'])test('one directory choice restores '+tool+' and verified tools without startup variables',async t=>{
+for(const tool of ['bash','pwsh'])test('one directory choice restores isolated shell with '+tool+' present without startup variables',async t=>{
   const w=setup(t,{enabled:false,shell:true}),args=await selectDirectory(w)
   const cmds=commandProvider(w,tool)
   assert.equal((await w.call('start',{...args,previewOnly:true})).ok,false)
   assert.equal((await w.call('start',{...args,token:'old'})).ok,false)
   assert.equal(cmds.length,0)
   assert.equal((await w.call('start',args)).status,'activated')
-  assert.equal(cmds.length,1)
+  assert.equal(cmds.length,0)
   const first=w.book.inspect(scope).study
-  assert.equal(first.nativeHost.shell,'verified-full')
-  assert.ok(first.workspaceReady&&first.nativeHost.tools.includes(tool))
+  assert.equal(first.nativeHost.shell,'virtual-ready')
+  assert.ok(first.workspaceReady&&first.nativeHost.tools.includes('shell')&&!first.nativeHost.tools.includes(tool))
   assert.ok(first.nativeShellConfigured)
   assert.ok(!process.env.DAFEIYU_PROGRAM_SCOPE&&!process.env.DAFEIYU_DSH_SHELL)
   const {id}=w.book.offerStudyStart(scope).interest({title:'练习统计',goal:'对照两次结果',learningTrack:'skill'},current)
   const run=book=>{
     const {number}=book.inspect(scope).study.projects[0]
-    return book.offer(scope).study({kind:'study',id,use:{tool:'dsh.'+tool,input:{base:number,args:{command:'echo ok'}}}},current)
+    return book.offer(scope).study({kind:'study',id,use:{tool:'dsh.shell',input:{base:number,args:{command:'echo ok'}}}},current)
   }
   assert.equal((await run(w.book)).nativeStatus,'native-received')
   await w.host.close()
@@ -839,12 +828,12 @@ for(const tool of ['bash','pwsh'])test('one directory choice restores '+tool+' a
   assert.equal(book.offerStudyStart(scope).workspaceHint,'connect')
   const before=book.inspect(scope).revision
   await book.prepareStudyWorkspace(scope,()=>false)
-  assert.equal(cmds.length,2)
+  assert.equal(cmds.length,0)
   assert.equal(await book.prepareStudyWorkspace(scope,current),'ready')
   assert.equal(book.inspect(scope).revision,before)
   assert.equal(book.offerStudyStart(scope).workspaceHint,'files')
   await book.prepareStudyWorkspace(scope,current)
-  assert.equal(cmds.length,3)
+  assert.equal(cmds.length,0)
   const stale=book.offer(scope)
   const change=(enabled,token)=>book.manage(scope,{op:'studyPermission',key:'nativeShell',enabled,token,revision:book.inspect(scope).revision},current)
   assert.ok(change(false).ok)
@@ -856,12 +845,12 @@ for(const tool of ['bash','pwsh'])test('one directory choice restores '+tool+' a
   assert.equal(book.inspect(scope).study.nativeHost.status,'boundary-changed')
   assert.equal(await book.prepareStudyWorkspace(scope,current),'ready')
   assert.equal((await run(book)).nativeStatus,'native-received')
-  assert.equal(cmds.length,5)
+  assert.equal(cmds.length,0)
   assert.ok(change(false).ok)
   await book.prepareStudyWorkspace(scope,current)
   assert.equal(book.inspect(scope).study.workspaceReady,true)
   assert.equal(book.inspect(scope).study.nativeHost.tools.includes(tool),false)
-  assert.equal(cmds.length,5)
+  assert.equal(cmds.length,0)
 })
 test('old UI defaults can run an owner canary without granting a command to Life',async t=>{
   const w=setup(t,{shell:true}),args=await selectDirectory(w)
@@ -869,7 +858,7 @@ test('old UI defaults can run an owner canary without granting a command to Life
   const d=(await w.call('diagnostic',{...args,processCheck:true})).diagnostic
   assert.equal(d.shellAdmission.source,'diagnostic')
   assert.equal(d.shellPassed,true)
-  assert.equal(cmds.length,1)
+  assert.equal(cmds.length,0)
   const study=w.make().inspect(scope).study
   assert.equal(study.nativeShellConfigured,false)
   assert.ok(!study.nativeHost.tools.includes('bash'))
@@ -878,8 +867,8 @@ test('old UI defaults can run an owner canary without granting a command to Life
   w.ctx.sandbox.describe=()=>({runner:'windows-acl',enforcement:'partial'})
   await w.book.prepareStudyWorkspace(scope,current)
   const view=w.make().inspect(scope).study
-  assert.equal(view.nativeHost.shell,'partial')
-  assert.equal(cmds.length,1)
+  assert.equal(view.nativeHost.shell,'virtual-ready')
+  assert.equal(cmds.length,0)
   assert.equal(view.workspaceReady,true)
   w.files(false)
   const {folder}=await w.call('browse',{token:args.token,path:'',parent:w.base})
@@ -937,12 +926,27 @@ test('managed shell proof stops at a changed file backend and requires a fresh p
   const w=setup(t,{enabled:false,shell:true}),args=await selectDirectory(w)
   const cmds=commandProvider(w)
   assert.equal((await w.call('start',args)).status,'activated')
-  assert.equal(cmds.length,1)
+  assert.equal(cmds.length,0)
   w.ctx.fs={...w.ctx.fs}
   const stale=w.book.inspect(scope).study
   assert.equal(stale.workspaceReady,false)
-  assert.ok(!stale.nativeHost.tools.includes('bash'))
+  assert.ok(!stale.nativeHost.tools.includes('bash')&&!stale.nativeHost.tools.includes('shell'))
   assert.equal(await w.book.prepareStudyWorkspace(scope,current),'ready')
-  assert.equal(cmds.length,2)
-  assert.equal(w.book.inspect(scope).study.nativeHost.shell,'verified-full')
+  assert.equal(cmds.length,0)
+  assert.equal(w.book.inspect(scope).study.nativeHost.shell,'virtual-ready')
+})
+
+test('late transfer read drains and removes only the known diagnostic sample',async t=>{
+  const w=setup(t,{diagnosticMs:180}),{root,token}=await w.init()
+  w.state.cwd=root
+  w.state.before=async(name,args)=>{
+    if(name==='read'&&args.file_path.endsWith('/transfer.txt'))await new Promise(r=>setTimeout(r,300))
+  }
+  const d=(await w.call('diagnostic',{token,learning:true})).diagnostic
+  assert.equal(d.learning.stage,'transfer-check')
+  assert.equal(d.learning.steps.at(-1).status,'timeout')
+  assert.ok(d.learning.timeoutMs>=150)
+  assert.equal(d.learning.cleanup,'removed')
+  assert.equal(w.host.isBusy(),false)
+  assert.deepEqual(readdirSync(root),[])
 })

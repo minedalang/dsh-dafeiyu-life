@@ -1,5 +1,11 @@
 # 大肥鱼 · 版本路线图
 
+## 自主学习跨平台隔离执行 · dev.79 后续检查点
+
+[现行方案与验收范围](architecture/study-isolated-shell.md)
+
+dev.79 后续工程增加跨平台内存 Bash/Lua/可选 JS 执行能力，保留 DSH 原生文件读写编辑；限定目录与课题材料，安全自检失败时降级为文件学习。尚未正式发行。
+
 ## 2.8.8-dev.79 · 选目录开启自主学习
 
 [架构与操作](architecture/2.8.8-dev79-managed-study.md) · [阶段验收](release/2.8.8-dev79-audit.md)

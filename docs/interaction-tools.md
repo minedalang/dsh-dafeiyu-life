@@ -1,5 +1,11 @@
 # 交互场景与工具能力指南
 
+## 自主学习跨平台隔离执行 · dev.79 后续检查点
+
+[现行方案与验收范围](architecture/study-isolated-shell.md)
+
+开启学习并授权目录后仍能使用原生 read/write/edit 撰写脚本。dsh.shell 在内存 /work 中运行，可通过 files 引入本题文件、save 导出新作品。Shell 不可用时仅保留通过守卫的文件能力；主人可以随时关闭 Shell。
+
 ## 2.8.8-dev.79 · 选目录开启自主学习
 
 [架构与操作](architecture/2.8.8-dev79-managed-study.md) · [阶段验收](release/2.8.8-dev79-audit.md)

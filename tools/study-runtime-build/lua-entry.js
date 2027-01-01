@@ -1,0 +1,8 @@
+export * as lua from 'fengari/src/lua.js'
+export * as aux from 'fengari/src/lauxlib.js'
+export {to_luastring as bytes,to_jsstring as string} from 'fengari/src/fengaricore.js'
+export {luaopen_base as base} from 'fengari/src/lbaselib.js'
+export {luaopen_table as table} from 'fengari/src/ltablib.js'
+export {luaopen_string as strings} from 'fengari/src/lstrlib.js'
+export {luaopen_math as math} from 'fengari/src/lmathlib.js'
+export {luaopen_utf8 as utf8} from 'fengari/src/lutf8lib.js'

@@ -1,5 +1,11 @@
 # 大肥鱼 · 版本台账
 
+## 自主学习跨平台隔离执行 · dev.79 后续检查点
+
+[现行方案与验收范围](architecture/study-isolated-shell.md)
+
+基线为提供的 dev.79 源码树 a1e65463873125c5e682ab25a81e52cb6cca5e36。dev.80 只见交付摘要，未取得一致的源码树，不在本次增量中。保留原版本号。原生 read/write/edit 与内存 shell 已接线；需补各平台真机、真实自然学习与完整发布验收。桌面设置授权显示顺序断言在原 dev.79 已失败，未更改与本专项无关的 client.js。
+
 ## 2.8.8-dev.79 · 选目录开启自主学习
 
 [架构与操作](architecture/2.8.8-dev79-managed-study.md) · [阶段验收](release/2.8.8-dev79-audit.md)
