@@ -1,6 +1,12 @@
 # 大肥鱼 · 文档导航
 
-**当前开发入口（2.8.8-dev.78，尚未发行）**
+## 2.8.8-dev.79 · 选目录开启自主学习
+
+[架构与操作](architecture/2.8.8-dev79-managed-study.md) · [阶段验收](release/2.8.8-dev79-audit.md)
+
+当前开发交付，尚未发行。首次使用、旧目录升级与受限内核见[使用指南](interaction-tools.md)。[后续实施](development-plan.md) · [分批验证](TESTING.md)。
+
+**前次开发入口（2.8.8-dev.78）**
 
 - 工作区进程预检与跨题学习验证 · [架构与操作](architecture/2.8.8-dev78-workspace-learning.md) · [验收](release/2.8.8-dev78-audit.md) · [后续实施](development-plan.md)
 

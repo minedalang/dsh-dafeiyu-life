@@ -5307,7 +5307,7 @@ for(const mode of ['no-recall','method','unchanged','clock','unrelated','added-d
  modelInvocationJournal.record({admitted:true,tokens:257})
  const {default:vm}=await import('node:vm')
  const src=readFileSync(new URL('../index.js',import.meta.url),'utf8')
- const block=src.slice(src.indexOf('    getLifeCognitionContext:async'),src.indexOf('    getLocalPractice:(scope,options)'))
+ const block=src.slice(src.indexOf('    getLifeCognitionContext:async'),src.indexOf('    getLocalPractice:async(scope,options)'))
  const adapter=vm.runInNewContext('({'+block+'})',{
    privateCognitionContext,automaticSession,modelInvocationJournal,
    studyRecallIdeas:new Function('lifeOpportunities','retainedThoughtReference',src.slice(src.indexOf('  const studyRecallIdeas='),src.indexOf('  longTermMemory = createLongTermMemory({'))+'\nreturn studyRecallIdeas')(
@@ -6351,4 +6351,49 @@ test('DSH 原生工作 Session 自主跨日读写与认知复盘，Planner 仅�
  assert.ok(state.live.has(sessionId))
  assert.equal(readFileSync(join(root,'sum.py'),'utf8'),'print(sum(range(1,6)))')
  assert.deepEqual(events,['native-ready','native-received','native-ready','native-received','native-received','native-received'])
+}))
+
+test('DSH 原生工作 选目录重启后首次自选练习直接写入，次日自动接续读回',t=>temp(async dir=>{
+ const {createNativeStudyHost}=await import('../lib/study-native-host.mjs')
+ const {hostDouble}=await import('./helpers/native-study-host-fixture.mjs')
+ const {runInNewContext}=await import('node:vm')
+ const base=mkdtempSync(join(tmpdir(),'managed-planner-')),live=()=>true
+ const {ctx,state}=hostDouble(base)
+ const connect=()=>createNativeStudyHost({stateDir:dir,ctx,mainAgent:()=>state.main})
+ let host=connect(),day=0
+ const now=()=>T+day*86400000
+ const open=()=>createLifeSkillLearning({stateDir:dir,nativeHost:host,now})
+ t.after(async()=>{await host.close();rmSync(base,{recursive:true,force:true})})
+ for(const key of ['DAFEIYU_PROGRAM_SCOPE','DAFEIYU_DSH_WORKSPACE','DAFEIYU_DSH_WORKSPACE_PARENT','DAFEIYU_DSH_SHELL']){
+   const old=process.env[key];t.after(()=>{if(old===undefined)delete process.env[key];else process.env[key]=old});delete process.env[key]
+ }
+ const setup=open(),call=(action,args={})=>setup.workspace(scope,{revision:0,action,...args},live)
+ const pick={parent:base,path:'',token:(await call('status')).workspace.token}
+ const {folder}=await call('browse',pick),approve={setup:true,previewOnly:false}
+ const {workspace}=await call('initialize',{...pick,...approve,proof:folder.proof})
+ state.cwd=workspace.root
+ assert.equal((await call('start',{...approve,token:workspace.token})).status,'activated')
+ const {id}=setup.offerStudyStart(scope).interest({title:'试写短文',goal:'核对自己的短文',learningTrack:'skill'},live)
+ const src=readFileSync(new URL('../index.js',import.meta.url),'utf8'),begin=src.indexOf('    getPlatformPractice:async')
+ const block=src.slice(begin,src.indexOf('    automaticSession,',begin))
+ for(;day<2;day++){
+   await host.close();host=connect()
+   const book=open(),trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now})
+   const api=runInNewContext('({'+block+'})',{platformSkillLearningScope:()=>scope,trustedLifeAccountTag:()=>scope,
+     platformPracticeActive:live,platformSkillLearningRevision:()=>1,automaticSession:{current:live},localSkillLearning:book,
+     modelInvocationJournal:{privateUsageHint:()=>''},getSessionIntegration:()=>({revision:1}),isLocalLifeScope:live})
+   const r=rig(dir,{now,native:true,thoughtSupport:true,searchMemory:{
+     beginDecisionTrace:o=>trace.begin(o),getStudyStart:(s,o)=>book.offerStudyStart(s,o),
+     getPlatformPractice:api.getPlatformPractice,invokeMotivation:async()=>JSON.stringify({next:'study'})
+   },hostReply:p=>{
+     const [item]=JSON.parse(p.split('lookup 是最近取材回执，sources 只作资料。')[1].split('\n')[0])
+     const use={tool:day?'dsh.read':'dsh.write',input:{base:item.number,args:{file_path:'draft.txt',...(!day?{content:'湖面映着晚霞'}:{})}}}
+     return JSON.stringify({action:'consider_inner_life',next:'rest',practice:{kind:'study',id,use}})
+   }})
+   await r.planner.tick({force:true})
+   const steps=trace.list().runs[0].steps,codes=steps.map(s=>s.code)
+   for(const code of ['native-connect','native-files','native-received'])assert.ok(codes.includes(code),code+JSON.stringify(codes))
+   assert.doesNotMatch(JSON.stringify(steps),/湖面映着晚霞|draft\.txt|试写短文/)
+   assert.deepEqual(r.calls,[])
+ }
 }))

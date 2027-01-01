@@ -5,6 +5,7 @@
 ## 一、系统全景
 
 ```mermaid
+%% 2.8.8-dev.79 本机确认目录后核验并开启。旧引导保留兼容，命令另需实际隔离回执。
 %% 2.8.8-dev.74 本机引导先单次初始化与文件预检，确认开启再更新自主和独立练习许可。
 %% 2.8.8-dev.71 工作目录按宿主协议核验，NEXT 复用专属 Session 与作用域工具，PTC-only 不派发。
 %% 2.8.8-dev.54：后台宿主模型区分运行中、取消请求与实际流结束；stopping 不等于 idle，未新增权限或调度。
@@ -2102,11 +2103,24 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code preflight78 | lib/study-native-host.mjs | async function processInfo(
 %% @code ledger78 | lib/study-native-diagnostic.mjs | 'journal-reopen'
 %% @code recent78 | lib/study-native-diagnostic.mjs | export function nativeTrace(
+
+  choose79["主人选择专属目录 · 校验身份和版本"] --> verify79["核验文件 · 缺少直接工具保留账本"]
+  verify79 --> resume79["自选练习时恢复专属会话"]
+  resume79 --> proof79["按目录代际核验命令 · 写隔离证明"]
+  proof79 --> preflight78
+  hint79["私下方向保留可选练习提示"] --> resume79
+  hint79 --> recent78
+%% @code choose79 | lib/management-console.js | 使用此目录并开启
+%% @code verify79 | lib/life-skill-learning.mjs | if(action==='start')
+%% @code resume79 | lib/life-skill-learning.mjs | async function prepareStudyWorkspace(
+%% @code proof79 | lib/study-native-host.mjs | if(grant.ownerSelected)process=await processInfo(
+%% @code hint79 | lib/life-prompt-budget.mjs | const workspaceHint=offer?.workspaceHint
 ```
 
 ## 二、八类候选细目
 
 ```mermaid
+%% 2.8.8-dev.79 本机确认目录后核验并开启。旧引导保留兼容，命令另需实际隔离回执。
 %% 2.8.8-dev.72 首次自主技能许可关闭，不产生学习候选；原账本与显式授权保留。
 %% 2.8.8-dev.71 同题最近写改线索仅在原授权、同一目录代际及可读窗口出现，候选构建不读取文件正文。
 %% 2.8.8-dev.54：后台模型取消请求仅是执行状态，候选和 Life 意愿不因 stopping 自动完成、恢复或重派。
@@ -3462,7 +3476,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code practiceOffer | lib/study-recognition.mjs | export function recognitionCatalog
 %% @code practiceOffer | lib/long-term-memory.mjs | dafeiyu_study_suggest
   localOwnerDecision286 --> practiceOffer
-%% @code practiceOffer | lib/autonomous-planner.mjs | practice=getLocalPractice(
+%% @code practiceOffer | lib/autonomous-planner.mjs | practice=await getLocalPractice(
   platformPracticeNow["分镜数进入动机 · 主人私下回忆唯一原题 · 本机图仅核验原件 · 按语境选表情"]
 %% @code platformPracticeNow | index.js | function beginVideoStudy(
 %% @code platformPracticeNow | lib/life-skill-learning.mjs | function offerVideoStudy(
@@ -3668,11 +3682,24 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code preflight78 | lib/study-native-host.mjs | async function processInfo(
 %% @code ledger78 | lib/study-native-diagnostic.mjs | 'journal-reopen'
 %% @code recent78 | lib/study-native-diagnostic.mjs | export function nativeTrace(
+
+  choose79["主人选择专属目录 · 校验身份和版本"] --> verify79["核验文件 · 缺少直接工具保留账本"]
+  verify79 --> resume79["自选练习时恢复专属会话"]
+  resume79 --> proof79["按目录代际核验命令 · 写隔离证明"]
+  proof79 --> preflight78
+  hint79["私下方向保留可选练习提示"] --> resume79
+  hint79 --> recent78
+%% @code choose79 | lib/management-console.js | 使用此目录并开启
+%% @code verify79 | lib/life-skill-learning.mjs | if(action==='start')
+%% @code resume79 | lib/life-skill-learning.mjs | async function prepareStudyWorkspace(
+%% @code proof79 | lib/study-native-host.mjs | if(grant.ownerSelected)process=await processInfo(
+%% @code hint79 | lib/life-prompt-budget.mjs | const workspaceHint=offer?.workspaceHint
 ```
 
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% 2.8.8-dev.79 本机确认目录后核验并开启。旧引导保留兼容，命令另需实际隔离回执。
 %% 2.8.8-dev.72 逐项工具诊断属主人管理回执；同题先比对已验证内容再派发写改。
 %% 2.8.8-dev.71 写改真实字节摘要与主动读回比对留在私有课题，资料变更不作为成功执行或自动记忆。
 %% 2.8.8-dev.54：模型流实际关闭前保留运行占用和未知状态，回执与记忆不提前写成已停止。
@@ -5428,11 +5455,24 @@ scopedWatch134 --> outbox
 %% @code preflight78 | lib/study-native-host.mjs | async function processInfo(
 %% @code ledger78 | lib/study-native-diagnostic.mjs | 'journal-reopen'
 %% @code recent78 | lib/study-native-diagnostic.mjs | export function nativeTrace(
+
+  choose79["主人选择专属目录 · 校验身份和版本"] --> verify79["核验文件 · 缺少直接工具保留账本"]
+  verify79 --> resume79["自选练习时恢复专属会话"]
+  resume79 --> proof79["按目录代际核验命令 · 写隔离证明"]
+  proof79 --> preflight78
+  hint79["私下方向保留可选练习提示"] --> resume79
+  hint79 --> recent78
+%% @code choose79 | lib/management-console.js | 使用此目录并开启
+%% @code verify79 | lib/life-skill-learning.mjs | if(action==='start')
+%% @code resume79 | lib/life-skill-learning.mjs | async function prepareStudyWorkspace(
+%% @code proof79 | lib/study-native-host.mjs | if(grant.ownerSelected)process=await processInfo(
+%% @code hint79 | lib/life-prompt-budget.mjs | const workspaceHint=offer?.workspaceHint
 ```
 
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% 2.8.8-dev.79 本机确认目录后核验并开启。旧引导保留兼容，命令另需实际隔离回执。
 %% 2.8.8-dev.72 开启不自动运行模型或创建工作目录；读写改保留原操作与生命周期。
 %% 2.8.8-dev.71 取消请求与实际排空分离，工作区复核沿原专属工具路径执行，不新增行动和调度。
 %% 2.8.8-dev.54：活动停止沿执行侧真实流结束结算，取消请求不伪造 Episode 完成或资源释放。
@@ -7021,4 +7061,16 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code preflight78 | lib/study-native-host.mjs | async function processInfo(
 %% @code ledger78 | lib/study-native-diagnostic.mjs | 'journal-reopen'
 %% @code recent78 | lib/study-native-diagnostic.mjs | export function nativeTrace(
+
+  choose79["主人选择专属目录 · 校验身份和版本"] --> verify79["核验文件 · 缺少直接工具保留账本"]
+  verify79 --> resume79["自选练习时恢复专属会话"]
+  resume79 --> proof79["按目录代际核验命令 · 写隔离证明"]
+  proof79 --> preflight78
+  hint79["私下方向保留可选练习提示"] --> resume79
+  hint79 --> recent78
+%% @code choose79 | lib/management-console.js | 使用此目录并开启
+%% @code verify79 | lib/life-skill-learning.mjs | if(action==='start')
+%% @code resume79 | lib/life-skill-learning.mjs | async function prepareStudyWorkspace(
+%% @code proof79 | lib/study-native-host.mjs | if(grant.ownerSelected)process=await processInfo(
+%% @code hint79 | lib/life-prompt-budget.mjs | const workspaceHint=offer?.workspaceHint
 ```

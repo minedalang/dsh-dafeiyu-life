@@ -1,3 +1,4 @@
+%% 2.8.8-dev.79 本机确认目录后核验并开启。旧引导保留兼容，命令另需实际隔离回执。
 %% 2.8.8-dev.72 开启不自动运行模型或创建工作目录；读写改保留原操作与生命周期。
 %% 2.8.8-dev.71 取消请求与实际排空分离，工作区复核沿原专属工具路径执行，不新增行动和调度。
 %% 2.8.8-dev.54：活动停止沿执行侧真实流结束结算，取消请求不伪造 Episode 完成或资源释放。
@@ -1586,3 +1587,15 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code preflight78 | lib/study-native-host.mjs | async function processInfo(
 %% @code ledger78 | lib/study-native-diagnostic.mjs | 'journal-reopen'
 %% @code recent78 | lib/study-native-diagnostic.mjs | export function nativeTrace(
+
+  choose79["主人选择专属目录 · 校验身份和版本"] --> verify79["核验文件 · 缺少直接工具保留账本"]
+  verify79 --> resume79["自选练习时恢复专属会话"]
+  resume79 --> proof79["按目录代际核验命令 · 写隔离证明"]
+  proof79 --> preflight78
+  hint79["私下方向保留可选练习提示"] --> resume79
+  hint79 --> recent78
+%% @code choose79 | lib/management-console.js | 使用此目录并开启
+%% @code verify79 | lib/life-skill-learning.mjs | if(action==='start')
+%% @code resume79 | lib/life-skill-learning.mjs | async function prepareStudyWorkspace(
+%% @code proof79 | lib/study-native-host.mjs | if(grant.ownerSelected)process=await processInfo(
+%% @code hint79 | lib/life-prompt-budget.mjs | const workspaceHint=offer?.workspaceHint

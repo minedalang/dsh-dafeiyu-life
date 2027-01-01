@@ -1,6 +1,12 @@
 # 技术架构索引
 
-**当前开发交付 2.8.8-dev.78** · [工作区进程预检与跨题学习验证](2.8.8-dev78-workspace-learning.md) · [验收记录](../release/2.8.8-dev78-audit.md)。权限、宿主声明、技术练习和自然决策分别呈现。临时账本落盘重开，当前版本不再采用六步内存演练。
+## 2.8.8-dev.79 · 选目录开启自主学习
+
+[架构与操作](2.8.8-dev79-managed-study.md) · [阶段验收](../release/2.8.8-dev79-audit.md)
+
+目录选择、账本授权、私下练习自动恢复、工具边界与观测口径同步更新。[现行架构](life-system-current.md) · [四图预览](life-system-current-view.md)。
+
+**前次开发交付 2.8.8-dev.78** · [工作区进程预检与跨题学习验证](2.8.8-dev78-workspace-learning.md) · [验收记录](../release/2.8.8-dev78-audit.md)。权限、宿主声明、技术练习和自然决策分别呈现。临时账本落盘重开，当前版本不再采用六步内存演练。
 
 **此前开发交付 2.8.8-dev.77** · [基础工作区诊断](2.8.8-dev77-workspace-diagnostic.md) · [验收记录](../release/2.8.8-dev77-audit.md)
 

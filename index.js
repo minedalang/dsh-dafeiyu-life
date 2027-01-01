@@ -9417,7 +9417,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const build=leads=>{
         if(!current())return null
         const offer=localSkillLearning.offerStudyStart(scope,{context:preview?context:undefined,platform:!local,account:preview&&!local?tag:'',roleNames:leads?.valid()?leads.names:[]})
-        return offer&&{empty:offer.empty,full:offer.full,overview:offer.overview,domains:offer.domains,
+        return offer&&{empty:offer.empty,full:offer.full,overview:offer.overview,domains:offer.domains,workspaceHint:offer.workspaceHint,
           ...(offer.window?{window:{...offer.window,current:()=>current()&&offer.window.current(),
             ...(offer.window.pick?{pick:refs=>{
               const open=current()&&offer.window.pick(refs)
@@ -9458,6 +9458,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const bound=()=>tag===trustedLifeAccountTag()&&scope===platformSkillLearningScope()&&platformPracticeActive()&&
         revision===platformSkillLearningRevision(scope)&&automaticSession.current()
       const live=()=>bound()&&options.isCurrent()
+      await localSkillLearning.prepareStudyWorkspace(scope,live)
       let leads=null
       if(live()&&localSkillLearning.canExplorePortraits(scope)){
         leads=await interactionMemeLookup.portraitLeads(bound)
@@ -9471,7 +9472,12 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         ...(offer.study?{study:(draft,live,plan,reserve)=>offer.study(draft,()=>live()&&current(),plan,reserve)}:{}),
         save:(draft,live,mood)=>offer.save(draft,()=>live()&&current(),{},mood)}
     },
-    getLocalPractice:(scope,options)=>isLocalLifeScope(scope)?localSkillLearning.offer(scope,options):null,
+    getLocalPractice:async(scope,options)=>{
+      const revision=getSessionIntegration().revision
+      const current=()=>isLocalLifeScope(scope)&&getSessionIntegration().revision===revision&&options.isCurrent()
+      await localSkillLearning.prepareStudyWorkspace(scope,current)
+      return current()?localSkillLearning.offer(scope,options):null
+    },
     automaticSession,
     // Completion follow-ups are read-only candidates in the ordinary Life
     // choice. The existing locked ledger and sender remain the sole executor.
@@ -11411,8 +11417,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     }
     if(path==='/api/bili-duty/local-skill-learning'){
       const headers={'cache-control':'no-store'}
-      if(!['GET','POST'].includes(req.method)||!explicitManagementIntent(req)||req.headers['x-dafeiyu-management-intent']!=='1'||
-        !['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||'')))
+      if(!['GET','POST'].includes(req.method)||!explicitManagementIntent(req,{loopback:true})||req.headers['x-dafeiyu-management-intent']!=='1')
         return sendJson(res,403,{ok:false,error:'仅允许本机管理中心查看或调整技能学习记录'},headers)
       try{
         refreshCfg()

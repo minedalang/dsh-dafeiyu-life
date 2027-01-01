@@ -31,9 +31,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest]
-        node: ['22', '24.20.0']
+        node: ['22', '24.20.0', '24.24.0']
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 24
     defaults:
       run:
         shell: bash
@@ -64,6 +64,15 @@ jobs:
       - name: Official 0.3.0-rc.5 components and same-ID upgrade
         timeout-minutes: 3
         run: node tools/check-native-next.mjs "$RUNNER_TEMP/native-next3" --upgrade-from "$RUNNER_TEMP/native-next2"
+      - name: Official registry and preview kernels with managed setup
+        if: matrix.node == '24.24.0'
+        timeout-minutes: 7
+        run: |
+          for version in 0.4.0-rc.2 0.4.1-alpha.1; do
+            prefix="$RUNNER_TEMP/native-$version"
+            npm install --prefix "$prefix" --ignore-scripts --save-exact --no-audit --no-fund --fetch-retries=1 --fetch-timeout=20000 @deepseek-ai/dsh-{base,agent-preset-registry,tools,tool-fs,session-persistence,bash-local,pwsh-local}@"$version"
+            node tools/check-native-next.mjs "$prefix"
+          done
       - name: Process isolation and PTC (explicit optional run)
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.process_probe }}
         timeout-minutes: 3

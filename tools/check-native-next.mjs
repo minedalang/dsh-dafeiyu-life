@@ -15,14 +15,20 @@ import {projectGrant} from '../lib/study-project.mjs'
 assert.ok(process.argv[2],'Provide the trusted fixture npm prefix')
 const packages=resolve(process.argv[2],'node_modules','@deepseek-ai')
 const series=JSON.parse(readFileSync(join(packages,'dsh-tools','package.json'),'utf8')).version
-assert.ok(['0.2.2-rc.5','0.3.0-rc.5'].includes(series))
-const registry=series==='0.3.0-rc.5'
+const pinned={
+  '0.2.2-rc.5':['4.1.0','1.1.0'],
+  '0.3.0-rc.5':['4.2.1','1.2.1'],
+  '0.4.0-rc.2':['4.3.0','1.3.0'],
+  '0.4.1-alpha.1':['4.3.1-alpha.2','1.3.1-alpha.2']
+}
+assert.ok(Object.hasOwn(pinned,series))
+const registry=series!=='0.2.2-rc.5'
 async function load(name,prefix=packages,version=series){
-  const newer=version==='0.3.0-rc.5'
+  const [cordis,loader]=pinned[version]
   const dir=join(prefix,name)
   const meta=JSON.parse(readFileSync(join(dir,'package.json'),'utf8'))
   assert.equal(meta.name,'@deepseek-ai/'+name)
-  assert.equal(meta.version,name==='cordis'?(newer?'4.2.1':'4.1.0'):name==='cordis-plugin-loader'?(newer?'1.2.1':'1.1.0'):version)
+  assert.equal(meta.version,name==='cordis'?cordis:name==='cordis-plugin-loader'?loader:version)
   return import(pathToFileURL(join(dir,meta.main)))
 }
 const {Context}=await load('cordis')
@@ -137,16 +143,33 @@ async function check(mode){
     host=make()
     const events=[]
     const book=()=>createLifeSkillLearning({stateDir,nativeHost:host,onWorkspaceActivity:e=>events.push(e)})
-    assert.ok(book().manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},live).ok)
+    const guided=mode==='web-start'||mode==='shell'
+    const setup=guided?{setup:true,previewOnly:false}:{}
+    if(!guided)assert.ok(book().manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},live).ok)
     const inspect=()=>book().inspect(scope)
     const manage=(action,args={})=>book().workspace(scope,{action,revision:inspect().revision,...args},live)
     const {workspace:initial}=await manage('status')
     const pick={token:initial.token,parent:initial.suggestedParent,path:''}
     const {folder}=await manage('browse',pick)
-    const {workspace:{root,token}}=await manage('initialize',{...pick,proof:folder.proof})
-    if(mode==='shell'){
-      process.env.DAFEIYU_PROGRAM_SCOPE=scope
-      process.env.DAFEIYU_DSH_SHELL='verified-full'
+    const {workspace:{root,token}}=await manage('initialize',{...pick,proof:folder.proof,...setup})
+    if(guided){
+      assert.equal((await manage('start',{token,...setup})).status,'activated')
+      assert.ok(inspect().study.nativeShellConfigured)
+      assert.ok(!process.env.DAFEIYU_PROGRAM_SCOPE&&!process.env.DAFEIYU_DSH_SHELL)
+      if(mode==='web-start'){
+        const before=inspect().revision
+        await host.close()
+        host=make()
+        assert.equal(await book().prepareStudyWorkspace(scope,live),'ready')
+        assert.equal(inspect().revision,before)
+        assert.ok(inspect().study.workspaceReady)
+        const {diagnostic:d}=await manage('diagnostic',{token,learning:true})
+        assert.equal(d.shellAdmission.source,'directory')
+        assert.equal(d.learning.status,'verified')
+        assert.equal(d.learning.steps.length,13)
+        console.log('directory choice + automatic JSONL resume + 13 steps without startup variables PASS')
+        return
+      }
     }
     const probe=()=>manage('probe',{token})
     const grant=()=>projectGrant(scope,inspect().study,stateDir)
@@ -256,7 +279,8 @@ async function check(mode){
       }else{
         assert.equal(d.shellMode,'authorized')
         assert.equal(d.fileProbe,'verified')
-        assert.ok(d.shellEvidence?.[process.platform==='win32'?'pwsh':'bash'])
+        assert.equal(d.shellAdmission.source,'directory')
+        assert.ok(d.shellEvidence?.[process.platform==='win32'?'pwsh':'bash'],JSON.stringify({process:d.process,checks:d.toolChecks}))
       }
       console.log('owner diagnostic',mode,JSON.stringify(d))
     }
@@ -403,7 +427,7 @@ async function check(mode){
   }
 }
 if(process.argv.includes('--upgrade-from')){assert.ok(registry);await check('web-upgrade')}
-for(const mode of ['web','web-late','web-selected','web-ptc','native','default','readonly','preflight'])await check(mode)
+for(const mode of ['web-start','web','web-late','web-selected','web-ptc','native','default','readonly','preflight'])await check(mode)
 if(process.argv.includes('--process')){
   // PTC failure must not suppress independent shell evidence, and vice versa.
   for(const mode of ['ptc','shell']){

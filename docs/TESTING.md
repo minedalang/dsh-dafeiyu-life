@@ -1,6 +1,24 @@
 # 当前测试入口（2.8.8）
 
-## 2.8.8-dev.78 · 工作区进程预检与跨题学习验证
+## 2.8.8-dev.79 · 选目录开启自主学习
+
+[架构与操作](architecture/2.8.8-dev79-managed-study.md) · [阶段验收](release/2.8.8-dev79-audit.md)
+
+先用锁文件准备依赖。按组设置超时，禁止将单次超时当成通过。保留上版工作台、创作、学习与离线审计回归。本版重点包括无启动变量、同目录续用、切换撤权、服务替换、错误守卫、临时探针不扩权、预算压缩和重开后首次自选直接写入。
+
+```sh
+node --test --test-timeout=65000 --test-concurrency=1 test/v288-native-*.test.mjs
+node --test --test-timeout=65000 --test-name-pattern="DSH 原生工作|长语境|study|学习|课题|工作区|技能|复盘" test/dev13-host-home-episode.test.mjs
+node --jitless --test --test-timeout=40000 test/v288-dshm-runtime.test.mjs test/v287-harmony-json-fallback.test.mjs
+python -m unittest discover -s test -p test_life_history_audit.py
+npm run check:test-governance
+npm run check:context-budget
+npm run check:life-architecture
+```
+
+兼容工作流保留 Node 22、24.20.0，增加 24.24.0。对隔离安装前缀运行 `node tools/check-native-next.mjs <prefix>`。固定组件为 0.2.2-rc.5、0.3.0-rc.5、0.4.0-rc.2、0.4.1-alpha.1。第二组可传 `--upgrade-from <旧前缀>`。另起进程传 `--process` 记录进程失败原因，不降级到不隔离执行。
+
+## 历史 dev.78 · 工作区进程预检与跨题学习验证
 
 [架构与使用](architecture/2.8.8-dev78-workspace-learning.md) · [验收记录](release/2.8.8-dev78-audit.md)
 

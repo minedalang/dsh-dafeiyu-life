@@ -1,6 +1,12 @@
 # 大肥鱼 · 版本路线图
 
-## 2.8.8-dev.78 · 工作区进程预检与跨题学习验证
+## 2.8.8-dev.79 · 选目录开启自主学习
+
+[架构与操作](architecture/2.8.8-dev79-managed-study.md) · [阶段验收](release/2.8.8-dev79-audit.md)
+
+本阶段完成目录内授权、练习恢复、缺工具时保留私有账本和分阶段证据。下一阶段验证实际 Windows 与移动宿主、完整隔离和自然使用，再检查异常中断后恢复与跨题纠错。详见[后续实施](development-plan.md)。
+
+## 历史 dev.78 · 工作区进程预检与跨题学习验证
 
 [架构与使用](architecture/2.8.8-dev78-workspace-learning.md) · [验收记录](release/2.8.8-dev78-audit.md)
 

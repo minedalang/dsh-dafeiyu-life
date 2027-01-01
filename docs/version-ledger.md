@@ -1,6 +1,12 @@
 # 大肥鱼 · 版本台账
 
-## 2.8.8-dev.78 · 工作区进程预检与跨题学习验证
+## 2.8.8-dev.79 · 选目录开启自主学习
+
+[架构与操作](architecture/2.8.8-dev79-managed-study.md) · [阶段验收](release/2.8.8-dev79-audit.md)
+
+同一 dev.78 交付树上的开发增量。同步 package 与锁文件、工作区引导、私域规划、目录授权、命令证明、脱敏计数、导出、CI、测试及架构图。原固定规则、通用权限与发布门禁保留。正式发行待完整验收。
+
+## 历史 dev.78 · 工作区进程预检与跨题学习验证
 
 [架构与使用](architecture/2.8.8-dev78-workspace-learning.md) · [验收记录](release/2.8.8-dev78-audit.md)
 

@@ -323,6 +323,9 @@ test('production route requires loopback intent, current account epoch and bindi
     headers:{host:'localhost','x-dafeiyu-management-intent':'1'},socket:{remoteAddress:'127.0.0.1'},...extra})
   const view=await api({action:'status'})
   assert.equal(view.status,200)
+  for(const peer of ['0:0:0:0:0:0:0:1','::ffff:7f00:1','::ffff:127.0.0.1'])
+    assert.equal((await api({action:'status'},{socket:{remoteAddress:peer}})).status,200)
+  assert.equal((await api({action:'status'},{socket:{remoteAddress:'::ffff:7f00:2'}})).status,403)
   assert.equal(view.headers['cache-control'],'no-store')
   const payload={action:'initialize',...await w.choose()}
   assert.equal((await api(payload,{headers:{host:'localhost'}})).status,403)
@@ -694,7 +697,7 @@ test('missing startup scope and flag allow passive preflight but never dispatch 
   }
   w.ctx.ptcRuntime={}
   const d=(await w.call('diagnostic',{token,learning:true})).diagnostic
-  assert.deepEqual(d.shellAdmission,{autonomy:true,owner:true,startupScope:'missing',startupFlag:'missing'})
+  assert.deepEqual(d.shellAdmission,{autonomy:true,owner:true,source:'files',startupScope:'missing',startupFlag:'missing'})
   assert.equal(d.shellPassed,null)
   assert.equal(d.overall,'limited')
   assert.equal(d.learning.status,'verified')
@@ -783,4 +786,163 @@ test('decision sample rejects menu-only expansion, private details and duplicate
     ...Array.from({length:59},()=>({steps:[]})),{steps:[event('study-composition','native-received')]}]
   assert.deepEqual(nativeTrace(rows),{status:'sample',runs:60,incomplete:1,windows:0,offered:0,ready:0,pending:0,
     selected:1,unsaved:1,opened:0,received:0,errors:0,checks:0})
+})
+
+async function selectDirectory(w){
+  noStartupOptions()
+  delete process.env.DAFEIYU_DSH_SHELL
+  const {suggestedParent:parent,token}=await w.status()
+  const pick={parent,token,path:''}
+  const {folder}=await w.call('browse',pick)
+  const {workspace}=await w.call('initialize',{...pick,proof:folder.proof,setup:true,previewOnly:false})
+  w.state.cwd=workspace.root
+  return {token:workspace.token,setup:true,previewOnly:false}
+}
+function commandProvider(w,tool='bash'){
+  const def=w.state.defs.find(d=>d.name==='bash')
+  def.name=tool
+  const commands=[]
+  w.state.override=({name,args,out})=>{
+    if(name!==tool)throw Error('unexpected tool')
+    commands.push(args.command)
+    const match=tool==='bash'?args.command.match(/printf %s '([^']+)' > '([^']+)'/):
+      args.command.match(/WriteAllText\('([^']+)','([^']+)'\)/)
+    if(match)writeFileSync(match[tool==='bash'?2:1],match[tool==='bash'?1:2])
+    return out({isError:false,value:{kind:'foreground',cwd:w.state.cwd,exitCode:0,
+      sandbox:{mode:'workspace-write',enforcement:'full'}},content:[{type:'text',text:'ok'}]})
+  }
+  return commands
+}
+for(const tool of ['bash','pwsh'])test('one directory choice restores '+tool+' and verified tools without startup variables',async t=>{
+  const w=setup(t,{enabled:false,shell:true}),args=await selectDirectory(w)
+  const cmds=commandProvider(w,tool)
+  assert.equal((await w.call('start',{...args,previewOnly:true})).ok,false)
+  assert.equal((await w.call('start',{...args,token:'old'})).ok,false)
+  assert.equal(cmds.length,0)
+  assert.equal((await w.call('start',args)).status,'activated')
+  assert.equal(cmds.length,1)
+  const first=w.book.inspect(scope).study
+  assert.equal(first.nativeHost.shell,'verified-full')
+  assert.ok(first.workspaceReady&&first.nativeHost.tools.includes(tool))
+  assert.ok(first.nativeShellConfigured)
+  assert.ok(!process.env.DAFEIYU_PROGRAM_SCOPE&&!process.env.DAFEIYU_DSH_SHELL)
+  const {id}=w.book.offerStudyStart(scope).interest({title:'练习统计',goal:'对照两次结果',learningTrack:'skill'},current)
+  const run=book=>{
+    const {number}=book.inspect(scope).study.projects[0]
+    return book.offer(scope).study({kind:'study',id,use:{tool:'dsh.'+tool,input:{base:number,args:{command:'echo ok'}}}},current)
+  }
+  assert.equal((await run(w.book)).nativeStatus,'native-received')
+  await w.host.close()
+  const host=createNativeStudyHost({ctx:w.ctx,stateDir:w.stateDir})
+  t.after(()=>host.close())
+  const book=createLifeSkillLearning({stateDir:w.stateDir,nativeHost:host})
+  assert.equal(book.offerStudyStart(scope).workspaceHint,'connect')
+  const before=book.inspect(scope).revision
+  await book.prepareStudyWorkspace(scope,()=>false)
+  assert.equal(cmds.length,2)
+  assert.equal(await book.prepareStudyWorkspace(scope,current),'ready')
+  assert.equal(book.inspect(scope).revision,before)
+  assert.equal(book.offerStudyStart(scope).workspaceHint,'files')
+  await book.prepareStudyWorkspace(scope,current)
+  assert.equal(cmds.length,3)
+  const stale=book.offer(scope)
+  const change=(enabled,token)=>book.manage(scope,{op:'studyPermission',key:'nativeShell',enabled,token,revision:book.inspect(scope).revision},current)
+  assert.ok(change(false).ok)
+  assert.equal(book.inspect(scope).study.nativeShellConfigured,false)
+  assert.equal(stale.current(),false)
+  assert.equal(change(true,'stale').ok,false)
+  assert.ok(change(true,args.token).ok)
+  assert.equal(stale.current(),false)
+  assert.equal(book.inspect(scope).study.nativeHost.status,'boundary-changed')
+  assert.equal(await book.prepareStudyWorkspace(scope,current),'ready')
+  assert.equal((await run(book)).nativeStatus,'native-received')
+  assert.equal(cmds.length,5)
+  assert.ok(change(false).ok)
+  await book.prepareStudyWorkspace(scope,current)
+  assert.equal(book.inspect(scope).study.workspaceReady,true)
+  assert.equal(book.inspect(scope).study.nativeHost.tools.includes(tool),false)
+  assert.equal(cmds.length,5)
+})
+test('old UI defaults can run an owner canary without granting a command to Life',async t=>{
+  const w=setup(t,{shell:true}),args=await selectDirectory(w)
+  const cmds=commandProvider(w)
+  const d=(await w.call('diagnostic',{...args,processCheck:true})).diagnostic
+  assert.equal(d.shellAdmission.source,'diagnostic')
+  assert.equal(d.shellPassed,true)
+  assert.equal(cmds.length,1)
+  const study=w.make().inspect(scope).study
+  assert.equal(study.nativeShellConfigured,false)
+  assert.ok(!study.nativeHost.tools.includes('bash'))
+  assert.equal((await w.call('start',args)).ok,false)
+  assert.equal(w.book.manage(scope,{op:'studyPermission',key:'nativeShell',enabled:true,token:args.token,revision:w.revision()},current).ok,true)
+  w.ctx.sandbox.describe=()=>({runner:'windows-acl',enforcement:'partial'})
+  await w.book.prepareStudyWorkspace(scope,current)
+  const view=w.make().inspect(scope).study
+  assert.equal(view.nativeHost.shell,'partial')
+  assert.equal(cmds.length,1)
+  assert.equal(view.workspaceReady,true)
+  w.files(false)
+  const {folder}=await w.call('browse',{token:args.token,path:'',parent:w.base})
+  const next=await w.call('switch',{token:args.token,path:'',parent:w.base,proof:folder.proof})
+  assert.equal(next.ok,true)
+  w.files(true)
+  assert.equal(w.make().inspect(scope).study.nativeShellConfigured,false)
+})
+test('unavailable or incomplete DSH contract keeps private study with no fabricated native success',async t=>{
+  for(const mode of ['missing','empty','reader']){
+    const w=setup(t,{enabled:false}),args=await selectDirectory(w)
+    if(mode==='missing')delete w.ctx.tools
+    else w.state.defs=w.state.defs.filter(d=>mode==='reader'&&d.name==='read')
+    const r=await w.call('start',args)
+    assert.equal(r.status,'journal-only',mode)
+    assert.equal(r.workspaceReady,false)
+    const study=w.make().inspect(scope).study
+    assert.ok(study.enabled&&study.basicLearning)
+    assert.equal(study.nativeShellConfigured,false)
+    const start=w.book.offerStudyStart(scope)
+    assert.equal(start.workspaceHint,undefined)
+    assert.ok(start.interest({title:'归纳三种材料',goal:'比较前后差异'},current).ok)
+    const offer=w.book.offer(scope)
+    assert.equal(offer.coverage['native-files']||0,0)
+    assert.doesNotMatch(offer.prompt,/dsh\.open/)
+    assert.equal(offer.coverage['native-offered']||0,0)
+    assert.equal(w.make().inspect(scope).study.projects.length,1)
+    assert.equal(w.state.stats.calls,0)
+  }
+})
+test('owner start never confuses a faulty tool effect or changed policy with a missing service',async t=>{
+  const w=setup(t,{enabled:false,shell:true}),args=await selectDirectory(w)
+  w.state.skipGuard=true
+  assert.equal((await w.call('start',args)).workspaceReady,false)
+  assert.equal(w.book.inspect(scope).study.enabled,false)
+  w.state.skipGuard=false
+  w.state.mode='read-only'
+  assert.notEqual((await w.call('start',args)).status,'activated')
+  assert.equal(w.book.inspect(scope).study.enabled,false)
+})
+test('the short private direction keeps workspace discovery and counts hints separately from actual exposure',async()=>{
+  const {privateTurn}=await import('../lib/life-prompt-budget.mjs')
+  const {nativeTrace}=await import('../lib/study-native-diagnostic.mjs')
+  const input={before:['a'.repeat(7000)],after:['finish'],offer:{window:{prompt:'b'.repeat(900),indexOnly:{prompt:'card'}},workspaceHint:'files'},interestOpen:true,voice:'',material:''}
+  const result=privateTurn(input)
+  assert.match(result.prompt,/专属工作区/)
+  assert.equal(result.window.prompt,'card')
+  assert.equal(result.budget.over,result.prompt.length-6000)
+  const event=(kind,code)=>({type:'context-evidence',kind,code})
+  const hit=event('study-coverage','native-hint')
+  const trace=nativeTrace([{steps:[hit,hit,event('study-in-life','budget-omitted'),event('study-coverage','native-connect')]}])
+  assert.deepEqual([trace.hinted,trace.connecting,trace.omitted,trace.windows,trace.received],[1,1,1,0,0])
+})
+test('managed shell proof stops at a changed file backend and requires a fresh probe',async t=>{
+  const w=setup(t,{enabled:false,shell:true}),args=await selectDirectory(w)
+  const cmds=commandProvider(w)
+  assert.equal((await w.call('start',args)).status,'activated')
+  assert.equal(cmds.length,1)
+  w.ctx.fs={...w.ctx.fs}
+  const stale=w.book.inspect(scope).study
+  assert.equal(stale.workspaceReady,false)
+  assert.ok(!stale.nativeHost.tools.includes('bash'))
+  assert.equal(await w.book.prepareStudyWorkspace(scope,current),'ready')
+  assert.equal(cmds.length,2)
+  assert.equal(w.book.inspect(scope).study.nativeHost.shell,'verified-full')
 })
