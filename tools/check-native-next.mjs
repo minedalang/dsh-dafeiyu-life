@@ -9,6 +9,7 @@ import {join,resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {createNativeStudyHost} from '../lib/study-native-host.mjs'
 import {createLifeSkillLearning} from '../lib/life-skill-learning.mjs'
+import {openNativeWorkspace} from '../lib/study-native-workspace.mjs'
 import {projectGrant} from '../lib/study-project.mjs'
 
 assert.ok(process.argv[2],'Provide the trusted fixture npm prefix')
@@ -17,7 +18,7 @@ async function load(name){
   const dir=join(packages,name)
   const meta=JSON.parse(readFileSync(join(dir,'package.json'),'utf8'))
   assert.equal(meta.name,'@deepseek-ai/'+name)
-  assert.equal(meta.version,name==='cordis'?'4.1.0':'0.2.2-rc.5')
+  assert.equal(meta.version,name==='cordis'?'4.1.0':name==='cordis-plugin-loader'?'1.1.0':'0.2.2-rc.5')
   return import(pathToFileURL(join(dir,meta.main)))
 }
 const {Context}=await load('cordis')
@@ -60,8 +61,11 @@ async function check(mode){
   try{
     ctx.provide('llm',{}) // no model methods, accounts or external traffic
     const plugins=['session-projection','session','session-persistence-jsonl','system-prompt','agent','tools',
-      'sandbox-policy','fs-sandbox','working-directory','agent-loop','tool-fs']
-    if(mode!=='default')plugins.push('fs-observation-policy')
+      'sandbox-policy','fs-sandbox','working-directory','agent-loop']
+    const web=mode.startsWith('web')
+    if(!web)plugins.push('tool-fs') // Web disables the global tool-fs row.
+    if(!web&&mode!=='default')plugins.push('fs-observation-policy')
+    if(mode==='web-ptc')plugins.push('subprocess-local','sandbox-local','ptc-runtime-node')
     if(mode==='ptc')plugins.push('subprocess-local','sandbox-local','ptc-runtime-node','tool-executor-ptc')
     else plugins.push('tool-executor-native')
     if(mode==='shell')plugins.push('subprocess-local','sandbox-local','bash-sandbox','shell-env','tool-bash')
@@ -72,9 +76,28 @@ async function check(mode){
         'working-directory':{defaultDirectory:base}}[name]||{}
       await ctx.plugin(p.default??p,config).await()
     }
+    let registerFiles
+    if(web){
+      const {default:Loader}=await load('cordis-plugin-loader')
+      ctx.baseUrl=pathToFileURL(join(packages,'..','..','fixture.mjs')).href
+      await ctx.plugin(Loader,{baseUrl:ctx.baseUrl}).await()
+      const {default:Registry}=await load('dsh-agent-preset-registry')
+      await ctx.plugin(Registry,{default:'standard'}).await()
+      const presets=ctx.get('agentPresets')
+      const fsRow={id:'tool-fs',name:'@deepseek-ai/dsh-tool-fs',config:{applyPatch:false}}
+      const rows=[fsRow]
+      if(mode==='web-ptc')rows.push({id:'tool-executor-ptc',name:'@deepseek-ai/dsh-tool-executor-ptc'})
+      registerFiles=()=>presets.register({id:'standard',plugins:rows})
+      if(mode!=='web-late')await registerFiles()
+      await presets.register({id:'minimal',plugins:[{...fsRow,config:{read:false,write:false,edit:false}}]})
+      await presets.register({id:'reader',plugins:[{...fsRow,config:{write:false,edit:false}}]})
+      assert.equal(ctx.get('tools').get('read'),undefined)
+      if(mode!=='web-late')await presets.resolve()
+    }
     const make=()=>createNativeStudyHost({ctx,stateDir})
     host=make()
-    const book=()=>createLifeSkillLearning({stateDir,nativeHost:host})
+    const events=[]
+    const book=()=>createLifeSkillLearning({stateDir,nativeHost:host,onWorkspaceActivity:e=>events.push(e)})
     assert.ok(book().manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},live).ok)
     const inspect=()=>book().inspect(scope)
     const manage=(action,args={})=>book().workspace(scope,{action,revision:inspect().revision,...args},live)
@@ -88,7 +111,59 @@ async function check(mode){
     }
     const probe=()=>manage('probe',{token})
     const grant=()=>projectGrant(scope,inspect().study,stateDir)
+    if(mode==='web'||mode==='web-selected'){
+      // An old dev.72 header without a composition, or a persisted, narrower
+      // choice different from the host default. Keep the same durable ID.
+      const {sessionId}=openNativeWorkspace(stateDir,scope,root,grant().nativeGeneration)
+      const old=await ctx.get('agents').create({sessionId,meta:{cwd:root}})
+      if(mode==='web-selected')await ctx.get('agentPresets').select(old.agent,'reader')
+      await ctx.get('sessions').flush(old.agent.session)
+      await old.dispose()
+      assert.ok(await ctx.get('sessionPersistence').stat(sessionId))
+    }
+    if(mode==='web-late'){
+      const missing=await probe()
+      assert.equal(missing.status,'host-unavailable')
+      assert.deepEqual(missing.hostIssues,[{service:'agentPresets',method:'mount',issue:'lookup-error'}])
+      assert.ok(!JSON.stringify(events).includes('standard'))
+      await registerFiles()
+      assert.deepEqual((await probe()).host.tools,['read','write','edit'])
+      console.log('unavailable preset + later registration PASS')
+      return
+    }
     const first=await probe()
+    if(web){
+      assert.equal(first.host.toolScope,'preset')
+      assert.equal(events.at(-1).toolScope,'preset')
+      assert.equal(ctx.get('tools').get('read'),undefined)
+      assert.ok(!JSON.stringify(events).includes(root))
+      const agent=host.capture(grant()).session.agent
+      const presets=ctx.get('agentPresets')
+      assert.equal(presets.composedPreset(agent.ctx),mode==='web-selected'?'reader':'standard')
+      if(mode==='web-ptc'){
+        assert.equal(first.host.protocol,'next-ptc-only')
+        assert.deepEqual(first.host.tools,[])
+        console.log('preset-only PTC rejected PASS')
+        return
+      }
+      if(mode==='web-selected'){
+        assert.deepEqual(first.host.tools,['read'])
+        const ticket=host.capture(grant())
+        await presets.select(agent,'minimal')
+        assert.equal(host.view(grant()).status,'boundary-changed')
+        await assert.rejects(host.call(grant(),'read',{file_path:'hidden.txt'},live,live,ticket))
+        const disabled=await probe()
+        assert.equal(disabled.status,'no-native-tools')
+        assert.equal(disabled.host.toolChecks.read,'not-registered')
+        assert.deepEqual(disabled.host.tools,[])
+        assert.equal(host.capture(grant()).session.agent.id,agent.id)
+        console.log('saved reader + live switch + disabled preset + same ID PASS')
+        return
+      }
+      assert.deepEqual(first.host.tools,['read','write','edit'])
+      assert.equal(ctx.get('tools').get('apply_patch',agent),undefined)
+      console.log('Web preset-only tool-fs + legacy blank Session PASS')
+    }
     if(mode==='ptc'||mode==='readonly'){
       assert.equal(first.status,mode==='ptc'?'no-native-tools':'host-error')
       assert.deepEqual(first.host.tools,[])
@@ -138,6 +213,8 @@ async function check(mode){
     assert.equal(await use('edit',{file_path,old_string:'first',new_string:'second'}),'native-received')
     assert.equal(readFileSync(file,'utf8'),'second')
     console.log('managed initialization + scoped write/read/edit PASS')
+    assert.equal(await use('write',{file_path:'other.txt',content:'other'}),'native-received')
+    assert.equal(row().nativeMaterials[0].path,file_path)
     const agent=host.capture(grant()).session.agent
     const out=await ctx.get('tools').execute({agent,signal:new AbortController().signal,maxParallelToolCalls:1,
       calls:[{id:'unsolicited',type:'tool-call',name:'write',arguments:JSON.stringify({file_path:'forbidden.txt',content:'x'})}]})
@@ -153,7 +230,7 @@ async function check(mode){
     assert.notEqual(resumed,agent)
     assert.equal(await use('read',{file_path}),'native-received')
     assert.match(row().nativeWork.output,/second/)
-    assert.equal(row().nativeMaterial.match,true)
+    assert.equal(row().nativeMaterials[0].match,true)
     console.log('guard denial + JSONL resume + material match PASS')
     const started=Promise.withResolvers(),release=Promise.withResolvers()
     const off=ctx.on('tools/pre-execute',async(exec,next)=>{
@@ -185,13 +262,17 @@ async function check(mode){
     assert.equal((await probe()).status,'ready')
     assert.equal(await use('read',{file_path}),'native-received')
     assert.match(row().nativeWork.output,/external/)
-    assert.equal(row().nativeMaterial.match,false)
-    console.log('observation conflict + offline/restore PASS')
+    assert.equal(row().nativeMaterials[0].match,false)
+    assert.equal(await use('edit',{file_path,old_string:'external',new_string:'reviewed'}),'native-received')
+    assert.equal(readFileSync(file,'utf8'),'reviewed')
+    assert.equal(row().nativeMaterial.path,file_path)
+    assert.equal(row().nativeMaterials[0].path,'other.txt')
+    console.log('multi-file conflict + offline/restore + reviewed edit PASS')
   }finally{
     await host?.close()
     await ctx.fiber.dispose()
     rmSync(base,{recursive:true,force:true})
   }
 }
-for(const mode of ['native','default','readonly','ptc'])await check(mode)
+for(const mode of ['web','web-late','web-selected','web-ptc','native','default','readonly','ptc'])await check(mode)
 if(process.argv.includes('--process'))await check('shell')

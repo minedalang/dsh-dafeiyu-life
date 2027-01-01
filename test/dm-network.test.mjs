@@ -506,3 +506,27 @@ test('all shared authenticated DM/count reads require HTTP 200 and business code
   assert.equal(cursor,kind==='dm-list'?1:0);assert.equal(coverage,kind==='dm-list'?1:0)
  }
 })
+
+test('私信详情重置记录有限尝试和阶段，保留退避分类，不回显底层异常',async t=>{
+  const {classifyPollFailure}=await import('../lib/network-poll-backoff.mjs')
+  const original=globalThis.fetch
+  t.after(()=>{globalThis.fetch=original})
+  const cred={sessdata:'fixture',dedeuserid:7}
+  let calls=0
+  const cause=Object.assign(Error('private-host SESSDATA=secret'),{code:'ECONNRESET'})
+  globalThis.fetch=async()=>{calls++;throw new TypeError('fetch failed',{cause})}
+  await assert.rejects(fetchMsgs(cred,'42',10),e=>{
+    assert.match(e.message,/host=api\.vc\.bilibili\.com code=ECONNRESET phase=request attempts=2/)
+    assert.doesNotMatch(e.message,/private-host|secret|SESSDATA/)
+    assert.equal(classifyPollFailure(e),'network')
+    return true
+  })
+  assert.equal(calls,2)
+  globalThis.fetch=async()=>({status:200,json:async()=>{throw Object.assign(Error('HTTP 429 private-host'),{code:'private-code'})}})
+  await assert.rejects(fetchMsgs(cred,'42',10),e=>{
+    assert.match(e.message,/phase=body attempts=1/)
+    assert.doesNotMatch(e.message,/private-host|private-code/)
+    assert.equal(classifyPollFailure(e),'rate-limit')
+    return true
+  })
+})

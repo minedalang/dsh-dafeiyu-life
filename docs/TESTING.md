@@ -1,5 +1,20 @@
 # 当前测试入口（2.8.8）
 
+## 2.8.8-dev.73 · NEXT Web 专属预设与多文件复核
+
+[架构与操作](architecture/2.8.8-dev73-web-preset.md) · [验收记录](release/2.8.8-dev73-audit.md)
+
+定向执行原生目录、管理与多文件回归。系统临时目录不可用时在仓库外建立可写 TMPDIR。官方组件在隔离 npm 前缀安装，使用 dev.71 验收记录的固定依赖，并在相同前缀增加下列组件。不要使用用户 DSH 家目录。
+
+```bash
+timeout 70 node --test --test-concurrency=2 --test-timeout=35000 test/v288-native-workspace.test.mjs test/v288-native-management.test.mjs
+timeout 65 node --test --test-concurrency=2 --test-timeout=35000 test/dm-inbox.test.mjs test/dm-network.test.mjs
+npm install --prefix "$NEXT_PREFIX" --ignore-scripts --legacy-peer-deps --save-exact --no-audit --no-fund @deepseek-ai/cordis-plugin-{loader,include,group}@1.1.0 @deepseek-ai/dsh-typert-protocol@0.2.2-rc.5
+timeout 70 node tools/check-native-next.mjs "$NEXT_PREFIX"
+```
+
+[基础依赖清单](release/2.8.8-dev71-audit.md#隔离复跑)。Web 夹具只加载工具相关预设行。应覆盖禁用全局工具、旧空会话、预设迟到、已选只读、切换禁用、PTC-only、真实文件、取消和重开。带 --process 的额外实验需要可用的本机进程沙箱，禁止降级执行。
+
 ## 2.8.8-dev.72 · 自主技能显式开启与 NEXT 工具逐项验收
 
 [架构与使用](architecture/2.8.8-dev72-workspace-opt-in.md) · [验收与边界](release/2.8.8-dev72-audit.md)

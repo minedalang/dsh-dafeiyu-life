@@ -518,3 +518,137 @@ test('a prior receipt blocks stale writes until a fresh deliberate read confirms
   assert.equal((await w.use('edit',{file_path,old_string:'external',new_string:'updated'})).nativeStatus,'native-received')
   assert.equal(readFileSync(join(w.root,file_path),'utf8'),'updated')
 })
+
+test('interleaved files retain independent bytes and observations through resume and reframe',async t=>{
+  const w=fixture(t)
+  nextServices(w)
+  const write=(file_path,content)=>w.use('write',{file_path,content})
+  const shown=()=>cards(w.offer())[0].nativeWorkspace
+  await w.use('open')
+  await write('甲.txt','one')
+  const one=w.row().nativeMaterial
+  await write('乙.txt','two')
+  const two=w.row().nativeMaterial
+  assert.deepEqual(shown().materials,[{path:'乙.txt',written:two.entry},{path:'甲.txt',written:one.entry}])
+  for(const value of [one.digest,two.digest,one.generation])assert.ok(!w.offer().prompt.includes(value))
+  writeFileSync(join(w.root,'甲.txt'),'changed')
+  const calls=w.state.stats.calls
+  assert.equal((await w.use('edit',{file_path:'甲.txt',old_string:'one',new_string:'old'})).nativeStatus,'native-tool-error')
+  assert.equal(shown().last.issue,'stale-material')
+  assert.equal((await write('甲.txt','old')).nativeStatus,'native-tool-error')
+  assert.equal(shown().last.issue,'stale-material')
+  assert.equal(w.state.stats.calls,calls)
+  assert.equal(readFileSync(join(w.root,'甲.txt'),'utf8'),'changed')
+  await w.use('read',{file_path:'甲.txt'})
+  assert.equal(shown().materials[1].match,false)
+  assert.ok(!w.offer().prompt.includes(w.row().nativeMaterials[0].observedDigest))
+  await w.restart()
+  await w.use('open')
+  await write('乙.txt','two revised')
+  writeFileSync(join(w.root,'甲.txt'),'changed again')
+  assert.equal((await write('甲.txt','stale')).nativeStatus,'native-tool-error')
+  await w.use('read',{file_path:'甲.txt'})
+  await w.use('read',{file_path:'乙.txt'})
+  assert.equal((await write('甲.txt','reviewed')).nativeStatus,'native-received')
+  assert.deepEqual(shown().materials.map(m=>m.path),['甲.txt','乙.txt'])
+  assert.equal(readFileSync(join(w.root,'乙.txt'),'utf8'),'two revised')
+  const reframe={base:w.row().number,title:'新实验',goal:'检查另外一组资料',learningTrack:'skill',why:'换题研究'}
+  assert.ok((await w.offer().study({kind:'study',id:w.id,reframe},current)).ok)
+  for(const key of ['nativeMaterials','nativeMaterial','nativeObservation','nativeWork'])assert.equal(w.row()[key],undefined)
+  assert.equal(shown().materials,undefined)
+  assert.equal(readFileSync(join(w.root,'甲.txt'),'utf8'),'reviewed')
+})
+
+test('eviction never authorizes an existing file and a stable observation covers only the read path',async t=>{
+  const w=fixture(t)
+  nextServices(w)
+  await w.use('open')
+  const write=i=>w.use('write',{file_path:i+'.txt',content:'v'+i})
+  const read=i=>w.use('read',{file_path:i+'.txt'})
+  for(let i=0;i<10;i++)assert.equal((await write(i)).nativeStatus,'native-received')
+  assert.equal(cards(w.offer())[0].nativeWorkspace.materials.length,8)
+  writeFileSync(join(w.root,'0.txt'),'external')
+  assert.equal((await write(0)).nativeStatus,'native-tool-error')
+  assert.equal(readFileSync(join(w.root,'0.txt'),'utf8'),'external')
+  await read(0)
+  assert.ok(w.row().nativeObservation)
+  assert.ok(!w.offer().prompt.includes(w.row().nativeObservation))
+  assert.equal((await write(1)).nativeStatus,'native-tool-error')
+  await read(0)
+  writeFileSync(join(w.root,'0.txt'),'second')
+  assert.equal((await write(0)).nativeStatus,'native-tool-error')
+  await read(0)
+  assert.equal((await write(0)).nativeStatus,'native-received')
+  assert.equal(w.row().nativeObservation,undefined)
+  assert.equal(w.row().nativeMaterial.path,'0.txt')
+  assert.equal(w.row().nativeMaterials.length,7)
+})
+
+test('material validator accepts a legacy record and rejects duplicates, unsafe paths and mixed generations',async()=>{
+  const {validNative}=await import('../lib/study-native-window.mjs')
+  const m={entry:4,generation:'a'.repeat(64),path:'a.md',digest:'0'.repeat(64)}
+  const row={number:4,nativeMaterial:m}
+  const second={...m,entry:2,path:'b.md'}
+  assert.ok(validNative(row,current))
+  assert.ok(validNative({...row,nativeMaterials:[second]},current))
+  for(const bad of [{path:m.path},{path:'../b'},{generation:'c'.repeat(64)},{entry:4},{entry:5},{digest:'invalid'},{checked:3,match:true}]){
+    assert.equal(validNative({...row,nativeMaterials:[{...second,...bad}]},current),false)
+  }
+  assert.equal(validNative({...row,nativeObservation:m.digest},current),false)
+  assert.equal(validNative({...row,nativeMaterial:null},current),false)
+})
+
+test('Web binds inherited definitions before restricting and rejects a preset change before dispatch',async t=>{
+  const w=fixture(t)
+  nextServices(w)
+  const {ctx,state}=w
+  const {get,definitions}=ctx.tools
+  const parents=new WeakMap()
+  let selected=null,mounts=0
+  ctx.agentPresets={
+    defaultId:'fixture-default',
+    presetForSession:()=>selected,
+    composedPreset:c=>parents.get(c),
+    async mount(c,id){
+      await Promise.resolve()
+      mounts++
+      parents.set(c,id)
+      return {id}
+    }
+  }
+  const visible=a=>parents.has(a?.ctx)?definitions(a).filter(d=>parents.get(a.ctx)!=='reader'||d.name==='read'):[]
+  ctx.tools.definitions=visible
+  ctx.tools.executable=ctx.tools.get=(name,a)=>visible(a).find(d=>d.name===name)
+  assert.ok(get('read'))
+  assert.equal(ctx.tools.get('read'),undefined)
+  assert.equal((await w.use('open')).nativeStatus,'native-ready')
+  assert.deepEqual(cards(w.offer())[0].nativeWorkspace.tools,['read','write','edit'])
+  const old=w.offer()
+  assert.ok(!old.prompt.includes('fixture-default'))
+  selected='reader'
+  assert.equal((await w.use('write',{file_path:'one.txt',content:'bad'},w.row().number,old)).ok,false)
+  assert.equal(state.stats.calls,0)
+  assert.equal((await w.use('open')).nativeStatus,'native-ready')
+  assert.deepEqual(cards(w.offer())[0].nativeWorkspace.tools,['read'])
+  assert.equal(mounts,2)
+  assert.equal(state.stats.resumed,1)
+  assert.equal(existsSync(join(w.root,'one.txt')),false)
+  ctx.agentPresets={...ctx.agentPresets}
+  assert.equal(cards(w.offer())[0].nativeWorkspace.status,'boundary-changed')
+})
+
+test('failed or incomplete Web registry cannot fall through to global tools or disclose the preset',async t=>{
+  const w=fixture(t)
+  nextServices(w)
+  w.ctx.agentPresets={defaultId:'private-choice',presetForSession:()=>null,composedPreset:()=>undefined}
+  assert.equal((await w.use('open')).nativeStatus,'native-host-unavailable')
+  w.ctx.agentPresets.mount=async()=>{throw Error('private-choice')}
+  const revision=w.inspect().revision
+  const {workspace:{token}}=await w.book().workspace(scope,{action:'status',revision},current)
+  const result=await w.book().workspace(scope,{action:'probe',revision,token},current)
+  assert.equal(result.status,'host-unavailable')
+  assert.equal(result.hostIssues[0].method,'mount')
+  assert.ok(!JSON.stringify(result).includes('private-choice'))
+  assert.equal(w.state.stats.probes,0)
+  assert.equal(w.state.live.size,0)
+})

@@ -5434,6 +5434,8 @@ for(const scene of ['quiet','unrelated','counterexample','interrupted','focus'])
 
 test('planner receives scoped routes and emits only experiment and composition outcomes',()=>temp(async dir=>{
  const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),live=()=>true
+ assert.equal(book.offerStudyStart(scope),null)
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},live).ok)
  const {id}=await book.offer(scope).study({kind:'study',title:'实验冰洞',goal:'按长度归类',note:'测量',next:'归并',work:{name:'样本',body:'雪线\n雪线'}},live)
  const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
  let token
@@ -5890,7 +5892,9 @@ test('retained topic reaches its existing private skill after rewording without 
    invokeMotivation:async p=>{seen.push(p);return JSON.stringify({next:'rest'})}
  }})
  const ideaRef=retainedThoughtReference(scope,r.store.retainedThoughts(scope)[0].id)
- assert.ok(book.manage(scope,{op:'ideaToSkill',revision:0,title,goal,ideaRef},()=>true,null,x=>x===ideaRef).ok)
+ assert.equal(book.offerStudyStart(scope),null)
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},()=>true).ok)
+ assert.ok(book.manage(scope,{op:'ideaToSkill',revision:1,title,goal,ideaRef},()=>true,null,x=>x===ideaRef).ok)
  assert.equal((await r.planner.tick({force:true})).result,'voluntary-rest')
  assert.equal(seen.length,1)
  assert.ok(seen[0].includes(title)&&seen[0].includes('"ideaRef":"'+ideaRef+'"'))
@@ -6060,6 +6064,8 @@ test('无材料研究题由 Life 自主换题、编程、纠正理解，重启�
  let day=0
  const live=()=>true,now=()=>T+day*86400000
  const open=()=>createLifeSkillLearning({stateDir:dir,now})
+ assert.equal(open().offerStudyStart(scope),null)
+ assert.ok(open().manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},live).ok)
  const {id}=open().offerStudyStart(scope).interest({title:'探究曲线',goal:'先想做法',learningTrack:'research'},live)
  const events=[],inputs=[]
  const instructions=[

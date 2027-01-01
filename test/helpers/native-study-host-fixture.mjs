@@ -10,13 +10,15 @@ export function hostDouble(root,{shell=false}={}){
   if(shell)defs.push(schema('bash',['command','description','timeoutMs','sandbox_permissions']))
   const state={mode:'workspace-write',cwd:root,extra:[],host:undefined,defs,stats,live,stored,main}
   const definitions=a=>state.defs.filter(d=>!a?.allow||a.allow.includes(d.name))
-  function make(options,resume){
+  async function make(options,resume){
     const id=resume?options.resumeSessionId:options.sessionId
     assert.ok(!live.has(id))
     const header=resume?stored.get(id).header:{id,cwd:options.meta.cwd}
     const agent={id,session:{id,header}}
     const scoped={tools:{restrict(r){agent.allow=r.allow},guard(fn){agent.guard=fn}}}
-    options.setup(scoped,agent)
+    agent.ctx=scoped
+    const setup=await options.setup(scoped,agent)
+    setup?.commit()
     live.set(id,agent);stored.set(id,{header});stats[resume?'resumed':'created']++
     return {agent,async dispose(){stats.disposed++;live.delete(id)}}
   }

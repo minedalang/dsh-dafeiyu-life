@@ -1,5 +1,11 @@
 # 大肥鱼 · 版本路线图
 
+## 2.8.8-dev.73 · NEXT Web 专属预设与多文件复核
+
+[架构与操作](architecture/2.8.8-dev73-web-preset.md) · [验收记录](release/2.8.8-dev73-audit.md)
+
+已接通 Web 预设内的直接文件操作，按文件追踪同题近八份资料，私信读取失败合并脱敏。下一批优先验证 Windows 完整 Web 宿主和跨卷恢复，再推进可撤回的跨题引用。PTC 和 Windows Shell 分别验收，继续保持原限制。
+
 ## 2.8.8-dev.72 · 自主技能显式开启与 NEXT 工具逐项验收
 
 [架构与使用](architecture/2.8.8-dev72-workspace-opt-in.md) · [验收与边界](release/2.8.8-dev72-audit.md)

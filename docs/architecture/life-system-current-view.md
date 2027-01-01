@@ -2049,10 +2049,10 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code hostCheck70 | lib/study-native-host.mjs | function hostIssues(
 %% @code hostIssue70 | lib/life-skill-learning.mjs | probe.hostIssues
   boundary66 --> files66["独立可变工作目录"]
-  files66 --> material71["同题写改摘要与主动读回复核"]
+  files66 --> material71["同题多文件摘要与主动读回复核"]
   material71 --> head62
 %% @code next71 | lib/study-native-host.mjs | function nextProtocol(
-%% @code material71 | lib/study-native-window.mjs | function material(
+%% @code material71 | lib/study-native-window.mjs | function materials(
   native66 --> head62
 %% @code native66 | lib/study-native-host.mjs | function createNativeStudyHost(
 %% @code boundary66 | lib/study-native-host.mjs | function policy(
@@ -2070,6 +2070,9 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   directory68 --> ownerBinding69["推荐或自定义磁盘 · 确认后创建"]
   ownerBinding69 --> binding68
 %% @code ownerBinding69 | lib/study-native-workspace.mjs | function parentDirectory(
+  hostCheck70 --> preset73["专属 Agent 挂载已选或默认预设"]
+  preset73 --> checks72
+%% @code preset73 | lib/study-native-host.mjs | await presets.mount(agentCtx,id)
 ```
 
 ## 二、八类候选细目
@@ -3611,6 +3614,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   selection68 --> ownerScope69["已核验工作台自动匹配 · 无启动变量"]
   ownerScope69 --> nativeGrant66
 %% @code ownerScope69 | lib/study-native-workspace.mjs | const ui=row?.schema===3
+  nativeOffer66 --> materialHints73["同题同代际 · 至多八条写改线索 · 隐去摘要"]
+%% @code materialHints73 | lib/study-native-window.mjs | function describe(row)
 ```
 
 ## 三、可信回执与记忆闭环
@@ -5340,6 +5345,9 @@ scopedWatch134 --> outbox
 %% @code workspaceEvidence68 | index.js | onWorkspaceActivity:
   workspaceAdmin68 --> bindingProof69["目录目标证明与原绑定 CAS"]
 %% @code bindingProof69 | lib/study-native-workspace.mjs | function candidate(
+  nativeReceipt66 --> versions73["按文件记录写改与稳定读回 · 换题清空"]
+  versions73 --> nativeReview66
+%% @code versions73 | lib/study-native-window.mjs | const records={nativeWork:p
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6901,4 +6909,9 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code expiredBinding68 | lib/study-native-workspace.mjs | sel.token===generation
   currentBinding68 --> confirmed69["界面绑定优先 · 启动兼容"]
 %% @code confirmed69 | lib/study-project.mjs | const managed=
+  currentBinding68 --> scope73["重验预设与执行器"]
+  scope73 --> version73["按路径比对字节 · 已满时保护表外文件"]
+  version73 --> dsh66
+%% @code scope73 | lib/study-native-host.mjs | function presetCurrent(s)
+%% @code version73 | lib/study-native-host.mjs | const precondition=()=>{
 ```

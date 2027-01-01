@@ -123,3 +123,17 @@ test('没有可信会话边界时首轮详情只建立基线，不把历史窗�
  assert.deepEqual(rows,[])
  assert.deepEqual(observed,[2])
 })
+
+test('定向读取失败只向上层报告，分散会话失败仅汇总数量，保留未完成游标',async()=>{
+  const warnings=[],read=[],sessions=[123456,234567,345678].map(uid=>({uid,unread:1,lastTs:1800000000}))
+  const input={ownUid:'1',sessions,logger:{warn:x=>warnings.push(x)},onRead:s=>read.push(s.uid),
+    readConversation:async uid=>{if(uid!=='345678')throw Error('private-proxy');return [{fromMe:false,ts:1800000000,text:'ok',key:'1'}]}}
+  await assert.rejects(collectDmInbox({...input,failClosed:true}),/私信读取暂停/)
+  assert.deepEqual(warnings,[])
+  assert.deepEqual(read,[])
+  await collectDmInbox(input)
+  assert.deepEqual(read,[345678])
+  assert.equal(warnings.length,1)
+  assert.match(warnings[0],/2 个私信会话/)
+  assert.doesNotMatch(warnings[0],/123456|234567|private-proxy/)
+})
