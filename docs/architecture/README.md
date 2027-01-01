@@ -1,5 +1,11 @@
 # 技术架构索引
 
+## 2.8.8-dev.80 · 工作区脚本复用与自主编程
+
+[操作和权限](2.8.8-dev80-workspace.md) · [增量与验收](../release/2.8.8-dev80-audit.md)
+
+工作区从原账本建立临时文件视图，原执行器复核脚本。详见[生产接线](life-system-current.md)和[四图预览](life-system-current-view.md)。
+
 ## 隔离技能与可选原生 DSH · dev.79 增量检查点
 
 [现行方案与验收范围](study-isolated-shell.md)

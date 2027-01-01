@@ -1,5 +1,11 @@
 # Life 现行生产架构
 
+## 2.8.8-dev.80 · 工作区脚本复用与自主编程
+
+[操作和权限](2.8.8-dev80-workspace.md) · [增量与验收](../release/2.8.8-dev80-audit.md)
+
+offerStudyStart → privateTurn 只提示当前能力。展开后 studyOffer → nativeWindow → workspaceFiles 解析脚本和冲突。隔离执行复用 DSH 文件守卫和私有回执。原生命令独立授权，Life 仍负责选择。
+
 ## 隔离技能与可选原生 DSH · dev.79 增量检查点
 
 [现行方案与验收范围](study-isolated-shell.md)

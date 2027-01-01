@@ -1,5 +1,11 @@
 # 大肥鱼 · 文档导航
 
+## 2.8.8-dev.80 · 工作区脚本复用与自主编程
+
+[操作和权限](architecture/2.8.8-dev80-workspace.md) · [增量与验收](release/2.8.8-dev80-audit.md)
+
+从当前工作区结构、脚本复用方法和验收记录进入。历史资料按当时的权限和版本理解。
+
 ## 2.8.8-dev.79 · 选目录开启自主学习
 
 [架构与操作](architecture/2.8.8-dev79-managed-study.md) · [阶段验收](release/2.8.8-dev79-audit.md)

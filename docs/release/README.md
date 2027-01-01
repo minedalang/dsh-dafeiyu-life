@@ -1,5 +1,11 @@
 # 发布说明与升级资料
 
+## 2.8.8-dev.80 · 工作区脚本复用与自主编程
+
+[操作和权限](../architecture/2.8.8-dev80-workspace.md) · [增量与验收](2.8.8-dev80-audit.md)
+
+两种已核准的 dev.79 基线各对应一份补丁。上传源码已含原生 DSH 时仅使用 FROM-LAST-DELIVERY.patch。另一份包含上一阶段增量，不要叠加。
+
 ## 隔离技能与可选原生 DSH · dev.79 增量检查点
 
 [现行方案与验收范围](../architecture/study-isolated-shell.md)

@@ -1,5 +1,18 @@
 # 当前测试入口（2.8.8）
 
+## 2.8.8-dev.80 · 工作区脚本复用与自主编程
+
+[操作和权限](architecture/2.8.8-dev80-workspace.md) · [增量与验收](release/2.8.8-dev80-audit.md)
+
+先执行 node scripts/test-governance.mjs check 和 impact。按目录分组串行运行，保留首次失败及重跑结果。
+
+```bash
+node --test --test-concurrency=1 --test-timeout=65000 test/v288-native-management.test.mjs test/v288-native-workspace.test.mjs
+node --jitless --test --test-concurrency=1 --test-timeout=65000 test/v288-native-management.test.mjs test/v288-native-workspace.test.mjs
+```
+
+覆盖跨题复用、撤权、来源冲突、文件淘汰、改动、重启、程序报错与像素结果。媒体工具实测口径见验收记录。
+
 ## 隔离技能与可选原生 DSH · dev.79 增量检查点
 
 [现行方案与验收范围](architecture/study-isolated-shell.md)

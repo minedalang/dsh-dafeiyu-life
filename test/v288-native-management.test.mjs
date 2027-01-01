@@ -994,6 +994,8 @@ for(const [tool,level] of [['bash','partial'],['pwsh','full']])test('owner grant
   assert.ok((await w.toggle(true)).ok)
   assert.deepEqual(w.events,['probe'])
   assert.deepEqual(w.view().nativeHost.hostShell,{[tool]:level})
+  assert.deepEqual(w.book.offerStudyStart(scope).workspaceCode.slice().sort(),[tool,'shell'].sort())
+  assert.match(w.book.offer(scope).prompt,/ffprobe/)
   assert.equal(w.make().inspect(scope).study.hostShellConfigured,true)
   assert.ok(w.view().nativeHost.tools.includes('shell'))
   for(const extra of [{workdir:w.parent},{sandbox_permissions:'require_escalated'},{run_in_background:true},{env:{}},{timeoutMs:100}]){
@@ -1010,6 +1012,8 @@ for(const [tool,level] of [['bash','partial'],['pwsh','full']])test('owner grant
   assert.ok((await w.toggle(false)).ok)
   assert.equal(old.current(),false)
   assert.equal(w.view().hostShellConfigured,false)
+  assert.doesNotMatch(w.book.offer(scope).prompt,/ffprobe/)
+  assert.deepEqual(w.book.offerStudyStart(scope).workspaceCode,['shell'])
   assert.equal((await w.run(tool,{command})).ok,false)
   assert.equal((await w.run('shell',{command:'echo hello'})).nativeStatus,'native-received')
   assert.equal(w.events.filter(v=>v==='run').length,2)

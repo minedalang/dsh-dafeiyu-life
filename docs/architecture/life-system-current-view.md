@@ -2108,7 +2108,12 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   verify79 --> resume79["自选练习时恢复专属会话"]
   resume79 --> proof79["目录授权与原生文件证明"]
   preflight78 -.->|仅报告宿主能力| proof79
-  proof79 --> snapshotShell["本题版本核对与 DSH 原生 read"]
+  proof79 --> workspaceCode80["私下提示当前执行能力"] --> hint79
+  proof79 --> files80["本题资料和仍获准的自写脚本"] --> snapshotShell["版本与冲突核验 · DSH 原生 read"]
+  shellReceipt --> review80["复核来源与退出码 · 失败优先显示错误"] -.-> workspaceCode80
+%% @code workspaceCode80 | lib/life-prompt-budget.mjs | function workspaceDirection(
+%% @code files80 | lib/study-native-window.mjs | function workspaceFiles(
+%% @code review80 | lib/study-native-window.mjs | const inputsVisible=
   snapshotShell --> virtualShell["一次性内存 Bash · Lua · 可选 QuickJS"]
   virtualShell --> streamTables["只读初始文本与脚本参数 · 表格转换"]
   streamTables --> shellReceipt
@@ -3683,7 +3688,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code grant74 | lib/life-skill-learning.mjs | data.studyGrantRevision=data.revision+1
   nativeOffer66 --> reference75["另一展开自选题 · 仅唯一当前版资料引用"]
   reference75 --> practiceOffer
-%% @code reference75 | lib/study-native-window.mjs | const references=rows.filter
+%% @code reference75 | lib/study-native-window.mjs | function references(row,rows)
   single76["长上下文仅展示可容纳的自选题名 · 一次性选择"] --> practiceOffer
   nativeOffer66 --> rule76["仅另一展开题已复盘的条件 · 新样本自愿复用"]
   rule76 --> practiceOffer
@@ -3704,7 +3709,12 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   verify79 --> resume79["自选练习时恢复专属会话"]
   resume79 --> proof79["目录授权与原生文件证明"]
   preflight78 -.->|仅报告宿主能力| proof79
-  proof79 --> snapshotShell["本题版本核对与 DSH 原生 read"]
+  proof79 --> workspaceCode80["私下提示当前执行能力"] --> hint79
+  proof79 --> files80["本题资料和仍获准的自写脚本"] --> snapshotShell["版本与冲突核验 · DSH 原生 read"]
+  shellReceipt --> review80["复核来源与退出码 · 失败优先显示错误"] -.-> workspaceCode80
+%% @code workspaceCode80 | lib/life-prompt-budget.mjs | function workspaceDirection(
+%% @code files80 | lib/study-native-window.mjs | function workspaceFiles(
+%% @code review80 | lib/study-native-window.mjs | const inputsVisible=
   snapshotShell --> virtualShell["一次性内存 Bash · Lua · 可选 QuickJS"]
   virtualShell --> streamTables["只读初始文本与脚本参数 · 表格转换"]
   streamTables --> shellReceipt
@@ -5494,7 +5504,12 @@ scopedWatch134 --> outbox
   verify79 --> resume79["自选练习时恢复专属会话"]
   resume79 --> proof79["目录授权与原生文件证明"]
   preflight78 -.->|仅报告宿主能力| proof79
-  proof79 --> snapshotShell["本题版本核对与 DSH 原生 read"]
+  proof79 --> workspaceCode80["私下提示当前执行能力"] --> hint79
+  proof79 --> files80["本题资料和仍获准的自写脚本"] --> snapshotShell["版本与冲突核验 · DSH 原生 read"]
+  shellReceipt --> review80["复核来源与退出码 · 失败优先显示错误"] -.-> workspaceCode80
+%% @code workspaceCode80 | lib/life-prompt-budget.mjs | function workspaceDirection(
+%% @code files80 | lib/study-native-window.mjs | function workspaceFiles(
+%% @code review80 | lib/study-native-window.mjs | const inputsVisible=
   snapshotShell --> virtualShell["一次性内存 Bash · Lua · 可选 QuickJS"]
   virtualShell --> streamTables["只读初始文本与脚本参数 · 表格转换"]
   streamTables --> shellReceipt
@@ -7117,7 +7132,12 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   verify79 --> resume79["自选练习时恢复专属会话"]
   resume79 --> proof79["目录授权与原生文件证明"]
   preflight78 -.->|仅报告宿主能力| proof79
-  proof79 --> snapshotShell["本题版本核对与 DSH 原生 read"]
+  proof79 --> workspaceCode80["私下提示当前执行能力"] --> hint79
+  proof79 --> files80["本题资料和仍获准的自写脚本"] --> snapshotShell["版本与冲突核验 · DSH 原生 read"]
+  shellReceipt --> review80["复核来源与退出码 · 失败优先显示错误"] -.-> workspaceCode80
+%% @code workspaceCode80 | lib/life-prompt-budget.mjs | function workspaceDirection(
+%% @code files80 | lib/study-native-window.mjs | function workspaceFiles(
+%% @code review80 | lib/study-native-window.mjs | const inputsVisible=
   snapshotShell --> virtualShell["一次性内存 Bash · Lua · 可选 QuickJS"]
   virtualShell --> streamTables["只读初始文本与脚本参数 · 表格转换"]
   streamTables --> shellReceipt

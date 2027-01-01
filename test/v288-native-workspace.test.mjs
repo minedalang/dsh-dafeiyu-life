@@ -1125,3 +1125,185 @@ test('isolated table adapters preserve quoted Unicode data and reject damaged ro
     assert.equal(result.stdout,'')
   }
 })
+
+test('isolated skill uses its error receipt, edits the program, verifies pixels and repeats after resume',async t=>{
+  const w=fixture(t,{shell:true,deadlineMs:5000}),a=fileLab(w)
+  assert.ok(!w.offer().prompt.includes('lua calc.lua'))
+  await w.use('open')
+  assert.match(w.offer().prompt,/lua calc.lua/)
+  assert.ok(!w.offer().prompt.includes('ffprobe'))
+  const path='tools/invert.lua'
+  const script=[
+    'if arg[1]~="invert" then print(string.rep("step ",400)); error("mode mismatch") end',
+    'print("P3");print("2 1");print("255")',
+    'for v in stdin:gmatch("%d+") do print(255-tonumber(v)) end'
+  ].join('\n')
+  assert.equal((await a.write(script.replace('invert','pending'),path)).nativeStatus,'native-received')
+  assert.equal((await a.write('10 20 30 40 50 60','pixels.txt')).nativeStatus,'native-received')
+  const files=[path,'pixels.txt'],command='lua tools/invert.lua invert < pixels.txt'
+  assert.equal((await a.call('shell',{command,files})).nativeStatus,'native-program-error')
+  assert.match(a.card().nativeWorkspace.last.output,/mode mismatch/)
+  assert.equal((await a.call('edit',{file_path:path,old_string:'pending',new_string:'invert'})).nativeStatus,'native-received')
+  const render=async(save,values)=>{
+    assert.equal((await a.call('shell',{files,save,command:command+' > '+save})).nativeStatus,'native-received')
+    const pixels=['P3','2','1','255',...values.map(String)]
+    assert.deepEqual(readFileSync(join(w.root,save),'utf8').trim().split(/\s+/),pixels)
+    assert.equal((await a.read({},save)).nativeStatus,'native-received')
+    assert.equal(a.card().nativeWorkspace.material.match,true)
+  }
+  await render('one.ppm',[245,235,225,215,205,195])
+  await w.restart()
+  await w.use('open')
+  await a.write('0 1 2 253 254 255','pixels.txt')
+  await render('two.ppm',[255,254,253,2,1,0])
+  assert.equal(readFileSync(join(w.root,path),'utf8'),script)
+})
+
+test('verified tools alone determine the short and expanded programming directions',async t=>{
+  const {privateTurn}=await import('../lib/life-prompt-budget.mjs')
+  const w=fixture(t,{shell:true,deadlineMs:5000})
+  const direction=()=>{
+    const offer=w.book().offerStudyStart(scope)
+    const turn=before=>privateTurn({offer:{...offer,window:{prompt:'x'.repeat(500),indexOnly:{prompt:'card'}}},
+      before,after:[],voice:'',material:''}).prompt
+    return [turn([]),turn(['x'.repeat(6500)])]
+  }
+  for(const text of direction())assert.doesNotMatch(text,/自写代码/)
+  await w.use('open')
+  for(const text of direction()){
+    assert.match(text,/自写代码.*隔离运行/)
+    assert.doesNotMatch(text,/本机前台命令/)
+    assert.ok(!text.includes(w.root)&&!text.includes(w.sessionId))
+  }
+  w.ctx.fs={...w.ctx.fs}
+  for(const text of direction())assert.doesNotMatch(text,/自写代码/)
+  assert.doesNotMatch(w.offer().prompt,/lua calc.lua|ffprobe/)
+})
+
+async function scriptLab(t){
+  const w=fixture(t,{shell:true,deadlineMs:5000}),source=fileLab(w),path='tools/scale.lua'
+  await w.use('open')
+  const content='print(tonumber(stdin)*tonumber(arg[1]))'
+  assert.equal((await source.call('write',{file_path:path,content},{script:true})).nativeStatus,'native-received')
+  assert.equal(source.card().nativeWorkspace.material.script,true)
+  const topic=async title=>{
+    const {id}=await w.offer().study({kind:'study',interestOnly:true,title,goal:'验证脚本复用',learningTrack:'skill'},current)
+    assert.ok(id)
+    return fileLab(w,id)
+  }
+  const target=await topic('换一份数据')
+  const run=(lab=target,offer=w.offer())=>lab.call('shell',{files:[path],command:'echo 7 | lua tools/scale.lua 6'}, {},offer)
+  return {w,source,path,content,target,run,topic}
+}
+
+test('workspace scripts survive restart, work outside the two-card window, and only save a fresh target file',async t=>{
+  const {w,path,content,target,run,topic}=await scriptLab(t)
+  await target.write('8','in.txt')
+  const third=await topic('独立样本')
+  assert.ok(!cards(w.offer()).some(c=>c.id===w.id&&c.nativeWorkspace))
+  assert.deepEqual(third.card().nativeWorkspace.sharedScripts,[path])
+  assert.equal(third.card().nativeWorkspace.references?.some(r=>r.path===path)??false,false)
+  assert.equal((await run(third)).nativeStatus,'native-received')
+  assert.equal(third.card().nativeWorkspace.last.output,'42')
+  assert.equal(third.row().nativeMaterial,undefined)
+  await w.restart()
+  const open={tool:'dsh.open',input:{base:third.row().number}}
+  assert.equal((await w.offer().study({kind:'study',id:third.row().id,use:open},current)).nativeStatus,'native-ready')
+  assert.deepEqual(target.card().nativeWorkspace.sharedScripts,[path])
+  const command='lua tools/scale.lua 4 < in.txt > product.txt && echo replaced > tools/scale.lua'
+  const result=await target.call('shell',{command,files:[path,'in.txt'],save:'product.txt'})
+  assert.equal(result.nativeStatus,'native-received')
+  assert.equal(readFileSync(join(w.root,'product.txt'),'utf8'),'32\n')
+  assert.equal(readFileSync(join(w.root,path),'utf8'),content)
+  assert.equal(target.row().nativeMaterial.path,'product.txt')
+  assert.equal(target.row().nativeScripts,undefined)
+  assert.equal(target.row().nativeInputs[0].id,w.id)
+  assert.equal((await target.call('shell',{command,files:[path,'in.txt'],save:path})).ok,false)
+  assert.equal((await target.write('replacement',path)).ok,false)
+  assert.equal((await target.call('edit',{file_path:path,old_string:'print',new_string:'error'})).ok,false)
+  assert.equal(readFileSync(join(w.root,path),'utf8'),content)
+})
+
+test('ordinary files, guessed names, an external edit and stale or revoked offers cannot become shared scripts',async t=>{
+  const {w,path,source,content,target,run}=await scriptLab(t)
+  await source.write('print(91)','private.lua')
+  const dispatch=files=>target.call('shell',{files,command:'ls'})
+  const calls=w.state.stats.calls
+  for(const files of [['private.lua'],['missing.lua'],[path,path],['../outside.lua']])assert.equal((await dispatch(files)).ok,false)
+  assert.equal(w.state.stats.calls,calls)
+  const external=join(w.root,'outside.lua')
+  writeFileSync(external,'print(92)')
+  await source.read({},'outside.lua')
+  assert.equal((await source.call('write',{file_path:'outside.lua',content},{script:true})).ok,false)
+  assert.equal(readFileSync(external,'utf8'),'print(92)')
+  writeFileSync(join(w.root,path),'print(93)')
+  assert.equal((await run()).nativeStatus,'native-tool-error')
+  assert.equal(target.card().nativeWorkspace.last.output,undefined)
+  writeFileSync(join(w.root,path),content)
+  assert.equal((await run()).nativeStatus,'native-received')
+  const stale=w.offer()
+  assert.ok(w.manage({op:'processingPermission',id:w.id,enabled:false}).ok)
+  assert.equal(target.card().nativeWorkspace.sharedScripts,undefined)
+  assert.equal(target.card().nativeWorkspace.last,undefined)
+  assert.equal((await run(target,stale)).ok,false)
+  assert.equal((await run()).ok,false)
+  assert.ok(w.manage({op:'processingPermission',id:w.id,enabled:true}).ok)
+  assert.equal(target.card().nativeWorkspace.last,undefined)
+  assert.equal((await run()).nativeStatus,'native-received')
+  const old=w.offer()
+  assert.equal((await source.call('edit',{file_path:path,old_string:'*',new_string:'+'})).nativeStatus,'native-received')
+  assert.equal((await run(target,old)).ok,false)
+  assert.equal((await run()).nativeStatus,'native-received')
+  assert.equal(target.card().nativeWorkspace.last.output,'13')
+  assert.equal((await source.call('write',{file_path:path,content},{script:false})).nativeStatus,'native-received')
+  assert.equal((await run()).ok,false)
+  assert.equal(target.card().nativeWorkspace.last,undefined)
+})
+
+test('script changes while DSH guards run never reach the worker or save results',async t=>{
+  const {w,target,path}=await scriptLab(t)
+  w.state.before=name=>{if(name==='read')writeFileSync(join(w.root,path),'print(95)')}
+  const r=await target.call('shell',{command:'lua tools/scale.lua > forged',files:[path],save:'forged'})
+  assert.notEqual(r.nativeStatus,'native-received')
+  assert.equal(existsSync(join(w.root,'forged')),false)
+  assert.equal(target.row().nativeWork?.output,undefined)
+})
+
+test('script discovery hides private, conflicting and old directory claims and rejects malformed records',async()=>{
+  const {nativeWindow,validNative}=await import('../lib/study-native-window.mjs')
+  const generation='a'.repeat(64),path='library/tool',state={enabled:true,processSelf:true}
+  const material={path,entry:2,generation,digest:'b'.repeat(64)}
+  const target={id:2,number:1,status:'active',origin:'self'}
+  const owner={...target,id:1,number:2,nativeMaterial:material,nativeScripts:[2]}
+  const host={capture:()=>({view:{tools:['read','shell']}})}
+  const list=(...others)=>nativeWindow(host,{nativePath:'test',nativeGeneration:generation},[target],state,current,
+    [target,...others]).describe(target).sharedScripts
+  assert.deepEqual(list(owner),[path])
+  for(const update of [{nativeScripts:undefined},{status:'paused'},{processing:false},{fromSession:true},
+    {ownerPicture:{}},{sessionSupplement:true},{origin:'owner'},{nativeMaterial:{...material,generation:'c'.repeat(64)}}])
+    assert.equal(list({...owner,...update}),undefined)
+  assert.equal(list(owner,{...owner,id:3}),undefined)
+  assert.equal(list(owner,{id:3,unreadable:true}),undefined)
+  assert.ok(validNative(owner,current))
+  for(const malformed of [[1],[2,2],[],[null],true])assert.equal(validNative({...owner,nativeScripts:malformed},current),false)
+  assert.equal(validNative({...owner,nativeInputs:[{id:2,number:1,entry:1}]},current),false)
+})
+
+test('withdrawal during a shared script read cancels export, and eviction never lends an untracked path',async t=>{
+  const {w,path,target,source}=await scriptLab(t)
+  let revoked
+  w.state.before=name=>{
+    if(name==='read')revoked=w.manage({op:'processingPermission',id:w.id,enabled:false})
+  }
+  const result=await target.call('shell',{command:'echo 8 | lua tools/scale.lua 4 > late.txt',files:[path],save:'late.txt'})
+  assert.ok(revoked.ok)
+  assert.equal(result.ok,false)
+  assert.equal(existsSync(join(w.root,'late.txt')),false)
+  w.state.before=undefined
+  assert.ok(w.manage({op:'processingPermission',id:w.id,enabled:true}).ok)
+  for(let i=0;i<8;i++)assert.equal((await source.write('note','n'+i+'.txt')).nativeStatus,'native-received')
+  assert.equal(source.row().nativeScripts,undefined)
+  assert.equal(target.card().nativeWorkspace.sharedScripts,undefined)
+  assert.equal((await target.call('shell',{files:[path],command:'cat tools/scale.lua'})).ok,false)
+  assert.equal((await target.write('bad',path)).ok,false)
+})
