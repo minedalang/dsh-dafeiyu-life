@@ -2094,8 +2094,14 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   diagnostic77 --> checks72
   diagnostic77 --> drill78["临时课题 · 原执行链写改复测与复盘"]
   drill78 --> sample76
-%% @code drill78 | lib/life-skill-learning.mjs | async function diagnosticPractice(
+%% @code drill78 | lib/study-native-diagnostic.mjs | async function diagnosticPractice(
 %% @code diagnostic77 | lib/management-console.js | async function runDiagnostic()
+  diagnostic77 --> preflight78["只读预检 · 注册与隔离声明独立于执行证明"]
+  drill78 --> ledger78["磁盘重开 · 跨题复用 · 撤回失效"]
+  diagnostic77 --> recent78["当前身份最近决策 · 仅类别计数"]
+%% @code preflight78 | lib/study-native-host.mjs | async function processInfo(
+%% @code ledger78 | lib/study-native-diagnostic.mjs | 'journal-reopen'
+%% @code recent78 | lib/study-native-diagnostic.mjs | export function nativeTrace(
 ```
 
 ## 二、八类候选细目
@@ -3654,8 +3660,14 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code rule76 | lib/study-native-practice.mjs | function source(ref,candidates)
   ownerScope69 --> diagnostic77["主人技术诊断 · 不增加 Life 候选或课题"]
   diagnostic77 --> drill78["临时课题诊断 · 不改变权限和 Life 选择"]
-%% @code drill78 | lib/life-skill-learning.mjs | async function diagnosticPractice(
+%% @code drill78 | lib/study-native-diagnostic.mjs | async function diagnosticPractice(
 %% @code diagnostic77 | lib/life-skill-learning.mjs | if(action==='diagnostic')
+  diagnostic77 --> preflight78["只读预检 · 注册与隔离声明独立于执行证明"]
+  drill78 --> ledger78["磁盘重开 · 跨题复用 · 撤回失效"]
+  diagnostic77 --> recent78["当前身份最近决策 · 仅类别计数"]
+%% @code preflight78 | lib/study-native-host.mjs | async function processInfo(
+%% @code ledger78 | lib/study-native-diagnostic.mjs | 'journal-reopen'
+%% @code recent78 | lib/study-native-diagnostic.mjs | export function nativeTrace(
 ```
 
 ## 三、可信回执与记忆闭环
@@ -5408,8 +5420,14 @@ scopedWatch134 --> outbox
   workspaceAdmin68 --> diagnostic77["本次专项诊断 · 脱敏状态、阶段、错误码、耗时"]
   diagnostic77 --> workspaceEvidence68
   diagnostic77 --> drill78["临时学习链路回执 · 仅 owner 日志 · 非真实账本"]
-%% @code drill78 | lib/life-skill-learning.mjs | async function diagnosticPractice(
+%% @code drill78 | lib/study-native-diagnostic.mjs | async function diagnosticPractice(
 %% @code diagnostic77 | lib/life-skill-learning.mjs | diagnostic.passed=
+  diagnostic77 --> preflight78["只读预检 · 注册与隔离声明独立于执行证明"]
+  drill78 --> ledger78["磁盘重开 · 跨题复用 · 撤回失效"]
+  diagnostic77 --> recent78["当前身份最近决策 · 仅类别计数"]
+%% @code preflight78 | lib/study-native-host.mjs | async function processInfo(
+%% @code ledger78 | lib/study-native-diagnostic.mjs | 'journal-reopen'
+%% @code recent78 | lib/study-native-diagnostic.mjs | export function nativeTrace(
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6994,7 +7012,13 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code reserve76 | lib/study-native-window.mjs | export function retireNative(
 %% @code check76 | lib/autonomous-planner.mjs | if(receipt?.ok&&receipt.nativeCheck)
   dsh66 --> diagnostic77["主人专项检查 · 原锁与守卫 · 独立于学习 Episode"]
-  diagnostic77 --> drill78["临时内存题与实际文件 · 不计自然学习"]
-%% @code drill78 | lib/life-skill-learning.mjs | async function diagnosticPractice(
+  diagnostic77 --> drill78["临时磁盘账本与实际文件 · 不计自然学习"]
+%% @code drill78 | lib/study-native-diagnostic.mjs | async function diagnosticPractice(
 %% @code diagnostic77 | lib/study-native-host.mjs | s.shellEvidence[name]
+  diagnostic77 --> preflight78["只读预检 · 注册与隔离声明独立于执行证明"]
+  drill78 --> ledger78["磁盘重开 · 跨题复用 · 撤回失效"]
+  diagnostic77 --> recent78["当前身份最近决策 · 仅类别计数"]
+%% @code preflight78 | lib/study-native-host.mjs | async function processInfo(
+%% @code ledger78 | lib/study-native-diagnostic.mjs | 'journal-reopen'
+%% @code recent78 | lib/study-native-diagnostic.mjs | export function nativeTrace(
 ```

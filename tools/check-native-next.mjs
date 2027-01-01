@@ -107,7 +107,7 @@ async function check(mode){
     if(mode==='web-ptc')plugins.push('subprocess-local','sandbox-local','ptc-runtime-node')
     if(mode==='ptc')plugins.push('subprocess-local','sandbox-local','ptc-runtime-node','tool-executor-ptc')
     else plugins.push('tool-executor-native')
-    if(mode==='shell')plugins.push('subprocess-local','sandbox-local',process.platform==='win32'?'pwsh-sandbox':'bash-sandbox','shell-env',process.platform==='win32'?'tool-pwsh':'tool-bash')
+    if(mode==='shell'||mode==='preflight')plugins.push('subprocess-local','sandbox-local',process.platform==='win32'?'pwsh-sandbox':'bash-sandbox','shell-env',process.platform==='win32'?'tool-pwsh':'tool-bash')
     for(const name of plugins){
       const p=await load('dsh-'+(registry?name.replace('tool-executor','tool-registry'):name))
       const config={'session-persistence-jsonl':{root:join(base,'sessions')},
@@ -210,6 +210,34 @@ async function check(mode){
       assert.equal(ctx.get('tools').get('apply_patch',agent),undefined)
       console.log('Web preset-only tool-fs + legacy blank Session PASS')
     }
+    if(mode==='preflight'){
+      const {diagnostic:d}=await manage('diagnostic',{token,learning:true})
+      console.log('passive preflight',JSON.stringify(d))
+      const tool=process.platform==='win32'?'pwsh':'bash'
+      assert.equal(d.process.registry[tool],'advertised')
+      assert.equal(d.process.shellService,true)
+      assert.equal(d.process.confinement,true)
+      assert.equal(d.shellMode,'startup-not-authorized')
+      assert.equal(d.toolChecks[tool],'disabled')
+      assert.equal(d.shellEvidence,undefined)
+      assert.equal(d.shellPassed,null)
+      assert.equal(d.learning.status,'verified')
+      assert.equal(d.overall,'limited')
+      return
+    }
+    if(['web','web-upgrade','native','default'].includes(mode)){
+      const before=inspect().revision
+      const {diagnostic:d}=await manage('diagnostic',{token,learning:true})
+      console.log('disk diagnostic',mode,JSON.stringify(d))
+      assert.equal(d.learning.status,'verified')
+      assert.equal(d.learning.steps.length,13)
+      assert.equal(d.learning.journalCleanup,'removed')
+      assert.equal(d.learning.cleanup,'removed')
+      assert.equal(d.overall,'limited')
+      assert.equal(d.shellPassed,null)
+      assert.ok(!JSON.stringify(d).includes(root)&&!JSON.stringify(d).includes(scope))
+      assert.equal(inspect().revision,before)
+    }
     if(['native','ptc','shell'].includes(mode)){
       const revision=inspect().revision
       const {diagnostic:d}=await manage('diagnostic',{token})
@@ -223,6 +251,8 @@ async function check(mode){
       }else if(mode==='ptc'){
         assert.equal(d.passed,false)
         assert.equal(d.status,'no-native-tools')
+        assert.equal(d.process.ptcRuntime,true)
+        assert.equal(d.process.ptcRoot,'advertised')
       }else{
         assert.equal(d.shellMode,'authorized')
         assert.equal(d.fileProbe,'verified')
@@ -373,7 +403,7 @@ async function check(mode){
   }
 }
 if(process.argv.includes('--upgrade-from')){assert.ok(registry);await check('web-upgrade')}
-for(const mode of ['web','web-late','web-selected','web-ptc','native','default','readonly'])await check(mode)
+for(const mode of ['web','web-late','web-selected','web-ptc','native','default','readonly','preflight'])await check(mode)
 if(process.argv.includes('--process')){
   // PTC failure must not suppress independent shell evidence, and vice versa.
   for(const mode of ['ptc','shell']){

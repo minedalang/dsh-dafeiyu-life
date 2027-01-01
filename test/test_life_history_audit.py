@@ -14,7 +14,7 @@ audit = runpy.run_path(str(Path(__file__).parents[1]/'tools'/'life-history-audit
 class LifeHistoryTest(unittest.TestCase):
     def test_private_creative_evidence(self):
         coverage=runpy.run_path(str(Path(__file__).parents[1]/'tools'/'life-history-audit.py'))['trace_version_coverage']
-        events=['study-direction/related-offered','study-direction/related-picked',
+        events=['study-selection/native-saved','study-selection/native-not-saved','study-coverage/native-offered','study-coverage/native-files','study-coverage/native-pending','study-direction/related-offered','study-direction/related-picked',
                 'study-composition/plot-saved','study-composition/plot-adapted','study-direction/compact','study-composition/plot-retired','study-composition/art-saved','study-composition/art-existing','study-composition/art-unavailable','study-composition/python-mismatch','study-composition/workspace-saved','study-composition/native-ready','study-composition/native-unverified','study-composition/native-program-error','study-composition/native-cancelled',
                 'study-outcome/file-retry','study-outcome/file-passed','study-outcome/file-rechecked',
                 'study-outcome/file-transfer','study-outcome/file-unchecked']

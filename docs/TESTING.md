@@ -1,6 +1,22 @@
 # 当前测试入口（2.8.8）
 
-## dev.77 · 学习链路主动诊断检查点
+## 2.8.8-dev.78 · 工作区进程预检与跨题学习验证
+
+[架构与使用](architecture/2.8.8-dev78-workspace-learning.md) · [验收记录](release/2.8.8-dev78-audit.md)
+
+分批运行以下定向测试，每批另设外层限时。使用固定版本官方组件的步骤见原生工作区兼容工作流。进程正向测试单独传入 --process，不以文件通过代替。
+
+```bash
+node --test --test-timeout=42000 --test-concurrency=2 test/v288-native-management.test.mjs test/v288-native-workspace.test.mjs
+node --test --test-timeout=40000 --test-name-pattern='DSH 原生工作|长语境|study|business export' test/dev13-host-home-episode.test.mjs test/v281-dev3b3321-scheduler-live-export.test.mjs
+python -m unittest discover -s test -p test_life_history_audit.py
+node tools/check-native-next.mjs "$NEXT2"
+node tools/check-native-next.mjs "$NEXT3" --upgrade-from "$NEXT2"
+```
+
+用本机管理页验证缺变量与有限隔离、13 步逐项回执、失败停止、脱敏复制、窄屏布局。技术练习不得改变真实课题版本、最近工具操作或决策计数。
+
+## 历史 dev.77 · 学习链路主动诊断检查点
 
 定向运行 `node --test --test-concurrency=2 --test-timeout=30000 test/v288-native-management.test.mjs test/v288-native-workspace.test.mjs`。检查临时课题六阶段、实际失败回执、宿主与学习结果分离、授权关闭、真实账本不变、样本清理、原权限与互斥。hostDouble 为真实文件效果和受控宿主契约，不是官方沙箱实测；Windows/Chromium 页面需后续独立复验。
 

@@ -121,10 +121,17 @@ test('learning diagnostic exercises the production offer, temporary journal and 
   const before=w.book.inspect(scope)
   const d=(await w.call('diagnostic',{token,learning:true})).diagnostic
   assert.equal(d.learning.status,'verified',JSON.stringify(d.learning))
-  assert.deepEqual(d.learning.steps.map(x=>x.stage),['topic','write','check-mismatch','edit','retry','reflect'])
+  assert.deepEqual(d.learning.steps.map(x=>x.stage),['topic','write','check-mismatch','edit','retry','reflect','journal-reopen','transfer-topic','transfer-write','transfer-check','feedback','withdraw','invalidate'])
   assert.ok(d.learning.steps.every(x=>x.status==='ready'))
   assert.equal(d.learning.cleanup,'removed')
-  assert.equal(w.state.stats.calls,4)
+  assert.equal(w.state.stats.calls,6)
+  assert.equal(d.learning.journalCleanup,'removed')
+  assert.equal(d.learning.journal,'temporary-disk')
+  assert.equal(d.overall,'limited')
+  assert.equal(w.events.at(-1).status,'learning-diagnostic-limited')
+  assert.equal(d.shellPassed,null)
+  assert.equal(d.activity.withReceipt,0)
+  assert.equal(w.host.view(w.grant()).lastOutcome,undefined)
   assert.equal(w.revision(),before.revision)
   assert.deepEqual(w.book.inspect(scope).study.projects,before.study.projects)
   assert.deepEqual(readdirSync(root),[])
@@ -176,6 +183,8 @@ test('diagnostic exposes actual Shell refusal code but never provider message or
   assert.equal(d.passed,false)
   assert.equal(d.shellMode,'authorized')
   assert.equal(d.fileProbe,'verified')
+  assert.equal(w.events.at(-1).status,'shell-diagnostic-failed')
+  assert.equal(d.shellPassed,false)
   assert.equal(d.shell,'probe-failed')
   assert.equal(d.toolChecks.bash,'SANDBOX_UNAVAILABLE')
   assert.equal(d.shellEvidence.bash.status,'tool-error')
@@ -669,4 +678,109 @@ test('a second process cannot migrate, probe or report cancellation drained unde
   child.stdin.end()
   assert.equal((await exit)[0],0)
   assert.equal((await w.call('migrate',target)).status,'saved')
+})
+
+test('missing startup scope and flag allow passive preflight but never dispatch a process or disclose identity',async t=>{
+  const w=setup(t,{shell:true})
+  noStartupOptions();delete process.env.DAFEIYU_DSH_SHELL
+  const fresh=await w.status()
+  const pick={token:fresh.token,parent:fresh.suggestedParent,path:''}
+  const {folder}=await w.call('browse',pick)
+  const {workspace:{token,root}}=await w.call('initialize',{...pick,proof:folder.proof})
+  w.state.cwd=root
+  w.ctx.sandbox.describe=async signal=>{
+    assert.ok(!signal.aborted)
+    return {runner:'windows-acl',enforcement:'partial',path:w.home,secret:scope}
+  }
+  w.ctx.ptcRuntime={}
+  const d=(await w.call('diagnostic',{token,learning:true})).diagnostic
+  assert.deepEqual(d.shellAdmission,{autonomy:true,owner:true,startupScope:'missing',startupFlag:'missing'})
+  assert.equal(d.shellPassed,null)
+  assert.equal(d.overall,'limited')
+  assert.equal(d.learning.status,'verified')
+  assert.deepEqual(d.process,{registry:{bash:'advertised',pwsh:'not-registered'},shellService:true,confinement:true,
+    description:'reported',runner:'windows-acl',enforcement:'partial',ptcRuntime:true,ptcRoot:'absent'})
+  assert.equal(w.grant().shell,false)
+  assert.equal(w.state.stats.calls,6)
+  assert.ok(!JSON.stringify(w.events).includes(scope)&&!JSON.stringify(w.events).includes(w.home))
+  assert.ok(!process.env.DAFEIYU_PROGRAM_SCOPE&&!process.env.DAFEIYU_DSH_SHELL)
+  w.ctx.sandbox.describe=async()=>({runner:w.home,enforcement:scope})
+  const unknown=(await w.call('diagnostic',{token})).diagnostic
+  assert.equal(unknown.process.runner,undefined)
+  assert.equal(unknown.process.enforcement,undefined)
+  w.ctx.sandbox.describe=async()=>{throw Error(w.home)}
+  const error=(await w.call('diagnostic',{token})).diagnostic
+  assert.equal(error.process.description,'error')
+  assert.ok(!JSON.stringify(w.events).includes(scope)&&!JSON.stringify(w.events).includes(w.home))
+  w.ctx.sandbox.describe=()=>new Promise(()=>{})
+  const timeout=(await w.call('diagnostic',{token})).diagnostic
+  assert.equal(timeout.process.description,'timeout')
+  assert.equal(timeout.filePassed,true)
+  assert.equal(timeout.process.enforcement,undefined)
+  assert.equal(w.state.stats.calls,6)
+})
+
+test('new sample failure and an unrecognized file are never reported as a fully successful exercise',async t=>{
+  const w=setup(t),{token,root}=await w.init()
+  w.state.cwd=root
+  const revision=w.revision()
+  w.state.before=(name,args)=>{
+    if(name==='write'&&args.file_path.endsWith('transfer.txt'))
+      w.state.override=({out})=>out({isError:true,error:{code:'generic',info:{code:'FS_ACCESS_DENIED'}},content:[]})
+  }
+  const d=(await w.call('diagnostic',{token,learning:true})).diagnostic
+  assert.equal(d.learning.stage,'transfer-write')
+  assert.equal(d.learning.steps.at(-1).issue,'FS_ACCESS_DENIED')
+  assert.equal(d.learning.journalCleanup,'removed')
+  assert.equal(d.learning.cleanup,'removed')
+  assert.equal(d.passed,false)
+  assert.deepEqual(readdirSync(root),[])
+  delete w.state.override
+  let foreign
+  w.state.before=(name,args)=>{
+    if(name==='write'&&args.file_path.endsWith('transfer.txt')){
+      foreign=join(root,args.file_path,'..','unknown.txt')
+      writeFileSync(foreign,'private')
+    }
+  }
+  const second=(await w.call('diagnostic',{token,learning:true})).diagnostic
+  assert.equal(second.learning.stage,'cleanup')
+  assert.equal(second.learning.cleanup,'retained')
+  assert.equal(second.learning.journalCleanup,'removed')
+  assert.equal(second.overall,'failed')
+  assert.equal(readFileSync(foreign,'utf8'),'private')
+  assert.equal(w.revision(),revision)
+  assert.ok(!JSON.stringify(w.events).includes('unknown.txt'))
+})
+
+test('damaged temporary journal stops before publishing a second step and preserves changed bytes',async t=>{
+  const w=setup(t),{token,root}=await w.init()
+  w.state.cwd=root
+  const revision=w.revision()
+  let damaged
+  w.state.before=(name,args)=>{
+    if(name==='write'&&args.file_path.endsWith('sample.txt')){
+      const dir=readdirSync(w.stateDir).find(f=>f.startsWith('life-check-'))
+      damaged=join(w.stateDir,dir,'local-workbench',scope,'index.json')
+      writeFileSync(damaged,'{}')
+    }
+  }
+  const d=(await w.call('diagnostic',{token,learning:true})).diagnostic
+  assert.equal(d.learning.status,'failed')
+  assert.equal(d.learning.stage,'write-commit')
+  assert.equal(d.learning.journalCleanup,'retained')
+  assert.equal(d.learning.cleanup,'removed')
+  assert.equal(readFileSync(damaged,'utf8'),'{}')
+  assert.equal(w.revision(),revision)
+  assert.deepEqual(readdirSync(root),[])
+})
+
+test('decision sample rejects menu-only expansion, private details and duplicated or out-of-window events',async()=>{
+  const {nativeTrace}=await import('../lib/study-native-diagnostic.mjs')
+  const event=(kind,code)=>({type:'context-evidence',kind,code})
+  const hit=event('study-selection','native-not-saved')
+  const rows=[{steps:[event('study-window','life-menu'),hit,hit,event('study-composition','native-private')],detailMayBeIncomplete:true},
+    ...Array.from({length:59},()=>({steps:[]})),{steps:[event('study-composition','native-received')]}]
+  assert.deepEqual(nativeTrace(rows),{status:'sample',runs:60,incomplete:1,windows:0,offered:0,ready:0,pending:0,
+    selected:1,unsaved:1,opened:0,received:0,errors:0,checks:0})
 })

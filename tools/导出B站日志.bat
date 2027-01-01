@@ -1022,9 +1022,9 @@ if trace_root.is_dir():
                     channel,_,status=label.partition('-')
                     if channel in ('bili','subtitle','watch','collect','observe','draw','critique','prepare','privateReference','public') and status in ('busy','full','duplicate','received','empty','unavailable','deferred','declined','private'):
                         inner_evidence[kind+'/'+label]+=1
-                if kind=='study-coverage' and label in ('classification','role','unpracticed','revisit','revisitWaiting','collect','watch','classificationWaiting','invitationWaiting','discovery','quiz','frameReview'):
+                if kind=='study-coverage' and label in ('classification','role','unpracticed','revisit','revisitWaiting','collect','watch','classificationWaiting','invitationWaiting','discovery','quiz','frameReview','native-offered','native-files','native-pending'):
                     inner_evidence[kind+'/'+label]+=1
-                if kind=='study-selection' and label in tuple(action+suffix for action in ('reframe','rethink','classification','role','source','revisit','portrait','collect','watch','inspect','draw','locate','recognize','verifyRecognition') for suffix in ('-saved','-not-saved')):
+                if kind=='study-selection' and label in tuple(action+suffix for action in ('native','reframe','rethink','classification','role','source','revisit','portrait','collect','watch','inspect','draw','locate','recognize','verifyRecognition') for suffix in ('-saved','-not-saved')):
                     inner_evidence[kind+'/'+label]+=1
                 if kind=='study-progress' and s.get('origin') in ('self','invitation','owner') and label in ('suggest','first','practice','revision','research','recall','prepare','shelve','resume','decision'):
                     inner_evidence[kind+'/'+s['origin']+'/'+label]+=1

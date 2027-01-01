@@ -30,7 +30,7 @@ STUDY_CODES += tuple('study-progress/'+origin+'/'+step for origin in ('self','ow
                     for step in ('suggest','first','practice','revision','research','recall','prepare','shelve','resume','decision'))
 STUDY_CODES += tuple('study-'+kind+'/'+code for kind,codes in (
     ('motivation','offered unsorted pendingSkills readySkills revisits portraits videoTopics roleLeads discovery frameReview'),
-    ('coverage','classification role unpracticed revisit revisitWaiting collect watch classificationWaiting invitationWaiting discovery quiz frameReview'),
+    ('coverage','classification role unpracticed revisit revisitWaiting collect watch classificationWaiting invitationWaiting discovery quiz frameReview native-offered native-files native-pending'),
     ('window','life-menu continuation-menu no-study-draft interrupted'),
     ('in-life','no-card budget-omitted offered proposed conflict interrupted invalid not-saved decided practiced shelved work-saved'),
     ('outcome','work-saved located capture-only cross-day-practice cross-day-revision method-transfer check-transfer note-passed note-retry work-passed work-retry file-passed file-retry file-rechecked file-transfer file-unchecked shelf-later shelf-shelved shelf-dismissed'),
@@ -43,7 +43,7 @@ STUDY_CODES += tuple('study-'+kind+'/'+code for kind,codes in (
 STUDY_CODES += tuple('study-processing/compute-'+result
                      for result in 'preview saved unchanged integer shape capacity unverified mismatch private empty'.split())
 STUDY_CODES += tuple('study-selection/'+op+'-'+result
-                     for op in 'reframe rethink classification role source revisit portrait collect watch inspect draw locate recognize verifyRecognition'.split()
+                     for op in 'native reframe rethink classification role source revisit portrait collect watch inspect draw locate recognize verifyRecognition'.split()
                      for result in ('saved','not-saved'))
 STUDY_CODES += tuple('study-outcome/'+provider+'-'+status
                      for provider in 'bili subtitle watch collect observe draw critique prepare privateReference public'.split()

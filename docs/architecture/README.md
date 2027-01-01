@@ -1,8 +1,10 @@
 # 技术架构索引
 
-**当前开发交付 2.8.8-dev.77** · [基础工作区诊断](2.8.8-dev77-workspace-diagnostic.md) · [验收记录](../release/2.8.8-dev77-audit.md)
+**当前开发交付 2.8.8-dev.78** · [工作区进程预检与跨题学习验证](2.8.8-dev78-workspace-learning.md) · [验收记录](../release/2.8.8-dev78-audit.md)。权限、宿主声明、技术练习和自然决策分别呈现。临时账本落盘重开，当前版本不再采用六步内存演练。
 
-**待验收检查点** · [文件学习链路诊断](2.8.8-dev77-learning-diagnostic.md)
+**此前开发交付 2.8.8-dev.77** · [基础工作区诊断](2.8.8-dev77-workspace-diagnostic.md) · [验收记录](../release/2.8.8-dev77-audit.md)
+
+**已纳入 dev.78 的检查点** · [文件学习链路诊断](2.8.8-dev77-learning-diagnostic.md)
 
 **此前开发交付 2.8.8-dev.76** · [架构与操作](../architecture/2.8.8-dev76-native-practice.md) · [验收记录](../release/2.8.8-dev76-audit.md)
 

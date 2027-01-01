@@ -6293,7 +6293,7 @@ test('DSH 原生工作 Session 自主跨日读写与认知复盘，Planner 仅�
    const old=process.env[key];t.after(()=>{if(old===undefined)delete process.env[key];else process.env[key]=old});process.env[key]=value
  }
  let day=0
- const now=()=>T+day*86400000,open=()=>createLifeSkillLearning({stateDir:dir,nativeHost:host,now})
+ const now=()=>T+day*86400000,open=()=>createLifeSkillLearning({stateDir:dir,nativeHost:host,now,nativeRuns:()=>createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now}).list({limit:60}).runs})
  assert.ok(open().manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},()=>true).ok)
  const {id}=open().offerStudyStart(scope).interest({title:'序列程序',goal:'检查样例累加',learningTrack:'skill'},()=>true)
  const events=[],inputs=[],outcomes=[]
@@ -6320,6 +6320,9 @@ test('DSH 原生工作 Session 自主跨日读写与认知复盘，Planner 仅�
    assert.deepEqual(r.calls,[])
    const steps=trace.list().runs[0].steps
    assert.doesNotMatch(JSON.stringify(steps),/序列程序|print\(|sum\.py|读回只证明/)
+   const coverage=steps.filter(s=>s.kind==='study-coverage').map(s=>s.code)
+   assert.ok(coverage.includes('native-offered'),JSON.stringify(coverage))
+   assert.ok(coverage.includes(day===0||day===2?'native-pending':'native-files'))
    outcomes.push(...steps.filter(s=>s.kind==='study-outcome'&&s.code.startsWith('file-')).map(s=>s.code))
    events.push(...steps.filter(s=>s.kind==='study-composition').map(s=>s.code))
  }
@@ -6328,6 +6331,21 @@ test('DSH 原生工作 Session 自主跨日读写与认知复盘，Planner 仅�
  assert.equal(inputs[5].nativeWorkspace.practice.review.next,'换一个上界')
  assert.equal(inputs[6].insight,undefined)
  assert.equal(open().inspect(scope).study.projects[0].nativePractice.result.passed,true)
+ const revision=open().inspect(scope).revision
+ assert.ok(open().offerStudyStart(scope).domains.includes('专属工作区文件练习'))
+ const snapshot=await open().workspace(scope,{action:'status',revision},()=>true)
+ const check=await open().workspace(scope,{action:'diagnostic',token:snapshot.workspace.token,revision,learning:true},()=>true)
+ assert.equal(check.diagnostic.recent.offered,7,JSON.stringify(check.diagnostic.recent))
+ assert.equal(check.diagnostic.recent.ready,5)
+ assert.equal(check.diagnostic.recent.selected,6)
+ assert.equal(check.diagnostic.recent.received,4)
+ assert.equal(check.diagnostic.recent.checks,2)
+ assert.doesNotMatch(JSON.stringify(check.diagnostic),/序列程序|print\(|sum\.py|换一个上界/)
+ assert.equal(check.diagnostic.activity.checked,1)
+ assert.equal(check.diagnostic.activity.rechecked,1)
+ assert.equal(check.diagnostic.activity.withFile,1)
+ assert.equal(check.diagnostic.activity.withReceipt,1)
+ assert.equal(open().inspect(scope).revision,revision)
  assert.deepEqual(outcomes,['file-retry','file-passed','file-rechecked'])
  assert.equal(state.stats.resumed,1)
  assert.ok(state.live.has(sessionId))

@@ -9274,6 +9274,13 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   const nativeStudyHost=createNativeStudyHost({stateDir,ctx,mainAgent:()=>mainSessionBridge?.boundLiveAgent(),mainId:()=>cfg.mainSessionId})
   ctx.effect(()=>()=>{void nativeStudyHost.close().catch(()=>{})},'bili-duty: DSH 专属工作 Session')
   const localSkillLearning=createLifeSkillLearning({stateDir,nativeHost:nativeStudyHost,
+    nativeRuns:scope=>{
+      const matches=()=>platformReady()?scope===platformSkillLearningScope()&&lifeWillingnessScope()===trustedLifeAccountTag():
+        scope===localOwnerThoughtReadScope()&&scope===lifeWillingnessScope()
+      if(!scope||!matches())return
+      const {runs}=lifeDecisionTrace.list({limit:60})
+      if(matches())return runs
+    },
     onWorkspaceActivity:({action,status,hostIssues,protocol,tools,toolChecks,toolScope,stage,diagnostic})=>log('native-workspace '+action+' '+status+(stage?' stage='+stage:'')+
       (protocol?' protocol='+protocol+' tools='+(tools.join(',')||'none'):'')+(toolScope?' scope='+toolScope:'')+(toolChecks?' tool-checks='+Object.entries(toolChecks).map(([k,v])=>k+'='+v).join(','):'')+(hostIssues?.length?' host-issues='+hostIssues.map(x=>x.service+(x.method?'.'+x.method:'')+'='+x.issue).join(','):'')+(diagnostic?' diagnostic='+JSON.stringify(diagnostic):'')),
     getSceneRoles:current=>interactionMemeLookup.sceneRoles(current),

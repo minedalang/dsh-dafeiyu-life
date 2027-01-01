@@ -918,6 +918,8 @@ test('business export excludes private pending study deltas and reports only bou
   writeFileSync(join(traces,'older.json'),JSON.stringify({pluginVersion:'PRIVATE_DELTA',at:-1,steps:[step('study-lookup','empty')]}))
   writeFileSync(join(traces,'next.json'),JSON.stringify({pluginVersion:'2.8.8-dev.42',at:Date.UTC(2026,11,30),steps:[step('study-direction','other')]}))
   writeFileSync(join(traces,'run.json'),JSON.stringify({pluginVersion:'2.8.8-dev.42',at:Date.UTC(2026,11,29),steps:[
+    step('study-coverage','native-offered'),step('study-coverage','native-files'),step('study-coverage','native-pending'),
+    step('study-selection','native-saved'),step('study-selection','native-not-saved'),
     step('study-outcome','file-passed'),step('study-outcome','file-retry'),step('study-outcome','file-rechecked'),
     step('study-outcome','file-transfer'),step('study-outcome','file-unchecked'),step('study-composition','native-cancelled'),
     step('study-direction','related-offered'),step('study-direction','related-picked'),step('study-composition','plot-saved'),step('study-composition','plot-adapted'),
@@ -942,7 +944,8 @@ test('business export excludes private pending study deltas and reports only bou
  assert.equal(windows.length,3)
  const today=windows.find(x=>x.day==='2026-12-29')
  assert.equal(today.version,'2.8.8-dev.42')
- for(const key of ['study-outcome/file-passed','study-outcome/file-retry','study-outcome/file-rechecked',
+ for(const key of ['study-coverage/native-offered','study-coverage/native-files','study-coverage/native-pending',
+   'study-selection/native-saved','study-selection/native-not-saved','study-outcome/file-passed','study-outcome/file-retry','study-outcome/file-rechecked',
    'study-outcome/file-transfer','study-outcome/file-unchecked','study-composition/native-cancelled',
    'study-direction/related-offered','study-direction/related-picked','study-composition/plot-saved','study-composition/plot-adapted','study-direction/compact','study-composition/plot-retired','study-composition/art-saved','study-composition/art-existing','study-composition/art-unavailable','study-entry/rethink','study-selection/reframe-saved','study-processing/compute-saved','study-composition/pixels-ready','study-direction/browse','study-direction/picked','study-direction/opened','study-composition/image-saved','study-composition/paused','study-composition/image-retained','study-composition/selected','study-composition/advance','study-in-life/no-card','study-in-life/budget-omitted','study-in-life/offered','study-in-life/proposed','study-in-life/practiced','study-in-life/work-saved','study-outcome/work-saved',
    'study-motivation/revisits','study-coverage/revisitWaiting','study-outcome/method-transfer','study-outcome/watch-received','study-coverage/collect','study-selection/inspect-saved','study-motivation/roleLeads',
