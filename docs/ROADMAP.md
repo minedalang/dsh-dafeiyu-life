@@ -1,5 +1,11 @@
 # 大肥鱼 · 版本路线图
 
+## 2.8.8-dev.77 · 工作区即时专项诊断
+
+[架构与操作](architecture/2.8.8-dev77-workspace-diagnostic.md) · [验收记录](release/2.8.8-dev77-audit.md)
+
+工作区诊断移到学习室首页，无需等自主学习任务。逐项实效、真实 Shell 错误码、未授权未执行及完整脱敏回执。下一期自然学习质量、跨日认知修正、文件账本对账，以及独立 Windows/进程隔离验收；诊断不替代技能掌握或正式发行。
+
 ## 2.8.8-dev.76 · 文件练习、复测与认知修正
 
 [架构与操作](architecture/2.8.8-dev76-native-practice.md) · [验收记录](release/2.8.8-dev76-audit.md)

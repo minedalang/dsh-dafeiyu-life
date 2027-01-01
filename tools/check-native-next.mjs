@@ -210,6 +210,26 @@ async function check(mode){
       assert.equal(ctx.get('tools').get('apply_patch',agent),undefined)
       console.log('Web preset-only tool-fs + legacy blank Session PASS')
     }
+    if(['native','ptc','shell'].includes(mode)){
+      const revision=inspect().revision
+      const {diagnostic:d}=await manage('diagnostic',{token})
+      assert.equal(inspect().revision,revision)
+      assert.equal(d.ptc,'not-executed-policy')
+      assert.ok(!JSON.stringify(d).includes(root))
+      if(mode==='native'){
+        assert.equal(d.passed,true)
+        assert.equal(d.fileProbe,'verified')
+        assert.equal(d.shell,'disabled')
+      }else if(mode==='ptc'){
+        assert.equal(d.passed,false)
+        assert.equal(d.status,'no-native-tools')
+      }else{
+        assert.equal(d.shellMode,'authorized')
+        assert.equal(d.fileProbe,'verified')
+        assert.ok(d.shellEvidence?.[process.platform==='win32'?'pwsh':'bash'])
+      }
+      console.log('owner diagnostic',mode,JSON.stringify(d))
+    }
     if(mode==='ptc'||mode==='readonly'){
       assert.equal(first.status,mode==='ptc'?'no-native-tools':'host-error')
       assert.deepEqual(first.host.tools,[])

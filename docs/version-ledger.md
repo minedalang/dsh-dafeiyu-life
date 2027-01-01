@@ -1,5 +1,16 @@
 # 大肥鱼 · 版本台账
 
+## 2.8.8-dev.77 · 工作区即时专项诊断
+
+[架构与操作](architecture/2.8.8-dev77-workspace-diagnostic.md) · [验收记录](release/2.8.8-dev77-audit.md)
+
+| 主线 | 进展 | 未关闭 |
+| --- | --- | --- |
+| 即时诊断 | 首页入口，脱敏结构化回执、文件实效、明确未执行，开始与结束日志 | 客户端实际安装回执 |
+| 宿主错误定位 | 两代官方 error.info.code 及旧 error.code，Shell 保留沙箱和内外效果 | Linux Bash 返回 SANDBOX_UNAVAILABLE；Windows 正向未证明 |
+| PTC | 明确未执行，实际宿主拒绝无权根 | 隔离授权子调用 sandbox-unavailable，安全取消未验收 |
+| 学习/认知 | 原账本授权保持，诊断不计练习 | 继承 dev.76 自然学习、跨日复测、认知纠正和跨卷恢复 |
+
 ## 2.8.8-dev.76 · 文件练习、复测与认知修正
 
 [架构与操作](architecture/2.8.8-dev76-native-practice.md) · [验收记录](release/2.8.8-dev76-audit.md)

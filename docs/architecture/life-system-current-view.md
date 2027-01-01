@@ -2090,6 +2090,9 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   sample76 --> material71
 %% @code operation76 | lib/study-native-workspace.mjs | export function withNativeOperation(
 %% @code sample76 | lib/study-native-practice.mjs | function measure(text,rules,checkText)
+  hostIssue70 --> diagnostic77["学习室首页专项诊断 · 主人即时触发"]
+  diagnostic77 --> checks72
+%% @code diagnostic77 | lib/management-console.js | async function runDiagnostic()
 ```
 
 ## 二、八类候选细目
@@ -3646,6 +3649,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   rule76 --> practiceOffer
 %% @code single76 | lib/study-in-life.mjs | function singleIndex(
 %% @code rule76 | lib/study-native-practice.mjs | function source(ref,candidates)
+  ownerScope69 --> diagnostic77["主人技术诊断 · 不增加 Life 候选或课题"]
+%% @code diagnostic77 | lib/life-skill-learning.mjs | if(action==='diagnostic')
 ```
 
 ## 三、可信回执与记忆闭环
@@ -5395,6 +5400,9 @@ scopedWatch134 --> outbox
   dependent76 --> nativeReview66
 %% @code measured76 | lib/study-native-practice.mjs | export function validPractice(
 %% @code dependent76 | lib/life-study.mjs | const insight=currentInsight(row,state,!!last
+  workspaceAdmin68 --> diagnostic77["本次专项诊断 · 脱敏状态、阶段、错误码、耗时"]
+  diagnostic77 --> workspaceEvidence68
+%% @code diagnostic77 | lib/life-skill-learning.mjs | diagnostic.passed=
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -6978,4 +6986,6 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   dsh66 --> check76["实测结果与工具收到回执分开统计"]
 %% @code reserve76 | lib/study-native-window.mjs | export function retireNative(
 %% @code check76 | lib/autonomous-planner.mjs | if(receipt?.ok&&receipt.nativeCheck)
+  dsh66 --> diagnostic77["主人专项检查 · 原锁与守卫 · 独立于学习 Episode"]
+%% @code diagnostic77 | lib/study-native-host.mjs | s.shellEvidence[name]
 ```

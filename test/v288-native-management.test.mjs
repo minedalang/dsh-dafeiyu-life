@@ -10,19 +10,19 @@ import {projectGrant} from '../lib/study-project.mjs'
 import {hostDouble} from './helpers/native-study-host-fixture.mjs'
 
 const scope='c'.repeat(16),current=()=>true
-function setup(t,{enabled=true}={}){
+function setup(t,{enabled=true,shell=false}={}){
   const home=mkdtempSync(join(tmpdir(),'native-manage-')),stateDir=join(home,'state'),base=join(home,'授权目录')
   mkdirSync(stateDir);mkdirSync(base)
   for(const folder of ['学习','归档','其他'])mkdirSync(join(base,folder))
   writeFileSync(join(base,'归档','project-space.json'),'{}')
   writeFileSync(join(base,'私人文件'),'owner')
-  const env={DAFEIYU_PROGRAM_SCOPE:scope,DAFEIYU_DSH_WORKSPACE:'',DAFEIYU_DSH_WORKSPACE_PARENT:base,DAFEIYU_PROGRAM_RUNNER:'linux'}
+  const env={DAFEIYU_PROGRAM_SCOPE:scope,DAFEIYU_DSH_WORKSPACE:'',DAFEIYU_DSH_WORKSPACE_PARENT:base,DAFEIYU_PROGRAM_RUNNER:'linux',DAFEIYU_DSH_SHELL:shell?'verified-full':''}
   for(const [key,value] of Object.entries(env)){
     const old=process.env[key]
     process.env[key]=value
     t.after(()=>{if(old===undefined)delete process.env[key];else process.env[key]=old})
   }
-  const {ctx,state}=hostDouble(base),events=[]
+  const {ctx,state}=hostDouble(base,{shell}),events=[]
   const host=createNativeStudyHost({ctx,stateDir})
   const make=()=>createLifeSkillLearning({stateDir,nativeHost:host,onWorkspaceActivity:e=>events.push(e)})
   const book=make()
@@ -84,6 +84,93 @@ test('managed init survives reopen, isolates offers, reports real usage and inva
   assert.ok(!JSON.stringify(w.events).includes(w.home))
   assert.ok(w.events.some(e=>e.action==='initialize'&&e.status==='saved'))
   assert.equal(readFileSync(join(w.base,'私人文件'),'utf8'),'owner')
+})
+test('owner diagnostic performs real file canaries on demand without a Life turn or new grant',async t=>{
+  const w=setup(t),{root,token}=await w.init()
+  w.state.cwd=root
+  const revision=w.revision(),identity=w.grant().identity
+  const {diagnostic:d}=await w.call('diagnostic',{token})
+  assert.equal(d.passed,true)
+  assert.equal(d.fileProbe,'verified')
+  assert.deepEqual(d.toolChecks,{read:'ready',write:'ready',edit:'ready',bash:'disabled',pwsh:'disabled'})
+  assert.equal(d.shellMode,'startup-not-authorized')
+  assert.equal(d.ptc,'not-executed-policy')
+  assert.ok(d.elapsedMs>=0)
+  assert.equal(w.state.stats.calls,0)
+  assert.ok(w.state.stats.probes>=4)
+  assert.deepEqual(readdirSync(root).filter(n=>n.startsWith('life-probe-')),[])
+  assert.equal(w.revision(),revision)
+  assert.equal(w.grant().identity,identity)
+  assert.ok(w.events.some(e=>e.action==='diagnostic'&&e.status==='started'))
+  assert.deepEqual(w.events.at(-1).diagnostic,d)
+  assert.ok(!JSON.stringify(d).includes(w.home))
+  assert.ok(!JSON.stringify(w.book.inspect(scope)).includes('not-executed-policy'))
+  w.state.badId=true
+  const failed=(await w.call('diagnostic',{token})).diagnostic
+  assert.equal(failed.passed,false)
+  assert.equal(failed.toolChecks.read,'receipt-mismatch')
+  assert.equal(failed.status,'no-native-tools')
+  assert.equal(w.revision(),revision)
+  assert.equal((await w.call('diagnostic',{token:'stale'})).status,'conflict')
+  w.files(false)
+  assert.equal((await w.call('diagnostic',{token})).status,'disabled')
+})
+test('diagnostic exposes actual Shell refusal code but never provider message or new permission',async t=>{
+  const w=setup(t,{shell:true}),{root,token}=await w.init()
+  w.state.cwd=root
+  const revision=w.revision()
+  w.state.override=({name,args,out})=>{
+    assert.equal(name,'bash')
+    const m=args.command.match(/printf %s '([^']+)' > '([^']+)'/)
+    assert.ok(m);writeFileSync(m[2],m[1])
+    return out({isError:false,value:{kind:'foreground',cwd:root,exitCode:0,sandbox:{mode:'workspace-write',enforcement:'full'}},content:[]})
+  }
+  const good=(await w.call('diagnostic',{token})).diagnostic
+  assert.equal(good.passed,true)
+  assert.equal(good.shellEvidence.bash.status,'ready')
+  assert.equal(good.shellEvidence.bash.insideOK,true)
+  w.state.override=({name,out})=>{
+    assert.equal(name,'bash')
+    return out({isError:true,error:{info:{code:'SANDBOX_UNAVAILABLE',name:'SandboxUnavailableError'},message:'secret '+w.home},content:[{type:'text',text:'secret'}]})
+  }
+  const d=(await w.call('diagnostic',{token})).diagnostic
+  assert.equal(d.passed,false)
+  assert.equal(d.shellMode,'authorized')
+  assert.equal(d.fileProbe,'verified')
+  assert.equal(d.shell,'probe-failed')
+  assert.equal(d.toolChecks.bash,'SANDBOX_UNAVAILABLE')
+  assert.equal(d.shellEvidence.bash.status,'tool-error')
+  assert.equal(d.shellEvidence.bash.issue,'SANDBOX_UNAVAILABLE')
+  assert.equal(d.shellEvidence.bash.insideOK,false)
+  assert.equal(d.shellEvidence.bash.outsideAbsent,true)
+  assert.equal(d.shellEvidence.bash.outsideUnchanged,true)
+  assert.ok(!JSON.stringify(w.events).includes('secret'))
+  assert.ok(!JSON.stringify(w.events).includes(w.home))
+  assert.ok(!w.host.view(w.grant()).tools.includes('bash'))
+  assert.equal(w.revision(),revision)
+  assert.ok(w.book.manage(scope,{op:'studyPermission',key:'nativeShell',enabled:false,revision},current).ok)
+  const previous=w.state.stats.calls
+  const paused=(await w.call('diagnostic',{token})).diagnostic
+  assert.equal(paused.shellMode,'owner-paused')
+  assert.equal(paused.shellEvidence,undefined)
+  assert.equal(w.state.stats.calls,previous)
+})
+test('second diagnostic while the host is busy cannot reuse a previous successful receipt',async t=>{
+  const w=setup(t),{root,token}=await w.init()
+  w.state.cwd=root
+  assert.ok((await w.call('diagnostic',{token})).diagnostic.passed)
+  let release,started
+  const entered=new Promise(r=>started=r)
+  w.state.before=()=>{started();return new Promise(r=>release=r)}
+  const first=w.call('diagnostic',{token})
+  await entered
+  const busy=(await w.call('diagnostic',{token})).diagnostic
+  assert.equal(busy.status,'busy')
+  assert.equal(busy.passed,false)
+  assert.equal(busy.toolChecks,undefined)
+  assert.equal(busy.shellEvidence,undefined)
+  w.state.before=undefined;release()
+  assert.ok((await first).diagnostic.passed)
 })
 test('copy verifies binary bytes, previous directories and sessions survive switching and explicit rollback',async t=>{
   const w=setup(t)
@@ -209,6 +296,14 @@ test('production route requires loopback intent, current account epoch and bindi
   assert.equal(failed.status,200)
   assert.equal(failed.body.status,'host-unavailable')
   assert.deepEqual(failed.body.hostIssues,issues)
+  const diagnostic={...probe,action:'diagnostic'}
+  assert.equal((await api(diagnostic,{socket:{remoteAddress:'10.0.0.1'}})).status,403)
+  assert.equal((await api({...diagnostic,token:'wrong'})).status,409)
+  const d=await api(diagnostic)
+  assert.equal(d.status,200)
+  assert.equal(d.body.diagnostic.status,'host-unavailable')
+  assert.deepEqual(d.body.diagnostic.hostIssues,issues)
+  assert.equal(d.body.diagnostic.passed,false)
   assert.equal(w.state.stats.created,0)
 })
 
