@@ -32,7 +32,7 @@ function planner(dir,{clock,model,reflectionStatus=()=>({pending:0}),onExplore=(
  return {svc,cfg,agentEvents}
 }
 
-test('反思状态与执行器共用条件，冷却中 pending 再多也不提供 reflect',()=>temp(async dir=>{
+test('反思状态与执行器共用条件，新经历到达即可再次提供 reflect',()=>temp(async dir=>{
  let now=T,calls=0
  const reflection=createLifeReflection({dataDir:dir,getConfig:reflectionCfg,now:()=>now,memoryGateway:evidence,
    invokeModel:async()=>'{"memories":[],"note":"已经处理但没有新的长期认识"}',commitMemories:()=>({added:0,rows:[]})})
@@ -42,8 +42,7 @@ test('反思状态与执行器共用条件，冷却中 pending 再多也不提�
  reflection.addEvents([{kind:'watch',key:'watch:dev31:new1',bvid:'BV1000000001',day:'2026-11-08'},
    {kind:'watch',key:'watch:dev31:new2',bvid:'BV1000000002',day:'2026-11-08'}])
  assert.equal(reflection.status().pending,2)
- assert.equal(reflection.status().canAutoReflect,false)
- assert.equal(reflection.status().autoReflectBlockedReason,'interval')
+ assert.equal(reflection.status().canAutoReflect,true)
  const seen=[]
  const x=planner(dir,{clock:()=>now,reflectionStatus:()=>reflection.status(),model:async prompt=>{
    calls++;seen.push(prompt);return JSON.stringify({action:'browse_home',reason:'我想随便逛首页'})},
@@ -52,7 +51,7 @@ test('反思状态与执行器共用条件，冷却中 pending 再多也不提�
  assert.equal(run.action,'browse_home')
  assert.equal(run.result,'capability-launched')
  assert.equal(calls,1)
- assert.equal(seen[0].includes('"action":"reflect"'),false)
+ assert.equal(seen[0].includes('"action":"reflect"'),true)
  now+=2*3600_000
  assert.equal(reflection.status().canAutoReflect,true)
 }))

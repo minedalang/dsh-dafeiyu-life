@@ -1,5 +1,11 @@
 # 大肥鱼 · 版本路线图
 
+## 2.8.8-dev.90 · 日常自主反思
+
+[架构与自主性排查](architecture/2.8.8-dev90-autonomous-reflection.md) · [验收与交付](release/2.8.8-dev90-audit.md)
+
+本版允许单条回想、自由选择数量和主动放下。下一阶段将记忆整理、自由表达和长期可达性纳入同一选择逻辑，之后扩展到主动联系、动态草稿与探索接续。授权、隐私、平台执行及资源保护保持独立。
+
 ## 2.8.8-dev.89 · 认知池、练习接续与锁恢复
 
 [架构与使用](architecture/2.8.8-dev89-reflection-pools.md) · [验收与交付](release/2.8.8-dev89-audit.md)

@@ -26,10 +26,11 @@ test('foreign account private and public candidates remain pending, then become 
  f.gateway.recordEvents([b,w,a]);f.reflection.addEvents([b,w,a]);
  assert.equal(f.gateway.reflectionEvidence([b.key],{visibility:'owner-private',subjectUid:'owner'}).length,0)
  assert.equal(f.gateway.reflectionSourceAccounts([a.key,b.key,w.key]).get(b.key),B)
- assert.equal(f.reflection.status().canAutoReflect,false,'foreign candidates cannot make the current group ready')
+ assert.equal(f.reflection.status().canAutoReflect,true);assert.deepEqual(f.reflection.opportunities().map(x=>x.count),[1],'only one local candidate is eligible')
  const r=await f.reflection.reflect({force:true});assert.equal(r.created,1);assert.equal(f.prompts.length,1);assert.equal(f.prompts[0].length,1);assert.match(f.prompts[0][0].text,/甲组/)
  let candidates=JSON.parse(readFileSync(f.reflection.file,'utf8')).candidates
  assert.equal(candidates.find(x=>x.key===b.key).status,'pending');assert.equal(candidates.find(x=>x.key===w.key).status,'pending')
+ assert.equal(f.reflection.status().canAutoReflect,false)
  const deferred=await f.reflection.reflect({force:true});assert.equal(deferred.skipped,'account-scope-unavailable');assert.equal(f.prompts.length,1)
  f.account(B);assert.equal(f.gateway.privateInsights({query:'学习'}).length,0)
  const resumed=await f.reflection.reflect({force:true});assert.equal(resumed.created,1);assert.match(f.prompts[1][0].text,/乙组/)

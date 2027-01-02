@@ -13,7 +13,7 @@ test('dev.15 家 / 人生记忆就地设置，B站各功能归同一领域，全
   for(const id of ['main-session-id','main-session-save'])assert.ok(home.includes(`id="${id}"`),id);
   for(const id of ['home-overview-memory','home-overview-mood','home-overview-social'])assert.ok(!home.includes(`id="${id}"`),id);
   assert.doesNotMatch(js,/loadHomeOverview/);
-  for(const id of ['main-memory-half-life','main-reflection-daily']){
+  for(const id of ['main-memory-half-life','main-memory-max-items']){
     assert.ok(life.includes(`id="${id}"`),id);
     assert.ok(!home.includes(`id="${id}"`),`memory control ${id} was left in house`);
   }

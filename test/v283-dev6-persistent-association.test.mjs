@@ -251,10 +251,9 @@ async function reviewedPairFixture(x,decide,{config={},clock=NOW}={}){
  const proposal=rows=>JSON.stringify({associations:[{type:'context',candidate_ids:rows.map(r=>r.id),evidence_quotes:rows.map(r=>r.text.includes(other.title)?other.title:events[0].title)}]})
  return {life,tracker,settings,recall,proposal,setTime:t=>{at=t;x.setTime(t)},counts:()=>({calls,insights,moods,traits})}
 }
-test('two already reviewed episodes get one relation-only model turn under normal interval, unchanged old candidates and no growth side effects',()=>setup(async x=>{
+test('two already reviewed episodes get one relation-only model turn without a fixed interval, unchanged old candidates and no growth side effects',()=>setup(async x=>{
  const f=await reviewedPairFixture(x,rows=>f.proposal(rows));const before=JSON.parse(readFileSync(f.life.file,'utf8')).candidates
- assert.equal(f.life.status().pending,0);assert.equal(f.life.status().associationReviewPending,true);assert.equal(f.life.status().canAutoReflect,false);assert.equal(f.life.status().autoReflectBlockedReason,'interval')
- assert.equal((await f.life.reflect()).skipped,'interval');f.setTime(NOW+3600001);assert.equal(f.life.status().canAutoReflect,true)
+ assert.equal(f.life.status().pending,0);assert.equal(f.life.status().associationReviewPending,true);assert.equal(f.life.status().canAutoReflect,true)
  const r=await f.life.reflect();assert.equal(r.associationAdded,1,JSON.stringify(r));assert.equal(r.associationOnly,true);assert.equal(x.g.status().associations.active,1);assert.deepEqual(JSON.parse(readFileSync(f.life.file,'utf8')).candidates,before)
  assert.deepEqual(f.counts(),{calls:2,insights:1,moods:0,traits:1});assert.equal(f.life.status().associationReviewPending,false);assert.equal(f.life.status().recentAssociationRun.added,1);assert.equal(f.life.status().recentPublicRun.processed,2)
  assert.equal((await f.life.reflect({force:true})).processed,0);assert.equal(f.counts().calls,2)
@@ -274,10 +273,10 @@ test('ordinary new batch has priority over old relation-only review; source dele
  const f=await reviewedPairFixture(x,()=>{throw Error('old model must not run')});f.life.addEvents(events.slice(1,3));f.setTime(NOW+3600001);const r=await f.life.reflect();assert.equal(r.processed,2);assert.equal(f.counts().calls,2);assert.equal(f.life.status().associationReviewPending,true)
  const d=JSON.parse(readFileSync(x.g.file,'utf8'));d.episodes=d.episodes.filter(e=>e.key!=='assoc-test:6');writeFileSync(x.g.file,JSON.stringify(d));assert.equal(f.life.status().associationReviewPending,false);assert.equal((await f.life.reflect({force:true})).processed,0)
 }))
-test('old relation review refuses forged evidence; new ordinary batch can exhaust the shared daily limit',()=>setup(async x=>{
+test('old relation review refuses forged evidence; old daily preference cannot suppress the next decision',()=>setup(async x=>{
  const f=await reviewedPairFixture(x,rows=>JSON.stringify({associations:[{type:'concept',candidate_ids:rows.map(r=>r.id),evidence_quotes:['从未出现的伪造文字','从未出现的伪造文字']}]}),{config:{mainSessionReflectionDailyBatches:1}})
- f.life.addEvents(events.slice(1,3));f.setTime(NOW+3600001);assert.equal((await f.life.reflect()).processed,2);f.setTime(NOW+7200002);assert.equal(f.life.status().autoReflectBlockedReason,'daily-limit');assert.equal((await f.life.reflect()).skipped,'daily-limit');assert.equal(f.counts().calls,2)
- const r=await f.life.reflect({force:true});assert.equal(r.associationValidationRejected,1);assert.equal(r.associationRejected,0);assert.equal(r.associationProposed,1);assert.equal(x.g.status().associations.active,0)
+ f.life.addEvents(events.slice(1,3));f.setTime(NOW+3600001);assert.equal((await f.life.reflect()).processed,2);f.setTime(NOW+7200002);assert.equal(f.life.status().canAutoReflect,true);assert.equal(f.counts().calls,2)
+ const r=await f.life.reflect();assert.equal(r.associationValidationRejected,1);assert.equal(r.associationRejected,0);assert.equal(r.associationProposed,1);assert.equal(x.g.status().associations.active,0)
 }))
 
 test('ordinary public reflection retains concurrently arriving candidates and rejects changed account generation before writes',()=>setup(async x=>{

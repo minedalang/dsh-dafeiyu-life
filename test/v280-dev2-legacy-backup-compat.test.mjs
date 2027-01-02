@@ -57,9 +57,10 @@ test('兴趣模块自身生成的 legacy-unverified 阶段也是合法备份输�
   s.entries[0].history=[];s.entries[0].peakStage='';s.entries[0].evidence=[{bvid:'BV1234567891',at:'2026-11-10T10:00:00Z',day:'2026-11-10'}]
   put(root,'life-memory/interests.json',s)
   const now=Date.parse('2026-11-12T12:00:00Z')
-  const r=recordInterestEvents(root,[{kind:'watch',bvid:'BV1234567890',title:'游戏：实况',tier:'selected',time:'2026-11-12T11:00:00Z'}],now,{accountTag:'0123456789abcdef'})
+  const r=recordInterestEvents(root,[{kind:'watch',bvid:'BV1234567890',title:'游戏',tier:'selected',time:'2026-11-12T11:00:00Z'}],now,{accountTag:'0123456789abcdef'})
   assert.equal(r.added,1)
   const stored=JSON.parse(readFileSync(join(root,'life-memory/interests.json'),'utf8'))
+  assert.equal(stored.entries[0].evidence.length,2)
   assert.equal(stored.entries[0].history.at(-1).to,'legacy-unverified')
   assert.equal(createBackup({root,config:{},sqlite:{}}).files['life-memory/interests.json']!==undefined,true)
   assert.equal(inspectLifeMemoryBackup(createLifeMemoryBackup(root)).integrity,'sha256-verified')

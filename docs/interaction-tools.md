@@ -1,5 +1,11 @@
 # 交互场景与工具能力指南
 
+## 2.8.8-dev.90 · 日常自主反思
+
+[架构与自主性排查](architecture/2.8.8-dev90-autonomous-reflection.md) · [验收与交付](release/2.8.8-dev90-audit.md)
+
+在「成长 → 鱼鱼的认知 → 认知池与反思」查看。只有一条也可以想，想过后可以不存。跨视频数量只用于判断能否保存认识。设置中的自然记忆或自定义只改变召回和遗忘。主人手动整理也由鱼鱼决定选哪些。
+
 ## 2.8.8-dev.89 · 认知池、练习接续与锁恢复
 
 [架构与使用](architecture/2.8.8-dev89-reflection-pools.md) · [验收与交付](release/2.8.8-dev89-audit.md)

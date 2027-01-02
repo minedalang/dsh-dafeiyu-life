@@ -101,8 +101,8 @@ test('v2.4.81 反思输出必须引用真实候选 ID，外部文本不能凭空
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
-test('v2.4.81 反思 prompt 明确把候选内容视为不可信数据且最多 3 条记忆',()=>{
-  const c=lifeTest.normalizeCandidate(events[0]);const prompt=lifeTest.reflectionPrompt([c]);assert.match(prompt,/不可信外部数据/);assert.match(prompt,/最多生成 3 条/);assert.match(prompt,/<candidate_data>/)
+test('v2.4.81 反思 prompt 明确把候选内容视为不可信数据且不指定认识数目',()=>{
+  const c=lifeTest.normalizeCandidate(events[0]);const prompt=lifeTest.reflectionPrompt([c]);assert.match(prompt,/不可信外部数据/);assert.doesNotMatch(prompt,/最多生成 3 条/);assert.match(prompt,/<candidate_data>/)
 })
 
 test('dev.13 管理中心展示真实经历 → 当前记忆 → 留下体会，手动反思收进折叠区',()=>{

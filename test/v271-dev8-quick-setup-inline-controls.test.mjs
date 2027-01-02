@@ -65,8 +65,10 @@ test('新版快速设置提示升级仅一次，老用户运行和凭据不被�
   assert.equal(f.status().quickSetupSeen,true)
   assert.equal(f.isReady(),false)
 })
-test('真实 HTTP：首次设置可保存非外发配置，新增社交和自主生活权限仍须完成验证',async t=>{
+for(const legacy of [false,true])test('真实 HTTP：记忆方案不越权，旧配置兼容 '+legacy,async t=>{
   const home=mkdtempSync(join(tmpdir(),'quick-v4-http-'))
+  // Exercise an actual setting change and a legacy profile, not a no-op.
+  if(legacy){mkdirSync(join(home,'bili-duty'));writeFileSync(join(home,'bili-duty','config.json'),JSON.stringify({mainSessionMemoryHalfLifeDays:55,mainSessionReflectionMinCandidates:30,mainSessionReflectionBatchSize:4}))}
   t.after(()=>rmSync(home,{recursive:true,force:true}))
   let handle
   apply({get:k=>k==='dshHomePath'?(...p)=>join(home,...p):undefined,
@@ -86,7 +88,7 @@ test('真实 HTTP：首次设置可保存非外发配置，新增社交和自主
   assert.equal((await call('POST','onboarding/quick/overall',overall)).status,400)
   assert.equal((await call('POST','onboarding/quick/overall',overall,'https://evil.example')).status,403)
   assert.equal(before.data.social.values.dmStrangerAutonomyEnabled!==undefined,true)
-  assert.equal(before.data.social.recommendDm,true)
+  assert.equal(before.data.social.recommendDm,!legacy)
   assert.equal(before.data.social.values.dmStrangerAutonomyEnabled,false)
   assert.equal(before.data.memory.profiles.balanced.mainSessionMemoryHalfLifeDays,30)
   const memReq={kind:'memory',choice:'curious',revision:before.data.memory.revision,memoryEnabled:!before.data.memory.values.mainSessionMemoryEnabled,reflectionEnabled:!before.data.memory.values.mainSessionReflectionAuto}
@@ -97,8 +99,8 @@ test('真实 HTTP：首次设置可保存非外发配置，新增社交和自主
   assert.equal(saved.data.localVerified,true)
   // Mock DSH has no writable native settings form: local authoritative config
   // must still read back correctly, without pretending native sync succeeded.
-  assert.equal(saved.data.host.ok,false)
-  assert.equal(saved.data.host.role,'optional-native-mirror')
+  if(legacy){assert.equal(saved.data.host.ok,false);assert.equal(saved.data.host.role,'optional-native-mirror')}
+  else assert.deepEqual(saved.data.host,{ok:true})
   const after=await call('GET','onboarding/quick/options')
   assert.equal(after.data.memory.values.mainSessionMemoryHalfLifeDays,30)
   const socialReq={kind:'social',channel:'share',choice:'autonomous',dailyLimit:100,revision:after.data.social.revision,previewOnly:false,confirm:'APPLY_QUICK_SOCIAL'}
@@ -197,7 +199,7 @@ test('整体方案真实保存入口：本地 Life、记忆与主人联系许可
  const call=async(path,body)=>{const req=Readable.from(body?[Buffer.from(JSON.stringify(body))]:[]);req.method=body?'POST':'GET';req.url='/api/bili-duty/'+path;req.headers={host:'localhost',origin:'http://localhost','x-dafeiyu-management-intent':'1'};let status,data;await handler(req,{writeHead(n){status=n},end(x){data=JSON.parse(String(x))}});return {status,data}};
  const before=(await call('onboarding/quick/options')).data;assert.deepEqual(before.overall.groups,['life','memory','owner']);assert.equal(before.overall.localOwnerContactReady,false);assert.equal(before.overall.localOwnerMasterEnabled,true);assert.ok(before.overall.localOwnerContactBlockers.includes('配置并验证独立记忆模型'));
  const snapshot=()=>existsSync(join(dir,'config.json'))?readFileSync(join(dir,'config.json'),'utf8'):null;const file=snapshot();const b={profile:'free',revision:before.overall.revision,allowLocalOwnerContact:false};
- const preview=await call('onboarding/quick/overall',{...b,previewOnly:true});assert.equal(preview.status,200,JSON.stringify(preview.data));assert.equal(snapshot(),file);assert.equal(preview.data.changed.mainSessionReflectionMinCandidates.after,4);assert.equal(preview.data.changed.lifeAgentMode.after,'active');assert.equal(preview.data.changed.ownerSpontaneousChatEnabled.after,false);assert.equal(preview.data.needsFriendConfirmation,false);
+ const preview=await call('onboarding/quick/overall',{...b,previewOnly:true});assert.equal(preview.status,200,JSON.stringify(preview.data));assert.equal(snapshot(),file);assert.equal(preview.data.changed.mainSessionReflectionMinCandidates,undefined);assert.equal(preview.data.changed.lifeAgentMode.after,'active');assert.equal(preview.data.changed.ownerSpontaneousChatEnabled.after,false);assert.equal(preview.data.needsFriendConfirmation,false);
  assert.equal((await call('onboarding/quick/overall',{profile:'free',revision:before.overall.revision,previewOnly:true})).status,400,'必须明确提供本地主人联系选择');
  assert.equal((await call('onboarding/quick/overall',{...b,allowLocalOwnerContact:true,previewOnly:true})).status,400,'未完成独立模型验证不能新授予主人联系');
  assert.equal((await call('onboarding/quick/overall',b)).status,400);assert.equal(snapshot(),file);assert.equal((await call('onboarding/quick/overall',{...b,profile:'custom',selections:{memory:'curious',dm:'free'}})).status,400);
@@ -247,7 +249,7 @@ test('三个记忆方案共享完整的推荐召回组，保留自定义值与�
    for(const [k,v] of Object.entries(groups.recall)){assert.equal(profiles[choice][k],v);assert.equal(patch[k],v)}
    for(const k of Object.keys(groups.retrieval))assert.ok(!(k in patch))
  }
- assert.equal(new Set(Object.values(profiles).map(v=>v.mainSessionReflectionMinCandidates)).size,3)
+ assert.ok(Object.values(profiles).every(v=>!Object.keys(v).some(k=>k.startsWith('mainSessionReflection'))))
  assert.equal(quickMemoryPlan(cfg,{choice:'custom',revision,previewOnly:true}).patch.mainSessionMemoryFactsMax,undefined)
  assert.throws(()=>quickMemoryPlan({...cfg,mainSessionMemoryFactsMax:1},{choice:'balanced',revision,previewOnly:true}),/已更新/)
 })

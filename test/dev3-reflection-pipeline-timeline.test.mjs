@@ -17,15 +17,8 @@ function createLife(dir,{config=baseConfig(),invokeModel=async()=>JSON.stringify
  return createLifeReflection({dataDir:dir,getConfig:()=>config,invokeModel,commitMemories,memoryGateway:gw,now,logger:{warn(){}}})
 }
 
-test('dev.3 默认反思吞吐与积压动态批次上限',()=>{
- const c=reflectionTest.configOf({})
- assert.equal(c.minCandidates,6)
- assert.equal(c.batchSize,24)
- assert.equal(c.intervalHours,1)
- assert.equal(c.dailyBatches,16)
- assert.equal(reflectionTest.backlogBatchLimit(20),12)
- assert.equal(reflectionTest.backlogBatchLimit(100),18)
- assert.equal(reflectionTest.backlogBatchLimit(300),24)
+test('旧配置不能再限制反思条数、间隔和每日次数',()=>{
+ assert.deepEqual(reflectionTest.configOf(baseConfig()),{enabled:true,paused:false,auto:true,collect:true})
 })
 
 test('dev.3 证据文本预算会动态缩小单批，不超过最大字符预算',()=>{
@@ -80,12 +73,12 @@ test('dev.3 技术失败的旧经历退避时，新经历仍可进入下一批',
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
-test('dev.3 连续五次技术失败后暂停自动重试，但主人仍可手动重试',async()=>{
+test('dev.3 连续五次技术失败后保留技术退避，但主人仍可手动重试',async()=>{
  const dir=temp();let t=Date.parse('2026-10-31T10:00:00Z'),fail=true;try{
   const life=createLife(dir,{now:()=>t,invokeModel:async()=>{if(fail)throw Error('temporary model error');return JSON.stringify({memories:[],note:'人工重试后完成评估'})}})
   life.addEvents(events(40,2))
   for(let i=0;i<5;i++){const r=await life.reflect({force:true});assert.equal(r.ok,false);t+=60*60_000}
-  assert.equal(life.status().retryPaused,2)
+  assert.equal(life.status().retryWaiting,2)
   assert.ok(life.list('pending').every(r=>r.lastFailureStage==='model'))
   const auto=await life.reflect({force:false});assert.equal(auto.ok,false);assert.equal(auto.skipped,'not-enough-or-backoff')
   fail=false
@@ -96,7 +89,7 @@ test('dev.3 连续五次技术失败后暂停自动重试，但主人仍可手�
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
-test('dev.3 每日上限统计技术失败尝试，避免失败时无限重调',async()=>{
+test('dev.3 技术失败按记录退避，不消耗旧每日上限',async()=>{
  const dir=temp();let t=Date.parse('2026-10-31T10:00:00Z');const config=baseConfig();config.mainSessionReflectionDailyBatches=1;try{
   const life=createLife(dir,{config,now:()=>t,invokeModel:async()=>{throw Error('network unavailable')}})
   life.addEvents(events(60,2))
@@ -104,7 +97,7 @@ test('dev.3 每日上限统计技术失败尝试，避免失败时无限重调',
   assert.equal(life.status().runsToday,1)
   const second=await life.reflect({force:false});assert.equal(second.skipped,'not-enough-or-backoff')
   t+=31*60_000
-  const third=await life.reflect({force:false});assert.equal(third.skipped,'daily-limit')
+  const third=await life.reflect({force:false});assert.equal(third.failureCode,'reflection-model-failed');assert.equal(life.status().runsToday,2)
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
@@ -155,24 +148,23 @@ test('dev.24 automatic reflection pause retains candidates and charges only the 
   policy={mode:'autonomous-life',revision:2};const work=life.reflect();await entered;policy={mode:'memory-foundation',revision:3};policy={mode:'autonomous-life',revision:4};release('{"memories":[]}')
   const result=await work;assert.equal(result.skipped,'session-integration-paused');assert.equal(result.modelCalled,true)
   assert.equal(life.status().pending,2);assert.equal(life.status().retrying,0);assert.equal(life.status().lastError,'');assert.equal(commits,0)
-  assert.equal((await life.reflect()).skipped,'interval')
+  assert.equal(life.status().canAutoReflect,true)
   policy={mode:'memory-foundation',revision:5};assert.equal((await life.reflect({force:true})).ok,true);assert.equal(commits,1)
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
 
-test('dev.30 same-domain successful automatic reflection re-arms at most two exhausted candidates once',async()=>{
+test('技术失败只延迟本次证据，到期后可再次自选，不需要其他批次成功唤醒',async()=>{
  const dir=temp();let t=Date.parse('2026-10-31T10:00:00Z'),fail=true
  try{
   const life=createLife(dir,{now:()=>t,invokeModel:async()=>{if(fail)throw Error('temporary outage');return JSON.stringify({memories:[]})}})
   life.addEvents(events(100,4))
   for(let i=0;i<5;i++){assert.equal((await life.reflect({force:true})).ok,false);t+=3600000}
-  assert.equal(life.status().retryPaused,4)
-  fail=false;life.addEvents(events(200,2));const recovered=await life.reflect();assert.equal(recovered.ok,true);assert.equal(recovered.recoveryRearmed,2);assert.equal(life.status().retryPaused,2)
-  assert.equal(life.list('pending').filter(r=>r.recoveryRearmed===true&&r.nextRetryAt===t+12*3600000).length,2)
-  t+=12*3600000;fail=true;assert.equal((await life.reflect()).ok,false);assert.equal(life.status().retryPaused,4)
-  t+=3600000;fail=false;life.addEvents(events(300,2));assert.equal((await life.reflect()).recoveryRearmed,2)
-  assert.equal(life.list('pending').filter(r=>r.recoveryRearmed===true).length,4);assert.equal(life.status().retryPaused,2)
+  assert.equal(life.status().retryWaiting,4)
+  fail=false;life.addEvents(events(200,1));assert.equal((await life.reflect()).processed,1)
+  assert.equal(life.status().retryWaiting,4);assert.equal(life.status().canAutoReflect,false)
+  t+=12*3600000;assert.equal(life.status().canAutoReflect,true)
+  assert.equal((await life.reflect()).processed,4);assert.equal(life.status().pending,0)
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
@@ -187,7 +179,7 @@ test('dev.30 independent public recognition requires exact clear evidence and no
 
 test('explicit Life reflection guard is checked inside the original durable lock before model or batch mutation',async()=>{
  const dir=temp();let calls=0;try{
-  const life=createLife(dir,{invokeModel:async()=>{calls++;return JSON.stringify({memories:[],note:'已考虑'})}})
+  const life=createLife(dir,{invokeModel:async()=>{calls++;return JSON.stringify({reviewed_ids:[before[0].id],memories:[],note:'已考虑'})}})
   life.addEvents(events(901,2));const before=life.list('pending')
   for(const isCurrent of [()=>false,()=>{throw Error('old scope')}]){
    const result=await life.reflect({origin:'life',isCurrent});assert.equal(result.skipped,'life-decision-scope-changed');assert.equal(calls,0);assert.deepEqual(life.list('pending'),before);assert.equal(life.status().runsToday,0)

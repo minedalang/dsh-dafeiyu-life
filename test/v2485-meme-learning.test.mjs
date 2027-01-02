@@ -19,20 +19,20 @@ test('跨视频反思至少两个真实 BV，使用已有 observation ID 才能�
   assert.equal(captured[0].kind,'角色')
   assert.deepEqual(captured[0].observation_ids,[1,2])
 })
-test('不足两个不同 BV 的线索不会调用语义模型，关闭时不调用',async()=>{
+test('只有一个 BV 也能想，不能凭同源重复入库，关闭时不调用',async()=>{
   let calls=0,active=true
-  const engine=createMemeLearning({getConfig:()=>({masterEnabled:true,memeMemoryEnabled:active}),read:async()=>({ok:true,rows:[row(1,'BV1ab2345678'),row(2,'BV1ab2345678')]}),invokeModel:async()=>{calls++;return '{}'},commit:async()=>({ok:true})})
-  assert.equal((await engine.reflect()).skipped,'insufficient-cross-video-evidence')
+  const engine=createMemeLearning({getConfig:()=>({masterEnabled:true,memeMemoryEnabled:active}),read:async()=>({ok:true,rows:[row(1,'BV1ab2345678'),row(2,'BV1ab2345678')]}),invokeModel:async()=>{calls++;return JSON.stringify({considered_ids:[1,2],entries:[{name:'奶蛙',kind:'角色',meaning:'相同视频重复出现也不能认定跨视频佐证',observation_ids:[1,2]}]})},commit:async data=>{assert.deepEqual(data.entries,[]);return {ok:true}}})
+  assert.equal((await engine.reflect()).ok,true)
   active=false
   assert.equal((await engine.reflect()).skipped,'disabled')
-  assert.equal(calls,0)
+  assert.equal(calls,1)
 })
 
 test('通用 Day 和栏目标题不计入候选，旧证据仍保留且不进入模型',async()=>{
  const rows=[{id:1,bvid:'BV19SJi6VEj1',name:'Day 1',evidence_type:'标题',evidence:'【Day 1】...'},
   {id:2,bvid:'BV1ab2345678',name:'Day 1',evidence_type:'标题',evidence:'【Day 1】...'}]
  let calls=0
- const engine=createMemeLearning({getConfig:()=>({masterEnabled:true,memeMemoryEnabled:true}),read:async()=>({ok:true,rows,pending:2}),invokeModel:async()=>{calls++;return '{}'},commit:async()=>({ok:true})})
+ const engine=createMemeLearning({getConfig:()=>({masterEnabled:true,memeMemoryEnabled:true}),read:async()=>({ok:true,rows,pending:2}),invokeModel:async()=>{calls++;return JSON.stringify({considered_ids:[1,2],entries:[{name:'奶蛙',kind:'角色',meaning:'相同视频重复出现也不能认定跨视频佐证',observation_ids:[1,2]}]})},commit:async data=>{assert.deepEqual(data.entries,[]);return {ok:true}}})
  const status=await engine.status();assert.deepEqual(status.pendingTitleHints,[])
  assert.equal(status.pending,0);assert.equal(rows.length,2)
  assert.equal((await engine.reflect({force:true})).skipped,'insufficient-cross-video-evidence')
@@ -73,7 +73,7 @@ test('native selected titles reach the original SQLite reflection, never stale o
   const engine=createMemeLearning({getConfig,read:()=>call('list'),invokeModel:async()=>{modelCalls++;const ids=call('list').rows.map(r=>r.id);return JSON.stringify({entries:[{name:'奶蛙',kind:'角色',meaning:'三个真实视频标题均出现此名称，具体含义待核实。',observation_ids:ids}]})},commit:p=>call('commit',p)})
   assert.deepEqual(await engine.reflect({force:true}),{ok:true,created:1,reviewed:3,revised:0,supplemented:0,supplementSources:0})
   assert.equal(modelCalls,1);assert.equal(call('list').pending,0)
-  assert.deepEqual((await engine.status()).lastReview,{offered:3,proposed:1,validated:1,reviewed:3,created:1,supplementSources:0})
+  assert.deepEqual((await engine.status()).lastReview,{offered:3,considered:3,proposed:1,validated:1,reviewed:3,created:1,supplementSources:0})
   const lookup=createInteractionMemeLookup({dataDir:home,readEntries:()=>readReplyMemeSnapshot({python:process.env.PYTHON||'python',script:fileURLToPath(new URL('../lib/meme-memory-admin.py',import.meta.url)),dataDir:home})})
   const [context]=await lookup.forBatch([{kind:'comment',text:'奶蛙 奶蛙'}]);assert.match(context,/奶蛙/);assert.match(context,/待核实/)
  }finally{rmSync(home,{recursive:true,force:true})}
@@ -90,7 +90,7 @@ test('meme reflection rechecks the existing switch after the model and binds act
 })
 
 test('insufficient evidence reports actual pending total instead of candidate page length',async()=>{
- const engine=createMemeLearning({getConfig:()=>({masterEnabled:true,memeMemoryEnabled:true}),read:async()=>({ok:true,rows:[row(1,'BV1ab2345678')],pending:220}),invokeModel:async()=>assert.fail('no model'),commit:async()=>assert.fail('no commit')})
+ const engine=createMemeLearning({getConfig:()=>({masterEnabled:true,memeMemoryEnabled:true}),read:async()=>({ok:true,rows:[],pending:220}),invokeModel:async()=>assert.fail('no model'),commit:async()=>assert.fail('no commit')})
  assert.deepEqual(await engine.reflect({force:true}),{ok:true,skipped:'insufficient-cross-video-evidence',pending:220})
 })
 test('approved full-size Chinese meme snapshot survives UTF-8 child stream and respects review',async()=>{
@@ -158,7 +158,7 @@ test('整理先保证跨视频证据，热门词不挤掉后续候选；进度�
  assert.equal(stats.eligibleCount,3);assert.equal(stats.groupCount,3)
  assert.deepEqual(stats.pendingTitleHints.map(x=>x.needed),[3,3,2])
  await engine.reflect({force:true})
- assert.equal(sent.length,35)
+ assert.equal(sent.length,41)
  assert.equal(sent[0].name,'爷青回')
  assert.equal(sent.find(x=>x.name==='重复标题').existingKind,'系列')
  assert.equal(sent.filter(x=>x.name==='爷青回').length,3)
@@ -256,7 +256,7 @@ test('核验简介补证跨轮修订可回看，弱证据与手动编辑不可�
 })
 
 test('complete culture groups rotate on review, failed commits do not consume their place',async()=>{
- const rows=Array.from({length:48},(_,i)=>row(i+1,'BV'+String(i).padStart(10,'0'),'公开候选'+Math.floor(i/2)))
+ const rows=Array.from({length:172},(_,i)=>row(i+1,'BV'+String(i).padStart(10,'0'),'公开候选'+Math.floor(i/2)))
  const sent=[]
  let fail=true
  const engine=createMemeLearning({getConfig:()=>({masterEnabled:true,memeMemoryEnabled:true}),read:()=>({ok:true,rows}),
@@ -268,14 +268,14 @@ test('complete culture groups rotate on review, failed commits do not consume th
  await engine.reflect({force:true})
  assert.deepEqual(sent[0],sent[1])
  const {lastAttempt}=await engine.status()
- assert.equal(lastAttempt.stage,'no-proposal')
- assert.equal(lastAttempt.waiting,7)
- await engine.reflect({force:true})
- assert.equal(new Set(sent.flat().map(r=>r.name)).size,24)
- assert.ok(sent.every(r=>r.length<=35&&new Set(r.map(x=>x.name)).size*2===r.length))
+ assert.equal(lastAttempt.stage,'voluntary-pass')
+ assert.ok(lastAttempt.waiting>0)
+ for(let i=0;i<3;i++)await engine.reflect({force:true})
+ assert.equal(new Set(sent.flat().map(r=>r.name)).size,86)
+ assert.ok(sent.every(r=>r.length>35&&new Set(r.map(x=>x.name)).size*2===r.length))
  assert.doesNotMatch(JSON.stringify(lastAttempt),/公开候选|真实评论/)
- engine.start();assert.equal((await engine.status()).running,true)
- await engine.closeAndWait();assert.equal((await engine.status()).running,false)
+ assert.equal(engine.start,undefined)
+ await engine.closeAndWait()
 })
 
 test('a switch revoked during the culture snapshot blocks model disclosure',async()=>{
@@ -287,7 +287,8 @@ test('a switch revoked during the culture snapshot blocks model disclosure',asyn
  assert.equal((await engine.status()).lastAttempt.stage,'disabled')
 })
 
-test('跨重启反思沿用 SQLite 时钟，两实例同一机会只准一次，手动操作不绕过会话',async t=>{
+test('历史时钟不再阻塞，跨实例互斥只持续到当前反思结束',async t=>{
+ const {withDurableFileLockAsync}=await import('../lib/durable-file-lock.mjs')
  const home=mkdtempSync(join(tmpdir(),'reflection-clock-'))
  t.after(()=>rmSync(home,{recursive:true,force:true}))
  const script=fileURLToPath(new URL('../lib/meme-learning-admin.py',import.meta.url))
@@ -295,38 +296,33 @@ test('跨重启反思沿用 SQLite 时钟，两实例同一机会只准一次，
  call('observe',{videos:[]})
  const rows=[row(1,'BV1ab2345678'),row(2,'BV1cd2345678')]
  let models=0,allowed=true
+ const file=join(home,'meme-memory.sqlite3')
+ const old=spawnSync(process.env.PYTHON||'python',['-c',"import sqlite3,sys;c=sqlite3.connect(sys.argv[1]);c.execute('create table meme_reflection_clock(id integer,due_ms integer)');c.execute('insert into meme_reflection_clock values (1,9999999999999)');c.commit()",file])
+ assert.equal(old.status,0)
  const build=()=>createMemeLearning({getConfig:()=>({masterEnabled:allowed,memeMemoryEnabled:true}),
-   read:()=>({ok:true,rows,dueAt:call('list').dueAt}),reserve:({startedAt,force})=>call(force?'manual-reserve':'reserve',{startedAt}),
+   read:()=>({...call('list'),rows}),withLock:fn=>withDurableFileLockAsync(file+'.reflect.lock',fn),
    invokeModel:()=>{models++;return '{"entries":[]}'},commit:()=>({ok:true})})
  const first=build()
- first.start()
- assert.ok((await first.status()).nextCheckAt>Date.now())
- assert.equal((await first.reflect()).skipped,'interval')
- const due=(await first.status()).dueAt
- await first.closeAndWait()
- assert.ok(due>Date.now()+2*3600_000)
- assert.equal((await build().reflect()).skipped,'interval')
+ assert.equal((await first.status()).nextCheckAt,undefined)
+ assert.equal((await first.status()).dueAt,undefined)
  assert.equal(models,0)
- assert.equal((await build().status()).dueAt,due)
- const expire=spawnSync(process.env.PYTHON||'python',['-c',"import sqlite3,sys;c=sqlite3.connect(sys.argv[1]);c.execute('update meme_reflection_clock set due_ms=1');c.commit()",join(home,'meme-memory.sqlite3')],{timeout:10000})
- assert.equal(expire.status,0)
- const results=await Promise.all([build().reflect(),build().reflect()])
+ const results=await Promise.all([first.reflect(),build().reflect()])
  assert.equal(models,1)
- assert.equal(results.filter(r=>r.skipped==='interval').length,1)
- assert.ok((await build().status()).dueAt>Date.now()+5*3600_000)
+ assert.equal(results.filter(r=>r.skipped==='busy').length,1)
+ await first.closeAndWait()
+ assert.equal((await build().reflect()).ok,true)
  allowed=false
  assert.equal((await build().reflect({force:true})).skipped,'disabled')
- assert.equal(models,1)
+ assert.equal(models,2)
 })
-test('反思预约后撤销授权、存储失败或证据不足均不调用模型',async()=>{
- for(const mode of ['disabled','error','insufficient']){
-   let enabled=true,models=0,reservations=0
+test('取得互斥锁后撤销授权、存储失败或没有观察均不调用模型',async()=>{
+ for(const mode of ['disabled','error','empty']){
+   let enabled=true,models=0
    const engine=createMemeLearning({getConfig:()=>({masterEnabled:enabled,memeMemoryEnabled:true}),
-     read:()=>({ok:true,rows:[row(1,'BV1ab2345678'),row(2,'BV1cd2345678')].slice(0,mode==='insufficient'?1:2)}),
-     reserve:()=>{reservations++;if(mode==='error')throw Error('SECRET');enabled=false;return {ok:true,reserved:true,dueAt:1}},
+     read:()=>{if(mode==='error'&&enabled){enabled=false;throw Error('SECRET')}return {ok:true,rows:mode==='empty'?[]:[row(1,'BV1ab2345678')]}},
+     withLock:fn=>{if(mode==='disabled')enabled=false;return fn()},
      invokeModel:()=>{models++},commit:()=>assert.fail()})
    await engine.reflect()
-   assert.equal(reservations,mode==='insufficient'?0:1)
    assert.equal(models,0)
    assert.doesNotMatch(JSON.stringify((await engine.status()).lastAttempt),/SECRET/)
  }

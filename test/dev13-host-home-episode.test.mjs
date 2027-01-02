@@ -906,7 +906,7 @@ for(const mode of ['completed','after-metadata','not-ready','revoked','roundtrip
  const {createLifeReflection}=await import('../lib/life-reflection.mjs')
  const {preparePrivateLifeEvent}=await import('../lib/life-private-policy.mjs')
  const thought='有空想整理以前生活里的一些感受',secret='主人私下提起的独特学习经历'
- let auto=true,reflectionCalls=0,started=0,epoch=0,modelPrompt='',r,beforeWake=[],postReflection=0,reselectionCalls=0
+ let auto=mode!=='not-ready',reflectionCalls=0,started=0,epoch=0,modelPrompt='',r,beforeWake=[],postReflection=0,reselectionCalls=0
  const choosing=['choose','think-choose','choose-quota','choose-revoked'].includes(mode)
  const getConfig=()=>({mainSessionMemoryEnabled:true,mainSessionMemoryAutoBili:true,mainSessionReflectionAuto:auto,mainSessionReflectionMinCandidates:2,mainSessionMemoryHalfLifeDays:30})
  const gateway=createLifeMemoryGateway({dataDir:dir,getConfig,getAccountTag:()=>scope,now:()=>T})
@@ -914,13 +914,13 @@ for(const mode of ['completed','after-metadata','not-ready','revoked','roundtrip
   const publicRows=[{kind:'watch',key:'watch:nonvisual-a',accountTag:scope,bvid:BV,title:'真实公开经历甲',note:'从作品了解一点制作过程',at:T},{kind:'watch',key:'watch:nonvisual-b',accountTag:scope,bvid:OTHER,title:'真实公开经历乙',note:'从作品想起之前的学习过程',at:T}]
   const privateRow=preparePrivateLifeEvent({source:'owner-dm',role:'owner',uid:'123',accountTag:scope,eventId:'private-reflection-fixture',text:"我最近发现慢慢学习比较有效",semanticSummary:secret,at:T})
   assert.ok(privateRow)
-  const reflection=createLifeReflection({dataDir:dir,getConfig,getAccountTag:()=>scope,getAccountEpoch:()=>epoch,memoryGateway:gateway,now:()=>T,logger:{warn(){}},commitMemories:()=>({added:0,rows:[]}),invokeModel:async p=>{reflectionCalls++;modelPrompt=p;if(mode==='model-failure')throw Error('offline model unavailable');return JSON.stringify({memories:[],note:'本批经历没有形成新认识'})}})
+  const reflection=createLifeReflection({dataDir:dir,getConfig,getAccountTag:()=>scope,getAccountEpoch:()=>epoch,memoryGateway:gateway,now:()=>T,logger:{warn(){}},commitMemories:()=>({added:0,rows:[]}),invokeModel:async p=>{reflectionCalls++;modelPrompt=p;if(mode==='model-failure')throw Error('offline model unavailable');return JSON.stringify({reviewed_ids:JSON.parse(p.split('<candidate_data>\n')[1].split('\n')[0]).map(x=>x.id),memories:[],note:'本批经历没有形成新认识'})}})
   gateway.recordEvents([...publicRows,privateRow]);reflection.addEvents([...(mode==='not-ready'?publicRows.slice(0,1):publicRows),privateRow])
   r=rig(dir,{native:true,choices:mode==='after-metadata'?['inspect_exploration','reflect']:['reflect'],seedThoughts:[thought],primaryChoice:()=>({action:'browse_home'}),searchMemory:{getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req),...(mode==='choose-revoked'?{getLifeAccountGeneration:()=>epoch}:{}),invokeMotivation:async p=>{if(p.includes('reflection-branch-completed')){postReflection++;assert.ok(!p.includes(secret));
     if(mode==='choose-quota')r.cfg.autonomousPlannerDailyLimit=r.planner.status().lifeRuns
     if(mode==='choose-revoked')epoch++
     return JSON.stringify({current_thought:"反思后想慢慢理解以前的生活",...(choosing?{next:mode==='think-choose'&&postReflection===1?'think':'choose_life'}:{})})
-   }return "{}"},reflectionStatus:()=>reflection.status(),reflect:async options=>{started++;return reflection.reflect({origin:'life',isCurrent:options.isCurrent})}},onContinuationPrompt:(prompt,action,id,revokeGeneration)=>{
+   }return "{}"},reflectionOpportunities:()=>reflection.opportunities().map(o=>({...o,run:live=>{started++;return o.run(live)}}))},onContinuationPrompt:(prompt,action,id,revokeGeneration)=>{
    if(prompt.includes('刚才真实经历后的自主思考中')){
     reselectionCalls++;assert.ok(choosing);assert.ok(prompt.includes('反思后想慢慢理解以前的生活'));assert.ok(!prompt.includes(secret));assert.doesNotMatch(prompt,/刚才独处之后/);return {action:'skip'}
    }
@@ -932,12 +932,12 @@ for(const mode of ['completed','after-metadata','not-ready','revoked','roundtrip
    if(mode==='revoked')auto=false
    if(mode==='roundtrip'){revokeGeneration();revokeGeneration();epoch+=2}
    if(mode==='invalid')return {action:'reflect',id,text:'伪造反思结论'}
-   return {action:'reflect',id,reason:'不应传入反思模型的私密动机'}
+   return {action:'reflect',id,focus:option.focuses[0].focus,reason:'不应传入反思模型的私密动机'}
   }})
   const result=mode==='manual'?await r.planner.startManualVideo():await r.planner.tick()
   const original=r.store.intentions({includeClosed:true,limit:20}).find(x=>x.sourceId===READ)
   assert.ok(original);assert.equal(original.episodeSteps,mode==='after-metadata'?2:1);assert.notEqual(original.status,'completed');assert.notEqual(original.status,'abandoned');assert.deepEqual(r.calls,mode==='after-metadata'?['home','metadata']:['home'])
-  assert.equal(started,(['completed','after-metadata','model-failure'].includes(mode)||choosing)?1:0);assert.equal(reflectionCalls,started);assert.equal(postReflection,mode==='think-choose'?2:(['completed','after-metadata'].includes(mode)||choosing)?1:0)
+  assert.equal(started,(['completed','after-metadata','model-failure','revoked'].includes(mode)||choosing)?1:0);assert.equal(reflectionCalls,mode==='revoked'?0:started);assert.equal(postReflection,mode==='think-choose'?2:(['completed','after-metadata'].includes(mode)||choosing)?1:0)
   if(['completed','after-metadata'].includes(mode)||choosing){
    assert.equal(result.continuation.reason,'reflection-branch-completed',JSON.stringify(result));assert.equal(result.continuation.executed,mode==='after-metadata'?1:0);const remainingWake=r.events.peek().filter(e=>e.kind==='exploration-ready').map(e=>e.id);if(['choose','think-choose'].includes(mode))assert.ok(remainingWake.every(id=>beforeWake.includes(id)),'the fresh choice may settle but must not produce a new wake');else assert.deepEqual(remainingWake,beforeWake);assert.equal(reflection.status().reviewedNoMemory,2);assert.equal(reflection.status().pending,1)
    assert.match(modelPrompt,/真实公开经历甲/);assert.ok(!modelPrompt.includes(secret));assert.ok(!modelPrompt.includes(thought));assert.ok(!modelPrompt.includes('不应传入反思模型的私密动机'))
@@ -3591,7 +3591,7 @@ for(const scenario of ['verified','failed-receipt','skipped-without-proof','mode
    return JSON.stringify({current_thought:after,...(scenario==='choose'?{next:'choose_life'}:{})})
   }},reply:({p})=>{if(p.includes('刚才真实经历后的自主思考中')){newChoices++;assert.ok(p.includes(after));assert.doesNotMatch(p,/刚才独处之后/);return {action:'skip'}}assert.ok(p.includes(first));return {action:'reflect'}}})
  const result=await r.planner.tick({force:true})
- assert.equal(result.action,'reflect',JSON.stringify(result));assert.equal(result.result,scenario==='failed-receipt'?'skipped':'completed',JSON.stringify(result))
+ assert.equal(result.action,'reflect',JSON.stringify(result));assert.equal(result.result,['failed-receipt','skipped-without-proof'].includes(scenario)?'skipped':'completed',JSON.stringify(result))
  assert.equal(calls,['failed-receipt','skipped-without-proof'].includes(scenario)?1:2);assert.equal(reflected,1);assert.equal(r.planner.inspectInstantThought().text,['verified','choose'].includes(scenario)?after:first)
  assert.equal(r.store.retainedThoughts(scope).length,0);assert.equal(r.planner.status().lifeRuns,calls+1+newChoices);assert.equal(newChoices,scenario==='choose'?1:0);if(scenario==='choose')assert.equal(result.reselection?.result,'voluntary-rest')
 }))

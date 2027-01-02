@@ -73,7 +73,7 @@ test('autonomous planner periodically prunes expired per-intention Episode conte
  const file=join(dir,'life-episode-sessions',A,id+'.json'),old=new Date(T-8*24*60*60_000)
  utimesSync(file,old,old);assert.equal(existsSync(file),true)
  const planner=createAutonomousPlanner({dataDir:dir,now:()=>T,getConfig:()=>({...config,masterEnabled:false,autonomousPlannerEnabled:false}),getTodos:()=>[],
-  invokeModel:async()=>{throw Error('model must not be called')},executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:true}),
+  invokeModel:async()=>{throw Error('model must not be called')},executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:true,receiptId:'reflection-run:fixture'}),
   getLifeAccountTag:()=>A,logger:{warn(){}}})
  try{const result=await planner.tick();assert.equal(result.skipped,'disabled');assert.equal(existsSync(file),false)}finally{planner.stop()}
 }))
@@ -156,7 +156,7 @@ test('universal ledger receives real non-video Life reflections and accepted TOD
    onEpisodeAction:x=>episodes.record(x),getLifeEpisodeContext:()=>episodes.list(),
    getLifeEvents:()=>[],getLifeEventStatus:()=>({pending:0,lastVideoAt:0,videoStartsToday:0}),
    getLifeCapabilities:()=>[],executeRead:async()=>({ok:true}),updateTodo:async()=>({ok:true}),
-   getLifeIntents:()=>[],getLifeIntentions:()=>[],reflect:async()=>({ok:true})}
+   getLifeIntents:()=>[],getLifeIntentions:()=>[],reflect:async()=>({ok:true,receiptId:'reflection-run:fixture'})}
  const reflection=createAutonomousPlanner({...base,getTodos:()=>[],
    reflectionStatus:()=>({pending:7,canAutoReflect:true}),
    invokeModel:async()=>{calls++;return JSON.stringify({action:'reflect'})}})

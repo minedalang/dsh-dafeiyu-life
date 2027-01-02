@@ -8,7 +8,7 @@ const choiceNames={
  'bili-interaction-choice':['free','balanced','observe','custom'],
  'dm-conversation-choice':['free','friends','paused','custom'],
  'social-share-choice':['free','off','custom'],
- 'life-organic-choice':['gentle','balanced','curious','custom']
+ 'life-organic-choice':['balanced','custom']
 }
 const objectFromSource=(name,after)=>{
  const match=js.match(new RegExp('const '+name+'=(\\{[^;]+\\});'))

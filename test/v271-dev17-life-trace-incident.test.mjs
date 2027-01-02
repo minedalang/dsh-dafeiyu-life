@@ -37,7 +37,7 @@ function scenario(dir,{social=false}={}){
     reflectionStatus:()=>({pending:social?0:8}),
     invokeModel:async()=>{modelCalls++;return responses.shift()||'{"action":"skip"}'},
     executeRead:async()=>({ok:false}),updateTodo:async()=>({ok:false}),
-    reflect:async()=>{reflections++;return {ok:true}}})
+    reflect:async()=>{reflections++;return {ok:true,receiptId:'reflection-run:fixture'}}})
   return {events,trace,planner,modelCalls:()=>modelCalls,reflections:()=>reflections}
 }
 

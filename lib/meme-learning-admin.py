@@ -206,7 +206,7 @@ def pool_progress(con):
             data=json.loads(raw)
             if not isinstance(data,dict):continue
             result[phase]={k:v for k,v in data.items() if k in ('at','added','duplicates','upgraded','capacityBlocked',
-                'parkedNow','restored','created','reviewed','revised','supplemented','offered','proposed','validated')
+                'parkedNow','restored','created','reviewed','revised','supplemented','offered','considered','proposed','validated')
                 and type(v) is int and 0<=v<2**53}
             order=data.get('order')
             if phase=='review' and isinstance(order,list) and len(order)<=PENDING_CAPACITY and all(type(i) is int and 0<i<2**53 for i in order):
@@ -327,27 +327,6 @@ def observe(con,payload):
             'parkedNow':parked,'restored':restored,'duplicates':duplicates,'merged':merged,'upgraded':upgraded,'capacityBlocked':capacity_blocked,
             'capacity':pending_capacity(count+added+recovered)}
 
-def reflection_clock(con, mode, payload):
-    # One timer watermark for the existing shared cross-video library.
-    # Serialize before dispatch. A crash never implies an unused reservation.
-    with con:
-        con.execute('BEGIN IMMEDIATE')
-        con.execute('CREATE TABLE IF NOT EXISTS meme_reflection_clock (id INTEGER PRIMARY KEY CHECK(id=1), due_ms INTEGER NOT NULL)')
-        now=time.time_ns()//1_000_000
-        start=payload.get('startedAt') if isinstance(payload,dict) else None
-        if type(start) is not int or start<=0 or start>now:
-            raise ValueError('invalid start')
-        con.execute('INSERT OR IGNORE INTO meme_reflection_clock VALUES(1,?)',(start+3*3600000,))
-        due=con.execute('SELECT due_ms FROM meme_reflection_clock WHERE id=1').fetchone()[0]
-        if type(due) is not int or due<=0:
-            raise ValueError('invalid reflection clock')
-        if mode=='reserve' and now<due:
-            return {'ok':True,'reserved':False,'dueAt':due}
-        due=max(now+6*3600000,due)
-        con.execute('UPDATE meme_reflection_clock SET due_ms=? WHERE id=1',(due,))
-        return {'ok':True,'reserved':True,'dueAt':due}
-
-
 def operate(home,mode,payload=None):
     home=Path(home).resolve();file=home/'meme-memory.sqlite3'
     if file.is_symlink():return {'ok':False,'error':'unsafe database path'}
@@ -356,7 +335,6 @@ def operate(home,mode,payload=None):
     con=sqlite3.connect(file,timeout=8);con.row_factory=sqlite3.Row
     try:
         init_db(con)
-        if mode in ('reserve','manual-reserve'):return reflection_clock(con,mode,payload)
         if mode=='observe':return observe(con,payload)
         if mode=='list':
             # Count actual occupied slots and project candidates in one read
@@ -385,14 +363,11 @@ def operate(home,mode,payload=None):
                         if versions[key]:
                             row['priorVersion']=versions[key]
                             row['priorMeaning']=prior['meaning']
-            clock=None
-            if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='meme_reflection_clock'").fetchone():
-                clock=con.execute('SELECT due_ms FROM meme_reflection_clock WHERE id=1').fetchone()
-            return {'ok':True,**pool_progress(con),**({'dueAt':clock[0]} if clock else {}),'rows':rows,'shelf':shelf,'pending':len(rows),'parked':parked_count(con),'capacity':pending_capacity(used)}
+            return {'ok':True,**pool_progress(con),'rows':rows,'shelf':shelf,'pending':len(rows),'parked':parked_count(con),'capacity':pending_capacity(used)}
         if mode!='commit':return {'ok':False,'error':'unsupported'}
         if not isinstance(payload,dict):return {'ok':False,'error':'invalid payload'}
         entries=payload.get('entries') or []
-        if not isinstance(entries,list) or len(entries)>3:return {'ok':False,'error':'too many entries'}
+        if not isinstance(entries,list):return {'ok':False,'error':'invalid entries'}
         created=0;reviewed=0;revised=0;supplemented=0;added_sources=0
         snapshots=payload.get('observations')
         if snapshots is not None and (not isinstance(snapshots,list) or any(not isinstance(r,dict) for r in snapshots)):return {'ok':False,'error':'invalid observations'}
@@ -411,7 +386,7 @@ def operate(home,mode,payload=None):
             for entry in entries:
                 if not isinstance(entry,dict):continue
                 ids=entry.get('observation_ids') or []
-                if not isinstance(ids,list) or len(ids)>12 or any(type(i)!=int or i not in byid for i in ids) or len(set(ids))!=len(ids):continue
+                if not isinstance(ids,list) or any(type(i)!=int or i not in byid for i in ids) or len(set(ids))!=len(ids):continue
                 src=[byid[i] for i in ids]
                 if expected is not None and any(r['id'] not in expected or any(r[k]!=expected[r['id']].get(k) for k in ('name','bvid','evidence','evidence_type','created_at')) for r in src):continue
                 if len({r['bvid'] for r in src})<2:continue
@@ -463,7 +438,7 @@ def operate(home,mode,payload=None):
             restored=restore_titles(con) if reviewed else 0
             if 'offered' in payload:
                 remember_pool(con,'review',dict(order=payload.get('order'),offered=payload['offered'],
-                    proposed=payload.get('proposed'),validated=len(entries),created=created,reviewed=reviewed,
+                    considered=payload.get('considered'),proposed=payload.get('proposed'),validated=len(entries),created=created,reviewed=reviewed,
                     revised=revised,supplemented=supplemented,restored=restored))
         return {'ok':True,'created':created,'reviewed':reviewed,'revised':revised,'supplemented':supplemented,'supplementSources':added_sources}
     finally:con.close()
@@ -471,10 +446,9 @@ def operate(home,mode,payload=None):
 if __name__=='__main__':
     try:
         home,mode=sys.argv[1:3]
-        # A commit carries up to 35 original snapshots as well as 3 entries.
         # Reject overflow explicitly, never parse a clipped JSON prefix.
         payload=None
-        if mode in ('commit','observe','reserve','manual-reserve'):
+        if mode in ('commit','observe'):
             limit=65536 if mode=='commit' else 16000
             raw=sys.stdin.read(limit+1)
             if len(raw)>limit:raise ValueError('payload too large')

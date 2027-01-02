@@ -26,7 +26,7 @@ function scenario(dir,{mode='active',response='{"action":"skip"}',availability=n
     beginDecisionTrace:()=>({step:(s,x)=>steps.push({stage:s,...x}),finish:()=>{},discard:()=>{}}),
     invokeModel:async p=>{prompts.push(p);modelCalls++;return response},
     reflectionStatus:()=>({canAutoReflect:reflectReady,pending:reflectReady?8:0}),
-    executeRead:async()=>({ok:true}),updateTodo:async()=>{},reflect:async()=>({ok:true})})
+    executeRead:async()=>({ok:true}),updateTodo:async()=>{},reflect:async()=>({ok:true,receiptId:'reflection-run:fixture'})})
   return {events,planner,prompts,steps,cfg,capabilityState,get time(){return time},set time(x){time=x},
     get tag(){return tag},set tag(x){tag=x},get modelCalls(){return modelCalls},get videoLaunches(){return videoLaunches}}
 }

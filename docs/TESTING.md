@@ -1,5 +1,11 @@
 # 当前测试入口（2.8.8）
 
+## 2.8.8-dev.90 · 日常自主反思
+
+[架构与自主性排查](architecture/2.8.8-dev90-autonomous-reflection.md) · [验收与交付](release/2.8.8-dev90-audit.md)
+
+新增 test/v288-dev90-reflection-choice.test.mjs。用 node --test test/v288-dev90-reflection-choice.test.mjs 复核单条、空选、连续变更数量、超窗轮换、伪造选择、失效、双池分流、续步与 SQLite 落库。跨版本回归另覆盖配置、备份、隐私、衰减、回执与退出。定向测试不等同于全量验收。
+
 ## 2.8.8-dev.89 · 认知池、练习接续与锁恢复
 
 [架构与使用](architecture/2.8.8-dev89-reflection-pools.md) · [验收与交付](release/2.8.8-dev89-audit.md)

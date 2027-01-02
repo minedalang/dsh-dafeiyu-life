@@ -90,7 +90,7 @@ test('实时 Life、专属待办、情绪各有唯一入口，生活方案有独
  assert.match(html,/data-tab="life-agent"[^>]*>🐟 鱼鱼正在做/)
  assert.doesNotMatch(html,/data-tab="todos"/)
  for(const id of ['life-now-title','life-now-detail','life-now-recent','life-todo-section','life-emotion-section','life-organic-profile','bili-disable-incoming-vision'])assert.equal(html.split(`id="${id}"`).length-1,1,id)
- for(const option of ['gentle','balanced','curious','custom'])assert.match(html,new RegExp('name="life-organic-choice" value="'+option+'"'))
+ for(const option of ['balanced','custom'])assert.match(html,new RegExp('name="life-organic-choice" value="'+option+'"'))
  assert.doesNotMatch(html,/id="quota-fields-pick"|id="bili-pick-per-round"|id="bili-per-day"/)
  assert.match(html,/prefers-reduced-motion:reduce/)
  assert.match(js,/\/live-activity/)

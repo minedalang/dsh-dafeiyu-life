@@ -40,8 +40,8 @@ test('跨视频梗反思只接受两个不同 BV 的真实线索 ID',async()=>{
 })
 test('单个视频不足以形成跨视频梗知识',async()=>{
  let called=false
- const svc=createMemeLearning({getConfig:()=>({masterEnabled:true,memeMemoryEnabled:true}),read:async()=>({rows:[{id:1,name:'奶蛙',bvid:'BV1234567890'}]}),invokeModel:async()=>{called=true},commit:async()=>{throw Error('should not commit')}})
- const result=await svc.reflect({force:true});assert.equal(result.skipped,'insufficient-cross-video-evidence');assert.equal(called,false)
+ const svc=createMemeLearning({getConfig:()=>({masterEnabled:true,memeMemoryEnabled:true}),read:async()=>({rows:[{id:1,name:'奶蛙',bvid:'BV1234567890'}]}),invokeModel:async()=>{called=true;return JSON.stringify({entries:[{name:'奶蛙',kind:'角色',observation_ids:[1],meaning:'单条材料不能支撑跨视频入库'}]})},commit:async data=>{assert.deepEqual(data.entries,[]);return {ok:true,reviewed:0}}})
+ const result=await svc.reflect({force:true});assert.equal(result.reviewed,0);assert.equal(called,true)
 })
 test('原生设置只显示日常与统一生活入口，不再使用旧定时时段，保留作者致谢',()=>{
  const s=source('client.js')

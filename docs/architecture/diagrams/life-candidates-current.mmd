@@ -393,7 +393,7 @@ flowchart LR
     social["social：入站关注信号 + 已核验熟人机会；非回复许可"]
     video["video：browse_home 宿主候选／use_capability 遗留轮次；不是已观看数"]
     reviewFeedback["review_video_feedback：读已完成轮次反馈；不会再启动或外发"]
-    reflection["reflection：真实可执行反思；不是 pending 大于阈值"]
+    reflection["经历反思 · 单条就能成为选项"]
     semanticDecay287["按域可选邻阶降质，入选后绑定指纹｜临时候选、任务与采用双守卫｜原权威到期才采用、回退不等待"]
     reflection -.-> semanticDecay287
     %% @code semanticDecay287 | lib/life-memory-gateway.mjs | function prepareSemanticDecay(
@@ -744,7 +744,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code todoFollowupChoice286 | lib/autonomous-planner.mjs | export function plannerActionMenu
 %% @code todoFollowupChoice286 | lib/autonomous-planner.mjs | if(parsed?.action==='followup_todo'
 %% @code todoFollowupPrivateExpression286 | index.js | chooseReply:async
-%% @code todoFollowupNotSelected286 | lib/autonomous-planner.mjs | const actionable=Boolean(
+%% @code todoFollowupNotSelected286 | lib/autonomous-planner.mjs | const actionable=otherActionable||canReflect
 
 %% dev.22 正式续批：已入账 fresh 观察的原 ID 随分享决策与已核验 Episode（含完成观看待办）进入原管理时间线；仅 owner 显式投影并精确读取当前清晰经历，旧记录/缓存/遗忘/不匹配回退，画廊独立。无新增行为候选或权限。
 %% @code discussionChoice286 | lib/comment-interact.mjs | async function prepareLifeSelectedDiscussion
@@ -1636,19 +1636,24 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   request88 -.-> timeline88
   shellReceipt --> history88["逐题版本 · 结果及读回核对"]
   timeline88 -.->|旧轨迹重查权限并打开列表| history88
-  cultureCycle87 --> clock88["跨视频证据达标 · 共库预约"] --> check88["跨重启间隔与检查状态"]
+  reflection --> choice90
+  cultureCycle87 --> choice90["日常生活与探索途中 · 可反思也可放下"]
+  choice90 --> picked90["同域自选经历 · 未选保留"] --> pools89
+  choice90 --> scope90["单条也能想 · 自选观察"] --> verify90["写入认识前核验跨视频证据"]
 %% @code writer88 | lib/life-planner-atomic.mjs | function recoverBudgetWriter(
 %% @code organize88 | lib/autonomous-planner.mjs | const organizing=turn.sorting
 %% @code sort88 | lib/life-study.mjs | if(studyQuestion?.sortOnly){
 %% @code request88 | lib/autonomous-planner.mjs | const traceWorkspaceRequest=(code,link)=>
 %% @code timeline88 | lib/management-console.js | const projectStudy=run=>
 %% @code history88 | lib/life-skill-learning.mjs | function operation(item){
-%% @code clock88 | lib/meme-learning-admin.py | def reflection_clock(
-%% @code check88 | lib/meme-learning.mjs | const intervalMs=3*3600_000,initialMs=60_000
+%% @code verify90 | lib/meme-learning-admin.py | def operate(
+%% @code scope90 | lib/meme-learning.mjs | const considered=obj.considered_ids
+%% @code picked90 | lib/life-reflection.mjs | const ids=response.reviewed_ids
+%% @code choice90 | lib/autonomous-planner.mjs | const runReflection=
   writer89["完整发布锁并复核属主"] -->|死亡后回收短写与恢复锁| writer88
   read89["只读中断 · 同作用域核验退出"] -->|未核实 · 不重放| readResult89["读取诊断"]
   pools89["认知池与反思 · 只读汇总"]
-  check88 --> shelf89["候选与暂存分离 · 结算后恢复"] --> pools89
+  verify90 --> shelf89["候选与暂存分离 · 结算后恢复"] --> pools89
   aggregate89["经历 · 对话 · 凝练 · 补偿"] --> pools89
   pools89 -.->|重新读取课题| history88
   request88 --> pair89["操作引用与原题版本逐笔匹配"] --> timeline88

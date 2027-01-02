@@ -48,7 +48,7 @@ test('only this turn’s explicit menu grants a Life action (including reflect)'
 test('P0 regression: the model cannot execute unavailable reflection',()=>withTemp(async dir=>{
   let reflected=0
   const life=fixture(dir,{reply:{action:'reflect',reason:'我想反思'},canReflect:false,
-    reflect:async()=>{reflected++;return {ok:true}}})
+    reflect:async()=>{reflected++;return {ok:true,receiptId:'reflection-run:fixture'}}})
   const result=await life.tick({force:true})
   assert.equal(result.action,'skip')
   assert.equal(result.result,'invalid-decision')
@@ -59,7 +59,7 @@ test('P0 regression: the model cannot execute unavailable reflection',()=>withTe
 test('when reflection is genuinely offered, voluntary reflect is still valid',()=>withTemp(async dir=>{
   let reflected=0
   const life=fixture(dir,{reply:{action:'reflect',reason:'整理刚才的经历'},canReflect:true,
-    reflect:async()=>{reflected++;return {ok:true}}})
+    reflect:async()=>{reflected++;return {ok:true,receiptId:'reflection-run:fixture'}}})
   const result=await life.tick({force:true})
   assert.equal(result.action,'reflect')
   assert.equal(result.result,'completed')
