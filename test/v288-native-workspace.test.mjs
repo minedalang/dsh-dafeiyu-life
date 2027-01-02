@@ -1285,3 +1285,29 @@ test('withdrawal during a shared script read cancels export, and eviction never 
   assert.equal((await target.call('shell',{files:[path],command:'cat tools/scale.lua'})).ok,false)
   assert.equal((await target.write('bad',path)).ok,false)
 })
+
+test('自主研究只引用真实工作区读回，并可按同轮原生结果复盘收束',async t=>{
+  const w=fixture(t)
+  const offer=()=>w.book().offer(scope,{studyTurn:{}})
+  const act=p=>offer().study({kind:'study',id:w.id,...p},current)
+  assert.ok((await act({reframe:{base:w.row().number,title:'读回比较',goal:'比较实际文件文本',learningTrack:'research',why:'需要核查真实输出',inquiry:{gap:'写入后文件是否一致',test:'读回原始内容核对'}}})).ok)
+  assert.equal((await w.use('open')).nativeStatus,'native-ready')
+  assert.equal((await w.use('write',{file_path:'sample.txt',content:'first sample'})).nativeStatus,'native-received')
+  const row=w.row(),newest=row.trials.length
+  const attempt={note:'实际文件样本',next:'核对之后决定',review:'只有读回才证明输出'}
+  assert.equal((await act({...attempt,evidenceSteps:[newest]})).issue,'evidence-needed')
+  assert.equal((await w.use('read',{file_path:'sample.txt'})).nativeStatus,'native-received')
+  const observed=w.row()
+  const saved=await act({...attempt,evidenceSteps:[observed.trials.length]})
+  assert.ok(saved.ok,JSON.stringify(saved))
+  assert.equal(w.row().step.evidenceSteps[0].entry,observed.nativeWork.entry)
+  assert.equal(w.row().routine,undefined)
+  const old=offer(),review={base:w.row().number,basis:'native',run:observed.nativeWork.entry,text:'确实读到了样本文本',why:'只证实这个文件，不代表计算正确'}
+  const closed=await act({rethink:review,shelve:true,revisit:true})
+  assert.ok(closed.ok,JSON.stringify(closed))
+  assert.equal(w.row().status,'shelved')
+  assert.equal(w.row().progress.attempts,1)
+  assert.equal(w.row().insight.sourceEntry,observed.nativeWork.entry)
+  assert.equal((await old.study({kind:'study',id:w.id,rethink:review},current)).ok,false)
+  assert.equal(readFileSync(join(w.root,'sample.txt'),'utf8'),'first sample')
+})

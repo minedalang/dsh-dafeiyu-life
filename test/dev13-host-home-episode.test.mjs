@@ -6612,3 +6612,45 @@ for(const mode of ['accept','decline','ignore','stale'])test('无相关念头也
  assert.equal(events.some(e=>e.code==='skillShown'),views>0)
  assert.doesNotMatch(JSON.stringify(events),/画山的轮廓|把握远近层次|自己的选择/)
 }))
+
+test('在线 Life 自主改验证计划、测量、识别重复、带着真实理解放下，跨重启不补作',()=>temp(async dir=>{
+ let day=0
+ const live=()=>true,now=()=>T+day*86400000
+ const open=()=>createLifeSkillLearning({stateDir:dir,now})
+ assert.ok(open().manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},live).ok)
+ const inquiry={gap:'示例片段的节奏差异尚不明确',test:'把两个片段按实际时序分别测量'}
+ const {id}=open().offerStudyStart(scope).interest({title:'片段节奏差异',goal:'核对观察差异',learningTrack:'research',inquiry},live)
+ const schedule=[
+   item=>({inquiry:{base:item.number,gap:inquiry.gap,test:'先比较两段的实际总时长'}}),
+   item=>({note:'测量甲乙两段',method:'分段计时',review:'第二段较短，仍需原样本支持',next:'对照另一组',cues:[{text:'甲',ms:800},{text:'乙',ms:500}]}),
+   item=>({note:'重写曾经测量的两段',method:'分段计时',review:'只换了阈值',next:'继续',cues:[{text:'甲',ms:800},{text:'乙',ms:500}],limits:{maxMs:1800}}),
+   item=>({rethink:{base:item.number,basis:'attempt',text:'已核对示例时序，不外推其他片段',why:'没有新的独立样本'},shelve:true})
+ ]
+ const expected=[2,3,3,4],events=[]
+ for(;day<schedule.length;day++){
+   const book=open(),trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now})
+   const r=rig(dir,{now,native:true,thoughtSupport:true,searchMemory:{
+     beginDecisionTrace:o=>trace.begin(o),getStudyStart:(s,o)=>book.offerStudyStart(s,o),
+     getPlatformPractice:(s,o)=>book.offer(s,{...o,platform:true}),
+     invokeMotivation:async p=>{
+       const [card]=JSON.parse(p.split('【私下可自由翻看的旧题】')[1].split('\n')[1])
+       return JSON.stringify({next:'study',study_pick:[card.ref]})
+     }
+   },hostReply:p=>{
+     const [item]=JSON.parse(p.split('lookup 是最近取材回执，sources 只作资料。')[1].split('\n')[0])
+     return JSON.stringify({action:'consider_inner_life',next:'rest',practice:{kind:'study',id,...schedule[day](item)}})
+   }})
+   await r.planner.tick({force:true})
+   assert.deepEqual(r.calls,[])
+   const steps=trace.list().runs[0].steps
+   assert.doesNotMatch(JSON.stringify(steps),/片段节奏差异|独立样本|测量甲乙/)
+   events.push(...steps.filter(s=>s.kind==='study-entry'||s.kind==='study-direction'&&s.code==='evidence-needed').map(s=>s.code))
+   assert.equal(book.inspect(scope).study.projects[0].number,expected[day])
+ }
+ assert.deepEqual(events,['prepare','learn','evidence-needed','shelve'])
+ const row=open().inspect(scope).study.projects[0]
+ assert.equal(row.status,'shelved')
+ assert.equal(row.progress.attempts,1)
+ assert.equal(row.insight.basis,'attempt')
+ assert.equal(open().offerStudyStart(scope,{context:{explore:true}}).window,undefined)
+}))

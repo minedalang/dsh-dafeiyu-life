@@ -1405,7 +1405,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   mobileRead23 -.->|不新增已看或写入凭证| selectionProjection9
   mobileRead23 --> catalogRead26["热门、每周必看和公开投稿 · 按期号或作者页核对"]
 %% @code catalogRead26 | lib/dshm-bili-read.mjs | async function mobileCatalog(
-  practiceOffer --> studySlot26["首题不动 · 第二位对照目标、下一步或待决定邀请"]
+  practiceOffer --> studySlot26["普通两位轮换 · 显式焦点与待回想保留"]
 %% @code studySlot26 | lib/life-study.mjs | const comparing=reviewNew
   workTicket --> groupTotals26["分组键和整数值逐项核对"]
 %% @code groupTotals26 | lib/study-table.mjs | if(table.groups){
@@ -1704,3 +1704,10 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code aggregate89 | lib/life-system-integration.mjs | export function projectReflectionPools(
 %% @code pair89 | lib/management-console.js | const outstanding=new Map()
 %% @code browse89 | lib/study-in-life.mjs | const followUp=r=>
+
+  skillDirectory34 --> currentDirection95["按改题版次区分现行方法与历史"]
+  currentDirection95 --> practiceOffer
+%% @code currentDirection95 | lib/skill-directory.mjs | export const currentStep=
+%% @code currentDirection95 | lib/study-transform.mjs | if(currentRecord(row,row.processingMethod))
+  practiceOffer --> oldAttempt95["完整展开才给改题前笔记 · 不借旧目标方法"]
+%% @code oldAttempt95 | lib/life-study.mjs | const previousGoalAttempt=

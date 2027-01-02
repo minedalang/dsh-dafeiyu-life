@@ -1,5 +1,12 @@
 # 交互场景与工具能力指南
 
+## 2.8.8-dev.95 · 可验证研究、改题后的方法与自然收束
+
+[生产架构](architecture/2.8.8-dev95-learning-evidence.md) · [阶段验收](release/2.8.8-dev95-audit.md)
+
+鱼鱼自己决定研究是否值得继续。与前一版一样可直接理解、练技能或建立研究；原题不变时可独立更新 inquiry:{base,gap,test}。实际新回执用 evidenceSteps:[本轮 trials 序号] 引用，不强迫 keepSteps。研究已足够时可以按实际程序或工作区回执 rethink，再同时 shelve 或以后再看。主人查看成长 → 原题的学习进展、历程，改题前的尝试只作历史；生活流中核对本次原条目与证据序号。关闭学习仍按原设置，主人暂停及撤权不变。
+
+
 ## 2.8.8-dev.94 · 自主选题、实练与研究收束
 
 [生产架构](architecture/2.8.8-dev94-autonomous-learning.md) · [阶段验收](release/2.8.8-dev94-audit.md)

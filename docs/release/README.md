@@ -1,5 +1,12 @@
 # 发布说明与升级资料
 
+## 2.8.8-dev.95 · 可验证研究、改题后的方法与自然收束
+
+[生产架构](../architecture/2.8.8-dev95-learning-evidence.md) · [阶段验收](2.8.8-dev95-audit.md)
+
+dev.94 → dev.95 增量正式开发交付，两个真实基线共同以 dev.94 已核实树起算。选一份补丁，只用于对应基线。报告登记 SHA-256、全树及双环境回放；不是正式发行。
+
+
 ## 2.8.8-dev.94 · 自主选题、实练与研究收束
 
 [生产架构](../architecture/2.8.8-dev94-autonomous-learning.md) · [阶段验收](../release/2.8.8-dev94-audit.md)

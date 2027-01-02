@@ -2247,6 +2247,10 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code aggregate89 | lib/life-system-integration.mjs | export function projectReflectionPools(
 %% @code pair89 | lib/management-console.js | const outstanding=new Map()
 %% @code browse89 | lib/study-in-life.mjs | const followUp=r=>
+
+  ask94 --> reviseInquiry95["原题不变 · 自愿修订 gap 与 test"]
+  reviseInquiry95 --> edit62
+%% @code reviseInquiry95 | lib/life-study.mjs | return {event:'prepare',inquiry:draft,lookup:undefined}
 ```
 
 ## 二、八类候选细目
@@ -3659,7 +3663,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   mobileRead23 -.->|不新增已看或写入凭证| selectionProjection9
   mobileRead23 --> catalogRead26["热门、每周必看和公开投稿 · 按期号或作者页核对"]
 %% @code catalogRead26 | lib/dshm-bili-read.mjs | async function mobileCatalog(
-  practiceOffer --> studySlot26["首题不动 · 第二位对照目标、下一步或待决定邀请"]
+  practiceOffer --> studySlot26["普通两位轮换 · 显式焦点与待回想保留"]
 %% @code studySlot26 | lib/life-study.mjs | const comparing=reviewNew
   workTicket --> groupTotals26["分组键和整数值逐项核对"]
 %% @code groupTotals26 | lib/study-table.mjs | if(table.groups){
@@ -3958,6 +3962,13 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code aggregate89 | lib/life-system-integration.mjs | export function projectReflectionPools(
 %% @code pair89 | lib/management-console.js | const outstanding=new Map()
 %% @code browse89 | lib/study-in-life.mjs | const followUp=r=>
+
+  skillDirectory34 --> currentDirection95["按改题版次区分现行方法与历史"]
+  currentDirection95 --> practiceOffer
+%% @code currentDirection95 | lib/skill-directory.mjs | export const currentStep=
+%% @code currentDirection95 | lib/study-transform.mjs | if(currentRecord(row,row.processingMethod))
+  practiceOffer --> oldAttempt95["完整展开才给改题前笔记 · 不借旧目标方法"]
+%% @code oldAttempt95 | lib/life-study.mjs | const previousGoalAttempt=
 ```
 
 ## 三、可信回执与记忆闭环
@@ -5860,6 +5871,11 @@ scopedWatch134 --> outbox
 %% @code aggregate89 | lib/life-system-integration.mjs | export function projectReflectionPools(
 %% @code pair89 | lib/management-console.js | const outstanding=new Map()
 %% @code browse89 | lib/study-in-life.mjs | const followUp=r=>
+
+  studyExact93 --> proof95["原回执条目、程序实测编号和复盘来源 · 只读"]
+  proof95 --> timeline88
+%% @code proof95 | lib/life-skill-learning.mjs | evidenceSteps:step.evidenceSteps?.map(
+%% @code proof95 | lib/life-skill-learning.mjs | function studyFlowEntry(scope,
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -7594,4 +7610,12 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code aggregate89 | lib/life-system-integration.mjs | export function projectReflectionPools(
 %% @code pair89 | lib/management-console.js | const outstanding=new Map()
 %% @code browse89 | lib/study-in-life.mjs | const followUp=r=>
+
+  review94 --> evidence95["真实新样本、实际核验回执或程序结果"]
+  evidence95 --> conclude93
+%% @code evidence95 | lib/study-capabilities.mjs | function evidence(row,shown,steps)
+%% @code evidence95 | lib/study-inquiry.mjs | export const observationReceipt=
+  review94 --> repeat95["同一资料与旧样本不自动计次"]
+%% @code repeat95 | lib/life-study.mjs | const changed=newest.filter(
+%% @code repeat95 | lib/life-study.mjs | accept:item=>studyActivityReceipt(item).attempt
 ```

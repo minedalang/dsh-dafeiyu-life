@@ -1,5 +1,12 @@
 # 当前测试入口（2.8.8）
 
+## 2.8.8-dev.95 · 可验证研究、改题后的方法与自然收束
+
+[生产架构](architecture/2.8.8-dev95-learning-evidence.md) · [阶段验收](release/2.8.8-dev95-audit.md)
+
+本轮新增 test/v288-dev95-learning-evidence.test.mjs 与在线 Life 连续四轮回归，覆盖真实 Python、旧样本、重复取材、过期撤权、计划修订、改题和原版本。整套测试目录静态巡检，定向限时分组、实际路由及浏览器前后对照，不将隔离模型输出当作自然运行。结果、测试命令和失败见阶段验收。
+
+
 ## 2.8.8-dev.94 · 自主选题、实练与研究收束
 
 [生产架构](architecture/2.8.8-dev94-autonomous-learning.md) · [阶段验收](release/2.8.8-dev94-audit.md)
