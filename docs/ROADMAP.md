@@ -1,5 +1,12 @@
 # 大肥鱼 · 版本路线图
 
+## 2.8.8-dev.91 · 自主记忆整理与表达意愿
+
+[实施架构](architecture/2.8.8-dev91-autonomous-memory.md) · [定向验收](release/2.8.8-dev91-audit.md)
+
+由鱼鱼自主决定是否回想与整理主人聊天普通记忆、是否续想，普通感受无需定式或承诺。旧经历待选及原关联保留。下一阶段让念头和新证据驱动生活时机，审慎治理认知候选与私信对话连续性。
+
+
 ## 2.8.8-dev.90 · 日常自主反思
 
 [架构与自主性排查](architecture/2.8.8-dev90-autonomous-reflection.md) · [验收与交付](release/2.8.8-dev90-audit.md)

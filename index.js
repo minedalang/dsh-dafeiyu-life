@@ -8377,9 +8377,26 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   })
   ctx.effect(()=>()=>socialInteractionCoordinator?.stop(),'bili-duty: 社交事件协调器')
   memoryConsolidator=createMemoryConsolidator({dataDir:stateDir,getMemories:()=>longTermMemory.activeMemories(),commit:input=>longTermMemory.consolidate(input),
-    invokeModel:(prompt,maxChars)=>invokeMemoryPrompt(prompt,maxChars,{consolidation:true}),getConfig:()=>cfg,logger:{warn:m=>log('记忆凝练：'+m)}})
-  const consolidationTimer=setInterval(()=>{if(!integrationAvailable()||(!platformReady()&&!standaloneMemoryModelReady()))return;if(instanceWork.isClosed())return;void instanceWork.run(()=>memoryConsolidator.run().catch(e=>log('记忆凝练评估失败：'+String(e?.message||e).slice(0,120))),'记忆凝练')},60*60_000)
-  consolidationTimer.unref?.();ctx.effect(()=>()=>clearInterval(consolidationTimer),'bili-duty: 主人聊天记忆整理')
+    invokeModel:(prompt,maxChars,{isCurrent}={})=>invokeMemoryPrompt(prompt,maxChars,{consolidation:true,privateLife:true,isCurrent}),getConfig:()=>{refreshCfg();return cfg},logger:{warn:m=>log('记忆凝练：'+m)}})
+  // Private owner memory never appears in a general Life menu: only kind/count.
+  // Bind both menu and execution to the originally verified owner/session.
+  const captureConsolidationCurrent=()=>{
+    refreshCfg()
+    const mode=getSessionIntegration(),epoch=accountBinding.generation(),sid=cfg.mainSessionId,tag=trustedLifeAccountTag(),local=!platformReady(),revision=automaticSession.capture().revision
+    return ()=>{
+      refreshCfg();const live=getSessionIntegration()
+      return !instanceWork.isClosed()&&cfg.masterEnabled===true&&cfg.mainSessionMemoryEnabled===true&&cfg.mainSessionMemorySemanticEnabled===true&&
+        Boolean(sid)&&cfg.mainSessionId===sid&&integrationAvailable()&&live.mode===mode.mode&&live.revision===mode.revision&&
+        accountBinding.generation()===epoch&&trustedLifeAccountTag()===tag&&local===!platformReady()&&automaticSession.capture().revision===revision&&
+        (local?standaloneMemoryModelReady():!accountBinding.status().blocked&&automaticSession.current())
+    }
+  }
+  const consolidationOpportunity=()=>{
+    const current=captureConsolidationCurrent()
+    if(!current())return null
+    const offer=memoryConsolidator.opportunity()
+    return offer?{...offer,run:live=>offer.run(()=>current()&&live())}:null
+  }
 
   // Bounded independent agent decision. It never sends a main-Session follow-up,
   // never chooses write tools, and never treats the model's words as memory evidence.
@@ -10105,11 +10122,15 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       return runOwnerTodoWithFollowup(id,{initiator:'life',viewDepth,guard})
     },
     updateTodo:(id,action,opts)=>ownerTodos.update(id,action,opts),
-    reflectionOpportunities:async()=>{
+    reflectionOpportunities:async({local=false}={})=>{
+      if(local){
+        try{const offer=consolidationOpportunity();return offer?[offer]:[]}catch{return []}
+      }
       const epoch=accountBinding.generation(),tag=trustedLifeAccountTag()
       const current=()=>epoch===accountBinding.generation()&&tag===trustedLifeAccountTag()&&!accountBinding.status().blocked
       if(!current())return []
       const offers=[]
+      try{const offer=consolidationOpportunity();if(offer)offers.push(offer)}catch{log('主人聊天记忆整理暂不可用')}
       try{offers.push(...lifeReflection.opportunities())}catch{log('经历反思候选暂不可用，保留其他生活选择')}
       try{
         const culture=existsSync(join(stateDir,'meme-memory.sqlite3'))&&await memeLearning?.opportunity()
@@ -13851,7 +13872,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       const body=await readBody(req)
       if(!platformReady()&&!standaloneMemoryModelReady())return sendJson(res,423,{ok:false,error:'需先启用并独立验证记忆模型'});
       if(body?.confirm!=='CONSOLIDATE_OWNER_CHAT')return sendJson(res,400,{ok:false,error:'需确认主人聊天记忆整理操作'})
-      try{const r=await memoryConsolidator.run({force:true});return sendJson(res,r.ok?200:400,r)}catch(e){return sendJson(res,400,{ok:false,error:String(e?.message||e).slice(0,180)})}
+      try{const isCurrent=captureConsolidationCurrent();const r=await memoryConsolidator.run({force:true,isCurrent});return sendJson(res,r.ok?200:400,r)}catch(e){return sendJson(res,400,{ok:false,error:String(e?.message||e).slice(0,180)})}
     }
     if (req.method === 'POST' && path === '/api/bili-duty/main-session/memory/recall') {
       const body=await readBody(req)

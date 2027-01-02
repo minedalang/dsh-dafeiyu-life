@@ -118,7 +118,7 @@ test('Memory Consolidation：显式关闭不自动整理；来源不可靠时不
  ]
  let commits=0
  const consolidate=createMemoryConsolidator({getMemories:()=>rows,commit:()=>{commits++;return {ok:true}},getConfig:()=>({mainSessionMemoryConsolidationEnabled:false}),
-  invokeModel:async()=>JSON.stringify({text:'主人热爱旅游、美食和健身',skip:false})})
+  invokeModel:async()=>JSON.stringify({reviewed_ids:['m1','m2','m3'],proposals:[{source_ids:['m1','m2','m3'],text:'主人热爱旅游、美食和健身'}]})})
  assert.equal((await consolidate.run()).reason,'disabled')
  const result=await consolidate.run({force:true})
  assert.equal(result.added,0)
@@ -141,13 +141,13 @@ test('A-05 高并发入站事件必须全部持久化，不因日志读写交错
  }finally{finish(dir)}
 })
 
-test('记忆整理自动运行时间在重启后持久化，不会随插件重启绕过每日间隔',async()=>{
+test('记忆整理时间在重启后保留为诊断，自主选择不会被旧时间拦截',async()=>{
  const dir=temp(),startTime=Date.parse('2026-10-31T08:00:00Z')
  const rows=Array.from({length:100},(_,i)=>({id:'mem-'+i,source:'main-session-ai',category:'event',importance:.5,
    text:`主人长期喜欢科技视频和人工智能技术相关的讨论 第${i}条记录`,createdAt:'2026-10-01T00:00:00Z'}))
  let calls=0
  const make=()=>createMemoryConsolidator({dataDir:dir,getMemories:()=>rows,commit:()=>({ok:false}),
-   getConfig:()=>({mainSessionMemoryConsolidationEnabled:true}),invokeModel:async()=>{calls++;return JSON.stringify({skip:true})},now:()=>startTime,logger:{warn(){}}})
+   getConfig:()=>({mainSessionMemoryConsolidationEnabled:true}),invokeModel:async()=>{calls++;return JSON.stringify({reviewed_ids:[],proposals:[]})},now:()=>startTime,logger:{warn(){}}})
  try{
   const first=make(),r=await first.run()
   assert.equal(r.ok,true)
@@ -156,7 +156,7 @@ test('记忆整理自动运行时间在重启后持久化，不会随插件重�
   const fresh=make()
   assert.equal(fresh.status().lastRun,startTime)
   const skipped=await fresh.run()
-  assert.equal(skipped.skipped,'no-work')
-  assert.equal(calls,1,'重启不能多消耗一次自动压缩 AI 调用')
+  assert.equal(skipped.ok,true)
+  assert.equal(calls,2,'只有明确再次调用才执行，旧时间不再阻止')
  }finally{finish(dir)}
 })

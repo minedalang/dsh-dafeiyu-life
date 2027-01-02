@@ -57,7 +57,7 @@ test('记忆压缩：不达标不删除、正常凝练必须保留源 ID、不�
  ]
  const commits=[]
  const c=createMemoryConsolidator({getMemories:()=>groups,commit:input=>{commits.push(input);return {ok:true}},
-  invokeModel:async()=>JSON.stringify({skip:false,text:'主人 喜欢 科技 视频 AI 本地 模型 研究'}),getConfig:()=>({mainSessionMemoryConsolidationEnabled:false})})
+  invokeModel:async()=>JSON.stringify({reviewed_ids:['m1','m2','m3'],proposals:[{source_ids:['m1','m2','m3'],text:'主人 喜欢 科技 视频 AI 本地 模型 研究'}]}),getConfig:()=>({mainSessionMemoryConsolidationEnabled:false})})
  assert.equal((await c.run()).reason,'disabled')
  const result=await c.run({force:true})
  assert.equal(result.added,1)
@@ -91,7 +91,7 @@ function consolidationFixture(dir,{protectedTarget=false}={}){
 test('dev114: condensation cannot replace source memories with a duplicate protected reflection',async()=>{
  const dir=temp();try{
   const {store,text,make}=consolidationFixture(dir,{protectedTarget:true}),before=store.exportBackup().memory
-  const r=await make(async()=>JSON.stringify({text,skip:false})).run({force:true})
+  const r=await make(async()=>JSON.stringify({reviewed_ids:['m1','m2','m3'],proposals:[{source_ids:['m1','m2','m3'],text}]})).run({force:true})
   assert.equal(r.ok,false);assert.equal(r.added,0);assert.equal(r.failed,1)
   assert.deepEqual(store.exportBackup().memory,before,'no replacements, reinforcement or lost source references')
  }finally{rmSync(dir,{recursive:true,force:true})}
@@ -106,7 +106,7 @@ test('dev114: restoring changed contents under the same IDs during model wait in
   assert.equal((await worker.run({force:true})).reason,'busy')
   store.restoreBackup({version:3,memories:rows.map((row,i)=>({...row,text:`Owner now focuses on unrelated gardening project ${i}`})),traces:[],deleted:[]})
   const restored=store.exportBackup().memory
-  resolveModel(JSON.stringify({text,skip:false}));const r=await pending
+  resolveModel(JSON.stringify({reviewed_ids:['m1','m2','m3'],proposals:[{source_ids:['m1','m2','m3'],text}]}));const r=await pending
   assert.equal(r.ok,false);assert.equal(r.added,0);assert.equal(r.failed,1)
   assert.deepEqual(store.exportBackup().memory,restored)
   assert.equal(worker.status().busy,false)
@@ -116,7 +116,7 @@ test('dev114: restoring changed contents under the same IDs during model wait in
 test('dev114: successful condensation creates its own summary and preserves all original evidence IDs',async()=>{
  const dir=temp();try{
   const {store,rows,text,make}=consolidationFixture(dir)
-  const r=await make(async()=>JSON.stringify({text,skip:false})).run({force:true})
+  const r=await make(async()=>JSON.stringify({reviewed_ids:['m1','m2','m3'],proposals:[{source_ids:['m1','m2','m3'],text}]})).run({force:true})
   assert.equal(r.ok,true);assert.equal(r.added,1)
   const all=store.exportBackup().memory.memories,summary=all.find(row=>row.source==='memory-consolidation')
   assert.ok(summary);assert.deepEqual(summary.evidenceKeys,rows.map(row=>row.id));assert.equal(all.length,4)
@@ -130,19 +130,19 @@ test('dev114: condensation at existing storage capacity must not evict an origin
   const fillers=Array.from({length:4997},(_,i)=>({id:'old-'+i,source:'owner-manual',category:'event',importance:.5,text:'Archived unrelated entry '+i,tags:[]}))
   store.restoreBackup({version:3,memories:[...rows,...fillers],traces:[],deleted:[]})
   const before=store.exportBackup().memory
-  const r=await make(async()=>JSON.stringify({text,skip:false})).run({force:true})
+  const r=await make(async()=>JSON.stringify({reviewed_ids:['m1','m2','m3'],proposals:[{source_ids:['m1','m2','m3'],text}]})).run({force:true})
   assert.equal(r.ok,false);assert.equal(r.added,0)
   assert.deepEqual(store.exportBackup().memory,before)
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
-test('dev114: a later group removed during the first model call never enters another model request',async()=>{
+test('dev114: restored/deleted sources cannot enter a second model request or commit',async()=>{
  const dir=temp();try{
   const {store,rows,make}=consolidationFixture(dir)
   const other=['winter','summer','autumn'].map((season,i)=>({...rows[i],id:'other-'+i,text:`Baking vegetables bread recipes kitchen dishes with herbs ${season}`}))
   store.restoreBackup({version:3,memories:[...rows,...other],traces:[],deleted:[]})
   let calls=0
-  const worker=make(async()=>{calls++;if(calls===1)store.restoreBackup({version:3,memories:[],traces:[],deleted:[]});return JSON.stringify({skip:true})})
+  const worker=make(async()=>{calls++;if(calls===1)store.restoreBackup({version:3,memories:[],traces:[],deleted:[]});return JSON.stringify({reviewed_ids:[],proposals:[]})})
   const r=await worker.run({force:true})
   assert.equal(calls,1);assert.equal(r.added,0);assert.equal(r.attempted,1);assert.equal(r.failed,1)
   assert.deepEqual(store.activeMemories(),[])

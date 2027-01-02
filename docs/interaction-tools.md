@@ -1,5 +1,12 @@
 # 交互场景与工具能力指南
 
+## 2.8.8-dev.91 · 自主记忆整理与表达意愿
+
+[实施架构](architecture/2.8.8-dev91-autonomous-memory.md) · [定向验收](release/2.8.8-dev91-audit.md)
+
+在「鱼鱼的记忆 → 主人聊天记忆整理」允许自主整理或邀请鱼鱼回顾；选不整理也正常。原始记忆仍可追溯。私信设置自然表达允许开关续想，旧概率非零视为允许；发送仍须权限与回执。
+
+
 ## 2.8.8-dev.90 · 日常自主反思
 
 [架构与自主性排查](architecture/2.8.8-dev90-autonomous-reflection.md) · [验收与交付](release/2.8.8-dev90-audit.md)

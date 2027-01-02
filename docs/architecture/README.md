@@ -1,5 +1,12 @@
 # 技术架构索引
 
+## 2.8.8-dev.91 · 自主记忆整理与表达意愿
+
+[实施架构](2.8.8-dev91-autonomous-memory.md) · [定向验收](../release/2.8.8-dev91-audit.md)
+
+Life 在线选择或本地私有生活菜单复用原 MemoryConsolidator；选择与条件分离。候选账本实际字节容量保护，备份恢复不再固定条数。私信明确续想选择与发送独立。
+
+
 ## 2.8.8-dev.90 · 日常自主反思
 
 [架构与自主性排查](2.8.8-dev90-autonomous-reflection.md) · [验收与交付](../release/2.8.8-dev90-audit.md)

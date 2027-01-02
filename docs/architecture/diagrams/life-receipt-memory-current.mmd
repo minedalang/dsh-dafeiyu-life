@@ -1848,6 +1848,18 @@ scopedWatch134 --> outbox
   pools89["认知池与反思 · 只读汇总"]
   verify90 --> shelf89["候选与暂存分离 · 结算后恢复"] --> pools89
   aggregate89["经历 · 对话 · 凝练 · 补偿"] --> pools89
+  choice90 --> private91["选择私密聊天整理 · 仅匿名方向"]
+  private91 --> review91["同域证据窗口 · 自选或放下"]
+  review91 --> commit91["来源及权限再核验 · 保留原记录"] --> pools89
+  picked90 --> ledger91["按真实字节容量保护候选 · 不截断待选"] --> pools89
+  thought91["私信已确认回复 · 自主选择续想"] --> send91["冷却 · 来信 · 发送权限及回执"]
+%% @code private91 | index.js | const consolidationOpportunity=
+%% @code review91 | lib/memory-consolidation.mjs | const opportunity=
+%% @code commit91 | lib/long-term-memory.mjs | const consolidate=
+%% @code ledger91 | lib/life-reflection.mjs | const out={version:VERSION,candidates:
+%% @code thought91 | lib/dm-autoreply.mjs | nextMessage:decision.continuation?.intent
+%% @code send91 | lib/natural-expression-opportunity.mjs | const evaluate=
+
   pools89 -.->|重新读取课题| history88
   request88 --> pair89["操作引用与原题版本逐笔匹配"] --> timeline88
   pair89 -.->|按当前身份核对唯一原题| history88

@@ -20,14 +20,16 @@ test('允许已设置关闭的旧用户维持关闭；默认开启也不得无�
  let modelCalls=0
  const samples=[{id:'1',source:'main-session-ai',importance:.5,text:'喜欢独立游戏',createdAt:'2026-01-01'}]
  const make=enabled=>createMemoryConsolidator({getMemories:()=>samples,commit:()=>({ok:true}),
-   invokeModel:async()=>{modelCalls++;return JSON.stringify({skip:true})},
+   invokeModel:async()=>{modelCalls++;return JSON.stringify({reviewed_ids:[],proposals:[]})},
    getConfig:()=>({mainSessionMemoryConsolidationEnabled:enabled})})
  const enabled=make(true)
  assert.equal(enabled.status().enabled,true)
- assert.equal((await enabled.run()).skipped,'no-work')
+ assert.equal(enabled.opportunity().count,1)
  assert.equal(modelCalls,0)
+ assert.equal((await enabled.opportunity().run(()=>true)).reviewed,0)
+ assert.equal(modelCalls,1)
  const disabled=make(false)
  assert.equal(disabled.status().enabled,false)
  assert.equal((await disabled.run()).reason,'disabled')
- assert.equal(modelCalls,0)
+ assert.equal(modelCalls,1)
 })

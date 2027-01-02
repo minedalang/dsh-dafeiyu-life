@@ -1202,3 +1202,20 @@ test('quiet local practice and same-turn retention use the local scope only',asy
  blocked=false
  await automaticSession.dispatch(()=>{revision++;assert.equal(resolve('platform'),null)})
 })
+
+test('local owner Life can freely select private memory reflection without any external platform access',async t=>{
+  let invoked=0
+  const x=plannerFixture(t,{ready:false,answer:'{"action":"reflect","focus":"r1"}',extra:{
+    reflectionOpportunities:async({local})=>{assert.equal(local,true);return [{kind:'主人聊天记忆整理（私密）',count:1,run:current=>{assert.equal(current(),true);invoked++;return {ok:true,receiptId:'reflection-run:fixture'}}}]}
+  }})
+  const r=await x.planner.tick()
+  assert.equal(r.action,'reflect');assert.equal(r.result,'reflection-branch-completed')
+  assert.equal(invoked,1);assert.equal(x.ownerCalls,0);assert.match(x.calls[0],/主人聊天记忆整理/)
+})
+test('local owner Life can skip the offered private memory reflection',async t=>{
+  const x=plannerFixture(t,{ready:false,answer:'{"action":"skip"}',extra:{
+    reflectionOpportunities:async()=>[{kind:'主人聊天记忆整理（私密）',count:1,run:()=>assert.fail('not selected')}]
+  }})
+  assert.equal((await x.planner.tick()).result,'voluntary-rest')
+  assert.equal(x.ownerCalls,0)
+})

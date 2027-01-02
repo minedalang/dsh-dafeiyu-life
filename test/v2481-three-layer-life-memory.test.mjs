@@ -82,15 +82,15 @@ test('已遗忘的候选会被跳过统计，不会冒充成功的 AI 评估',as
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
-test('AI 已成功返回 JSON 但领悟质量不合格时只评估未沉淀，不进入技术重试',()=>{
+test('自然的普通感受不因固定词语或缺少行动承诺被拒绝',()=>{
   const row=lifeTest.normalizeCandidate(events[0])
   const parsed=lifeTest.validateOutput(JSON.stringify({memories:[{
-    candidate_ids:[row.id],insight:'我觉得这个视频很有意思',behavior:'以后我会多看看类似内容',importance:.7,tags:[]
+    candidate_ids:[row.id],insight:'挺有意思',behavior:'',importance:.7,tags:[]
   }]}),[row])
-  assert.equal(parsed.memories.length,0)
-  assert.equal(parsed.rejectedMemories.length,1)
-  assert.match(parsed.rejectedMemories[0].reason,/未表达明确的认知变化/)
-  assert.match(lifeTest.reflectionPrompt([row]),/insight 至少 9 个字符/)
+  assert.equal(parsed.memories.length,1)
+  assert.equal(parsed.memories[0].text,'挺有意思')
+  assert.equal(parsed.rejectedMemories.length,0)
+  assert.match(lifeTest.reflectionPrompt([row]),/behavior 可为空/)
 })
 
 test('v2.4.81 反思输出必须引用真实候选 ID，外部文本不能凭空制造记忆',async()=>{

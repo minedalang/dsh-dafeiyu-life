@@ -144,7 +144,7 @@ test('A11: 取消每日主动记忆额度，旧事实替换和重复强化保留
 test('Memory Consolidation: 显式关闭时不整理；无证据或模型输出不可信不能删除原始记忆',async()=>{
  const memories=[{id:'1',text:'主人经常看人工智能技术视频',source:'main-session-ai',importance:.6},{id:'2',text:'主人喜欢人工智能技术视频',source:'main-session-ai',importance:.6},{id:'3',text:'主人最近喜欢人工智能技术相关视频',source:'main-session-ai',importance:.6}]
  let commits=0
- const con=createMemoryConsolidator({getMemories:()=>memories,commit:()=>{commits++;return {ok:true}},invokeModel:async()=>JSON.stringify({text:'主人秘密账户是12345',skip:false}),getConfig:()=>({mainSessionMemoryConsolidationEnabled:false})})
+ const con=createMemoryConsolidator({getMemories:()=>memories,commit:()=>{commits++;return {ok:true}},invokeModel:async()=>JSON.stringify({reviewed_ids:['m1','m2','m3'],proposals:[{source_ids:['m1','m2','m3'],text:'主人秘密账户是12345'}]}),getConfig:()=>({mainSessionMemoryConsolidationEnabled:false})})
  assert.equal((await con.run()).reason,'disabled');assert.equal((await con.run({force:true})).added,0)
  assert.equal(commits,0);assert.equal(memories.length,3)
 })

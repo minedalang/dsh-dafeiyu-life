@@ -39,7 +39,7 @@ test('transport extends only after a confirmed first send, never on unknown or d
  assert.equal(noDuplicate.planned,1)
 })
 
-test('non-owner DM occasionally reconsiders after confirmed delivery without a predeclared cue',async()=>mk(async dataDir=>{
+test('non-owner DM only reconsiders by explicit Life choice after verified delivery',async()=>mk(async dataDir=>{
  const inbox=[],sent=[],probeReasons=[];let gen=0,extra=0,clock=t0
  const {currentReadReason}=await import('../lib/bili-http-diagnostics.mjs')
  const config={enabled:true,strangerEnabled:true,p6Enabled:true,p6MaxBubbles:3,whitelist:[],whitelistCooldownSeconds:0,dmActivePollEnabled:true,dmActivePollSeconds:10,dmActiveWindowSeconds:180}
@@ -50,8 +50,8 @@ test('non-owner DM occasionally reconsiders after confirmed delivery without a p
    generateContinuation:async()=>{extra++;return '事后补充的问题'},logger:{warn(){},error(){}}})
  await engine.poll();inbox.push(input('1','你好'));assert.equal((await engine.poll()).sent,1)
  assert.equal(extra,0);assert.deepEqual(sent,['一句完整回答'])
- assert.deepEqual(probeReasons,['pre-send-verification'],'not-selected extra opportunity must not spend a platform probe')
- mode='no-cue';chance=0;clock+=20_000;inbox.push(input('2','想听后续'));assert.equal((await engine.poll()).sent,2)
+ assert.deepEqual(probeReasons,['pre-send-verification'],'no Life intention must not spend a platform probe')
+ mode='cue';chance=1;clock+=20_000;inbox.push(input('2','想听后续'));assert.equal((await engine.poll()).sent,2)
  assert.equal(extra,1);assert.deepEqual(sent.slice(-2),['一句完整回答','事后补充的问题'])
  assert.deepEqual(probeReasons,['pre-send-verification','pre-send-verification','post-send-continuation','pre-send-verification'],'selected extra opportunity retains arrival verification and actual send preflight')
  assert.equal(engine.status().p6LastTurn.postSendStage,'post-send-confirmed')
@@ -161,7 +161,7 @@ test('活跃私信快通道在连续无新消息时自适应 10→20→30 秒，
 test('owner direct chat may occasionally think once more without a predicted cue',async()=>mk(async dataDir=>{
  const cfg={masterEnabled:true,dmWatch:true,dmOwnerUid:'123',ownerDmAgentEnabled:true,ownerDmReadCommandsEnabled:true,dmP6Enabled:true,dmP6MaxBubbles:3}
  let modelCalls=0;const sent=[]
- const agent=createOwnerDmAgent({dataDir,getConfig:()=>cfg,now:()=>t0, getAccountTag:()=> 'a'.repeat(16),reconsiderRandom:()=>0,
+ const agent=createOwnerDmAgent({dataDir,getConfig:()=>cfg,now:()=>t0, getAccountTag:()=> 'a'.repeat(16),reconsiderRandom:()=>1,
    invokeModel:async()=>{modelCalls++;return modelCalls===1
      ?JSON.stringify({action:'reply',messages:['我先说一句。'],continuation:{intent:'maybe',thoughtCue:'后来想到的小事'}})
      :JSON.stringify({action:'continue',reply:'又想起一个小问题。'})},
