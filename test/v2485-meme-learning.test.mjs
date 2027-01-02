@@ -254,3 +254,35 @@ test('核验简介补证跨轮修订可回看，弱证据与手动编辑不可�
  assert.equal(owner('catalog',{}).entries[0].meaning,manual)
  assert.equal(read().pending,2)
 })
+
+test('complete culture groups rotate on review, failed commits do not consume their place',async()=>{
+ const rows=Array.from({length:48},(_,i)=>row(i+1,'BV'+String(i).padStart(10,'0'),'公开候选'+Math.floor(i/2)))
+ const sent=[]
+ let fail=true
+ const engine=createMemeLearning({getConfig:()=>({masterEnabled:true,memeMemoryEnabled:true}),read:()=>({ok:true,rows}),
+   invokeModel:prompt=>{sent.push(JSON.parse(prompt.split('\n').at(-1)));return '{"entries":[]}'},
+   commit:()=>({ok:!fail})})
+ await engine.reflect({force:true})
+ assert.equal((await engine.status()).lastAttempt.stage,'commit-failed')
+ fail=false
+ await engine.reflect({force:true})
+ assert.deepEqual(sent[0],sent[1])
+ const {lastAttempt}=await engine.status()
+ assert.equal(lastAttempt.stage,'no-proposal')
+ assert.equal(lastAttempt.waiting,7)
+ await engine.reflect({force:true})
+ assert.equal(new Set(sent.flat().map(r=>r.name)).size,24)
+ assert.ok(sent.every(r=>r.length<=35&&new Set(r.map(x=>x.name)).size*2===r.length))
+ assert.doesNotMatch(JSON.stringify(lastAttempt),/公开候选|真实评论/)
+ engine.start();assert.equal((await engine.status()).running,true)
+ await engine.closeAndWait();assert.equal((await engine.status()).running,false)
+})
+
+test('a switch revoked during the culture snapshot blocks model disclosure',async()=>{
+ let enabled=true
+ const engine=createMemeLearning({getConfig:()=>({masterEnabled:true,memeMemoryEnabled:enabled}),
+   read:()=>{enabled=false;return {ok:true,rows:[row(1,'BV0000000001'),row(2,'BV0000000002')]}},
+   invokeModel:()=>assert.fail('no dispatch'),commit:()=>assert.fail('no commit')})
+ assert.equal((await engine.reflect()).skipped,'disabled')
+ assert.equal((await engine.status()).lastAttempt.stage,'disabled')
+})

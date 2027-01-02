@@ -7,6 +7,28 @@ def call(home,mode,data=None):
     return json.loads(cp.stdout)
 
 class V2499MemeEvidence(unittest.TestCase):
+    def test_verified_description_at_capacity_only_supports_a_prior_literal_title(self):
+        with tempfile.TemporaryDirectory() as home:
+            call(home,'observe',{'videos':[]})
+            with sqlite3.connect(pathlib.Path(home)/'meme-memory.sqlite3') as c:
+                c.executemany("INSERT INTO meme_observations(name,bvid,evidence,evidence_type,created_at) VALUES(?,?,?,'标题','2026')",
+                              [(f'旧词{i}',f'BV{i:010d}',f'【旧词{i}】') for i in range(300)])
+            def add(n,title,desc):
+                return call(home,'observe',{'videos':[{'bvid':f'BV{n:010d}','title':title,'verifiedDescription':desc}]})
+            self.assertEqual(add(0,'【旧词0】','旧词0介绍')['upgraded'],0)
+            self.assertEqual(add(301,'【全新线索】','全新线索介绍')['added'],0)
+            self.assertEqual(add(301,'【旧词0】','不同简介')['added'],0)
+            r=add(301,'【旧词0】','旧词0公开系列的创作手记')
+            self.assertEqual((r['pending'],r['added'],r['parkedNow']),(300,1,1))
+            self.assertEqual(add(301,'【旧词0】','旧词0另一次简介')['added'],0)
+            snap=call(home,'list')
+            rows=[x for x in snap['rows'] if x['name']=='旧词0']
+            self.assertEqual([x['evidence_type'] for x in rows],['标题','核验简介'])
+            proposal={'name':'旧词0','kind':'系列','meaning':'不同视频标题与简介都提到的系列，待核实。','observation_ids':[x['id'] for x in rows]}
+            r=call(home,'commit',{'entries':[proposal],'observations':rows})
+            self.assertEqual((r['created'],r['reviewed']),(1,2))
+            self.assertEqual(call(home,'list')['parked'],0)
+
     def test_supplement_receipt_counts_inserted_sources_not_already_known_bvs(self):
         with tempfile.TemporaryDirectory() as home:
             db=pathlib.Path(home)/'meme-memory.sqlite3'

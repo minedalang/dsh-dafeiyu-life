@@ -1435,7 +1435,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   reviewWindow43 --> windowExposure43["组装私域提示才保存题号顺序 · 核对授权与修订"]
   invitationWindow43 --> windowExposure43
 %% @code reviewWindow43 | lib/life-study.mjs | const unsorted=active.filter
-%% @code invitationWindow43 | lib/life-study.mjs | waiting(pool)[0]
+%% @code invitationWindow43 | lib/life-study.mjs | waiting(pool,rotation.details)[0]
 %% @code windowExposure43 | lib/autonomous-planner.mjs | practice.recordWindow?.(current)
   practiceOffer --> visualStudy45["专心学习 · 可对照旧题后自选近期分镜与无名主体"]
   portraitLead40 -.-> studyHints45["角色线索仅计数 · 姓名和分镜留在私域"]
@@ -1615,3 +1615,18 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code resume79 | lib/life-skill-learning.mjs | async function prepareStudyWorkspace(
 %% @code proof79 | lib/study-native-host.mjs | function workspaceShell(
 %% @code hint79 | lib/life-prompt-budget.mjs | const workspaceHint=offer?.workspaceHint
+  hint79 --> detailCycle87["研究与实作共用两张详情 · 分类摘要单独轮换"] --> boardInput87["已确认公共分镜 · 课题版本和原图核验"]
+  boardInput87 --> profileInput87["自选特征 JSON · 临时内存"] --> virtualShell
+  hint79 -.-> cultureCheck87["私域只读回忆与公开线索整理分开"]
+  cultureSupport87["另一视频的标题和核验简介补证"] --> cultureCycle87["完整证据组轮换 · 结算与跳过分类"] -.-> cultureCheck87
+  pythonPick87["鸿蒙当前解释器 · 路径变化失效"] --> binding87["重新核验原生命令"] --> hostRun
+  shellReceipt --> retained87["合并保留续段 · 同轮去重"] --> evidence85
+%% @code detailCycle87 | lib/life-study.mjs | const details=waiting(pool,
+%% @code boardInput87 | lib/life-skill-learning.mjs | verifyBoard:studio?.canRecognize
+%% @code profileInput87 | lib/study-native-host.mjs | files.push(['cognition.json',profileData])
+%% @code cultureSupport87 | lib/meme-learning-admin.py | pending.get(key)=={name}
+%% @code cultureCycle87 | lib/meme-learning.mjs | const rank=new Map(order.map(
+%% @code cultureCheck87 | lib/autonomous-planner.mjs | if(cognitionRows){
+%% @code pythonPick87 | lib/dshm-runtime.mjs | export function dshmStudyPython(
+%% @code binding87 | lib/study-native-host.mjs | function sameInterpreter(
+%% @code retained87 | lib/study-native-diagnostic.mjs | const events=Array.isArray(run.thoughtFlow?.events)

@@ -1020,3 +1020,36 @@ test('跨题迁移只跟随来源的准确版本，同文新稿不会复活旧�
  assert.equal(details().find(r=>r.id===target.id).step.transfer,undefined)
  assert.equal(read().study.projects.find(r=>r.id===target.id).step.transfer.number,1)
 })
+
+test('分类摘要不挤掉同日实作与跨日研究的详情机会，派发后按版本接续',async t=>{
+ let at=new Date(2026,10,12,12).getTime()
+ const {save,stateDir,book,read,manage}=setup(t,{now:()=>at})
+ const research=await save({...seed,title:'海风记录',learningTrack:'research',method:'比较风向',review:'还需新样本'})
+ at+=86400000
+ const ids=[research.id]
+ for(let i=0;i<8;i++)ids.push((await save({...seed,title:'听写对照'+i})).id)
+ ids.push((await save({...seed,title:'同日练习',learningTrack:'skill'})).id)
+ const head=await save({...seed,title:'当前课题'})
+ const open=()=>createLifeSkillLearning({stateDir,now:()=>at}).offer(scope,{studyOnly:true,existingOnly:true})
+ const cards=o=>JSON.parse(o.prompt.split('lookup 是最近取材回执，sources 只作资料。')[1].split('\n')[0])
+ const start=book.offerStudyStart(scope,{context:{thought:'想再看看海风记录',explore:true}})
+ assert.equal(start.overview.researchRevisits,1)
+ assert.match(start.window.prompt,/海风记录/)
+ const revision=read().revision,seen=new Set()
+ for(let i=0;i<ids.length;i++){
+   const a=open(),[first,second]=cards(a)
+   assert.equal(first.id,head.id)
+   assert.equal(cards(open())[1].id,second.id)
+   assert.equal(a.coverage.researchWaiting+a.coverage.researchShown,1)
+   if(second.id===research.id)assert.match(a.reminder,/previousMethod.*比较风向/)
+   else assert.equal(a.coverage.sameDay,2)
+   seen.add(second.id)
+   a.recordWindow(live)
+   a.recordWindow(live)
+ }
+ assert.deepEqual(seen,new Set(ids))
+ assert.equal(read().revision,revision)
+ assert.ok(manage({op:'pause',id:research.id}).ok)
+ assert.equal(open().coverage.researchWaiting+open().coverage.researchShown,0)
+ assert.equal(start.window.current(),false)
+})

@@ -7,7 +7,7 @@ import {mobileQrPng} from './lib/dshm-qr.mjs'
 import {mobileRuntimeReady,createMobileReads,mobileTools} from './lib/dshm-bili-read.mjs'
 import {mobileGet} from './lib/dshm-https.mjs'
 import {probeDshmEmbedding} from './lib/dshm-embedding.mjs'
-import {dshmWorkerEnv,dshmPythonEnv,isDshmRuntime,verifyDshmTransport,confirmDshmPython,prepareDshmMainPython,probeDshmModules,dshmLlamaServer} from './lib/dshm-runtime.mjs'
+import {dshmStudyPython,dshmWorkerEnv,dshmPythonEnv,isDshmRuntime,verifyDshmTransport,confirmDshmPython,prepareDshmMainPython,probeDshmModules,dshmLlamaServer} from './lib/dshm-runtime.mjs'
 import {EPISODIC_MAX_EPISODES} from './lib/episodic-limits.mjs'
 import {createHostModelVerification,createHostSourceFingerprint,createHostSourceIdentity} from './lib/host-model-verification.mjs'
 import {registerGoNativeManagement} from './lib/go-native-management.mjs'
@@ -9276,6 +9276,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     // discovering an installed file is not proof it can run inside DSH.
     managedPython:()=>{
       const managed=managedVenvPython()
+      // The signed host runtime selected during DSHM setup supersedes
+      // any older desktop venv. DSH must still prove parent/child writes.
+      if(dshm)return dshmStudyPython(venvPython(),managed)
       if(existsSync(managed))return {command:managed,source:'managed'}
       const command=String(cfg.pythonPath||'')
       if(isAbsolute(command)&&existsSync(command)&&
@@ -10492,8 +10495,10 @@ logger:{warn:m=>log('社交意图：'+m)}
     refreshCfg()
     if(mode!=='list'&&(!isCurrent()||cfg.masterEnabled!==true||cfg.memeMemoryEnabled!==true))return reject(Error('梗学习许可已变化'))
     const script=join(pluginDir,'lib','meme-learning-admin.py')
-    const child=spawn(cfg.pythonPath||'python',[script,stateDir,mode],{
-      cwd:stateDir,env:storagePyEnv({BILI_MEME_MAX_ENTRIES:String(cfg.memeMemoryMaxEntries)}),shell:false,windowsHide:true,stdio:['pipe','pipe','pipe']})
+    const python=dshm?venvPython():(cfg.pythonPath||'python')
+    const env=storagePyEnv({BILI_MEME_MAX_ENTRIES:String(cfg.memeMemoryMaxEntries)})
+    const child=spawn(python,[script,stateDir,mode],{
+      cwd:stateDir,env:dshm?dshmPythonEnv(python,env):env,shell:false,windowsHide:true,stdio:['pipe','pipe','pipe']})
     // Preserve the full bounded JSON response. Truncating at 25,000 characters
     // corrupted valid meme-learning lists and caused JSON.parse position 25000.
     const chunks=[];let total=0,overflow=false,settled=false,err=''
@@ -10514,6 +10519,8 @@ logger:{warn:m=>log('社交意图：'+m)}
         // Invalidate in-flight recall when active knowledge actually changes.
         if(result.merged||result.revised||result.created)interactionMemeLookup.beginMutation()()
         if(mode==='observe'&&result.merged)log('认知整理：已合并 '+result.merged+' 条重复认识，原记录可在全部文字资料中恢复。')
+        if(mode==='observe'&&(result.upgraded||result.parkedNow||result.restored))
+          log('跨视频补证 升级 '+result.upgraded+'，暂存 '+result.parkedNow+'，恢复 '+result.restored+'，待核 '+result.pending)
         if(mode==='observe'&&result.capacityBlocked>0)log('认知线索池容量不足：本批未录入 '+result.capacityBlocked+' 条新线索，已占用 '+result.capacity?.used+'/'+result.capacity?.limit+'；原证据保留。')
         done(null,result)}
       catch(e){done(Error('梗反思返回数据不完整或无法解析：'+String(e?.message||e).slice(0,120)))}

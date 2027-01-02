@@ -1,5 +1,11 @@
 # 自主学习的跨平台隔离执行
 
+## 2.8.8-dev.87 · 自主课题续作、跨视频补证与双模式认知练习
+
+[实施架构与边界](2.8.8-dev87-study-continuity.md) · [定向验收与交付](../release/2.8.8-dev87-audit.md)
+
+新增可选 cognition 引用，配合本题的 dsh.shell 使用，输入仅为临时结构化特征，文件数计入原有八份。两种执行模式都可用，原生命令不会自动收到认知库路径或图片。隔离准入在同一临时 Worker 内分别验证必需 Lua、读写隔离与可选 QuickJS。缺少 WebAssembly 时仅检查 Bash 和 Lua；每次正式执行仍新建 Worker。
+
 > dev.83：优先核验插件受管 Python 或已配置真实解释器，宿主 PATH 使用全部 Application 候选，已核验解释器仅以命令内变量供原生模式使用。隔离内存解释器仍独立，不需要 Python。见[本轮方案](2.8.8-dev83-managed-python.md)。
 
 > dev.82：原生准入增加 Python 父子进程边界核验，未发现解释器时保留其他已核验命令。真实四版官方 Linux DSH 与 Pillow/FFmpeg 验收、诊断及环境排查见[本轮操作文档](2.8.8-dev82-native-python.md)。隔离内存解释器不受这一检查影响。

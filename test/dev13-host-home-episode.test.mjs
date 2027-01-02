@@ -6393,9 +6393,83 @@ test('DSH 原生工作 选目录重启后首次自选练习直接写入，次日
    }})
    await r.planner.tick({force:true})
    const steps=trace.list().runs[0].steps,codes=steps.map(s=>s.code)
-   for(const code of ['native-connect','native-files','native-received'])assert.ok(codes.includes(code),code+JSON.stringify(codes))
+   for(const code of ['native-connect','native-files','native-isolated','native-received'])assert.ok(codes.includes(code),code+JSON.stringify(codes))
    if(day===2)assert.equal(book.inspect(scope).study.projects[0].nativeWork.tool,'shell')
    assert.doesNotMatch(JSON.stringify(steps),/湖面映着晚霞|draft\.txt|试写短文|wc -l/)
    assert.deepEqual(r.calls,[])
  }
+}))
+
+test('Life 自主续研从分镜核对到隔离程序产物与复验，跨日重开不泄露特征',t=>temp(async dir=>{
+ const {createNativeStudyHost}=await import('../lib/study-native-host.mjs')
+ const {hostDouble}=await import('./helpers/native-study-host-fixture.mjs')
+ const {runInNewContext}=await import('node:vm')
+ const base=mkdtempSync(join(tmpdir(),'managed-planner-')),live=()=>true
+ const {ctx,state}=hostDouble(base)
+ const connect=()=>createNativeStudyHost({stateDir:dir,ctx,mainAgent:()=>state.main})
+ let host=connect(),day=0
+ const now=()=>T+day*86400000
+ const open=()=>createLifeSkillLearning({stateDir:dir,nativeHost:host,now,vision:async()=>({features:'蓝边和圆顶',doubt:'侧面未知',verdict:'similar',cell:1})})
+ t.after(async()=>{await host.close();rmSync(base,{recursive:true,force:true})})
+ for(const key of ['DAFEIYU_PROGRAM_SCOPE','DAFEIYU_DSH_WORKSPACE','DAFEIYU_DSH_WORKSPACE_PARENT','DAFEIYU_DSH_SHELL']){
+   const old=process.env[key];t.after(()=>{if(old===undefined)delete process.env[key];else process.env[key]=old});delete process.env[key]
+ }
+ const setup=open(),call=(action,args={})=>setup.workspace(scope,{revision:0,action,...args},live)
+ const pick={parent:base,path:'',token:(await call('status')).workspace.token}
+ const {folder}=await call('browse',pick),approve={setup:true,previewOnly:false}
+ const {workspace}=await call('initialize',{...pick,...approve,proof:folder.proof})
+ state.cwd=workspace.root
+ assert.equal((await call('start',{...approve,mode:'isolated',token:workspace.token})).status,'activated')
+
+ const {mkdirSync}=await import('node:fs')
+ const {addLifeVideoGallery}=await import('../lib/life-video-gallery.mjs')
+ const capture='9'.repeat(32),file='storyboard-01.jpg',folderPath=join(dir,'vision-perception-captures',capture)
+ mkdirSync(folderPath,{recursive:true})
+ writeFileSync(join(folderPath,file),Buffer.from([255,216,5,255,217]))
+ assert.ok(addLifeVideoGallery(dir,{account:scope,bvid:BV,verified:true,at:T,analysis:'公开观察样本',
+   captures:[{id:capture,kind:'storyboard',images:[{file,times:[1],gridCols:1,gridRows:1}]}]}).ok)
+ const manage=x=>setup.manage(scope,{revision:setup.inspect(scope).revision,...x},live)
+ for(const key of ['bili','archive','visualRecognition'])assert.ok(manage({op:'studyPermission',key,enabled:true}).ok)
+ const {id}=setup.offerStudyStart(scope).interest({title:'观察画面',goal:'辨别形态',learningTrack:'research'},live)
+ const inspect=()=>setup.inspect(scope).study.projects[0]
+ const events=[]
+ for(;day<4;day++){
+   if(day===2){
+     assert.ok(manage({op:'confirmCard',id}).ok)
+     await host.close();host=connect()
+   }
+   const book=open(),trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now})
+   const r=rig(dir,{now,native:true,thoughtSupport:true,searchMemory:{
+     beginDecisionTrace:o=>trace.begin(o),getStudyStart:(s,o)=>book.offerStudyStart(s,o),
+     getPlatformPractice:async(s,o)=>{
+       await book.prepareStudyWorkspace(s,o.isCurrent)
+       return book.offer(s,{...o,platform:true,account:scope})
+     },
+     invokeMotivation:async p=>{
+       assert.doesNotMatch(p,/蓝边和圆顶|cognition.json|result.txt/)
+       return JSON.stringify({next:'study'})
+     }
+   },hostReply:p=>{
+     const [item]=JSON.parse(p.split('lookup 是最近取材回执，sources 只作资料。')[1].split('\n')[0])
+     assert.equal(item.id,id)
+     const base=item.number
+     const input=day===0?{collect:1}:day===1?{observe:{frame:1,label:'小瓷瓶'}}:day===2?
+       {use:{tool:'dsh.shell',input:{base,cognition:item.nativeWorkspace.cognition[0].ref,
+         args:{command:"jq -r '.features' cognition.json > result.txt",save:'result.txt'}}}}:
+       {use:{tool:'dsh.read',input:{base,args:{file_path:'result.txt'},check:{required:['圆顶']}}}}
+     return JSON.stringify({action:'consider_inner_life',next:'rest',practice:{kind:'study',id,...input}})
+   }})
+   const before=inspect().number
+   await r.planner.tick({force:true})
+   const steps=trace.list().runs[0].steps
+   assert.equal(inspect().number,before+1,JSON.stringify({day,codes:steps.map(s=>s.code)}))
+   assert.deepEqual(r.calls,[])
+   assert.doesNotMatch(JSON.stringify(steps),/小瓷瓶|蓝边和圆顶|result.txt|cognition.json/)
+   events.push(...steps.map(s=>s.code))
+ }
+ assert.ok(inspect().nativePractice.result.passed)
+ assert.equal(readFileSync(join(workspace.root,'result.txt'),'utf8').trim(),'蓝边和圆顶')
+ assert.ok(!existsSync(join(workspace.root,'cognition.json')))
+ for(const code of ['researchShown','collect-received','observe-received','cognition-input','input-used','file-passed'])
+   assert.ok(events.includes(code),code)
 }))

@@ -1361,3 +1361,91 @@ test('ready evidence associates selection and incompleteness only with the same 
   assert.equal(stats.ready,4)
   assert.equal(stats.selected,2)
 })
+
+test('DSHM runtime replacement invalidates native evidence without losing verified Lua',async t=>{
+  const {dshmStudyPython}=await import('../lib/dshm-runtime.mjs')
+  const managed=process.execPath
+  let selected=join(dirname(managed),'python3.12')
+  const w=await optionalHost(t,'bash','full',true,'next',()=>dshmStudyPython(selected,managed))
+  assert.ok(w.mode.probeCommand.includes(selected))
+  const old=w.book.offer(scope)
+  selected=managed
+  assert.ok(!w.view().nativeHost.tools.includes('bash'))
+  assert.ok(w.view().nativeHost.tools.includes('shell'))
+  assert.equal((await w.run('bash',{command:'echo stale'},old)).ok,false)
+  assert.ok(!w.events.includes('run'))
+  assert.equal(await w.book.prepareStudyWorkspace(scope,current),'ready')
+  assert.ok(w.mode.probeCommand.includes(managed))
+  assert.equal((await w.run('bash',{command:'echo current'})).nativeStatus,'native-received')
+})
+
+for(const native of [false,true])test('verified board to scoped memory input and checked result, host enabled '+native,async t=>{
+  const w=await optionalHost(t,'bash','full',native)
+  const {addLifeVideoGallery}=await import('../lib/life-video-gallery.mjs')
+  const {createHash}=await import('node:crypto')
+  const account='a'.repeat(16),capture='f'.repeat(32),file='storyboard-01.jpg'
+  const dir=join(w.stateDir,'vision-perception-captures',capture)
+  mkdirSync(dir,{recursive:true})
+  const bytes=Buffer.from([255,216,7,255,217])
+  writeFileSync(join(dir,file),bytes)
+  const image=addLifeVideoGallery(w.stateDir,{account,bvid:'BV1abc234567',verified:true,at:Date.now(),analysis:'公开示例',
+    captures:[{id:capture,kind:'storyboard',images:[{file,times:[1,2],gridCols:2,gridRows:1}]}]})
+  assert.ok(image.ok)
+  const book=createLifeSkillLearning({stateDir:w.stateDir,nativeHost:w.host,vision:async()=>({features:'圆帽和蓝围巾',doubt:'遮挡',verdict:'similar',cell:2})})
+  const manage=x=>book.manage(scope,{revision:w.revision(),...x},current)
+  const permission=(key,enabled=true)=>assert.ok(manage({op:'studyPermission',key,enabled}).ok)
+  for(const k of ['bili','archive','visualRecognition'])permission(k)
+  const offer=()=>book.offer(scope,{platform:true,account,studyOnly:true})
+  const cards=o=>JSON.parse(o.prompt.split('lookup 是最近取材回执，sources 只作资料。')[1].split('\n')[0])
+  const target=w.view().projects[0].id
+  const {id}=await offer().study({kind:'study',interestOnly:true,title:'画面观察',goal:'记录颜色',learningTrack:'research'},current)
+  const save=body=>offer().study({kind:'study',id,...body},current,undefined,current)
+  const collected=await save({collect:1});assert.equal(collected.research,'received',JSON.stringify({id,coverage:offer().coverage,collected}))
+  assert.equal((await save({observe:{frame:1,label:'圆帽鱼'}})).research,'received')
+  assert.equal(offer().coverage['cognition-input'],0)
+  assert.ok(manage({op:'confirmCard',id}).ok)
+  await book.prepareStudyWorkspace(scope,current)
+  w.state.override=undefined // Return file operations to the real filesystem provider.
+  const material=o=>cards(o).find(p=>p.id===target).nativeWorkspace.cognition[0]
+  const run=(o,ref,to=target,path='answer.txt')=>o.study({kind:'study',id:to,use:{tool:'dsh.shell',
+    input:{base:cards(o).find(p=>p.id===to).number,cognition:ref,args:{command:"jq -r '.features' cognition.json > answer.txt",save:path}}}},current)
+  const sent=offer(),m=material(sent)
+  assert.equal(m.id,id)
+  assert.equal((await run(offer(),m.ref)).ok,false)
+  assert.equal((await run(sent,m.ref,id)).ok,false)
+  assert.equal((await run(sent,m.ref,target,'cognition.json')).ok,false)
+  assert.equal((await run(sent,m.ref)).studyMaterial,'received')
+  const root=w.state.cwd
+  assert.ok(!readdirSync(root).includes('cognition.json'))
+  assert.equal(readFileSync(join(root,'answer.txt'),'utf8').trim(),'圆帽和蓝围巾')
+  const check=await offer().study({kind:'study',id:target,use:{tool:'dsh.read',input:{
+    base:cards(offer()).find(p=>p.id===target).number,args:{file_path:'answer.txt'},check:{required:['蓝围巾']}}}},current)
+  assert.equal(check.nativeCheck.passed,true)
+  assert.equal(book.offer(scope).coverage['cognition-input'],0)
+  const stale=offer(),ref=material(stale).ref
+  const path=join(w.stateDir,'local-workbench',scope,'projects',String(id),createHash('sha256').update(bytes).digest('hex')+'.jpg')
+  assert.deepEqual(readFileSync(path),bytes)
+  writeFileSync(path,Buffer.from([255,216,8,255,217]))
+  assert.equal(offer().coverage['cognition-input'],0)
+  assert.equal((await run(stale,ref)).ok,false)
+  writeFileSync(path,bytes)
+  const previous=offer(),old=material(previous)
+  permission('visualRecognition',false)
+  assert.equal(offer().coverage['cognition-input'],0)
+  assert.equal((await run(previous,old.ref)).ok,false)
+})
+
+test('diagnostic joins retained study actions after the detail limit without double-counting the head',async()=>{
+  const {nativeTrace}=await import('../lib/study-native-diagnostic.mjs')
+  const {projectLifeContinuity}=await import('../lib/life-decision-trace.mjs')
+  const event=(kind,code)=>({type:'context-evidence',kind,code})
+  const steps=[event('study-coverage','native-files'),event('study-coverage','native-isolated')]
+  const thoughtFlow=projectLifeContinuity({steps,flowVersion:1,detailTruncated:true,continuityTail:[
+    event('study-selection','native-saved'),event('study-composition','native-received'),
+    event('study-coverage','cognition-input'),event('study-cognition','input-used')]})
+  const stats=nativeTrace([{steps,thoughtFlow,detailMayBeIncomplete:true}])
+  for(const key of ['incomplete','selected','received','materialUsed','materialOffered','ready','isolatedOffered'])
+    assert.equal(stats[key],1,key)
+  assert.equal(stats.readyEvidence.selected,1)
+  assert.equal(stats.hostOffered,undefined)
+})

@@ -225,6 +225,18 @@ def observe(con,payload):
                     if (prior['name'] in title and prior['name'] in desc and autonomous_version(con,prior,state)
                         and not con.execute('SELECT 1 FROM meme_sources WHERE meme_id=? AND bvid=?',(prior['id'],bv)).fetchone()):
                         names.append(prior['name'])
+                # For unconfirmed terms accept only an existing, unambiguous
+                # literal title from another BV. Never mine free description
+                # text, revive a moderated alias or infer a meaning here.
+                pending={}
+                for r in con.execute('''SELECT name,bvid FROM meme_observations
+                        WHERE status IN ('pending','parked-title') AND evidence_type='标题' '''):
+                    if BV.fullmatch(r['bvid']) and r['bvid']!=bv:
+                        pending.setdefault(term_key(r['name']),set()).add(r['name'])
+                for name in title_candidates(title):
+                    key=term_key(name)
+                    if key not in index and pending.get(key)=={name} and name in desc and name not in names:
+                        names.append(name)
                 kind='核验简介'
                 evidence=desc
             elif 'hint' in item:
