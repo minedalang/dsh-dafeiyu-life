@@ -1,5 +1,11 @@
 # 发布说明与升级资料
 
+## 2.8.8-dev.86 · 自主学习触发审计与设置分离
+
+[触发、存储与设计](../architecture/2.8.8-dev86-study-flow.md) · [验收记录](2.8.8-dev86-audit.md)
+
+开发阶段正式增量，不是市场发行。dev.85 与 dev.82 分别使用交付和检查点补丁，二选一。
+
 ## 2.8.8-dev.85 · 双模式程序产物与复核
 
 [验收与升级](2.8.8-dev85-audit.md) · [使用方式](../architecture/2.8.8-dev85-program-products.md)

@@ -5569,6 +5569,21 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 #skill-learning-content .studio-settings .studio-row{justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid var(--stroke)}
 #skill-learning-content .studio-settings>.studio-row:first-child{padding-top:0}
 #skill-learning-content .studio-settings p{margin:4px 0}
+#skill-learning-content :is(.study-area,.study-settings-page,.study-settings-pane)[hidden]{display:none!important}
+#skill-learning-content .study-settings-page:not([hidden])~.study-tools{display:none}
+#skill-learning-content .study-settings-page{display:grid;gap:20px}
+#skill-learning-content .study-settings-header{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;border-bottom:1px solid var(--stroke);padding-bottom:14px}
+#skill-learning-content .study-settings-header>div{min-width:0;flex:1 1 220px}
+#skill-learning-content .study-settings-header h3{font-size:20px;margin:0 0 6px}
+#skill-learning-content .study-settings-back{min-height:44px}
+#skill-learning-content .study-settings-pane{min-width:0;display:grid;gap:14px}
+#skill-learning-content .study-settings-pane h4{margin:0;font-size:15px}
+#skill-learning-content .study-settings-pane>details{border-top:1px solid var(--stroke);padding-top:6px}
+#skill-learning-content .study-settings-pane>details>summary{cursor:pointer;padding:12px 0;font-weight:600}
+#skill-learning-content .study-workspace-controls{display:grid;gap:10px;min-width:0}
+#skill-page-actions button[aria-expanded=true]{border-color:var(--action);color:var(--action);background:var(--desk-mist)}
+@media(max-width:520px){#skill-learning-content .study-settings-page{padding:14px;gap:14px}#skill-learning-content .study-settings-header h3{font-size:18px}#skill-page-actions button{min-height:44px}}
+
 .studio-grid{display:grid;grid-template-columns:minmax(260px,28%) minmax(0,1fr);gap:16px;align-items:start}
 #skill-learning-content .studio-rail{padding:18px;display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
 #skill-learning-content .studio-rail>.studio-row:first-child{justify-content:space-between}

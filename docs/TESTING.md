@@ -1,5 +1,11 @@
 # 当前测试入口（2.8.8）
 
+## 2.8.8-dev.86 · 自主学习触发审计与设置分离
+
+[触发、存储与设计](architecture/2.8.8-dev86-study-flow.md) · [验收记录](release/2.8.8-dev86-audit.md)
+
+定向回归：`node --test --test-concurrency=1 --test-timeout=45000 test/v287-study-recognition.test.mjs test/v287-local-workbench.test.mjs`，外层 155 秒。实际管理路由浏览器覆盖两模式及 390px 窄屏、两页互斥/同入口关闭/返回/保存后重新验证与恢复、首次设置门禁。按实际样本身份与版本统计决策，不运行上传用户的模型或执行上传日志内内容。
+
 ## 2.8.8-dev.85 · 双模式程序产物与复核
 
 [架构与操作](architecture/2.8.8-dev85-program-products.md) · [验收记录](release/2.8.8-dev85-audit.md)
