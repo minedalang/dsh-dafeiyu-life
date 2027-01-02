@@ -89,7 +89,7 @@ if(process.argv[2]==='--interrupt-private-study'){
  const {book,store,settlement}=testSettlement(dir)
  const live=()=>true
  assert.ok(book.manage(studyScope19,{op:'studyPermission',key:'enabled',enabled:true,revision:0},live).ok)
- const {id}=book.offerStudyStart(studyScope19).interest({title:'叙述视角',goal:'保留人物特点'},live)
+ const {id}=book.offerStudyStart(studyScope19).interest({learningTrack:'skill',title:'叙述视角',goal:'保留人物特点'},live)
  assert.ok((await book.offer(studyScope19).study({kind:'study',id,note:'我撑起伞',next:'换个角度'},live)).ok)
  const r=rig(dir,{native:true,thoughtSupport:true,seedThoughts:['release','revise'].includes(phase)?[prior19]:[],
    searchMemory:{
@@ -4915,7 +4915,7 @@ for(const variant of ['saved','conflict','invalid','unchanged'])test('private mo
  const grant=(enabled,revision)=>book.manage(scope,{op:'studyPermission',key:'enabled',enabled,revision},()=>true)
  assert.ok(grant(true,0).ok)
  const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
- const note={title:'观察水波',goal:'怎样画反光',note:'改用短折线表达亮面',next:'换个光源试试'}
+ const note={learningTrack:'skill',title:'观察水波',goal:'怎样画反光',note:'改用短折线表达亮面',next:'换个光源试试'}
  let calls=0
  const r=rig(dir,{seedThoughts:['水里的亮光该怎样画'],native:true,thoughtSupport:true,searchMemory:{
    getStudyStart:s=>book.offerStudyStart(s),beginDecisionTrace:o=>trace.begin(o),
@@ -4945,7 +4945,7 @@ test('a private first note survives choose_life but never enters the following a
  const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
  const book=createLifeSkillLearning({stateDir:dir,now:()=>T})
  assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',enabled:true,revision:0},()=>true).ok)
- const start={title:'山水速写',goal:'练习阴影',note:'沿着山脊先画暗面',next:'观察光线的走向'}
+ const start={learningTrack:'skill',title:'山水速写',goal:'练习阴影',note:'沿着山脊先画暗面',next:'观察光线的走向'}
  const r=rig(dir,{seedThoughts:['怎么画山脊的暗面'],native:true,primary:'skip',thoughtSupport:true,searchMemory:{
    getStudyStart:s=>book.offerStudyStart(s),
    invokeMotivation:async p=>JSON.stringify({next:'choose_life',study_start:{...start,from:priorConcern(p)}})
@@ -4972,7 +4972,7 @@ for(const from of ['new','unseen'])test('curiosity can survive rest without a fa
  const book=createLifeSkillLearning({stateDir:dir,now:()=>T})
  assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',enabled:true,revision:0},()=>true).ok)
  const thought='同样是捂着嘴，怎么只动一下眼角就像在偷笑了'
- const q={title:'表情包制作',goal:'只改眼睛能不能画出忍笑'}
+ const q={learningTrack:'skill',title:'表情包制作',goal:'只改眼睛能不能画出忍笑'}
  const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
    getStudyStart:s=>book.offerStudyStart(s),
    invokeMotivation:async p=>{
@@ -5043,7 +5043,7 @@ test('a retained concern can lead to an untried shelf, voluntary return and prac
  const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
  const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),live=()=>true
  assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',enabled:true,revision:0},live).ok)
- const q={title:'练习配字',goal:'一句话要留多宽的边'}
+ const q={learningTrack:'skill',title:'练习配字',goal:'一句话要留多宽的边'}
  const r=rig(dir,{native:true,thoughtSupport:true,seedThoughts:['横排的字会不会挡住笑脸'],searchMemory:{
    getStudyStart:s=>book.offerStudyStart(s),
    invokeMotivation:async p=>{
@@ -5115,7 +5115,7 @@ test('自选课题从疑问到实测、检出遗漏、换法复练，独处结�
  const live=()=>true
  assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',revision:0,enabled:true},live).ok)
  const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
- const q={title:'短句留白',goal:'怎样保留两个意象又写得短？'}
+ const q={learningTrack:'skill',title:'短句留白',goal:'怎样保留两个意象又写得短？'}
  const prompts=[]
  const r=rig(dir,{seedThoughts:['怎样用短句保留风和月亮'],native:true,thoughtSupport:true,searchMemory:{
    beginDecisionTrace:o=>trace.begin(o),getStudyStart:s=>book.offerStudyStart(s),
@@ -5163,7 +5163,7 @@ test('自选课题使用独立选词，首次查空后选择另一来源，只�
  const r=rig(dir,{seedThoughts:['树影为什么会变化'],native:true,thoughtSupport:true,searchMemory:{
    getStudyStart:s=>book.offerStudyStart(s),
    getPlatformPractice:(s,o)=>book.offer(s,{...o,platform:true}),
-   invokeMotivation:async p=>JSON.stringify({next:'study',study_focus:true,study_interest:{from:priorConcern(p),title:'影子笔记',goal:'想弄清树影移动的规律'}})
+   invokeMotivation:async p=>JSON.stringify({next:'study',study_focus:true,study_interest:{from:priorConcern(p),learningTrack:'research',inquiry:{gap:'两个时刻观察角度是否一致',test:'查投影资料对照影子轮廓'},title:'影子笔记',goal:'想弄清树影移动的规律'}})
  },hostReply:p=>{
    if(p.includes('独立公开选词')){plans.push(p);return JSON.stringify({terms:['日晷原理']})}
    const id=book.inspect(scope).study.projects[0].id
@@ -5246,7 +5246,7 @@ for(const mode of ['no-recall','own-commit','generation-changed','integration-ch
  const book=createLifeSkillLearning({stateDir:dir,now:()=>T})
  const live=()=>true
  assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',enabled:true,revision:0},live).ok)
- const {id}=book.offerStudyStart(scope).interest({title:'短句练习',goal:'删掉修饰语'},live)
+ const {id}=book.offerStudyStart(scope).interest({learningTrack:'skill',title:'短句练习',goal:'删掉修饰语'},live)
  const first=await book.offer(scope,{platform:true,existingOnly:true}).study({kind:'study',id,note:'明亮的月色',method:'先写出形容词',review:'太长了',next:'缩短'},live)
  assert.ok(first.ok)
  const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
@@ -5299,7 +5299,7 @@ for(const mode of ['no-recall','method','unchanged','clock','unrelated','added-d
  const book=createLifeSkillLearning({stateDir:dir,now:()=>clock}),live=()=>true
  const permission=(key,enabled)=>book.manage(scope,{op:'studyPermission',key,enabled,revision:book.inspect(scope).revision},live)
  assert.ok(permission('enabled',true).ok)
- const {id}=book.offerStudyStart(scope).interest({title:'短句练习',goal:'删掉修饰语'},live)
+ const {id}=book.offerStudyStart(scope).interest({learningTrack:'skill',title:'短句练习',goal:'删掉修饰语'},live)
  const method='短句里少用修饰语',idea='想留意月光的变化',old='我想写一行短句'
  assert.ok((await book.offer(scope).study({kind:'study',id,note:'明亮的月色',method,review:'太长了',next:'缩短'},live)).ok)
  const seeded=['revise','release','prior-edited'].includes(mode)
@@ -5375,7 +5375,7 @@ for(const mode of ['fresh','no-focus','bad-ref','rest'])test('first curiosity is
  const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
  const book=createLifeSkillLearning({stateDir:dir,now:()=>T})
  assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',enabled:true,revision:0},()=>true).ok)
- const q={title:'月下留白',goal:'怎样只用四个字留下画面'}
+ const q={learningTrack:'skill',title:'月下留白',goal:'怎样只用四个字留下画面'}
  const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
    getStudyStart:s=>book.offerStudyStart(s),getPlatformPractice:(s,o)=>book.offer(s,{...o,platform:true}),
    invokeMotivation:async()=>JSON.stringify({next:mode==='rest'?'rest':'study',
@@ -5564,8 +5564,8 @@ for(const mode of ['continue','new','rest','missing-reason','revoke'])test('none
  assert.ok(first.ok)
  const id=first.id
  assert.ok((await book.offer(scope,{studyOnly:true}).study({kind:'study',id,note:'一位半加器有和位及进位',next:'再试多位相加'},live)).ok)
- const question={title:'理解逻辑门如何组成计算',goal:'输入数字怎样经过逻辑门变成输出数字'}
- const distinct={title:'辨别鸟鸣',goal:'分辨不同鸟类鸣声节奏'}
+ const question={learningTrack:'research',inquiry:{gap:'实际装置是否有延时',test:'用实测时序与电路图比较'},title:'理解逻辑门如何组成计算',goal:'输入数字怎样经过逻辑门变成输出数字'}
+ const distinct={learningTrack:'skill',title:'辨别鸟鸣',goal:'分辨不同鸟类鸣声节奏'}
  const q=mode==='new'?distinct:question
  const initial=inspect().revision
  const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
@@ -5582,7 +5582,7 @@ for(const mode of ['continue','new','rest','missing-reason','revoke'])test('none
    assert.ok(p.includes(original.title)&&p.includes(original.goal)&&p.includes('再试多位相加'))
    assert.ok(p.includes(q.title)&&p.includes(q.goal)&&p.includes('newReason'))
    if(mode==='revoke')assert.ok(manage({op:'studyPermission',key:'enabled',enabled:false}).ok)
-   const practice=mode==='continue'?{kind:'study',id,note:'两位相加把低位进位送到高位',next:'核对溢出'}:
+   const practice=mode==='continue'?{kind:'study',id,method:'核对列数与进位',check:{required:['=10']},work:{name:'对照表',body:'01+01=10'},review:'演算不能核实实际时序',note:'两位相加把低位进位送到高位',next:'核对溢出'}:
      {kind:'study',interestOnly:true,...q,...(mode==='missing-reason'?{}:{newReason:'鸟鸣的声学辨认不同于红石算术'})}
    return JSON.stringify({action:'consider_inner_life',next:'rest',practice})
  }})
@@ -5608,7 +5608,7 @@ test('focused private question follows a successful page turn into recall, then 
  for(const title of ['窗边听雨','比较海浪','辨认鸟鸣']){
    assert.ok((await book.offer(scope,{studyOnly:true}).study({kind:'study',interestOnly:true,title,goal:'区分不同声音'},live)).ok)
  }
- const privateQuestion={title:'多位加法衔接',goal:'进位怎样串起来'}
+ const privateQuestion={learningTrack:'research',inquiry:{gap:'装置中进位接线是否相符',test:'检查接线图再对照'},title:'多位加法衔接',goal:'进位怎样串起来'}
  const prompts=[],queries=[]
  const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
    getStudyStart:s=>book.offerStudyStart(s),getPlatformPractice:(s,o)=>book.offer(s,{...o,platform:true}),
@@ -5617,7 +5617,7 @@ test('focused private question follows a successful page turn into recall, then 
  },hostReply:p=>{
    prompts.push(p)
    const practice=prompts.length===1?{kind:'study',id:first.id,focus:true}:
-     prompts.length===2?{kind:'study',id:first.id,note:'前一位输出接到下一位输入',next:'换一组数'}:undefined
+     prompts.length===2?{kind:'study',id:first.id,method:'逐项检查接线记录',check:{sequence:['低位','高位']},work:{name:'接线记录',body:'低位进位接到高位输入'},review:'图纸尚待核验',note:'前一位输出接到下一位输入',next:'换一组数'}:undefined
    return JSON.stringify({action:'consider_inner_life',next:practice?'think':'rest',practice})
  }})
  await r.planner.tick()
@@ -5843,12 +5843,14 @@ for(const code of ['no-card','budget-omitted'])test('未交付的技能不产生
  const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),live=()=>true
  assert.ok(book.manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},()=>true).ok)
  const title='扇面留白'
- assert.ok(book.fromSession(scope,{title,goal:'比较两边的弧度',learningTrack:'skill'},'想画折扇',live).ok)
+ const invite=book.fromSession(scope,{title,goal:'比较两边的弧度',learningTrack:'skill'},'想画折扇',live)
+ assert.ok(invite.ok)
+ if(code==='no-card')assert.ok((await book.offer(scope).study({kind:'study',id:invite.id,decision:{choice:'defer',why:'以后再想'}},live)).ok)
  const r=rig(dir,{native:true,thoughtSupport:true,seedThoughts:[code==='no-card'?'河畔的回声':'扇面留白'],
    searchMemory:{beginDecisionTrace:o=>trace.begin(o),
      getStudyStart:(s,o)=>{
        const offer=book.offerStudyStart(s,o)
-       if(offer.window)offer.window.prompt+='超长提示'.repeat(1500)
+       for(const w of [offer.window,offer.window?.indexOnly,offer.window?.single].filter(Boolean))w.prompt+='超长提示'.repeat(1500)
        return offer
      },
      invokeMotivation:async p=>{
@@ -5859,7 +5861,7 @@ for(const code of ['no-card','budget-omitted'])test('未交付的技能不产生
  const steps=trace.list().runs[0].steps
  assert.deepEqual(steps.filter(s=>s.kind==='study-in-life').map(s=>s.code),[code])
  assert.equal(steps.find(s=>s.type==='model-input').budget.skills,0)
- assert.equal(book.inspect(scope).study.projects[0].decision.choice,'pending')
+ assert.equal(book.inspect(scope).study.projects[0].decision.choice,code==='no-card'?'defer':'pending')
 }))
 
 for(const change of ['revise','release','tangent'])test('retained origin requires its exact live version and explicit branch '+change,()=>temp(async dir=>{
@@ -6528,7 +6530,7 @@ test('普通生活已选旧研究可同次分类与练习，入账引用在私�
  },hostReply:p=>{
    assert.match(p,/classificationWhy/)
    return JSON.stringify({action:'consider_inner_life',next:'rest',practice:{kind:'study',id:first.id,
-     learningTrack:'research',classificationWhy:'目标是解释条件',note:'对照理论适用范围',review:'仍需实际观测',next:'查证独立资料'}})
+     learningTrack:'research',classificationWhy:'目标是解释条件',method:'核对对照条件是否成对',check:{required:['相同湿度','有无凝结核']},work:{name:'观测对照表',body:'相同湿度下比较有无凝结核的差异'},note:'对照理论适用范围',review:'仍需实际观测',next:'查证独立资料'}})
  }})
  await r.planner.tick()
  const data=book.inspect(scope),row=data.study.projects[0]
@@ -6540,4 +6542,73 @@ test('普通生活已选旧研究可同次分类与练习，入账引用在私�
  const detail=book.studyFlowEntry(scope,{ref:receipt.studyRef,entry:receipt.studyEntry,revision:data.revision},live)
  assert.equal(detail.step.note,'对照理论适用范围');assert.equal(detail.organized.why,'目标是解释条件')
  assert.doesNotMatch(JSON.stringify(steps),/水汽凝结|对照理论适用范围|目标是解释条件/)
+}))
+
+for(const mode of ['answer','missing','unclassified','research','direct-note'])test('研究先判断已知答案和验证缺口，生活想法独立结算 '+mode,()=>temp(async dir=>{
+ const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),live=()=>true
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',enabled:true,revision:0},live).ok)
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ const inquiry={gap:'哪条路线实测更快',test:'对照同一时段两次记录'}
+ const thought='我知道平均速度的算法，但两条路线的通行时间还不清楚'
+ const question={title:'比较两条路线',goal:'比较步行时间',learningTrack:'research'}
+ let turns=0
+ const r=rig(dir,{native:true,seedThoughts:['想想路线的差别'],thoughtSupport:true,searchMemory:{
+   beginDecisionTrace:o=>trace.begin(o),getStudyStart:(s,o)=>book.offerStudyStart(s,o),
+   getPlatformPractice:(s,o)=>book.offer(s,{...o,platform:true}),
+   invokeMotivation:async p=>{
+     turns++;assert.match(p,/inquiry/);assert.match(p,/无需立题/)
+     const current_thought=thought
+     if(mode==='answer')return JSON.stringify({next:'rest',current_thought})
+     if(mode==='direct-note')return JSON.stringify({next:'rest',current_thought,study_start:{...question,inquiry,from:priorConcern(p),note:'重复计算',next:'再算一次'}})
+     return JSON.stringify({next:mode==='research'?'rest':'study',current_thought,study_interest:{...question,from:priorConcern(p),
+       ...(mode==='research'?{inquiry}:{}),...(mode==='unclassified'?{learningTrack:undefined}:{})}})
+   }
+ },hostReply:()=>assert.fail('不为缺少研究依据的提案追加独处')})
+ await r.planner.tick()
+ assert.equal(turns,1);assert.equal(r.modelCalls,0)
+ const projects=book.inspect(scope).study.projects
+ assert.equal(projects.length,mode==='research'?1:0)
+ if(projects.length)assert.deepEqual(projects[0].inquiry,inquiry)
+ const steps=trace.list().runs[0].steps
+ assert.ok(steps.some(e=>e.kind==='instant-thought'&&e.code==='accepted'))
+ if(['missing','direct-note','unclassified'].includes(mode))assert.ok(steps.some(e=>e.kind==='study-direction'&&e.code===({'direct-note':'evidence-needed',missing:'inquiry-needed',unclassified:'track-needed'})[mode]))
+ assert.doesNotMatch(JSON.stringify(steps),/比较两条路线|实测更快|重复计算/)
+}))
+
+for(const mode of ['accept','decline','ignore','stale'])test('无相关念头也可在真实规划器选择待定技能 '+mode,()=>temp(async dir=>{
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),live=()=>true
+ const read=()=>book.inspect(scope)
+ const grant=enabled=>book.manage(scope,{op:'studyPermission',key:'inbox',enabled,revision:read().revision},live)
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},live).ok)
+ const {id}=book.fromSession(scope,{title:'画山的轮廓',goal:'把握远近层次',learningTrack:'skill'},'试试山景',live)
+ assert.ok(id)
+ let views=0
+ const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
+   beginDecisionTrace:o=>trace.begin(o),getStudyStart:(s,o)=>book.offerStudyStart(s,o),
+   getPlatformPractice:(s,o)=>{
+     if(mode==='stale')assert.ok(grant(false).ok)
+     return book.offer(s,{...o,platform:true})
+   },
+   invokeMotivation:async p=>{
+     const [card]=JSON.parse(p.split('【私下可自由翻看的旧题】')[1].split('\n')[1])
+     assert.equal(card.decision,'pending')
+     assert.equal(card.goal,undefined)
+     return JSON.stringify(mode==='ignore'?{next:'rest'}:{next:'study',study_pick:[card.ref]})
+   }
+ },hostReply:p=>{
+   views++
+   assert.match(p,/把握远近层次/)
+   return JSON.stringify({action:'consider_inner_life',next:'rest',practice:{kind:'study',id,
+     decision:{choice:mode,why:'自己的选择'},...(mode==='accept'?{firstAttempt:{note:'画一条山线',next:'改变角度',sketch:[[[0,0],[8,9]]]}}:{})}})
+ }})
+ await r.planner.tick()
+ const row=read().study.projects[0],events=trace.list().runs[0].thoughtFlow.events
+ assert.equal(views,['accept','decline'].includes(mode)?1:0)
+ assert.equal(row.decision.choice,views?mode:'pending')
+ assert.equal(Boolean(row.step),mode==='accept')
+ assert.ok(events.some(e=>e.kind==='study-coverage'&&e.code==='menuPending'))
+ assert.equal(events.some(e=>e.code==='picked-skill'),mode!=='ignore')
+ assert.equal(events.some(e=>e.code==='skillShown'),views>0)
+ assert.doesNotMatch(JSON.stringify(events),/画山的轮廓|把握远近层次|自己的选择/)
 }))

@@ -1,5 +1,11 @@
 # 技术架构索引
 
+## 2.8.8-dev.94 · 自主选题、实练与研究收束
+
+[生产架构](../architecture/2.8.8-dev94-autonomous-learning.md) · [阶段验收](../release/2.8.8-dev94-audit.md)
+
+自主浏览与详情轮换、研究立项和证据复核接入原 Life 规划器与课题账本。四张现行架构图及生成视图已同步。
+
 ## 2.8.8-dev.93 · 自主分类、研究价值与生活流原题详情
 
 [生产架构](2.8.8-dev93-research-flow.md) · [阶段验收](../release/2.8.8-dev93-audit.md)

@@ -1,5 +1,11 @@
 # 发布说明与升级资料
 
+## 2.8.8-dev.94 · 自主选题、实练与研究收束
+
+[生产架构](../architecture/2.8.8-dev94-autonomous-learning.md) · [阶段验收](../release/2.8.8-dev94-audit.md)
+
+本次为 dev.93 至 dev.94 的增量开发交付。按同一源码树选用一份补丁，勿叠加检查点。真实基线、历史诊断、失败与复测、未验范围见验收档案。
+
 ## 2.8.8-dev.93 · 自主分类、研究价值与生活流原题详情
 
 [生产架构](../architecture/2.8.8-dev93-research-flow.md) · [阶段验收](2.8.8-dev93-audit.md)

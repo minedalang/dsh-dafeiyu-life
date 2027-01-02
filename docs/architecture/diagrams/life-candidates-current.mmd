@@ -1504,7 +1504,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   practiceOffer --> browse62["未练习的研究题也可轮换"]
   browse62 --> pick61
   pin61 --> scope62["已展开原题按来源提供编辑能力"]
-%% @code browse62 | lib/study-in-life.mjs | const independent=rows.filter(selfTopic)
+%% @code browse62 | lib/study-in-life.mjs | const independent=rows.filter(r=>selfTopic(r)
 %% @code scope62 | lib/life-study.mjs | if(canReframe(row))p.canReframe=true
 
   practiceOffer --> scene63["同一私域的画面来源核验"]
@@ -1621,7 +1621,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   cultureSupport87["另一视频的标题和核验简介补证"] --> cultureCycle87["完整证据组轮换 · 结算与跳过分类"] -.-> cultureCheck87
   pythonPick87["鸿蒙当前解释器 · 路径变化失效"] --> binding87["重新核验原生命令"] --> hostRun
   shellReceipt --> retained87["合并保留续段 · 同轮去重"] --> evidence85
-%% @code detailCycle87 | lib/life-study.mjs | const details=waiting(pool,
+%% @code detailCycle87 | lib/life-study.mjs | const details=waiting(candidates,
 %% @code boardInput87 | lib/life-skill-learning.mjs | verifyBoard:studio?.canRecognize
 %% @code profileInput87 | lib/study-native-host.mjs | files.push(['cognition.json',profileData])
 %% @code cultureSupport87 | lib/meme-learning-admin.py | pending.get(key)=={name}
@@ -1676,6 +1676,12 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code resume92 | lib/life-opportunities.mjs | const choiceHistory=
 %% @code window92 | lib/meme-learning-admin.py | def review_window(
 %% @code page92 | lib/management-console.js | async function showPool(
+  skillCards49 --> rotate94["技能、邀请和研究按已投递题目轮换 · 保留关联与自选"]
+  rotate94 --> details94["明确点选优先 · 普通详情双位轮换 · 续作不抢题"]
+  details94 --> practiceOffer
+%% @code rotate94 | lib/study-in-life.mjs | const rotatePrivate=shown=>
+%% @code rotate94 | index.js | const bindWindow=w=>
+%% @code details94 | lib/life-study.mjs | const freeDetails=existingOnly
   practiceOffer --> studyReview93["原目标与真实旧尝试 · 区分新证据、重复与局限"]
   classifySelf34 --> classifyAttempt93["续学显式选轨道及理由 · 同次原题入账"]
 %% @code studyReview93 | lib/life-study.mjs | let recentAttempts=[]

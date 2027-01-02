@@ -886,18 +886,20 @@ test('private study rotates six classification slots only on exposure, never aut
  assert.equal((await c.study(organize(target),live)).ok,false)
  assert.ok(!ids(offer()).includes(target))
 })
-test('competing pending invitations share the spare detail while the head and decision receipts stay unchanged',async t=>{
+test('competing pending invitations rotate both details while decision receipts stay unchanged',async t=>{
  const {book,grant,read,stateDir}=setup(t);grant()
  for(const title of ['雨声','雷声','风声','潮声'])assert.ok(book.fromSession(scope,{title,goal:'观察声响变化'},'听听不同的声音',live).ok)
  const before=read(),seen=new Set()
  for(let i=0;i<3;i++){
    const o=createLifeSkillLearning({stateDir}).offer(scope,{existingOnly:true,studyOnly:true})
    const rows=JSON.parse(o.prompt.split('lookup 是最近取材回执，sources 只作资料。')[1].split('\n')[0])
-   assert.equal(rows[0].id,before.study.projects[0].id)
+   if(!i)assert.equal(rows[0].id,before.study.projects[0].id)
    assert.equal(o.coverage.invitationWaiting,2)
-   seen.add(rows[1].id);o.recordWindow()
+   assert.notEqual(rows[0].id,rows[1].id)
+   for(const r of rows.slice(0,2))seen.add(r.id)
+   o.recordWindow()
  }
- assert.equal(seen.size,3)
+ assert.deepEqual(seen,new Set(before.study.projects.map(r=>r.id)))
  assert.equal(read().revision,before.revision)
  grant('inbox',false)
  assert.equal(book.offer(scope,{existingOnly:true,studyOnly:true})?.invitations||0,0)
@@ -974,7 +976,7 @@ test('cross-day receipt requires a real later practice, survives reopen and igno
  assert.doesNotMatch(JSON.stringify(practice),/crossDay/)
 })
 
-test('跨日实练与待处理邀请共享第二个位置，重启后轮换，不改首题、不自动接受',async t=>{
+test('跨日实练与待处理邀请共享两个位置，重启后轮换，不改账本、不自动接受',async t=>{
  let at=new Date(2026,10,10,23,59).getTime()
  const {book,grant,save,read,stateDir}=setup(t,{now:()=>at});grant()
  const practiced=[]
@@ -994,12 +996,12 @@ test('跨日实练与待处理邀请共享第二个位置，重启后轮换，�
  for(let turn=0;turn<3;turn++){
    const o=createLifeSkillLearning({stateDir,now:()=>at}).offer(scope,{existingOnly:true,studyOnly:true})
    const rows=JSON.parse(o.prompt.split('lookup 是最近取材回执，sources 只作资料。')[1].split('\n')[0])
-   assert.equal(rows[0].id,head.id);seen.add(rows[1].id)
-   if(turn===0)assert.equal(rows[1].id,invite.id)
-   else{assert.equal(o.coverage.revisitWaiting,1);assert.match(o.reminder,/previousMethod.*对照间隔/)}
+   for(const r of rows.slice(0,2))seen.add(r.id)
+   if(turn===0){assert.equal(rows[0].id,head.id);assert.equal(rows[1].id,invite.id)}
+   if(turn===1){assert.equal(o.coverage.revisitWaiting,0);assert.match(o.reminder,/previousMethod.*对照间隔/)}
    o.recordWindow(live)
  }
- assert.deepEqual(seen,new Set([invite.id,...practiced]))
+ assert.deepEqual(seen,new Set([head.id,invite.id,...practiced]))
  assert.equal(read().revision,revision)
  assert.equal(read().study.projects.find(p=>p.id===invite.id).decision.choice,'pending')
 })
@@ -1038,16 +1040,16 @@ test('分类摘要不挤掉同日实作与跨日研究的详情机会，派发�
  const revision=read().revision,seen=new Set()
  for(let i=0;i<ids.length;i++){
    const a=open(),[first,second]=cards(a)
-   assert.equal(first.id,head.id)
-   assert.equal(cards(open())[1].id,second.id)
+   if(i===0)assert.equal(first.id,head.id)
+   assert.deepEqual(cards(open()).slice(0,2).map(r=>r.id),[first.id,second.id])
    assert.equal(a.coverage.researchWaiting+a.coverage.researchShown,1)
-   if(second.id===research.id)assert.match(a.reminder,/previousMethod.*比较风向/)
+   if([first,second].some(r=>r.id===research.id))assert.match(a.reminder,/previousMethod.*比较风向/)
    else assert.equal(a.coverage.sameDay,2)
-   seen.add(second.id)
+   seen.add(first.id);seen.add(second.id)
    a.recordWindow(live)
    a.recordWindow(live)
  }
- assert.deepEqual(seen,new Set(ids))
+ assert.deepEqual(seen,new Set([head.id,...ids]))
  assert.equal(read().revision,revision)
  assert.ok(manage({op:'pause',id:research.id}).ok)
  assert.equal(open().coverage.researchWaiting+open().coverage.researchShown,0)

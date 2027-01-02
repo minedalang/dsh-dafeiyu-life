@@ -1046,10 +1046,10 @@ test('local Planner continues its own subject, separates query preparation, choo
   return Response.json({query:{pages:[{pageid:7,ns:0,title:'毛细作用',extract:'液面在狭管内上升或下降。'}]}})
  }})
  for(const [i,key] of ['enabled','web'].entries())assert.ok(book.manage(SCOPE,{op:'studyPermission',key,enabled:true,revision:i},()=>true).ok)
- const q={title:'窗边纸巾',goal:'想弄懂水怎么自己爬上去'}
+ const q={learningTrack:'research',title:'窗边纸巾',goal:'想弄懂水怎么自己爬上去'}
  assert.ok(book.offerStudyStart(SCOPE).interest(q,()=>true).ok)
  const answers=[
-  {id:3,note:'今天纸巾下端沾了水',next:'找个解释'},
+  {id:3,method:'核对初始记录的两个端点',check:{required:['下端','顶端']},work:{name:'接触记录',body:'下端接触水面，顶端未浸湿'},review:'只记录了初始状态',note:'今天纸巾下端沾了水',next:'找个解释'},
   {id:3,hint:'润湿现象'},
   {id:3,search:{provider:'web',index:1}},
   {id:3,note:'我想比较纸和塑料上的水',review:'还需要对照',next:'考虑材料的影响',cite:1}
@@ -1138,7 +1138,7 @@ for(const mode of ['question','first-attempt','bad-reference','no-focus','revoke
     offered=prompt.includes('study_interest')
     if(mode==='revoke')assert.ok(permission(false).ok)
     if(mode==='silence')return JSON.stringify({action:'skip'})
-    return JSON.stringify({action:'consider_inner_life',next:'study',study_interest:{title:'描写雨声',goal:'想试试拟声',
+    return JSON.stringify({action:'consider_inner_life',next:'study',study_interest:{learningTrack:'skill',title:'描写雨声',goal:'想试试拟声',
       ...(mode==='bad-reference'?{from:'fake'}:{})},...(mode!=='no-focus'?{current_thought:'雨点落在树上是什么声音'}:{}),
       ...(mode==='conflict'?{practice:{kind:'study'}}:{}),...(mode==='first-attempt'?{deepen_inner_life:true}:{})})
   }})
@@ -1165,7 +1165,7 @@ test('quiet local practice and same-turn retention use the local scope only',asy
  const dir=temp();t.after(()=>rmSync(dir,{recursive:true,force:true}))
  const workbench=createLifeSkillLearning({stateDir:dir,now:()=>NOW})
  assert.ok(workbench.manage(SCOPE,{op:'studyPermission',key:'enabled',enabled:true,revision:0},()=>true).ok)
- const {id}=workbench.offerStudyStart(SCOPE).interest({title:'落叶',goal:'尝试不同视角'},()=>true)
+ const {id}=workbench.offerStudyStart(SCOPE).interest({learningTrack:'skill',title:'落叶',goal:'尝试不同视角'},()=>true)
  const local=createLifeOpportunities({stateDir:dir,getCredential:()=>null,getThoughtScope:()=>SCOPE,now:()=>NOW})
  const {createAutomaticSessionScope}=await import('../lib/session-integration-policy.mjs')
  let revision=1,platform=false,blocked=false

@@ -9432,13 +9432,18 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const build=leads=>{
         if(!current())return null
         const offer=localSkillLearning.offerStudyStart(scope,{context:preview?context:undefined,platform:!local,account:preview&&!local?tag:'',roleNames:leads?.valid()?leads.names:[]})
+        // The actual dispatch may use a smaller menu. Bind every variant
+        // to the same account/session generation, including the one-shot opener.
+        const bindWindow=w=>w&&{...w,current:()=>current()&&w.current(),
+          delivered:()=>{if(current()&&w.current())w.delivered()},
+          ...(w.pick?{pick:refs=>{
+            const open=current()&&w.pick(refs)
+            return open?Object.assign(target=>current()?open(target):null,{primaryTrack:open.primaryTrack}):null
+          }}:{}),
+          ...(w.apply?{apply:(draft,live)=>w.apply(draft,()=>current()&&live())}:{}),
+          ...Object.fromEntries(['indexOnly','withFeedback','single'].filter(k=>w[k]).map(k=>[k,bindWindow(w[k])]))}
         return offer&&{empty:offer.empty,full:offer.full,overview:offer.overview,domains:offer.domains,workspaceHint:offer.workspaceHint,workspaceCode:offer.workspaceCode,
-          ...(offer.window?{window:{...offer.window,current:()=>current()&&offer.window.current(),
-            ...(offer.window.pick?{pick:refs=>{
-              const open=current()&&offer.window.pick(refs)
-              return open?target=>current()?open(target):null:null
-            }}:{}),
-            apply:(draft,live)=>offer.window.apply(draft,()=>current()&&live())}}:{}),
+          ...(offer.window?{window:bindWindow(offer.window)}:{}),
           interest:(draft,live)=>offer.interest(draft,()=>current()&&live()),save:(draft,live)=>offer.save(draft,()=>current()&&live())}
       }
       // External leads contribute counts only. Private references bind the local snapshot.

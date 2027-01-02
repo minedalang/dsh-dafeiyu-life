@@ -1004,7 +1004,7 @@ if trace_root.is_dir():
             if s.get('type')=='context-evidence':
                 kind,label=s.get('kind'),s.get('code')
                 if (kind=='study-thought' and label in ('settled','pending','invalidated','unavailable','recovered') or
-                    kind=='study-direction' and label in ('focused','proposed','other','life-focused','continuation-focused','browse','picked','opened','related-offered','related-picked','compact','pick-invalid','pick-stale') or
+                    kind=='study-direction' and label in ('picked-skill','picked-research','track-needed','inquiry-needed','evidence-needed','organize','focused','proposed','other','life-focused','continuation-focused','browse','picked','opened','related-offered','related-picked','compact','pick-invalid','pick-stale') or
                     kind=='study-composition' and label in ('advance', 'complete', 'waiting', 'preview', 'cancelled', 'not-saved', 'selected', 'no-match', 'paused', 'abandoned', 'image-draft', 'image-ready', 'image-revise', 'image-saved', 'image-retained', 'pixels-draft', 'pixels-ready', 'pixels-revise', 'pixels-saved', 'pixels-retained', 'plot-saved', 'plot-adapted', 'plot-retired', 'art-saved', 'art-existing', 'art-unavailable', 'python-draft', 'python-offline', 'python-limit', 'python-error', 'python-invalid-output', 'python-ran', 'python-matched', 'python-mismatch', 'python-kept', 'python-reviewed', 'python-retired', 'workspace-saved', 'workspace-existing', 'workspace-unavailable', 'native-ready', 'native-received', 'native-cancelled', 'native-program-error', 'native-tool-error', 'native-timeout', 'native-unverified', 'native-withheld', 'native-host-error', 'native-host-unavailable', 'native-workspace-unavailable', 'native-boundary-changed', 'native-no-native-tools', 'native-session-busy', 'native-session-conflict', 'native-busy') or
                     kind=='study-processing' and label in tuple('compute-'+v for v in 'preview saved unchanged integer shape capacity unverified mismatch private empty'.split()) or
                     kind=='study-processing' and label in ('invalid-compute','invalid-pixels','saved','unchanged','preview','cancelled','unverified','mismatch','shape','integer','capacity','empty','private') or
@@ -1012,7 +1012,7 @@ if trace_root.is_dir():
                     inner_evidence[kind+'/'+label]+=1
                 if kind=='study-in-life' and label in ('no-card','budget-omitted','offered','proposed','conflict','interrupted','invalid','not-saved','decided','practiced','shelved','work-saved'):
                     inner_evidence[kind+'/'+label]+=1
-                if kind=='study-motivation' and label in ('unsorted','pendingSkills','readySkills','revisits','portraits','videoTopics','roleLeads','frameReview','discovery','offered'):
+                if kind=='study-motivation' and label in ('researchRevisits','unsorted','pendingSkills','readySkills','revisits','portraits','videoTopics','roleLeads','frameReview','discovery','offered'):
                     inner_evidence[kind+'/'+label]+=1
                 if kind=='study-outcome' and label in ('work-saved','located','capture-only','cross-day-practice','cross-day-revision','method-transfer','check-transfer','note-passed','note-retry','work-passed','work-retry','file-passed','file-retry','file-rechecked','file-transfer','file-unchecked','shelf-later','shelf-shelved','shelf-dismissed'):
                     inner_evidence[kind+'/'+label]+=1
@@ -1022,7 +1022,7 @@ if trace_root.is_dir():
                     channel,_,status=label.partition('-')
                     if channel in ('bili','subtitle','watch','collect','observe','draw','critique','prepare','privateReference','public') and status in ('busy','full','duplicate','received','empty','unavailable','deferred','declined','private'):
                         inner_evidence[kind+'/'+label]+=1
-                if kind=='study-coverage' and label in ('classification','role','unpracticed','revisit','revisitWaiting','collect','watch','classificationWaiting','invitationWaiting','discovery','quiz','frameReview','native-offered','native-files','native-pending','native-hint','native-connect'):
+                if kind=='study-coverage' and label in ('menuPending','menuDeferred','menuReady','menuPracticed','menuResearch','menuOther','skillShown','skillWaiting','researchShown','researchWaiting','detailWaiting','sameDay','sortingOnly','organized','classification','role','unpracticed','revisit','revisitWaiting','collect','watch','classificationWaiting','invitationWaiting','discovery','quiz','frameReview','native-offered','native-files','native-pending','native-hint','native-connect'):
                     inner_evidence[kind+'/'+label]+=1
                 if kind=='study-selection' and label in tuple(action+suffix for action in ('native','reframe','rethink','classification','role','source','revisit','portrait','collect','watch','inspect','draw','locate','recognize','verifyRecognition') for suffix in ('-saved','-not-saved')):
                     inner_evidence[kind+'/'+label]+=1

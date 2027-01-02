@@ -924,6 +924,7 @@ test('business export excludes private pending study deltas and reports only bou
     step('study-outcome','file-transfer'),step('study-outcome','file-unchecked'),step('study-composition','native-cancelled'),
     step('study-direction','related-offered'),step('study-direction','related-picked'),step('study-composition','plot-saved'),step('study-composition','plot-adapted'),
     step('study-direction','compact'),step('study-composition','plot-retired'),step('study-composition','art-saved'),step('study-composition','art-existing'),step('study-composition','art-unavailable'),
+    step('study-coverage','menuPending'),step('study-coverage','menuResearch'),step('study-direction','picked-skill'),step('study-direction','evidence-needed'),
     step('study-direction','browse'),step('study-direction','picked'),step('study-direction','opened'),
     step('study-entry','rethink'),step('study-selection','reframe-saved'),step('study-processing','compute-saved'),step('study-composition','pixels-ready'),
     step('study-composition','image-saved'),step('study-composition','paused'),step('study-composition','image-retained'),
@@ -947,6 +948,7 @@ test('business export excludes private pending study deltas and reports only bou
  for(const key of ['study-coverage/native-offered','study-coverage/native-files','study-coverage/native-pending',
    'study-selection/native-saved','study-selection/native-not-saved','study-outcome/file-passed','study-outcome/file-retry','study-outcome/file-rechecked',
    'study-outcome/file-transfer','study-outcome/file-unchecked','study-composition/native-cancelled',
+   'study-coverage/menuPending','study-coverage/menuResearch','study-direction/picked-skill','study-direction/evidence-needed',
    'study-direction/related-offered','study-direction/related-picked','study-composition/plot-saved','study-composition/plot-adapted','study-direction/compact','study-composition/plot-retired','study-composition/art-saved','study-composition/art-existing','study-composition/art-unavailable','study-entry/rethink','study-selection/reframe-saved','study-processing/compute-saved','study-composition/pixels-ready','study-direction/browse','study-direction/picked','study-direction/opened','study-composition/image-saved','study-composition/paused','study-composition/image-retained','study-composition/selected','study-composition/advance','study-in-life/no-card','study-in-life/budget-omitted','study-in-life/offered','study-in-life/proposed','study-in-life/practiced','study-in-life/work-saved','study-outcome/work-saved',
    'study-motivation/revisits','study-coverage/revisitWaiting','study-outcome/method-transfer','study-outcome/watch-received','study-coverage/collect','study-selection/inspect-saved','study-motivation/roleLeads',
    'study-window/life-menu','study-window/no-study-draft','study-direction/continuation-focused','study-coverage/frameReview','study-outcome/cross-day-practice','study-selection/verifyRecognition-saved','study-coverage/discovery','study-coverage/quiz','study-outcome/located','study-outcome/capture-only'])

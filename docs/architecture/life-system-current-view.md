@@ -2000,10 +2000,10 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   studyRecall46 --> route60["本题能力与自主路线 · 单步重绑"]
 %% @code route60 | lib/study-composition.mjs | function compositionWindow(
 
-  planner --> private61["无匹配时自愿翻看自己的课题"]
+  planner --> private61["自愿翻看自己的课题与获准的技能建议"]
   private61 --> route60
   route60 --> image61["受限图像处理、复看与本地入库"]
-%% @code private61 | lib/study-in-life.mjs | if((method||!chosen.length)&&context.explore===true)
+%% @code private61 | lib/study-in-life.mjs | if((method||!chosen.length||browseInstead)&&context.explore===true)
 %% @code image61 | lib/life-study-studio.mjs | if(Object.hasOwn(a,'effects'))
 
   private61 --> edit62["自主改题或修订个人理解"]
@@ -2018,7 +2018,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   roles63 --> choice63["生活意愿可选双题或放下"]
   choice63 --> route60
 %% @code roles63 | lib/life-skill-learning.mjs | function relatedPractice(
-%% @code choice63 | lib/study-in-life.mjs | const method=associated.find(
+%% @code choice63 | lib/study-in-life.mjs | let method=associated.find(
 
   choice63 --> compact64["篇幅不足时只列本轮旧题索引"]
   compact64 --> route60
@@ -2167,7 +2167,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   cultureSupport87["另一视频的标题和核验简介补证"] --> cultureCycle87["完整证据组轮换 · 结算与跳过分类"] -.-> cultureCheck87
   pythonPick87["鸿蒙当前解释器 · 路径变化失效"] --> binding87["重新核验原生命令"] --> hostRun
   shellReceipt --> retained87["合并保留续段 · 同轮去重"] --> evidence85
-%% @code detailCycle87 | lib/life-study.mjs | const details=waiting(pool,
+%% @code detailCycle87 | lib/life-study.mjs | const details=waiting(candidates,
 %% @code boardInput87 | lib/life-skill-learning.mjs | verifyBoard:studio?.canRecognize
 %% @code profileInput87 | lib/study-native-host.mjs | files.push(['cognition.json',profileData])
 %% @code cultureSupport87 | lib/meme-learning-admin.py | pending.get(key)=={name}
@@ -2222,6 +2222,10 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code resume92 | lib/life-opportunities.mjs | const choiceHistory=
 %% @code window92 | lib/meme-learning-admin.py | def review_window(
 %% @code page92 | lib/management-console.js | async function showPool(
+  private61 --> ask94["能答就保留想法 · 练技能或说明研究缺口及验证办法"]
+  ask94 --> edit62
+%% @code ask94 | lib/study-inquiry.mjs | export function projectIssue(
+%% @code ask94 | lib/autonomous-planner.mjs | const issue=projectIssue(question,starting)
   timeline88 --> studyRead93["原题回执引用与历史版本 · 重新核验身份和权限 · 只读"]
 %% @code studyRead93 | lib/life-skill-learning.mjs | function studyFlowEntry(scope,
 %% @code studyRead93 | index.js | if(req.method==='GET'&&url.searchParams.get('view')==='study-entry')
@@ -3754,7 +3758,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   practiceOffer --> browse62["未练习的研究题也可轮换"]
   browse62 --> pick61
   pin61 --> scope62["已展开原题按来源提供编辑能力"]
-%% @code browse62 | lib/study-in-life.mjs | const independent=rows.filter(selfTopic)
+%% @code browse62 | lib/study-in-life.mjs | const independent=rows.filter(r=>selfTopic(r)
 %% @code scope62 | lib/life-study.mjs | if(canReframe(row))p.canReframe=true
 
   practiceOffer --> scene63["同一私域的画面来源核验"]
@@ -3871,7 +3875,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   cultureSupport87["另一视频的标题和核验简介补证"] --> cultureCycle87["完整证据组轮换 · 结算与跳过分类"] -.-> cultureCheck87
   pythonPick87["鸿蒙当前解释器 · 路径变化失效"] --> binding87["重新核验原生命令"] --> hostRun
   shellReceipt --> retained87["合并保留续段 · 同轮去重"] --> evidence85
-%% @code detailCycle87 | lib/life-study.mjs | const details=waiting(pool,
+%% @code detailCycle87 | lib/life-study.mjs | const details=waiting(candidates,
 %% @code boardInput87 | lib/life-skill-learning.mjs | verifyBoard:studio?.canRecognize
 %% @code profileInput87 | lib/study-native-host.mjs | files.push(['cognition.json',profileData])
 %% @code cultureSupport87 | lib/meme-learning-admin.py | pending.get(key)=={name}
@@ -3926,6 +3930,12 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code resume92 | lib/life-opportunities.mjs | const choiceHistory=
 %% @code window92 | lib/meme-learning-admin.py | def review_window(
 %% @code page92 | lib/management-console.js | async function showPool(
+  skillCards49 --> rotate94["技能、邀请和研究按已投递题目轮换 · 保留关联与自选"]
+  rotate94 --> details94["明确点选优先 · 普通详情双位轮换 · 续作不抢题"]
+  details94 --> practiceOffer
+%% @code rotate94 | lib/study-in-life.mjs | const rotatePrivate=shown=>
+%% @code rotate94 | index.js | const bindWindow=w=>
+%% @code details94 | lib/life-study.mjs | const freeDetails=existingOnly
   practiceOffer --> studyReview93["原目标与真实旧尝试 · 区分新证据、重复与局限"]
   classifySelf34 --> classifyAttempt93["续学显式选轨道及理由 · 同次原题入账"]
 %% @code studyReview93 | lib/life-study.mjs | let recentAttempts=[]
@@ -5770,7 +5780,7 @@ scopedWatch134 --> outbox
   cultureSupport87["另一视频的标题和核验简介补证"] --> cultureCycle87["完整证据组轮换 · 结算与跳过分类"] -.-> cultureCheck87
   pythonPick87["鸿蒙当前解释器 · 路径变化失效"] --> binding87["重新核验原生命令"] --> hostRun
   shellReceipt --> retained87["合并保留续段 · 同轮去重"] --> evidence85
-%% @code detailCycle87 | lib/life-study.mjs | const details=waiting(pool,
+%% @code detailCycle87 | lib/life-study.mjs | const details=waiting(candidates,
 %% @code boardInput87 | lib/life-skill-learning.mjs | verifyBoard:studio?.canRecognize
 %% @code profileInput87 | lib/study-native-host.mjs | files.push(['cognition.json',profileData])
 %% @code cultureSupport87 | lib/meme-learning-admin.py | pending.get(key)=={name}
@@ -5824,6 +5834,10 @@ scopedWatch134 --> outbox
 %% @code resume92 | lib/life-opportunities.mjs | const choiceHistory=
 %% @code window92 | lib/meme-learning-admin.py | def review_window(
 %% @code page92 | lib/management-console.js | async function showPool(
+  studyTrack31 --> offered94["私域投递与点选分计 · 不根据缺失记录推断拒绝"]
+  offered94 --> timeline88
+%% @code offered94 | lib/study-in-life.mjs | function exposure(rows)
+%% @code offered94 | lib/study-native-diagnostic.mjs | if(kind==='study-in-life'&&['practiced','decided','shelved'].includes(code))
   studyTrack31 --> studyExact93["逐笔真实入账版本与作用域引用 · 原账本按序号读取"]
   studyExact93 --> timeline88
 %% @code studyExact93 | lib/life-skill-learning.mjs | function flowEntries(scope,result,receipts=[result])
@@ -7501,7 +7515,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   cultureSupport87["另一视频的标题和核验简介补证"] --> cultureCycle87["完整证据组轮换 · 结算与跳过分类"] -.-> cultureCheck87
   pythonPick87["鸿蒙当前解释器 · 路径变化失效"] --> binding87["重新核验原生命令"] --> hostRun
   shellReceipt --> retained87["合并保留续段 · 同轮去重"] --> evidence85
-%% @code detailCycle87 | lib/life-study.mjs | const details=waiting(pool,
+%% @code detailCycle87 | lib/life-study.mjs | const details=waiting(candidates,
 %% @code boardInput87 | lib/life-skill-learning.mjs | verifyBoard:studio?.canRecognize
 %% @code profileInput87 | lib/study-native-host.mjs | files.push(['cognition.json',profileData])
 %% @code cultureSupport87 | lib/meme-learning-admin.py | pending.get(key)=={name}
@@ -7555,6 +7569,10 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code resume92 | lib/life-opportunities.mjs | const choiceHistory=
 %% @code window92 | lib/meme-learning-admin.py | def review_window(
 %% @code page92 | lib/management-console.js | async function showPool(
+  offeredWindow43 --> review94["复盘并核对新增材料或实际检验 · 纯推理留作理解"]
+  review94 --> conclude93
+%% @code review94 | lib/study-inquiry.mjs | export function researchProgress(
+%% @code review94 | lib/life-study.mjs | check(x?.goal&&researchProgress(
   offeredWindow43 --> conclude93["研究可形成理解并自愿放下 · 不需虚构练习"]
   conclude93 --> studyOutcome42
 %% @code conclude93 | lib/life-study.mjs | const {shelve,revisit,learningTrack,classificationWhy,...draft}=p

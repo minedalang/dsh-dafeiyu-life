@@ -1,5 +1,11 @@
 # 当前测试入口（2.8.8）
 
+## 2.8.8-dev.94 · 自主选题、实练与研究收束
+
+[生产架构](architecture/2.8.8-dev94-autonomous-learning.md) · [阶段验收](release/2.8.8-dev94-audit.md)
+
+新增 test/v288-dev94-learning.test.mjs，并在在线/本地规划器、工作台与导出用例中核对选择、执行、拒绝和撤权。先跑 node scripts/test-governance.mjs check 与 impact，再按验收档案分组限时执行。以原账本、投递记录和真实版本核对，不以轨迹缺项判断主动放弃。
+
 ## 2.8.8-dev.93 · 自主分类、研究价值与生活流原题详情
 
 [生产架构](architecture/2.8.8-dev93-research-flow.md) · [阶段验收](release/2.8.8-dev93-audit.md)
