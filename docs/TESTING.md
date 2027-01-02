@@ -1,5 +1,13 @@
 # 当前测试入口（2.8.8）
 
+## 2.8.8-dev.85 · 双模式程序产物与复核
+
+[架构与操作](architecture/2.8.8-dev85-program-products.md) · [验收记录](release/2.8.8-dev85-audit.md)
+
+- 直接相关回归使用 `node --test --test-concurrency=1 --test-timeout=85000 test/v288-native-management.test.mjs test/v288-native-workspace.test.mjs`，外层限时 240 秒。额外定向检查 Planner 跨日、安装预检和实际管理页面。
+- Linux 独立测试环境逐版运行 `bash tools/check-native-linux-lab.sh <prefix> --require-ptc --process --require-python-media --require-managed-python`，每版限时 160 秒。必须使用专用样本目录和预装依赖。
+- 原生检查必须看到实际命令新建文本、登记并读回、隔离使用同一副本及结果核验。媒体检查从 ffprobe 提取帧数，交给 Lua 复算时长。单看退出码、工具列表或隔离引擎自检不足以通过。
+
 ## 2.8.8-dev.83 · 双模式与受管解释器
 
 定向：`node --test --test-concurrency=1 test/v288-native-management.test.mjs test/v288-native-workspace.test.mjs`，覆盖两种模式、管理授权和目录、受管候选、Windows Application 枚举、父子进程失败与实际调用、撤权。并行重负载可能使旧有时间敏感夹具超时，串行复跑须记录首次失败。

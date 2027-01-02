@@ -1592,11 +1592,22 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code dshWriteChecks | lib/study-dsh-command.mjs | export async function checkDshWrites(
 %% @code python82 | lib/study-dsh-command.mjs | export async function checkDshPython(
 %% @code hostRun | lib/study-native-host.mjs | async function executeProgram(
+  hostResult -->|零退出且已声明新文本| product85["核对新路径、文件身份与 UTF-8 字节"]
+  product85 --> files80
+  files80 -->|当前版本副本| snapshotShell
+  hostRun -.->|取消排空后仅重验能力| resume79
+  ledger78 --> drill85["临时课题 · 按授权生成、重开、读回与隔离复算"]
+  drill85 --> clean85["只清理已登记且内容仍匹配的样本"]
+  recent78 --> evidence85["就绪轮次内区分选择、操作证据与缺失记录"]
+%% @code product85 | lib/study-native-host.mjs | function programText(
+%% @code drill85 | lib/study-native-diagnostic.mjs | const exercise=async(
+%% @code clean85 | lib/study-native-scratch.mjs | export function scratch(
+%% @code evidence85 | lib/study-native-diagnostic.mjs | const split=stats.readyEvidence
 %% @code hostResult | lib/study-dsh-command.mjs | export function foreground(
   virtualShell --> shellReceipt["退出状态与私有回执 · 原生 write 保存指定新文件"]
 %% @code snapshotShell | lib/study-native-host.mjs | async function executeShell(
 %% @code virtualShell | lib/study-shell-worker.mjs | const shell=new Bash(
-%% @code shellReceipt | lib/study-native-window.mjs | if(name==='shell'&&result.digest)p.path=path
+%% @code shellReceipt | lib/study-native-window.mjs | if(program&&result.digest)p.path=path
   hint79["私下方向保留可选练习提示"] --> resume79
   hint79 --> recent78
 %% @code choose79 | lib/management-console.js | 使用此目录并开启

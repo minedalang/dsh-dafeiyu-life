@@ -1,5 +1,11 @@
 # 大肥鱼 · 版本路线图
 
+## 2.8.8-dev.85 · 双模式程序产物与复核
+
+[架构与操作](architecture/2.8.8-dev85-program-products.md) · [验收记录](release/2.8.8-dev85-audit.md)
+
+现在可把 Bash 或 PowerShell 生成的报告带入隔离 Lua 复算。下一阶段先区分自然使用与轨迹缺失，再扩展长期程序和二进制产物验证，最后完成 Windows 与发行矩阵。
+
 ## 2.8.8-dev.84 · DSH 原生 PTC 委托兼容
 
 [架构与操作](architecture/2.8.8-dev84-ptc-workspace.md) · [验收](release/2.8.8-dev84-audit.md)

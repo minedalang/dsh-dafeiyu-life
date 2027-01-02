@@ -182,8 +182,12 @@ async function check(mode){
           assert.ok(inspect().study.hostShellConfigured)
           assert.ok(Object.keys(inspect().study.nativeHost.hostShell).length)
           console.log('Native start PASS',mode,series,inspect().study.nativeHost.hostShell,inspect().study.nativeHost.hostPython)
+          const {diagnostic:d}=await manage('diagnostic',{token,learning:true,program:true})
+          assert.equal(d.learning.program?.status,'verified',JSON.stringify(d.learning))
+          assert.equal(d.learning.program.steps.length,4)
+          assert.equal(d.passed,true)
+          console.log('native new text + read + isolated replay + check PASS',series,d.protocol)
           if(mode==='ptc'){
-            const {diagnostic:d}=await manage('diagnostic',{token,learning:true})
             assert.equal(d.ptc,'verified');assert.equal(d.hostShellPassed,true);assert.equal(d.learning.status,'verified')
             console.log('PTC native host + 13 learning steps PASS',series)
             const tool=process.platform==='win32'?'pwsh':'bash'
@@ -200,7 +204,7 @@ async function check(mode){
             assert.equal((await cancelled).drained,true)
             assert.equal(existsSync(late),false)
             assert.ok(!inspect().study.nativeHost.tools.includes(tool))
-            assert.equal((await manage('probe',{token})).status,'ready')
+            assert.equal(await book().prepareStudyWorkspace(scope,live),'ready')
             assert.equal((await use(tool==='bash'?'printf resumed':'Write-Output resumed')).nativeStatus,'native-received')
             console.log('PTC real child cancellation + drain + next command PASS',series)
           }
@@ -362,7 +366,9 @@ async function check(mode){
         console.log('dedicated PTC root denied by actual host PASS')
         if(process.argv.includes('--process'))await checkTransport(ctx,base)
         if(requirePtc){
-          const {diagnostic:d}=await manage('diagnostic',{token,learning:true})
+          const {diagnostic:d}=await manage('diagnostic',{token,learning:true,program:true})
+          assert.equal(d.learning.program?.status,'verified',JSON.stringify(d.learning))
+          assert.equal(d.learning.program.steps.length,2)
           assert.equal(d.ptc,'verified');assert.equal(d.learning.status,'verified');assert.equal(d.shellPassed,true);assert.equal(d.hostShell,undefined)
           console.log('PTC isolated file transport + 13 learning steps PASS',series)
           const id=dedicated.id

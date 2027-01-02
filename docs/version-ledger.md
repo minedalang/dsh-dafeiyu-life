@@ -1,5 +1,11 @@
 # 大肥鱼 · 版本台账
 
+## 2.8.8-dev.85 · 双模式程序产物与复核
+
+[架构与操作](architecture/2.8.8-dev85-program-products.md) · [验收记录](release/2.8.8-dev85-audit.md)
+
+已完成原生文本产物登记、隔离消费、专项诊断分步读回、同轮证据及取消恢复。没有变更账号权限、调度或模型选择规则。dev.84 为正式基线，dev.82 为独立检查点。尚待自然使用、长任务和二进制文件治理、Windows 实机及完整 CI。旧版本回退须保留匹配版本的数据快照。
+
 ## 2.8.8-dev.84 · DSH 原生 PTC 委托兼容
 
 [架构与操作](architecture/2.8.8-dev84-ptc-workspace.md) · [验收](release/2.8.8-dev84-audit.md)

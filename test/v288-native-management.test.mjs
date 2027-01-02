@@ -1020,7 +1020,10 @@ async function optionalHost(t,tool='bash',level='partial',native=false,protocol=
     const python=simulatePython(args.command,mode)
     const writes=python?[]:simulateProbe(tool,args.command,mode)
     if(python)mode.probeCommand=args.command
-    else if(!writes.length)mode.actualCommand=args.command
+    else if(!writes.length){
+      mode.actualCommand=args.command
+      mode.product?.(args.command,w.state.cwd)
+    }
     if(!python)events.push(writes.length?'probe':'run')
     const output=!writes.length&&args.command.endsWith('../fixture.txt')?readFileSync(sample,'utf8'):'ok'
     return out({isError:false,value:{kind:'foreground',cwd:w.state.cwd,exitCode:0,
@@ -1261,4 +1264,100 @@ test('PowerShell discovery enumerates all applications before preferring non-Win
   assert.match(w.mode.probeCommand,/Where-Object/)
   assert.ok(w.mode.probeCommand.indexOf('Where-Object')<w.mode.probeCommand.indexOf('if (!$app)'))
   assert.deepEqual((await w.call('diagnostic',{token:w.token})).diagnostic.hostPythonDetails,{pwsh:{selection:'path',stage:'verified'}})
+})
+
+test('file canary retains unexpected owner content and withdraws the proof',async t=>{
+  const w=setup(t),{root,token}=await w.init()
+  w.state.cwd=root
+  let extra
+  w.state.before=(name,args)=>{
+    if(name==='write'){
+      extra=join(root,dirname(args.file_path),'owner.txt')
+      writeFileSync(extra,'owner content')
+    }
+  }
+  const {diagnostic:d}=await w.call('diagnostic',{token,learning:true,program:true})
+  assert.equal(d.passed,false)
+  assert.equal(d.toolChecks.write,'cleanup-retained')
+  assert.equal(readFileSync(extra,'utf8'),'owner content')
+  assert.equal(d.learning.program,undefined)
+  assert.deepEqual(w.host.view(w.grant()).tools,[])
+})
+
+for(const tool of ['bash','pwsh'])test(tool+' binds only a new text product, checks current bytes before isolated reuse',async t=>{
+  const w=await optionalHost(t,tool,'partial',true,'next')
+  const root=w.state.cwd,save='report.txt',command='report'
+  const product=join(root,save)
+  writeFileSync(product,'existing')
+  const count=w.events.length
+  for(const path of ['../private','CON.txt','/etc/hosts','dir/../a'])assert.equal((await w.run(tool,{command,save:path})).ok,false)
+  assert.equal((await w.run(tool,{command,save})).nativeStatus,'native-tool-error')
+  assert.equal(w.events.length,count)
+  assert.equal(readFileSync(product,'utf8'),'existing')
+  rmSync(product)
+  assert.equal((await w.run(tool,{command,save})).nativeStatus,'native-unverified')
+  for(const [bytes,status] of [[Buffer.of(255),'withheld'],['a\0b','withheld'],['x'.repeat(6001),'withheld'],['','withheld'],['ok','program-error']]){
+    w.mode.product=()=>writeFileSync(product,bytes,{flag:'wx'})
+    w.mode.flags={exitCode:status==='program-error'?9:0}
+    assert.equal((await w.run(tool,{command,save})).nativeStatus,'native-'+status)
+    assert.equal(w.view().projects[0].nativeWork.path,undefined)
+    assert.deepEqual(readFileSync(product),Buffer.from(bytes))
+    rmSync(product)
+  }
+  w.mode.flags={}
+  w.mode.product=()=>linkSync(join(w.parent,'fixture.txt'),product)
+  assert.equal((await w.run(tool,{command,save})).nativeStatus,'native-unverified')
+  rmSync(product)
+  w.mode.product=()=>writeFileSync(product,'42',{flag:'wx'})
+  assert.equal((await w.run(tool,{command,save})).nativeStatus,'native-received')
+  assert.equal(w.view().projects[0].nativeWork.path,save)
+  delete w.state.override // Subsequent isolated imports use the fixture's real file tools.
+  assert.equal((await w.run(tool,{command,save})).ok,false)
+  assert.equal((await w.run('shell',{command:'cat report.txt',files:[save]})).nativeStatus,'native-received')
+  assert.match(w.view().projects[0].nativeWork.output,/42/)
+  writeFileSync(product,'changed')
+  assert.notEqual((await w.run('shell',{command:'cat report.txt',files:[save]})).nativeStatus,'native-received')
+  assert.equal(readFileSync(product,'utf8'),'changed')
+})
+
+test('program diagnostic reports missing product, leaves no progress and respects revocation',async t=>{
+  const w=await optionalHost(t,'pwsh','partial',true)
+  const fixture=w.state.override
+  w.state.before=name=>{w.state.override=name==='pwsh'?fixture:undefined}
+  const diagnostic=async()=> (await w.call('diagnostic',{token:w.token,learning:true,program:true})).diagnostic
+  const rev=w.revision(),d=await diagnostic()
+  assert.equal(d.learning.steps.length,13)
+  assert.equal(d.learning.stage,'pwsh-save')
+  assert.equal(d.learning.program.status,'failed')
+  assert.equal(d.passed,false)
+  assert.equal(d.learning.cleanup,'removed')
+  assert.equal(w.revision(),rev)
+  w.mode.product=(command,root)=>{
+    assert.match(command,/CreateNew/)
+    const path=command.match(/'(life-study-diagnostic-[a-zA-Z0-9_-]+\/native.txt)'/)[1]
+    writeFileSync(join(root,path),'42',{flag:'wx'})
+  }
+  const good=await diagnostic()
+  assert.equal(good.learning.program.status,'verified')
+  assert.equal(good.learning.program.steps.length,4)
+  assert.equal(good.learning.journalCleanup,'removed')
+  assert.equal(good.passed,true)
+  assert.equal(w.revision(),rev)
+  assert.ok((await w.toggle(false)).ok)
+  const count=w.events.length,isolated=await diagnostic()
+  assert.equal(isolated.learning.program.mode,'isolated')
+  assert.equal(isolated.learning.program.steps.length,2)
+  assert.equal(isolated.passed,true)
+  assert.equal(w.events.length,count)
+})
+
+test('ready evidence associates selection and incompleteness only with the same turn',async()=>{
+  const {nativeTrace}=await import('../lib/study-native-diagnostic.mjs')
+  const event=(kind,code)=>({type:'context-evidence',kind,code})
+  const ready=event('study-coverage','native-files'),pick=event('study-selection','native-saved')
+  const stats=nativeTrace([{steps:[pick]},{steps:[ready,ready]},{steps:[ready],detailMayBeIncomplete:true},
+    {steps:[pick,ready,pick],detailMayBeIncomplete:true},{steps:[ready,event('study-composition','native-received')]}])
+  assert.deepEqual(stats.readyEvidence,{selected:1,activityOnly:1,incomplete:1,noRecord:1})
+  assert.equal(stats.ready,4)
+  assert.equal(stats.selected,2)
 })

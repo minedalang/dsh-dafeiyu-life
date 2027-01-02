@@ -1,5 +1,11 @@
 # 技术架构索引
 
+## 2.8.8-dev.85 · 双模式程序产物与复核
+
+[程序产物与复核](2.8.8-dev85-program-products.md) · [验收记录](../release/2.8.8-dev85-audit.md)
+
+涵盖原生新文本登记、隔离复算、临时样本清理和同轮决策证据。
+
 ## 2.8.8-dev.84 · DSH 原生 PTC 委托兼容
 
 [PTC 工作台兼容](2.8.8-dev84-ptc-workspace.md) · [阶段验收](../release/2.8.8-dev84-audit.md)

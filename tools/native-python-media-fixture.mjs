@@ -22,6 +22,8 @@ stream=data["streams"][0]
 assert len(data["streams"])==1 and stream["codec_name"]=="h264"
 assert (stream["width"],stream["height"],int(stream["nb_read_frames"]))==(64,64,24)
 assert float(data["format"]["duration"])==2.0
+with open("frames.txt","x",encoding="utf-8") as report:
+    report.write(str(int(stream["nb_read_frames"])))
 print("FFmpeg and ffprobe OK")
 `
 function checked(program,args){
@@ -30,14 +32,19 @@ function checked(program,args){
   return result.stdout
 }
 export async function checkPythonMedia({root,use,row,tool,python,hostPython=python}){
-  const run=async(command,pattern)=>{
-    assert.equal(await use(tool,{command}),'native-received')
+  const run=async(command,pattern,save)=>{
+    assert.equal(await use(tool,{command,...(save?{save}:{})}),'native-received')
     assert.match(row().nativeWork.output,pattern)
   }
   assert.equal(await use('write',{file_path:'image.py',content:imageScript}),'native-received')
   await run(python+' image.py',/Pillow crop invert resize OK/)
   assert.equal(await use('write',{file_path:'video.py',content:videoScript}),'native-received')
-  await run(python+' video.py',/FFmpeg and ffprobe OK/)
+  await run(python+' video.py',/FFmpeg and ffprobe OK/,'frames.txt')
+  assert.equal(row().nativeWork.path,'frames.txt')
+  assert.equal(await use('read',{file_path:'frames.txt'},{check:{required:['24']}}),'native-received')
+  assert.equal(await use('shell',{command:"lua -e 'print(tonumber(stdin)/12)' < frames.txt",files:['frames.txt']}),'native-received')
+  assert.match(row().nativeWork.output,/^2(?:[.]0+)?$/)
+  console.log('native ffprobe frame report + isolated duration PASS')
   // Independently inspect the files from the real host perspective.
   const png=readFileSync(join(root,'edited.png'))
   assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a')

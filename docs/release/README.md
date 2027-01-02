@@ -1,5 +1,11 @@
 # 发布说明与升级资料
 
+## 2.8.8-dev.85 · 双模式程序产物与复核
+
+[验收与升级](2.8.8-dev85-audit.md) · [使用方式](../architecture/2.8.8-dev85-program-products.md)
+
+本批为开发阶段正式增量。dev.84 与 dev.82 分别使用交付和检查点补丁，二选一。
+
 ## 2.8.8-dev.84 · DSH 原生 PTC 委托兼容
 
 [本阶段审计](2.8.8-dev84-audit.md) · [架构及使用](../architecture/2.8.8-dev84-ptc-workspace.md)
