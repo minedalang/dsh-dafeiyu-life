@@ -1,5 +1,11 @@
 # 技术架构索引
 
+## 2.8.8-dev.84 · DSH 原生 PTC 委托兼容
+
+[PTC 工作台兼容](2.8.8-dev84-ptc-workspace.md) · [阶段验收](../release/2.8.8-dev84-audit.md)
+
+专属 Agent 选择实际宿主已注册入口，既有权限、文件版本、真实回执与撤权不变。
+
 ## dev.83 双模式工作目录
 
 [受管 Python 复用与原生/隔离诊断](2.8.8-dev83-managed-python.md)：从既有插件运行时接入专属 DSH，原授权/沙箱不变；Windows 发现兼容及真实 Linux 四版本复验。

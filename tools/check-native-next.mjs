@@ -33,6 +33,8 @@ assert.ok(Object.hasOwn(pinned,series))
 if(series==='0.4.1-alpha.1'&&JSON.parse(readFileSync(join(packages,'cordis','package.json'),'utf8')).version==='4.3.1-alpha.3')
   pinned[series]=['4.3.1-alpha.3','1.3.1-alpha.3']
 const registry=series!=='0.2.2-rc.5'
+const ptcSupported=series!=='0.3.0-rc.5'
+const requirePtc=process.argv.includes('--require-ptc')&&ptcSupported
 async function load(name,prefix=packages,version=series){
   const [cordis,loader]=pinned[version]
   const dir=join(prefix,name)
@@ -45,7 +47,7 @@ const {Context}=await load('cordis')
 const scope='b'.repeat(16),live=()=>true
 for(const key of ['PROGRAM_SCOPE','DSH_WORKSPACE','DSH_WORKSPACE_PARENT','DSH_SHELL'])delete process.env['DAFEIYU_'+key]
 // A separate disposable DSH Agent characterizes the PTC transport. The
-// plugin Agent must not accept run_code, even while this control succeeds.
+// plugin Agent must still reject unsolicited run_code, even while this control succeeds.
 async function checkTransport(ctx,base){
   const cwd=join(base,'control')
   mkdirSync(cwd)
@@ -123,7 +125,9 @@ async function check(mode){
     if(mode==='web-ptc')plugins.push('subprocess-local','sandbox-local','ptc-runtime-node')
     if(mode==='ptc')plugins.push('subprocess-local','sandbox-local','ptc-runtime-node','tool-executor-ptc')
     else plugins.push('tool-executor-native')
+    if(mode==='ptc'&&process.argv.includes('--require-ptc'))plugins.push(process.platform==='win32'?'pwsh-sandbox':'bash-sandbox','shell-env',process.platform==='win32'?'tool-pwsh':'tool-bash')
     if(mode==='shell'||mode==='preflight')plugins.push('subprocess-local','sandbox-local',process.platform==='win32'?'pwsh-sandbox':'bash-sandbox','shell-env',process.platform==='win32'?'tool-pwsh':'tool-bash')
+    if(mode==='shell'&&process.argv.includes('--require-ptc'))plugins.push('ptc-runtime-node')
     for(const name of plugins){
       const p=await load('dsh-'+(registry?name.replace('tool-executor','tool-registry'):name))
       const config={'session-persistence-jsonl':{root:join(base,'sessions')},
@@ -161,7 +165,7 @@ async function check(mode){
     host=make()
     const events=[]
     const book=()=>createLifeSkillLearning({stateDir,nativeHost:host,onWorkspaceActivity:e=>events.push(e)})
-    const guided=mode==='web-start'||mode==='shell'
+    const guided=mode==='web-start'||mode==='shell'||mode==='ptc'&&requirePtc
     const setup=guided?{setup:true,previewOnly:false}:{}
     if(!guided)assert.ok(book().manage(scope,{op:'studyPermission',key:'autonomy',enabled:true,revision:0},live).ok)
     const inspect=()=>book().inspect(scope)
@@ -172,17 +176,40 @@ async function check(mode){
     const {folder}=await manage('browse',pick)
     const {workspace:{root,token}}=await manage('initialize',{...pick,proof:folder.proof,...setup})
     if(guided){
-      if(mode==='shell'&&(process.argv.includes('--host-shell')||process.argv.includes('--require-host-shell'))){
+      if((mode==='shell'||mode==='ptc'&&requirePtc)&&(process.argv.includes('--host-shell')||process.argv.includes('--require-host-shell'))){
         const trial=await manage('start',{token,...setup,mode:'native',allowOutsideRead:true})
         if(trial.status==='activated'){
           assert.ok(inspect().study.hostShellConfigured)
           assert.ok(Object.keys(inspect().study.nativeHost.hostShell).length)
-          console.log('Native start PASS',series,inspect().study.nativeHost.hostShell,inspect().study.nativeHost.hostPython)
+          console.log('Native start PASS',mode,series,inspect().study.nativeHost.hostShell,inspect().study.nativeHost.hostPython)
+          if(mode==='ptc'){
+            const {diagnostic:d}=await manage('diagnostic',{token,learning:true})
+            assert.equal(d.ptc,'verified');assert.equal(d.hostShellPassed,true);assert.equal(d.learning.status,'verified')
+            console.log('PTC native host + 13 learning steps PASS',series)
+            const tool=process.platform==='win32'?'pwsh':'bash'
+            const {id}=book().offerStudyStart(scope).interest({title:'取消核验',goal:'确认真实前台取消',learningTrack:'skill'},live)
+            const use=command=>book().offer(scope).study({kind:'study',id,use:{tool:'dsh.'+tool,
+              input:{base:inspect().study.projects.find(x=>x.id===id).number,args:{command}}}},live)
+            const marker=join(root,'ptc-started.txt'),late=join(root,'ptc-late.txt')
+            const pending=use(tool==='bash'?'printf started > ptc-started.txt; sleep 25; printf late > ptc-late.txt':
+              'Set-Content ptc-started.txt started; Start-Sleep -Seconds 25; Set-Content ptc-late.txt late')
+            for(let i=0;i<500&&!existsSync(marker);i++)await wait(10)
+            assert.ok(existsSync(marker),'Official child must really start before cancellation')
+            const cancelled=manage('cancel',{token})
+            assert.equal((await pending).nativeStatus,'native-cancelled')
+            assert.equal((await cancelled).drained,true)
+            assert.equal(existsSync(late),false)
+            assert.ok(!inspect().study.nativeHost.tools.includes(tool))
+            assert.equal((await manage('probe',{token})).status,'ready')
+            assert.equal((await use(tool==='bash'?'printf resumed':'Write-Output resumed')).nativeStatus,'native-received')
+            console.log('PTC real child cancellation + drain + next command PASS',series)
+          }
           assert.ok((await manage('hostShell',{enabled:false,token,previewOnly:false})).ok)
         }else{
           assert.equal(trial.status,'native-unavailable')
           assert.ok(!inspect().study.enabled&&!inspect().study.hostShellBound)
           console.log('Native start denied without grant',series,trial.host?.toolChecks)
+          if(mode==='ptc'&&requirePtc)assert.fail('PTC did not verify native mode')
         }
       }
       if(!inspect().study.enabled)assert.equal((await manage('start',{token,...setup,mode:'isolated'})).status,'activated')
@@ -232,6 +259,7 @@ async function check(mode){
       return
     }
     const first=await probe()
+    if(mode==='ptc')console.log('PTC initial',JSON.stringify({status:first.status,host:first.host}))
     if(web){
       assert.equal(first.host.toolScope,'preset')
       assert.equal(events.at(-1).toolScope,'preset')
@@ -243,8 +271,10 @@ async function check(mode){
       assert.equal(presets.composedPreset(agent.ctx),mode==='web-selected'?'reader':'standard')
       if(mode==='web-ptc'){
         assert.equal(first.host.protocol,registry?'ptc-only':'next-ptc-only')
-        assert.deepEqual(first.host.tools,[])
-        console.log('preset-only PTC rejected PASS')
+        if(requirePtc){assert.deepEqual(first.host.tools,['read','write','edit']);console.log('preset-only PTC file tools PASS')}
+        else if(!ptcSupported)assert.deepEqual(first.host.tools,[])
+        else console.log('preset PTC probe',first.host.toolChecks)
+        console.log('preset PTC root check PASS')
         return
       }
       if(mode==='web-selected'){
@@ -296,38 +326,59 @@ async function check(mode){
     if(['native','ptc','shell'].includes(mode)){
       const revision=inspect().revision
       const {diagnostic:d}=await manage('diagnostic',{token})
+      console.log('owner diagnostic',mode,JSON.stringify(d))
       assert.equal(inspect().revision,revision)
-      assert.equal(d.ptc,'not-executed-policy')
+      if(mode!=='ptc')assert.equal(d.ptc,'not-advertised')
+      else if(requirePtc)assert.equal(d.ptc,'verified')
       assert.ok(!JSON.stringify(d).includes(root))
       if(mode==='native'){
         assert.equal(d.passed,true)
         assert.equal(d.fileProbe,'verified')
         assert.equal(d.shell,'disabled')
       }else if(mode==='ptc'){
-        assert.equal(d.passed,false)
-        assert.equal(d.status,'no-native-tools')
+        if(requirePtc){assert.equal(d.passed,true);assert.equal(d.status,'ready')}
+        else if(!ptcSupported){assert.equal(d.passed,false);assert.equal(d.status,'no-native-tools');assert.equal(d.ptc,'unsupported')}
         assert.equal(d.process.ptcRuntime,true)
         assert.equal(d.process.ptcRoot,'advertised')
       }else{
         assert.equal(d.shellMode,'authorized')
+        if(process.argv.includes('--require-ptc')){assert.equal(d.process.ptcRuntime,true);assert.equal(d.process.ptcRoot,'absent')}
         assert.equal(d.fileProbe,'verified')
         assert.equal(d.shellAdmission.source,'directory')
         assert.equal(d.shellEvidence?.shell?.kind,'memory')
         assert.equal(d.shellPassed,true)
       }
-      console.log('owner diagnostic',mode,JSON.stringify(d))
-    }
+          }
     if(mode==='ptc'||mode==='readonly'){
-      assert.equal(first.status,mode==='ptc'?'no-native-tools':'host-error')
-      assert.deepEqual(first.host.tools,[])
+      if(mode==='readonly'||!ptcSupported){assert.equal(first.status,mode==='ptc'?'no-native-tools':'host-error');assert.deepEqual(first.host.tools,[])}
+      if(mode==='ptc'&&requirePtc){assert.equal(first.status,'ready');assert.deepEqual(first.host.tools,['read','write','edit','shell'])}
       if(mode==='ptc'){
         assert.equal(first.host.protocol,registry?'ptc-only':'next-ptc-only')
         const dedicated=host.capture(grant()).session.agent
         const denied=await ctx.get('tools').execute({agent:dedicated,signal:AbortSignal.timeout(12000),maxParallelToolCalls:1,
-          calls:[{id:'unsolicited-ptc',type:'tool-call',name:'run_code',arguments:JSON.stringify({code:registry?'inspect(1)':'return 1',description:'Inert fixture'})}]})
+          calls:[{id:'unsolicited-ptc',type:'tool-call',name:'run_code',arguments:JSON.stringify({code:'await tools.write({file_path:"unsolicited.txt",content:"must not write"})',description:'Unauthorized fixture' })}]})
         assert.equal(denied.results[0].result.isError,true)
+        assert.equal(existsSync(join(root,'unsolicited.txt')),false)
         console.log('dedicated PTC root denied by actual host PASS')
         if(process.argv.includes('--process'))await checkTransport(ctx,base)
+        if(requirePtc){
+          const {diagnostic:d}=await manage('diagnostic',{token,learning:true})
+          assert.equal(d.ptc,'verified');assert.equal(d.learning.status,'verified');assert.equal(d.shellPassed,true);assert.equal(d.hostShell,undefined)
+          console.log('PTC isolated file transport + 13 learning steps PASS',series)
+          const id=dedicated.id
+          await host.close()
+          host=make()
+          assert.equal(await book().prepareStudyWorkspace(scope,live),'ready')
+          const resumed=host.capture(grant()).session.agent
+          assert.equal(resumed.id,id)
+          const events=resumed.session.snapshotEvents()
+          assert.ok(events.some(e=>e.type==='tool/ptc-dispatch'))
+          assert.ok(events.some(e=>e.type==='turn/end'))
+          assert.ok(!events.some(e=>['user/message','assistant/message','step/start','tool/call'].includes(e.type)))
+          const {diagnostic:after}=await manage('diagnostic',{token,learning:true})
+          assert.equal(after.ptc,'verified');assert.equal(after.learning.status,'verified')
+          console.log('PTC real Session close + durable resume + learning PASS',series)
+        }
         const tools=ctx.get('tools')
         assert.deepEqual(registry?tools.getAll().map(d=>d.name):tools.selectExecutor().describe(tools.definitions()).schemas.map(d=>d.name),['run_code'])
       }
@@ -514,8 +565,8 @@ async function check(mode){
   }
 }
 if(process.argv.includes('--upgrade-from')){assert.ok(registry);await check('web-upgrade')}
-for(const mode of ['web-start','web','web-late','web-selected','web-ptc','native','default','readonly','preflight','shell'])await check(mode)
-if(process.argv.includes('--process')){
+for(const mode of process.argv.includes('--direct-runtime-only')?['shell']:process.argv.includes('--ptc-only')?['web-ptc']:['web-start','web','web-late','web-selected','web-ptc','native','default','readonly','preflight','shell'])await check(mode)
+if(!process.argv.includes('--direct-runtime-only')&&process.argv.includes('--process')){
   // PTC failure must not suppress independent shell evidence, and vice versa.
   for(const mode of ['ptc']){
     try{await check(mode)}catch(error){
@@ -523,4 +574,4 @@ if(process.argv.includes('--process')){
       process.exitCode=1
     }
   }
-}else await check('ptc')
+}else if(!process.argv.includes('--direct-runtime-only'))await check('ptc')

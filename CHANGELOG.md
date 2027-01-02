@@ -1,5 +1,12 @@
 ## 2.8.8 · 开发阶段
 
+## 2.8.8-dev.84 · DSH 原生 PTC 委托兼容
+
+- 复用当前专属预设已注册的官方 run_code，按实际路由执行同一读写改及已核验原生命令；direct 保留，无需更换运行时。
+- 对单次授权绑定根、子调用、真实回执、文件效果和取消排空；专属 Session 技术活动边界随官方维护预约关闭，解决 PTC 日志重开失败。
+- 隔离模式仍不调用本机命令，原生须通过 Shell/Python 样本；不开放任意 PTC 源码、不自动切换预设。
+- 专项诊断区分 PTC 未注册、接口不支持、未完成、失败和真正验证；[操作及边界](docs/architecture/2.8.8-dev84-ptc-workspace.md) · [验收](docs/release/2.8.8-dev84-audit.md)。
+
 ## 2.8.8-dev.71 · NEXT 工作目录与资料复核
 
 [架构与操作](docs/architecture/2.8.8-dev71-next-workspace.md) · [测试与边界](docs/release/2.8.8-dev71-audit.md)

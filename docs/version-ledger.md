@@ -1,5 +1,11 @@
 # 大肥鱼 · 版本台账
 
+## 2.8.8-dev.84 · DSH 原生 PTC 委托兼容
+
+[架构与操作](architecture/2.8.8-dev84-ptc-workspace.md) · [验收](release/2.8.8-dev84-audit.md)
+
+本轮维护者明确提出复用 DSH 原有 PTC 并交付；实现仅限原授权单步调用，不新增任意 PTC 代码入口或额外工具授权。实际 NEXT、两版新 registry PTC 文件、原生 Bash/Python、隔离、取消、恢复实测；旧 registry 缺公开注册查询，仍拒绝该路由。修复脱离会话活动的官方 PTC 子调用日志无法重开的实际故障。正式基线 dev.83 8ebb0f4701eb1e9a26babc93a29b0e5383a18999，最近经确认的独立检查点 dev.82 b540e78e820b388ac08823c46e665f2b133c1415。Windows 真机、自然模型及完整 CI 待验。
+
 ## 2.8.8-dev.83 · 双模式工作目录与受管 Python
 
 [架构与操作](architecture/2.8.8-dev83-managed-python.md) · [验收](release/2.8.8-dev83-audit.md)

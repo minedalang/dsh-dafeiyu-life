@@ -1,5 +1,11 @@
 # 发布说明与升级资料
 
+## 2.8.8-dev.84 · DSH 原生 PTC 委托兼容
+
+[本阶段审计](2.8.8-dev84-audit.md) · [架构及使用](../architecture/2.8.8-dev84-ptc-workspace.md)
+
+开发阶段正式增量，非公开发行；保留 Windows 真机与完整 CI 门禁。
+
 ## 2.8.8-dev.83 · 双模式工作目录与受管 Python
 
 [本阶段审计、安装与待验](2.8.8-dev83-audit.md) · [架构及使用](../architecture/2.8.8-dev83-managed-python.md)。开发阶段增量，非正式发行；Windows 真实设备复验及全量 CI 尚待完成。

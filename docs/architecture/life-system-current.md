@@ -1,5 +1,11 @@
 # Life 现行生产架构
 
+## 2.8.8-dev.84 · DSH 原生 PTC 委托兼容
+
+[PTC 工作台兼容](2.8.8-dev84-ptc-workspace.md)
+
+Life → 原学习账本/权限 → study-native-host → 当前专属 DSH Session（direct 或官方 run_code）→ 一次有守卫的子调用 → 官方 tools/result + 根回执 → 原文件效果与账本；PTC 真实技术活动边界使用官方维护预约，禁止额外子调用、模型转回合或切换预设。
+
 ## dev.83 双模式解释器接线
 
 现有 Life → 学习账本 / grant → study-native-host → DSH 专属 Session 链路，复用插件现有 managedVenvPython 与实际配置解释器提示；在同一原生沙箱核验，解释器实际绝对路径仅驻留 Session 证明，命令内临时变量供 Life 调用。隔离 Shell 维持独立内存运行，权限、预算和写根不变。详见 [本轮架构](2.8.8-dev83-managed-python.md)。

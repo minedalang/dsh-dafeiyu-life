@@ -1,5 +1,11 @@
 # 后续阶段实施总纲（dev.59 起）
 
+## 2.8.8-dev.84 · DSH 原生 PTC 委托兼容
+
+[架构与操作](architecture/2.8.8-dev84-ptc-workspace.md) · [验收](release/2.8.8-dev84-audit.md)
+
+本阶段复用官方 PTC 已注册根，仅转发经原学习账本和执行守卫核验的单步操作。direct 不换预设；PTC-only 在 NEXT / 具有公开 getRegistration 的 registry 支持；0.3.0-rc.5 不借私有 API。下一步为用户 Windows PTC 与 direct 原生/隔离专项重检、宿主实际沙箱和自然模型样本；完整 CI、移动、长任务、同点恢复仍待验。
+
 ## 2.8.8-dev.83 · 双模式工作目录与受管 Python
 
 [操作及架构](architecture/2.8.8-dev83-managed-python.md) · [本轮验收](release/2.8.8-dev83-audit.md)

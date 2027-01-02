@@ -1,5 +1,11 @@
 # 大肥鱼 · 版本路线图
 
+## 2.8.8-dev.84 · DSH 原生 PTC 委托兼容
+
+[架构与操作](architecture/2.8.8-dev84-ptc-workspace.md) · [验收](release/2.8.8-dev84-audit.md)
+
+支持官方 PTC 根委托原有学习操作，不新增执行器或模型任意 PTC 程序能力。区分 direct、已核验 PTC 与未就绪。下一步验证真实 Windows PTC 两种模式及自然学习、成品检查、长期恢复。
+
 ## 2.8.8-dev.83 · 双模式工作目录与受管 Python
 
 原生优先复用已准备的插件 Python；Windows 枚举真实解释器而非优先占位别名。增加当前命令解释器交接与脱敏阶段诊断，保留原有隔离运行及严格准入。四版官方 Linux 复验，Windows 真机仍开放。详见 [操作与架构](architecture/2.8.8-dev83-managed-python.md)。

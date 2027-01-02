@@ -79,9 +79,14 @@ jobs:
           done
       - name: Process isolation and PTC (explicit optional run)
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.process_probe }}
-        timeout-minutes: 3
+        timeout-minutes: 10
         run: |
           result=0
-          node tools/check-native-next.mjs "$RUNNER_TEMP/native-next2" --process || result=1
-          node tools/check-native-next.mjs "$RUNNER_TEMP/native-next3" --process || result=1
+          node tools/check-native-next.mjs "$RUNNER_TEMP/native-next2" --process --require-ptc --require-host-shell || result=1
+          node tools/check-native-next.mjs "$RUNNER_TEMP/native-next3" --process --require-host-shell || result=1
+          if [ "${{ matrix.node }}" = "24.24.0" ]; then
+            for version in 0.4.0-rc.2 0.4.1-alpha.1; do
+              node tools/check-native-next.mjs "$RUNNER_TEMP/native-$version" --process --require-ptc --require-host-shell || result=1
+            done
+          fi
           exit "$result"

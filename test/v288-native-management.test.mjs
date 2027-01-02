@@ -94,7 +94,7 @@ test('owner diagnostic performs real file canaries on demand without a Life turn
   assert.equal(d.fileProbe,'verified')
   assert.deepEqual(d.toolChecks,{read:'ready',write:'ready',edit:'ready',bash:'disabled',pwsh:'disabled'})
   assert.equal(d.shellMode,'startup-not-authorized')
-  assert.equal(d.ptc,'not-executed-policy')
+  assert.equal(d.ptc,'not-advertised')
   assert.ok(d.elapsedMs>=0)
   assert.equal(w.state.stats.calls,0)
   assert.ok(w.state.stats.probes>=4)
@@ -104,7 +104,7 @@ test('owner diagnostic performs real file canaries on demand without a Life turn
   assert.ok(w.events.some(e=>e.action==='diagnostic'&&e.status==='started'))
   assert.deepEqual(w.events.at(-1).diagnostic,d)
   assert.ok(!JSON.stringify(d).includes(w.home))
-  assert.ok(!JSON.stringify(w.book.inspect(scope)).includes('not-executed-policy'))
+  assert.ok(!JSON.stringify(w.book.inspect(scope)).includes('not-advertised'))
   w.state.badId=true
   const failed=(await w.call('diagnostic',{token})).diagnostic
   assert.equal(failed.passed,false)

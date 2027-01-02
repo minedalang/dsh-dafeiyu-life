@@ -12,6 +12,8 @@
 
 [开始使用](#-开始使用) · [鱼鱼能做什么](#-鱼鱼能做什么) · [2.8.8 新功能](#-288自主想法认知与技能学习) · [近期版本新功能](docs/近期版本新功能.md) · [桌宠](#-桌宠开放平台开发中) · [未来规划](#-未来规划让生活更有故事) · [反馈建议](https://github.com/minedalang/dsh-dafeiyu-life/issues)
 
+**dev.84 PTC 工作目录兼容**　当前 DSH 预设若已注册官方 PTC，专属工作台用它委托既有读写改和已授权原生命令；direct 仍正常运行。隔离不授予本机命令，不开放任意程序。[启用及诊断](docs/architecture/2.8.8-dev84-ptc-workspace.md) · [阶段验收](docs/release/2.8.8-dev84-audit.md)
+
 **dev.69 工作目录管理**　从「鱼鱼的技能 → 学习设置 → DSH 专属工作区与执行权限」选择推荐位置或自定义本机目录，即可初始化、检测、迁移和恢复。无需设置环境变量、填写工作台编号或重启。旧固定配置可直接由界面接管。[使用与恢复](docs/architecture/2.8.8-dev69-workspace-ui.md) · [验收边界](docs/release/2.8.8-dev69-audit.md)
 
 **dev.66 开发预览：** 可选 [DSH 专属外置工作 Session](docs/architecture/2.8.8-dev66-native-workspace.md)，使用宿主原生文件工具和限定写环境；旧 Linux/WSL 仍保留，实际 DSH 和 Windows 待验收。
