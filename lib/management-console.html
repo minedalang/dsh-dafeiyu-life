@@ -2530,6 +2530,20 @@ dialog[open]::backdrop{opacity:1}
 #panel-meme .cognition-tabs button{border-radius:14px;min-height:40px;padding:8px 15px}
 #panel-meme .cognition-tabs button[aria-pressed=true],#feedback-open{background:var(--book,var(--action));color:var(--panel);border-color:transparent}
 #cognition-refresh{margin-inline-start:auto}
+.pool-grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));margin:16px 0}
+.pool-grid .pool-card{margin:0;padding:15px;border-radius:16px}
+.pool-card:first-child{background:linear-gradient(140deg,var(--wash),var(--panel));border-color:var(--book)}
+.pool-card h3,.pool-detail h3{font-size:16px;margin:0}
+.pool-number{display:flex;gap:8px;align-items:baseline;color:var(--book);font-size:13px}
+.pool-number strong{font-size:30px;font-variant-numeric:tabular-nums}
+.pool-notes p,.pool-item p,.pool-detail>p{font-size:13px;margin:6px 0;overflow-wrap:anywhere}
+.pool-detail .toolbar{flex-wrap:wrap}
+.pool-detail input{min-width:0;max-width:100%;flex:1 1 145px}
+.pool-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:8px;align-items:start;margin:12px 0}
+.pool-item{padding:10px 14px;background:var(--panel);border:1px solid var(--stroke);border-radius:12px;overflow-wrap:anywhere}
+.pool-item summary{cursor:pointer}
+.pool-item summary span{display:inline-block;margin-left:12px;color:var(--book);font-size:13px}
+@media(max-width:520px){.pool-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pool-grid .pool-card{padding:10px}.pool-card:first-child,.pool-card:last-child{grid-column:1/-1}}
 #panel-meme .cognition-finder{margin:12px 0}
 #panel-meme .cognition-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,318px),1fr));gap:18px}
 #panel-meme .cognition-card{margin:0;padding:18px;border:1px solid var(--stroke);border-radius:18px;background:var(--panel);box-shadow:0 6px 18px #12365709;line-height:1.65;min-width:0}
@@ -4304,9 +4318,11 @@ POST   /api/bili-duty/pet-bridge/v1/world/observations   # 面向未来 3D 世�
 <div class="toolbar cognition-tabs" role="group" aria-label="认知分类">
 <button type="button" data-cognition-view="roles" data-view-only aria-pressed="true">角色档案</button>
 <button type="button" data-cognition-view="works" data-view-only aria-pressed="false">作品与知识</button>
+<button type="button" data-cognition-view="pools" data-view-only aria-pressed="false">认知池与反思</button>
 <button type="button" data-cognition-view="culture" data-view-only aria-pressed="false" id="cognition-culture-tab">网络文化</button>
 <button type="button" id="cognition-refresh" data-view-only>刷新</button>
 </div>
+<div id="reflection-pools" hidden></div>
 <div id="cognition-study">
 <div class="cognition-finder">
   <input id="cognition-search" type="search" data-view-only aria-label="查找认识" maxlength="64" placeholder="搜索角色、别名、版本、特征或课题" autocomplete="off">

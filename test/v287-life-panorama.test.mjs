@@ -900,3 +900,11 @@ test('学习轨道只投影有时间的回执，读续段一次，区分阻塞�
  assert.equal(complete.steps.at(-1).label,'再认 · 没有结果')
  assert.doesNotMatch(JSON.stringify(data),/SECRET/)
 })
+
+test('同一轮同题两次写入逐笔核对，不拿第二份回执填补第一次请求',()=>{
+ const step=(kind,i)=>({at:NOW,type:'context-evidence',kind,code:'write',studyRef:'a'.repeat(24),studyBase:1,operationRef:String(i).repeat(32)})
+ const [row]=projection.flow([{steps:[step('study-request',1),step('study-request',2),step('study-tool',2)]}]).studies
+ assert.equal(row.level,4)
+ assert.equal(row.steps.filter(s=>s.label.includes('执行结果未知')).length,1)
+ assert.equal(row.steps.at(-1).ref,'a'.repeat(24))
+})

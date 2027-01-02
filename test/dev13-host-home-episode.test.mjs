@@ -6322,6 +6322,14 @@ test('DSH 原生工作 Session 自主跨日读写与认知复盘，Planner 仅�
    const tools=steps.filter(s=>s.kind==='study-tool'||s.kind==='study-request').map(s=>s.kind+':'+s.code)
    const tool=['open','write','open','read',null,'edit','read'][day]
    assert.deepEqual(tools,tool?['study-request:'+tool,'study-tool:'+tool]:[])
+   if(tool){
+     const [req,ack]=steps.filter(s=>s.kind==='study-tool'||s.kind==='study-request')
+     assert.match(req.operationRef,/^[0-9a-f]{32}$/)
+     assert.equal(ack.operationRef,req.operationRef)
+     assert.equal(ack.studyRef,open().inspect(scope).study.projects.find(p=>p.id===id).studyRef)
+     assert.equal(req.studyRef,ack.studyRef)
+     assert.equal(ack.studyBase,inputs[day].number)
+   }
    assert.doesNotMatch(JSON.stringify(steps),/序列程序|print\(|sum\.py|读回只证明/)
    const coverage=steps.filter(s=>s.kind==='study-coverage').map(s=>s.code)
    assert.ok(coverage.includes('native-offered'),JSON.stringify(coverage))

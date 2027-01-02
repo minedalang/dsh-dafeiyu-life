@@ -161,7 +161,7 @@ import { createAutonomousPlanner, rankAcceptedTodos } from './lib/autonomous-pla
 import {normalizeAsrMirrors,installAsrPythonPackages,ASR_INSTALL_TIMEOUT_EXIT_CODE,ASR_HTTP_TIMEOUT_SECONDS} from './lib/asr-install.mjs'
 import {readNpmLatest} from './lib/npm-update-source.mjs'
 import {readLifePlannerDiagnostics} from './lib/life-planner-status.mjs'
-import { projectLifeIntegrationStatus,projectLifeWorldEvidence } from './lib/life-system-integration.mjs'
+import { projectLifeIntegrationStatus,projectLifeWorldEvidence,projectReflectionPools } from './lib/life-system-integration.mjs'
 import { createLifeAgentEvents,publicVisualExperienceCueSource } from './lib/life-agent-events.mjs'
 import {summarizeHomeFeedResult,openLifeHomeEpisode} from './lib/life-home-feed-evidence.mjs'
 import {quickMemoryState,quickSocialState,recommendFirstLifeSetup,recommendFirstDmSetup,quickMemoryPlan,quickSocialPlan,overallLifeState,overallLifePlan} from './lib/quick-setup-options.mjs'
@@ -14423,6 +14423,16 @@ logger:{warn:m=>log('社交意图：'+m)}
       // A health view, not another state writer. Each dependency is isolated:
       // a corrupt store cannot hide other real statuses or grant permissions.
       const read=(fn)=>{try{return fn()}catch{return {ok:false}}}
+      if(url.searchParams.get('view')==='pools'){
+        // Return aggregate counters without loading traces or opportunity history.
+        const pools=projectReflectionPools({
+          coordinator:read(()=>lifeMemoryCoordinator.status()),reflection:read(()=>lifeReflection.status()),
+          privateConversationMemory:read(()=>privateConversationExperiences?.status()),
+          consolidation:read(()=>memoryConsolidator?.status()),memory:read(()=>longTermMemory?.status()),
+          social:read(()=>socialInteractionCoordinator?.status())
+        })
+        return sendJson(res,200,{ok:true,pools})
+      }
       const interestRows=read(()=>selectionInterests(stateDir,Date.now(),4,cfg.coreInterestTopics))
       const relationshipView=read(()=>existingRelationshipIndex())
       return sendJson(res,200,{...projectLifeIntegrationStatus({config:cfg,

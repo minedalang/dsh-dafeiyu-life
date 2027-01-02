@@ -2,7 +2,7 @@
 
 Only verified public read actions are coordinated. Existing JS-owned calls may
 enter through a *verified parent reservation*, but an independent Python process
-must first acquire its own reservation. Stale/unknown actions are never replayed. Proven-dead, aged preview-frame
+must first acquire its own reservation. Stale/unknown actions are never replayed. Proven-dead, aged read
 reservations may be marked unverified and released without replay.
 This module has no Bilibili/network imports so it is independently testable.
 """
@@ -303,44 +303,48 @@ def _owner_definitely_exited(pid):
         return False
 
 
-def _recover_abandoned_preview(folder, receipts, key, scope):
-    """Close a *dead* old preview-read reservation, never replay its network call.
+def _retire(folder):
+    moved=folder.parent.parent/('.retired-'+str(uuid.uuid4()))
+    folder.rename(moved)
+    with contextlib.suppress(OSError):
+        (moved/'entry.json').unlink()
+        (moved/'recovery.claim').unlink(missing_ok=True)
+        moved.rmdir()
 
-    Only valid, aged preview records with proven-dead owners qualify. A shared
-    creation-exclusive claim serializes recovery between Python and Node.
-    Unknown records, live processes and other tools remain completely locked.
-    """
-    claim = folder / 'recovery.claim'
+
+def _recover_abandoned_read(folder, receipts, key, scope, operation):
+    """Same short recovery guard as Node. No success or network replay."""
+    from shared_read_budget import _lock, ReadBudgetDeferred
     try:
-        _safe_dir(folder)
-        entry = _safe_read(folder / 'entry.json', 4096)
-        at, pid = entry.get('at'), entry.get('pid')
-        if (entry.get('version') != 1 or entry.get('id') != key or
-            entry.get('scopeHash') != _sha(scope)[:20] or
-            entry.get('operation') != 'bili_preview_frames' or
-            entry.get('state') != 'executing' or
-            type(at) is not int or type(pid) is not int or
-            at <= 0 or int(time.time()*1000) - at < 30*60_000 or
-            not _owner_definitely_exited(pid)):
-            return False
-        _write_once(claim, {'v': 1})
-        try:
+        with _lock(receipts.parent/'recovery'):
+            _safe_dir(folder)
+            if not any(folder.iterdir()) and time.time()-folder.stat().st_mtime>=1800:
+                folder.rmdir()
+                return True
+            if any(f.name not in ('entry.json','recovery.claim') for f in folder.iterdir()):return False
+            old=folder/'recovery.claim'
+            if old.is_symlink() or old.exists() and (not old.is_file() or time.time()-old.stat().st_mtime<1800):return False
+            entry = _safe_read(folder / 'entry.json', 4096)
+            at, pid = entry.get('at'), entry.get('pid')
+            if (entry.get('version') != 1 or entry.get('id') != key or
+                entry.get('scopeHash') != _sha(scope)[:20] or
+                operation not in _ALLOWED or entry.get('operation') != operation or
+                entry.get('state') not in ('reserved','executing') or
+                type(at) is not int or type(pid) is not int or
+                at <= 0 or int(time.time()*1000) - at < 30*60_000 or
+                not _owner_definitely_exited(pid) or _account_scope(receipts.parent.parent)!=scope):
+                return False
             if _safe_read(folder / 'entry.json', 4096) != entry or not _owner_definitely_exited(pid):
                 return False
             ended = int(time.time()*1000)
             row = {'version': 1, 'id': key, 'scopeHash': entry['scopeHash'],
-                   'operation': 'bili_preview_frames', 'source': entry.get('source', 'unknown'),
+                   'operation': operation, 'source': entry.get('source', 'unknown'),
                    'at': ended, 'finishedAt': ended, 'state': 'auto-recovered-unverified'}
             path = receipts / (str(ended).zfill(15)+'-'+str(uuid.uuid4())+'.json')
             _write_once(path, row)
-            (folder / 'entry.json').unlink()
-        finally:
-            claim.unlink(missing_ok=True)
-        folder.rmdir()
-        return True
-    except (OSError, ValueError, TypeError, KeyError):
-        # Never delete a lock if there is any question about its owner, record,
-        # permission, file type or concurrent recovery.
+            _retire(folder)
+            return True
+    except (ReadBudgetDeferred,OSError,ValueError,TypeError,KeyError,OverflowError):
         return False
 
 
@@ -364,14 +368,29 @@ def public_read_reservation(tool, args, *, home=None, adapter=False):
         _safe_dir(directory)
         directory.mkdir(mode=0o700, exist_ok=True)
     folder = locks / key
-    acquired = False
-    try:
-        folder.mkdir(mode=0o700)
-        acquired = True
-    except FileExistsError:
-        if operation == 'bili_preview_frames' and _recover_abandoned_preview(folder, receipts, key, scope):
-            folder.mkdir(mode=0o700)
-            acquired = True
+    at = int(time.time() * 1000)
+    record = dict(version=1, id=key, scopeHash=_sha(scope)[:20], operation=operation,
+                  source='python-video-agent', sourceHash='', obligationHash='', at=at,
+                  pid=os.getpid(), state='executing')
+    def publish():
+        stage=base/('.stage-'+str(uuid.uuid4()))
+        stage.mkdir(mode=0o700)
+        try:
+            _write_once(stage/'entry.json',record)
+            if folder.exists():return False
+            try:stage.rename(folder)
+            except OSError:
+                if folder.exists():return False
+                raise
+            return True
+        finally:
+            with contextlib.suppress(OSError):
+                (stage/'entry.json').unlink(missing_ok=True)
+                stage.rmdir()
+    acquired=publish()
+    if not acquired:
+        if _recover_abandoned_read(folder, receipts, key, scope, operation):
+            acquired=publish()
         if not acquired:
             entry = None
             try:
@@ -409,24 +428,18 @@ def public_read_reservation(tool, args, *, home=None, adapter=False):
             # Node handles receipt and release after this verified nested MCP call.
             yield True
             return
-    at = int(time.time() * 1000)
-    record = dict(version=1, id=key, scopeHash=_sha(scope)[:20], operation=operation,
-                  source='python-video-agent', sourceHash='', obligationHash='', at=at,
-                  pid=os.getpid(), state='executing')
     returned = False
     try:
-        _write_once(folder / 'entry.json', record)
+        if _account_scope(home)!=scope:raise ValueError('读取前账号作用域变化')
         yield False
         if _account_scope(home) != scope:
             raise ValueError('读取期间 B站账号作用域变化，拒绝旧账号数据')
         returned = True
-    except Exception:
-        # Failed/unknown may already have hit the server. Keep the lock for review.
-        raise
     finally:
-        if acquired and returned:
-            receipt = dict(record, state='tool-returned', finishedAt=int(time.time() * 1000))
-            path = receipts / (str(receipt['finishedAt']).zfill(15) + '-' + str(uuid.uuid4()) + '.json')
+        receipt = dict(record, state='tool-returned' if returned else 'call-failed-or-unverified',
+                       finishedAt=int(time.time() * 1000))
+        path = receipts / (str(receipt['finishedAt']).zfill(15) + '-' + str(uuid.uuid4()) + '.json')
+        try:
             _write_once(path, receipt)
-            (folder / 'entry.json').unlink()
-            folder.rmdir()
+        finally:
+            _retire(folder)

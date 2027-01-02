@@ -118,3 +118,21 @@ test('production accepted-write adapters preserve no_retry into the durable TODO
   assert.equal((await todos.run(next.id,run)).item.status,'open');assert.equal(calls,5)
  }finally{rmSync(home,{recursive:true,force:true})}
 })
+
+test('待办旧锁与新版锁在进程退出后自动恢复，保留原待办并支持重入',async t=>{
+ const {createTodoTransaction}=await import('../lib/life-plan-store.mjs')
+ const {writeFileSync}=await import('node:fs')
+ const dir=mk(),path=join(dir,'.owner-todos-write.lock')
+ t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ const tx=createTodoTransaction({dataDir:dir}),saved=join(dir,'owner-todos.json')
+ writeFileSync(saved,'{"version":1,"items":[{"id":"kept"}]}')
+ for(const extra of [{},{token:'a'.repeat(32)}]){
+   writeFileSync(path,JSON.stringify({pid:2147483640,at:Date.now(),...extra}))
+   assert.equal(tx.withLock(()=>tx.withLock(()=>tx.info().pid)),process.pid)
+   assert.equal(tx.info().held,false)
+   assert.equal(JSON.parse(readFileSync(saved)).items[0].id,'kept')
+ }
+ writeFileSync(path,JSON.stringify({pid:process.pid,at:1}))
+ assert.throws(()=>tx.withLock(()=>assert.fail()),/暂时忙/)
+ assert.equal(tx.info().pid,process.pid)
+})

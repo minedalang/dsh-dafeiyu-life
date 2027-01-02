@@ -54,6 +54,10 @@ test('native-first scoped tools, real files, route evidence, correction and stab
   assert.equal(done.nativeStatus,'native-received');assert.equal(done.compositionStatus,'advance')
   assert.equal(readFileSync(join(w.root,file),'utf8'),code)
   assert.match(w.row().nativeWork.digest,/^[a-f0-9]{64}$/)
+  const menu=w.book().offerStudyStart(scope,{context:{explore:true}}).window
+  assert.match(menu.prompt,/已写改，尚待读回/)
+  assert.match(menu.withFeedback.prompt,/已写改，尚待读回/)
+  assert.doesNotMatch(menu.withFeedback.prompt,/合计\.py|print\(/)
   o=w.offer();r=cards(o)[0]
   assert.equal((await o.study(action(r,'read',{file_path:file}),current)).compositionStatus,'complete')
   assert.equal(w.row().nativeWork.output,code)

@@ -189,6 +189,32 @@ def restore_titles(con):
                        (max(0,PENDING_CAPACITY-used),)).rowcount
 
 
+def remember_pool(con,phase,values):
+    # Two snapshots in the same transaction as the observations. Only
+    # aggregate counters and the rotation of internal observation ids.
+    con.execute("CREATE TABLE IF NOT EXISTS meme_pool_progress(phase TEXT PRIMARY KEY,payload TEXT NOT NULL)")
+    con.execute("INSERT OR REPLACE INTO meme_pool_progress VALUES(?,?)",
+                (phase,json.dumps(dict(values,at=int(time.time()*1000)))))
+
+
+def pool_progress(con):
+    if not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='meme_pool_progress'").fetchone():return {}
+    result={}
+    for phase,raw in con.execute("SELECT phase,payload FROM meme_pool_progress WHERE length(payload)<=8192"):
+        if phase not in ('intake','review'):continue
+        try:
+            data=json.loads(raw)
+            if not isinstance(data,dict):continue
+            result[phase]={k:v for k,v in data.items() if k in ('at','added','duplicates','upgraded','capacityBlocked',
+                'parkedNow','restored','created','reviewed','revised','supplemented','offered','proposed','validated')
+                and type(v) is int and 0<=v<2**53}
+            order=data.get('order')
+            if phase=='review' and isinstance(order,list) and len(order)<=PENDING_CAPACITY and all(type(i) is int and 0<i<2**53 for i in order):
+                result['order']=order
+        except (ValueError,TypeError):pass
+    return result
+
+
 def observe(con,payload):
     videos=payload.get('videos') if isinstance(payload,dict) else None
     if not isinstance(videos,list):return {'ok':False,'error':'invalid videos'}
@@ -265,6 +291,16 @@ def observe(con,payload):
                 seen[bv].add(key)
                 shift=admit_support(con,key,bv,count+added)
                 if shift is None:
+                    # Reserve the spare title shelf for a genuinely new
+                    # singleton. A second BV can wake it via admit_support.
+                    if (kind=='标题' and count+added==PENDING_CAPACITY and parked_count(con)<PENDING_CAPACITY
+                            and key not in known_names(con) and not any(term_key(r[0])==key for r in
+                            con.execute("SELECT name FROM meme_observations WHERE status IN ('pending','parked-title')"))):
+                        now=datetime.datetime.now().astimezone().isoformat(timespec='seconds')
+                        con.execute("INSERT INTO meme_observations(name,bvid,evidence,evidence_type,created_at,status) VALUES(?,?,?,?,?,'parked-title')",
+                                    (name,bv,evidence,kind,now))
+                        parked+=1
+                        continue
                     capacity_blocked+=1
                     continue
                 moved,woke=shift
@@ -284,6 +320,9 @@ def observe(con,payload):
                 if count+added+recovered>=PENDING_CAPACITY:break
                 recovered+=con.execute("INSERT OR IGNORE INTO meme_observations(name,bvid,evidence,evidence_type,created_at) VALUES(?,?,?,'标题',?)",
                     (name,r['bvid'],r['evidence'],r['created_at'])).rowcount
+        if added or duplicates or upgraded or capacity_blocked or parked or restored:
+            remember_pool(con,'intake',dict(added=added,duplicates=duplicates,upgraded=upgraded,
+                capacityBlocked=capacity_blocked,parkedNow=parked,restored=restored))
     return {'ok':True,'added':added,'recovered':recovered,'pending':count+added+recovered,
             'parkedNow':parked,'restored':restored,'duplicates':duplicates,'merged':merged,'upgraded':upgraded,'capacityBlocked':capacity_blocked,
             'capacity':pending_capacity(count+added+recovered)}
@@ -325,6 +364,9 @@ def operate(home,mode,payload=None):
             con.execute('BEGIN')
             used=con.execute("SELECT COUNT(*) FROM meme_observations WHERE status='pending'").fetchone()[0]
             rows=pending_rows(con)
+            shelf=[dict(r) for r in con.execute(
+                "SELECT name,bvid,evidence_type FROM meme_observations WHERE status='parked-title' AND evidence_type='标题' ORDER BY id LIMIT ?",
+                (PENDING_CAPACITY,)) if not generic_marker(r['name'])]
             # A unique approved name can be supplemented but is not a new
             # concept. Expose old meaning only for independently reviewable machine entries.
             if 'review_status' in {r[1] for r in con.execute('PRAGMA table_info(memes)')}:
@@ -346,7 +388,7 @@ def operate(home,mode,payload=None):
             clock=None
             if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='meme_reflection_clock'").fetchone():
                 clock=con.execute('SELECT due_ms FROM meme_reflection_clock WHERE id=1').fetchone()
-            return {'ok':True,**({'dueAt':clock[0]} if clock else {}),'rows':rows,'pending':len(rows),'parked':parked_count(con),'capacity':pending_capacity(used)}
+            return {'ok':True,**pool_progress(con),**({'dueAt':clock[0]} if clock else {}),'rows':rows,'shelf':shelf,'pending':len(rows),'parked':parked_count(con),'capacity':pending_capacity(used)}
         if mode!='commit':return {'ok':False,'error':'unsupported'}
         if not isinstance(payload,dict):return {'ok':False,'error':'invalid payload'}
         entries=payload.get('entries') or []
@@ -418,7 +460,11 @@ def operate(home,mode,payload=None):
                     added_sources+=added
                 # One proposal per concept per transaction.
                 proposed.pop(key,None)
-            if reviewed:restore_titles(con)
+            restored=restore_titles(con) if reviewed else 0
+            if 'offered' in payload:
+                remember_pool(con,'review',dict(order=payload.get('order'),offered=payload['offered'],
+                    proposed=payload.get('proposed'),validated=len(entries),created=created,reviewed=reviewed,
+                    revised=revised,supplemented=supplemented,restored=restored))
         return {'ok':True,'created':created,'reviewed':reviewed,'revised':revised,'supplemented':supplemented,'supplementSources':added_sources}
     finally:con.close()
 

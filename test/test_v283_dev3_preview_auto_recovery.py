@@ -48,15 +48,17 @@ class PreviewRecoveryTests(unittest.TestCase):
         self.assertIn('auto-recovered-unverified',states)
         self.assertIn('tool-returned',states)
 
-    def test_live_or_unknown_owner_and_other_tools_stay_locked(self):
+    def test_live_or_unknown_owner_stay_locked_dead_video_recovers(self):
         self.stale(pid=os.getpid())
         with patch.object(gate,'_owner_definitely_exited',return_value=False):
             with self.assertRaises(gate.ReadReservationHeld):
                 with gate.public_read_reservation('bili_preview_frames',{'bvid':BV},home=self.home):pass
         self.stale(operation='bili_video_info')
         with patch.object(gate,'_owner_definitely_exited',return_value=True):
-            with self.assertRaises(gate.ReadReservationHeld):
-                with gate.public_read_reservation('bili_video_info',{'bvid':BV},home=self.home):pass
+            with gate.public_read_reservation('bili_video_info',{'bvid':BV},home=self.home) as nested:
+                self.assertFalse(nested)
+            self.assertTrue(any(json.loads(f.read_text())['state']=='auto-recovered-unverified'
+                for f in (self.home/'read-action-executions'/'receipts').glob('*.json')))
 
     def test_not_old_enough_never_recovers_even_if_owner_is_gone(self):
         self.stale(age=1)

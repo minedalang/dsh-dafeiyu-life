@@ -33,7 +33,7 @@ STUDY_CODES += tuple('study-progress/'+origin+'/'+step for origin in ('self','ow
 STUDY_CODES += tuple('study-'+kind+'/'+code for kind,codes in (
     ('request','open read write edit bash pwsh shell'),
     ('tool','open read write edit bash pwsh shell'),
-    ('cognition','offered not-delivered unavailable input-used input-failed recognize-received verifyRecognition-received locate-received'),
+    ('cognition','hint-saved hint-parked hint-duplicate hint-full hint-unknown offered not-delivered unavailable input-used input-failed recognize-received verifyRecognition-received locate-received'),
     ('motivation','offered researchRevisits unsorted pendingSkills readySkills revisits portraits videoTopics roleLeads discovery frameReview'),
     ('coverage','classification organized sortingOnly researchShown researchWaiting detailWaiting sameDay native-host native-isolated cognition-input role unpracticed revisit revisitWaiting collect watch classificationWaiting invitationWaiting discovery quiz frameReview native-offered native-files native-pending native-hint native-connect'),
     ('window','budget-unavailable ledger-busy life-menu continuation-menu no-study-draft interrupted'),

@@ -7,7 +7,7 @@ const html=readFileSync(new URL('../lib/management-console.html',import.meta.url
 const block=src.slice(src.indexOf('  let cognitionView='),src.indexOf('  const loaders='))
 function rig(platform){
  const elements=new Map(),requests=[],routes=[],controls=['roles','works','culture'].map(v=>({dataset:{cognitionView:v},hidden:false,setAttribute(){},addEventListener(type,fn){this.click=fn}}))
- function node(tag,textContent='',cls=''){return {tag,textContent,cls,hidden:false,dataset:{},children:[],isConnected:true,value:'',listeners:{},get childElementCount(){return this.children.length},appendChild(x){this.children.push(x);return x},replaceChildren(...x){this.children=x},setAttribute(k,v){this[k]=v},addEventListener(k,v){this.listeners[k]=v}}}
+ function node(tag,textContent='',cls=''){return {tag,textContent,cls,hidden:false,dataset:{},children:[],isConnected:true,value:'',listeners:{},get lastElementChild(){return this.children.at(-1)},get childElementCount(){return this.children.length},appendChild(x){this.children.push(x);return x},replaceChildren(...x){this.children=x},setAttribute(k,v){this[k]=v},addEventListener(k,v){this.listeners[k]=v}}}
  const $=id=>{if(!elements.has(id))elements.set(id,node('div'));return elements.get(id)}
  const add=(p,...x)=>{for(const n of x.filter(Boolean))p.appendChild(n);return p}
  const data={localLifePlansRevision:'a',revision:2,study:{projects:[{id:1,title:'观察轮廓',goal:'学习画法',status:'active',reference:{label:'蓝猫',edition:'合成故事',aliases:['小蓝'],features:'蓝色圆脸'},frames:[{hash:'one',bvid:'BV1abc234567',times:[2]}],anchor:'one',artifact:{name:'猫画稿',version:1}},
@@ -278,4 +278,28 @@ test('跨文化库批次的半页先补足，重复加载和失败恢复不跳�
  next()
  assert.equal(root.children.length,2)
  assert.match(flat(root).join(''),/资料62/)
+})
+
+test('池视图独立降级、切换身份丢弃旧响应、本地模式不读平台池',async()=>{
+ const r=rig(true),text=()=>r.flat(r.$('reflection-pools')).join(' ')
+ r.ui.view('pools')
+ let release
+ r.context.request=async path=>{
+   if(path.includes('integration-status'))throw Error('offline')
+   if(path==='/meme-learning')return {ok:true,pending:2,pendingTitleHints:[{name:'跨视频练习',distinct:2,ready:true}]}
+   return r.data
+ }
+ await r.ui.load()
+ assert.match(text(),/跨视频练习/)
+ assert.match(text(),/暂时无法核对/)
+ r.context.request=async path=>path==='/meme-learning'?new Promise(resolve=>{release=resolve}):r.data
+ const next=r.ui.load()
+ r.context.identity='b'
+ release({ok:true,pendingTitleHints:[{name:'旧账号'}]})
+ await next
+ assert.doesNotMatch(text(),/旧账号|跨视频练习/)
+ const local=rig(false)
+ local.ui.view('pools');await local.ui.load()
+ assert.deepEqual(local.requests.map(x=>x[0]),['/local-skill-learning'])
+ assert.match(local.flat(local.$('reflection-pools')).join(' '),/本地模式/)
 })

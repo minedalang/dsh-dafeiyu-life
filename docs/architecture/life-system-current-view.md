@@ -2181,16 +2181,32 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   request88["宿主调用前记录工具类型"] --> hostRun
   request88 -.-> timeline88
   shellReceipt --> history88["逐题版本 · 结果及读回核对"]
-  timeline88 -.->|重查权限并打开列表| history88
+  timeline88 -.->|旧轨迹重查权限并打开列表| history88
   cultureCycle87 --> clock88["跨视频证据达标 · 共库预约"] --> check88["跨重启间隔与检查状态"]
 %% @code writer88 | lib/life-planner-atomic.mjs | function recoverBudgetWriter(
 %% @code organize88 | lib/autonomous-planner.mjs | const organizing=turn.sorting
 %% @code sort88 | lib/life-study.mjs | if(studyQuestion?.sortOnly){
-%% @code request88 | lib/autonomous-planner.mjs | const traceWorkspaceRequest=code=>
+%% @code request88 | lib/autonomous-planner.mjs | const traceWorkspaceRequest=(code,link)=>
 %% @code timeline88 | lib/management-console.js | const projectStudy=run=>
 %% @code history88 | lib/life-skill-learning.mjs | function operation(item){
 %% @code clock88 | lib/meme-learning-admin.py | def reflection_clock(
 %% @code check88 | lib/meme-learning.mjs | const intervalMs=3*3600_000,initialMs=60_000
+  writer89["完整发布锁并复核属主"] -->|死亡后回收短写与恢复锁| writer88
+  read89["只读中断 · 同作用域核验退出"] -->|未核实 · 不重放| readResult89["读取诊断"]
+  pools89["认知池与反思 · 只读汇总"]
+  check88 --> shelf89["候选与暂存分离 · 结算后恢复"] --> pools89
+  aggregate89["经历 · 对话 · 凝练 · 补偿"] --> pools89
+  pools89 -.->|重新读取课题| history88
+  request88 --> pair89["操作引用与原题版本逐笔匹配"] --> timeline88
+  pair89 -.->|按当前身份核对唯一原题| history88
+  history88 -.-> browse89["已展示顺序与上次练习反馈"] --> hint79
+%% @code writer89 | lib/durable-file-lock.mjs | function publishOwner(
+%% @code read89 | lib/read-action-execution-gate.mjs | const recoverRead=
+%% @code pools89 | lib/management-console.js | async function loadPools(
+%% @code shelf89 | lib/meme-learning-admin.py | def remember_pool(
+%% @code aggregate89 | lib/life-system-integration.mjs | export function projectReflectionPools(
+%% @code pair89 | lib/management-console.js | const outstanding=new Map()
+%% @code browse89 | lib/study-in-life.mjs | const followUp=r=>
 ```
 
 ## 二、八类候选细目
@@ -3833,16 +3849,32 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   request88["宿主调用前记录工具类型"] --> hostRun
   request88 -.-> timeline88
   shellReceipt --> history88["逐题版本 · 结果及读回核对"]
-  timeline88 -.->|重查权限并打开列表| history88
+  timeline88 -.->|旧轨迹重查权限并打开列表| history88
   cultureCycle87 --> clock88["跨视频证据达标 · 共库预约"] --> check88["跨重启间隔与检查状态"]
 %% @code writer88 | lib/life-planner-atomic.mjs | function recoverBudgetWriter(
 %% @code organize88 | lib/autonomous-planner.mjs | const organizing=turn.sorting
 %% @code sort88 | lib/life-study.mjs | if(studyQuestion?.sortOnly){
-%% @code request88 | lib/autonomous-planner.mjs | const traceWorkspaceRequest=code=>
+%% @code request88 | lib/autonomous-planner.mjs | const traceWorkspaceRequest=(code,link)=>
 %% @code timeline88 | lib/management-console.js | const projectStudy=run=>
 %% @code history88 | lib/life-skill-learning.mjs | function operation(item){
 %% @code clock88 | lib/meme-learning-admin.py | def reflection_clock(
 %% @code check88 | lib/meme-learning.mjs | const intervalMs=3*3600_000,initialMs=60_000
+  writer89["完整发布锁并复核属主"] -->|死亡后回收短写与恢复锁| writer88
+  read89["只读中断 · 同作用域核验退出"] -->|未核实 · 不重放| readResult89["读取诊断"]
+  pools89["认知池与反思 · 只读汇总"]
+  check88 --> shelf89["候选与暂存分离 · 结算后恢复"] --> pools89
+  aggregate89["经历 · 对话 · 凝练 · 补偿"] --> pools89
+  pools89 -.->|重新读取课题| history88
+  request88 --> pair89["操作引用与原题版本逐笔匹配"] --> timeline88
+  pair89 -.->|按当前身份核对唯一原题| history88
+  history88 -.-> browse89["已展示顺序与上次练习反馈"] --> hint79
+%% @code writer89 | lib/durable-file-lock.mjs | function publishOwner(
+%% @code read89 | lib/read-action-execution-gate.mjs | const recoverRead=
+%% @code pools89 | lib/management-console.js | async function loadPools(
+%% @code shelf89 | lib/meme-learning-admin.py | def remember_pool(
+%% @code aggregate89 | lib/life-system-integration.mjs | export function projectReflectionPools(
+%% @code pair89 | lib/management-console.js | const outstanding=new Map()
+%% @code browse89 | lib/study-in-life.mjs | const followUp=r=>
 ```
 
 ## 三、可信回执与记忆闭环
@@ -5679,16 +5711,32 @@ scopedWatch134 --> outbox
   request88["宿主调用前记录工具类型"] --> hostRun
   request88 -.-> timeline88
   shellReceipt --> history88["逐题版本 · 结果及读回核对"]
-  timeline88 -.->|重查权限并打开列表| history88
+  timeline88 -.->|旧轨迹重查权限并打开列表| history88
   cultureCycle87 --> clock88["跨视频证据达标 · 共库预约"] --> check88["跨重启间隔与检查状态"]
 %% @code writer88 | lib/life-planner-atomic.mjs | function recoverBudgetWriter(
 %% @code organize88 | lib/autonomous-planner.mjs | const organizing=turn.sorting
 %% @code sort88 | lib/life-study.mjs | if(studyQuestion?.sortOnly){
-%% @code request88 | lib/autonomous-planner.mjs | const traceWorkspaceRequest=code=>
+%% @code request88 | lib/autonomous-planner.mjs | const traceWorkspaceRequest=(code,link)=>
 %% @code timeline88 | lib/management-console.js | const projectStudy=run=>
 %% @code history88 | lib/life-skill-learning.mjs | function operation(item){
 %% @code clock88 | lib/meme-learning-admin.py | def reflection_clock(
 %% @code check88 | lib/meme-learning.mjs | const intervalMs=3*3600_000,initialMs=60_000
+  writer89["完整发布锁并复核属主"] -->|死亡后回收短写与恢复锁| writer88
+  read89["只读中断 · 同作用域核验退出"] -->|未核实 · 不重放| readResult89["读取诊断"]
+  pools89["认知池与反思 · 只读汇总"]
+  check88 --> shelf89["候选与暂存分离 · 结算后恢复"] --> pools89
+  aggregate89["经历 · 对话 · 凝练 · 补偿"] --> pools89
+  pools89 -.->|重新读取课题| history88
+  request88 --> pair89["操作引用与原题版本逐笔匹配"] --> timeline88
+  pair89 -.->|按当前身份核对唯一原题| history88
+  history88 -.-> browse89["已展示顺序与上次练习反馈"] --> hint79
+%% @code writer89 | lib/durable-file-lock.mjs | function publishOwner(
+%% @code read89 | lib/read-action-execution-gate.mjs | const recoverRead=
+%% @code pools89 | lib/management-console.js | async function loadPools(
+%% @code shelf89 | lib/meme-learning-admin.py | def remember_pool(
+%% @code aggregate89 | lib/life-system-integration.mjs | export function projectReflectionPools(
+%% @code pair89 | lib/management-console.js | const outstanding=new Map()
+%% @code browse89 | lib/study-in-life.mjs | const followUp=r=>
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -7358,14 +7406,30 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   request88["宿主调用前记录工具类型"] --> hostRun
   request88 -.-> timeline88
   shellReceipt --> history88["逐题版本 · 结果及读回核对"]
-  timeline88 -.->|重查权限并打开列表| history88
+  timeline88 -.->|旧轨迹重查权限并打开列表| history88
   cultureCycle87 --> clock88["跨视频证据达标 · 共库预约"] --> check88["跨重启间隔与检查状态"]
 %% @code writer88 | lib/life-planner-atomic.mjs | function recoverBudgetWriter(
 %% @code organize88 | lib/autonomous-planner.mjs | const organizing=turn.sorting
 %% @code sort88 | lib/life-study.mjs | if(studyQuestion?.sortOnly){
-%% @code request88 | lib/autonomous-planner.mjs | const traceWorkspaceRequest=code=>
+%% @code request88 | lib/autonomous-planner.mjs | const traceWorkspaceRequest=(code,link)=>
 %% @code timeline88 | lib/management-console.js | const projectStudy=run=>
 %% @code history88 | lib/life-skill-learning.mjs | function operation(item){
 %% @code clock88 | lib/meme-learning-admin.py | def reflection_clock(
 %% @code check88 | lib/meme-learning.mjs | const intervalMs=3*3600_000,initialMs=60_000
+  writer89["完整发布锁并复核属主"] -->|死亡后回收短写与恢复锁| writer88
+  read89["只读中断 · 同作用域核验退出"] -->|未核实 · 不重放| readResult89["读取诊断"]
+  pools89["认知池与反思 · 只读汇总"]
+  check88 --> shelf89["候选与暂存分离 · 结算后恢复"] --> pools89
+  aggregate89["经历 · 对话 · 凝练 · 补偿"] --> pools89
+  pools89 -.->|重新读取课题| history88
+  request88 --> pair89["操作引用与原题版本逐笔匹配"] --> timeline88
+  pair89 -.->|按当前身份核对唯一原题| history88
+  history88 -.-> browse89["已展示顺序与上次练习反馈"] --> hint79
+%% @code writer89 | lib/durable-file-lock.mjs | function publishOwner(
+%% @code read89 | lib/read-action-execution-gate.mjs | const recoverRead=
+%% @code pools89 | lib/management-console.js | async function loadPools(
+%% @code shelf89 | lib/meme-learning-admin.py | def remember_pool(
+%% @code aggregate89 | lib/life-system-integration.mjs | export function projectReflectionPools(
+%% @code pair89 | lib/management-console.js | const outstanding=new Map()
+%% @code browse89 | lib/study-in-life.mjs | const followUp=r=>
 ```

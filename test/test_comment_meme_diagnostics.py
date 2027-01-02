@@ -1,3 +1,4 @@
+import sys
 import datetime
 import json
 import os
@@ -6,6 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'vendor'/'bilibili-mcp'))
 SOURCE = Path(__file__).resolve().parents[1] / 'vendor/bilibili-mcp/mcp_server.py'
 TREE = __import__('ast').parse(SOURCE.read_text(encoding='utf8'))
 NAMES = {'_record_meme_event', '_public_no_mention_reason'}

@@ -82,14 +82,14 @@ test('crash-in-flight remains held after restart until explicit old-enough revie
   void pending
 }))
 
-test('credential scope changing mid-read never forwards old-account response and seals unverified result',()=>home(async dir=>{
+test('credential scope changing mid-read never forwards old-account response and closes with an unverified receipt',()=>home(async dir=>{
   let active=account,time=100_000;const g=make(dir,()=>active,()=>time)
   await assert.rejects(g.run({operation:'bili_video_info',target:BV},async()=>{active='account-scope-B:cred-digest-00002';return {ok:true,title:'private-account-A-only'}}),/账号作用域变化/)
   active=account
-  assert.equal(g.status().active,1,'unverified returned result remains sealed')
-  await assert.rejects(g.run({operation:'bili_video_info',target:BV},async()=>({ok:true})),ReadActionHeldError)
-  time+=31*60_000
-  assert.equal(g.status().interrupted,1)
+  assert.equal(g.status().active,0)
+  assert.equal(g.status().recent[0].state,'call-failed-or-unverified')
+  assert.doesNotMatch(JSON.stringify(g.status()),/private-account/)
+  assert.equal(await g.run({operation:'bili_video_info',target:BV},async()=>'fresh'),'fresh')
 }))
 
 test('malformed and symlinked lock roots fail closed',()=>home(async dir=>{

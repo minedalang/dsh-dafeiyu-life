@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'vendor'/'bilibili-mcp'))
 ROOT=Path(__file__).resolve().parents[1]
 SOURCE=ROOT/'vendor/bilibili-mcp/mcp_server.py'
 parsed=ast.parse(SOURCE.read_text(encoding='utf8'))

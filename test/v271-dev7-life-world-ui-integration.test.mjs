@@ -153,3 +153,16 @@ test('原 Planner 不以已有探索的步骤数压过新线索，暂停和未�
  assert.equal(reads,0)
  assert.ok(prompt.includes('候选顺序、历史进度和时钟不代表优先级'))
 }))
+
+test('反思与补偿仅返回聚合计数，缺失与不可读不伪装为清空',async()=>{
+ const {projectReflectionPools}=await import('../lib/life-system-integration.mjs')
+ const bad={ok:false,pending:0,pendingSegments:0}
+ assert.deepEqual(projectReflectionPools({reflection:bad,privateConversationMemory:bad,coordinator:bad}),{reflection:null,conversation:null,compensation:null,consolidation:null})
+ const extra={body:'SECRET',uid:1234}
+ const out=projectReflectionPools({consolidation:{eligible:3,groups:1,enabled:true,...extra},memory:{pendingCandidates:1,...extra},social:{pending:2,...extra},reflection:{pending:1,...extra,autoReflectBlockedReason:'SECRET'},privateConversationMemory:{pendingSegments:2,...extra},coordinator:{pending:0,pendingStages:{...extra,projectionPending:0}}})
+ assert.deepEqual(out.consolidation,{eligible:3,groups:1,enabled:true,busy:false,pendingCandidates:1,socialPending:2})
+ assert.equal(out.reflection.pending,1)
+ assert.deepEqual(out.conversation,{pendingSegments:2})
+ assert.deepEqual(out.compensation,{pending:0,projectionPending:0})
+ assert.doesNotMatch(JSON.stringify(out),/SECRET|1234/)
+})

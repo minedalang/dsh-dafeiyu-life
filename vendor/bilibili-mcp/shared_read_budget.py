@@ -27,54 +27,50 @@ def _is_alive(pid):
         return True
     if os.name=='nt':
         try:
-            import ctypes
-            h=ctypes.windll.kernel32.OpenProcess(0x1000,False,pid)
-            if not h:return True # Can't establish death => don't delete.
-            try:
-                code=ctypes.c_ulong(0)
-                if not ctypes.windll.kernel32.GetExitCodeProcess(h,ctypes.byref(code)):
-                    return True
-                return code.value==259
-            finally:ctypes.windll.kernel32.CloseHandle(h)
-        except (OSError,AttributeError):return True
+            from read_action_gate import _owner_definitely_exited
+            return not _owner_definitely_exited(pid)
+        except (ImportError,OSError,AttributeError):return True
     try:os.kill(pid,0);return True
     except ProcessLookupError:return False
     except OSError:return True
 
 @contextlib.contextmanager
-def _lock(file):
-    lock=Path(str(file)+'.read-lock')
+def _lock(file, *, _guard=None, _depth=0):
+    lock=Path(str(file)+'.read-lock') if _guard is None else _guard
     ident=uuid.uuid4().hex
     data={'pid':os.getpid(),'token':ident,'at':int(time.time()*1000)}
     def claim():
-        with lock.open('x',encoding='utf8') as f:json.dump(data,f)
+        tmp=lock.with_name(lock.name+'.'+ident+'.tmp')
+        with tmp.open('x',encoding='utf8') as f:
+            json.dump(data,f)
+        try:
+            os.link(tmp,lock)
+        finally:
+            with contextlib.suppress(OSError):tmp.unlink()
+    def abandoned():
+        try:
+            st=lock.lstat()
+            if lock.is_symlink() or not lock.is_file() or st.st_size>4096:return
+            raw=lock.read_text(encoding='utf8')
+            if not raw and time.time()-st.st_mtime>30:return (st.st_ino,st.st_ctime_ns)
+            owner=json.loads(raw)
+            if (isinstance(owner,dict) and isinstance(owner.get('token'),str)
+                and re.fullmatch(r'[0-9a-f]{32}',owner['token']) and type(owner.get('at')) in (int,float)
+                and not _is_alive(owner.get('pid'))):return raw
+        except (OSError,ValueError,OverflowError):pass
     try:claim()
     except FileExistsError:
-        try:
-            age=time.time()-lock.lstat().st_mtime
-            previous=json.loads(lock.read_text(encoding='utf8')) if age>30 and not lock.is_symlink() and lock.is_file() else None
-            if previous and re.fullmatch(r'[0-9a-f]{32}',str(previous.get('token',''))) and not _is_alive(previous.get('pid')):
-                # Same exclusive stale-reclaim guard as Node. Do not recover a
-                # crashed guard automatically: ambiguity requires manual review.
-                guard=Path(str(lock)+'.reclaim')
-                try:fd=os.open(guard,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
-                except OSError:raise ReadBudgetDeferred('ledger-busy') from None
-                try:
-                    if not lock.is_symlink() and lock.is_file() and time.time()-lock.lstat().st_mtime>30:
-                        current=json.loads(lock.read_text(encoding='utf8'))
-                        if current.get('token')==previous['token'] and not _is_alive(current.get('pid')):lock.unlink()
-                finally:
-                    os.close(fd)
-                    try:guard.unlink()
-                    except OSError:pass
-        except (OSError,ValueError,TypeError):pass
-        try:claim()
-        except FileExistsError:raise ReadBudgetDeferred('ledger-busy') from None
+        previous=abandoned()
+        if previous is None or _depth>=12:raise ReadBudgetDeferred() from None
+        with _lock(file,_guard=Path(str(lock)+'.reclaim'),_depth=_depth+1):
+            if abandoned()==previous:lock.unlink()
+            try:claim()
+            except FileExistsError:raise ReadBudgetDeferred() from None
     try:yield
     finally:
         try:
             if not lock.is_symlink() and lock.is_file() and json.loads(lock.read_text(encoding='utf8')).get('token')==ident:lock.unlink()
-        except (OSError,ValueError,TypeError):pass
+        except (OSError,ValueError,TypeError,AttributeError):pass
 
 
 def assert_account_review_clear(root):

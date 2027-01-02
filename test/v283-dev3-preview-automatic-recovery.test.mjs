@@ -43,12 +43,15 @@ test('an old preview lock owned by a live process cannot be auto-released',()=>f
   await assert.rejects(g.run(action,async()=>{throw Error('must not execute')}),ReadActionHeldError)
 }))
 
-test('dead reads of other operations are never auto-released',()=>fixture(async home=>{
+test('other known dead reads recover without replay or business success',()=>fixture(async home=>{
   const act={operation:'bili_video_info',target:BV}
-  lock(home,act)
+  const {id}=lock(home,act)
   const g=gate(home)
-  assert.equal(g.status().active,1)
-  await assert.rejects(g.run(act,async()=>{throw Error('must not execute')}),ReadActionHeldError)
+  assert.equal(g.status().active,0)
+  assert.ok(g.status().recent.some(r=>r.id===id&&r.state==='auto-recovered-unverified'))
+  let calls=0
+  assert.equal(await g.run(act,async()=>++calls),1)
+  assert.equal(calls,1)
 }))
 
 test('unknown and other-account preview rows never gain cross-account release',()=>fixture(async home=>{

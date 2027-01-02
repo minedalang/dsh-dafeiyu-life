@@ -187,3 +187,14 @@ test('重复原练习不能用放下虚增次数，主人建议不能绕过原�
  assert.equal((await save({id:other.id,note:'观察叶脉',next:'再看',shelve:true})).ok,false)
  assert.equal(read().study.projects[0].status,'active')
 })
+
+test('旧题浏览轮换跨重启保留，仅实际交给动机窗口后前移',async t=>{
+  const {open,start}=fixture(t)
+  for(const n of ['山谷','深海','日出','云山'])assert.ok((await start(n+'练笔')).ok)
+  const get=()=>open().offerStudyStart(scope,{context:{explore:true}}).window
+  const w=get(),first=cards(w).map(x=>x.title)
+  assert.ok(first.length)
+  assert.deepEqual(cards(get()).map(x=>x.title),first)
+  w.delivered()
+  assert.ok(cards(get()).every(x=>!first.includes(x.title)))
+})

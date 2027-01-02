@@ -254,16 +254,18 @@ test('crash recovery never refunds a prior reserved model decision',()=>withHome
 }))
 
 
-test('crashed recovery guardian is not misreported as normal cooldown or silently deleted',()=>withHome(dir=>{
+test('dead recovery guardian and dead run both recover, a new owner excludes competitors',()=>withHome(dir=>{
   const lock=join(dir,'autonomous-planner-run.lock');mkdirSync(lock)
   writeFileSync(join(lock,'owner.json'),JSON.stringify({version:1,kind:'autonomous-planner-run.lock',token:'123e4567-e89b-12d3-a456-426614174000',pid:2147483640,at:T}))
   const guard=join(dir,'autonomous-planner-run-recovery.lock');mkdirSync(guard)
   writeFileSync(join(guard,'owner.json'),JSON.stringify({version:1,kind:'autonomous-planner-run-recovery.lock',token:'123e4567-e89b-12d3-a456-426614174000',pid:2147483640,at:T}))
   const lease=createPlannerRunLease({dataDir:dir,now:()=>T})
-  assert.equal(lease.recoverAbandoned().reason,'planner-recovery-guard-orphaned')
-  assert.equal(lease.acquire().reason,'planner-recovery-guard-orphaned')
-  assert.equal(lease.inspect().autoRecovery.lastError,'planner-recovery-guard-orphaned')
-  assert.equal(existsSync(lock),true)
+  assert.equal(lease.recoverAbandoned().reason,'dead-owner-reclaimed')
+  assert.equal(existsSync(lock)||existsSync(guard),false)
+  const fresh=lease.acquire()
+  assert.equal(fresh.ok,true)
+  assert.equal(lease.acquire().ok,false)
+  lease.release(fresh)
 }))
 
 async function crashBudgetWriter(dir){
@@ -316,4 +318,31 @@ for(const mode of ['live','absent','inconsistent','unknown','extra','fence','gua
     assert.equal(planner.status().budgetWriter.recoveries,0)
     assert.equal(planner.status().budgetWriter.issue,mode==='live'?'planner-ledger-busy':'planner-ledger-review-required')
   }finally{planner.stop();if(mode==='fence')rmSync(marker)}
+}))
+
+test('journal before first Life run, nested guardians and short writers recover from a real process exit',()=>withHome(async dir=>{
+  const {spawnSync}=await import('node:child_process')
+  const {withLocalJournalLock,withLifeEventLedgerLock}=await import('../lib/life-planner-atomic.mjs')
+  const {reserveWriter,reserveDurableInstanceLease}=await import('../lib/durable-file-lock.mjs')
+  const file=join(dir,'short.lock')
+  const script=`import {withLocalJournalLock,withLifeEventLedgerLock} from ${JSON.stringify(new URL('../lib/life-planner-atomic.mjs',import.meta.url).href)}
+    import {reserveWriter} from ${JSON.stringify(new URL('../lib/durable-file-lock.mjs',import.meta.url).href)}
+    const {FILE,DIR}=process.env
+    for(const suffix of ['','.reclaim','.reclaim.reclaim'])reserveWriter(FILE+suffix)
+    withLocalJournalLock(DIR,()=>withLifeEventLedgerLock(DIR,()=>process.exit(0)))
+    process.exit(2)`
+  const child=spawnSync(process.execPath,['--input-type=module','-e',script],{env:{...process.env,FILE:file,DIR:dir},timeout:8000})
+  assert.equal(child.status,0,String(child.stderr))
+  const done=reserveWriter(file)
+  assert.throws(()=>reserveWriter(file),/busy/)
+  done()
+  assert.equal(existsSync(file+'.reclaim'),false)
+  assert.equal(withLifeEventLedgerLock(dir,()=>withLocalJournalLock(dir,()=>1)),1)
+  assert.equal(existsSync(join(dir,'autonomous-planner.json')),false)
+  writeFileSync(file,'')
+  assert.throws(()=>reserveDurableInstanceLease(file),/busy/)
+  utimesSync(file,new Date(0),new Date(0))
+  const release=reserveDurableInstanceLease(file)
+  assert.equal(release.isCurrent(),true)
+  release()
 }))

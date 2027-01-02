@@ -1,5 +1,11 @@
 # 大肥鱼 · 版本台账
 
+## 2.8.8-dev.89 · 认知池、练习接续与锁恢复
+
+[架构与使用](architecture/2.8.8-dev89-reflection-pools.md) · [验收与交付](release/2.8.8-dev89-audit.md)
+
+从已核验的 dev.88 完整树 a4b49ea03c7566d8ee2e0823c585681cb1f605d1 增量交付。两个入口同基线，只应用一份。现有 SQLite 增加最近批次统计，旧题窗口增加可选顺序。新写锁不能与旧版混跑。开发交付，未签认发行。
+
 ## 2.8.8-dev.88 · 自主探索、旧题整理与短时恢复
 
 [实施架构与边界](architecture/2.8.8-dev88-study-visibility.md) · [定向验收与交付](release/2.8.8-dev88-audit.md)
