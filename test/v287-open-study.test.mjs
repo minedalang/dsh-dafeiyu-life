@@ -1053,3 +1053,25 @@ test('分类摘要不挤掉同日实作与跨日研究的详情机会，派发�
  assert.equal(open().coverage.researchWaiting+open().coverage.researchShown,0)
  assert.equal(start.window.current(),false)
 })
+
+test('classification-only offer cannot execute, overwrite, take an invitation or advance detail rotation',async t=>{
+ const x=setup(t),{book,read,save}=x
+ const {id}=await save(seed)
+ const other=x.manage(suggestion)
+ const sort=()=>book.offer(scope,{studyOnly:true,existingOnly:true,reviewNew:true,studyQuestion:{sortOnly:true}})
+ const o=sort(),before=read().revision
+ assert.doesNotMatch(o.prompt,/北极星|dsh\.|nativeWorkspace/)
+ assert.match(o.prompt,/雨后的叫声/)
+ assert.equal(o.coverage.classification,1)
+ const q={id,track:'skill',why:'反复练习'}
+ for(const draft of [{id,use:{tool:'dsh.open'}},{id,note:'试写',next:'再看'},{organize:[q,q]},{organize:[{...q,id:other.id}]},{organize:[q],id},{organize:[{...q,why:''}]}])
+   assert.equal((await o.study({kind:'study',...draft},live)).ok,false)
+ o.recordWindow(live)
+ assert.equal(read().revision,before)
+ assert.deepEqual(JSON.parse(readFileSync(join(x.stateDir,'local-workbench',scope,'study-window.json'))).details,[])
+ const proposal={kind:'study',organize:[q]}
+ assert.equal((await sort().study(proposal,live)).organizedCount,1)
+ assert.equal((await o.study(proposal,live)).ok,false)
+ assert.equal(sort(),null)
+ assert.equal(read().study.studyTrace.filter(v=>v.classified).length,1)
+})

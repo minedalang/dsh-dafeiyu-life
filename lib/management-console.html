@@ -3496,6 +3496,7 @@ dialog[open]::backdrop{opacity:1}
   <div class="life-panorama-viewport" tabindex="0" role="group" aria-label="生活流时间轴，左右拖动或按方向键移动"><svg id="life-panorama-chart" viewBox="0 0 1040 340" role="group" aria-label="生活记录时间轴，悬浮或键盘聚焦查看气泡，点击节点查看详情并定位"></svg></div>
   <div class="life-panorama-scrub"><output id="life-panorama-cursor-label" for="life-panorama-cursor">此刻</output><input id="life-panorama-cursor" type="range" min="0" max="120" step="1" value="120" data-view-only aria-label="选择当前时段内的生活时间"></div>
   <p id="life-panorama-feeling-status" class="muted" hidden></p>
+  <p class="muted" id="life-panorama-study-status"></p>
   <div class="life-panorama-caption"><span id="life-panorama-instant-status" role="status" aria-live="polite">即时想法暂不可读</span><div class="life-panorama-relations" aria-label="生活流关系图例"><span><i class="instant" aria-hidden="true"></i>即时接续 →</span><span><i class="retained" aria-hidden="true"></i>自主想法的来源、修订与引用 →</span><span><i class="action" aria-hidden="true"></i>行为关联</span><span><i class="context" aria-hidden="true"></i>仅提供过上下文（非因果）</span></div></div>
 <div class="life-now-timeline life-behavior-timeline" aria-label="生活流中的生活手账">
 <div id="life-timeline-section" class="settings-section life-section"><div class="toolbar life-timeline-controls"><select id="life-timeline-days" data-view-only hidden style="display:none" aria-label="内部读取范围"><option value="7" selected>7</option></select><div class="journal-filter-row"><label for="life-journal-filter">事件类型</label><select id="life-journal-filter" data-view-only><option value="all">全部</option><option value="explore">探索与观察</option><option value="social">社交与关系</option><option value="emotion">心情变化</option><option value="reflection">自主反思</option><option value="choice">生活安排</option></select><span id="life-journal-filter-empty" class="muted" hidden>当前筛选没有记录</span></div></div>
@@ -5276,6 +5277,11 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 #panel-life-agent #life-panorama-chart{width:100%;height:auto;display:block;cursor:grab;touch-action:pan-y pinch-zoom;user-select:none}
 #panel-life-agent #life-panorama-chart[data-dragging] *{cursor:grabbing}
 #panel-life-agent #life-panorama-chart text{fill:var(--muted);font:11px system-ui,sans-serif;pointer-events:none}
+#life-panorama-study-status{margin:8px 0;line-height:1.6}
+.study-event-list{display:grid;gap:6px;max-height:21rem;overflow:auto;margin-top:8px}
+#study-exploration .study-event{display:grid;gap:3px;text-align:left;padding:10px 12px;background:var(--panel);color:var(--ink);border:1px solid var(--stroke);border-radius:10px;white-space:normal;overflow-wrap:anywhere;width:100%;height:auto}
+#study-exploration .study-event:hover,#study-exploration .study-event:focus-visible{background:var(--tint)}
+#study-exploration .study-event.study-warning,.study-warning{border-inline-start:3px solid #cf613d;padding-inline-start:9px;font-weight:650}
 #panel-life-agent #life-panorama-chart .pan-axis{fill:var(--ink);font-size:12px;font-weight:700}
 #panel-life-agent #life-panorama-chart .pan-label{fill:var(--ink);font-size:10px}
 #panel-life-agent #life-panorama-chart .pan-instant-caption{font-size:11px;font-weight:500;fill:var(--ink);paint-order:stroke;stroke:var(--pan-soft);stroke-width:3px;stroke-linejoin:round}

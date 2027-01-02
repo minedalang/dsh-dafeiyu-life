@@ -265,3 +265,55 @@ test('crashed recovery guardian is not misreported as normal cooldown or silentl
   assert.equal(lease.inspect().autoRecovery.lastError,'planner-recovery-guard-orphaned')
   assert.equal(existsSync(lock),true)
 }))
+
+async function crashBudgetWriter(dir){
+  const {spawnSync}=await import('node:child_process')
+  const code=`import {createPlannerRunLease,withPlannerLedgerLock} from ${JSON.stringify(new URL('../lib/life-planner-atomic.mjs',import.meta.url).href)}
+  const dataDir=process.env.TEST_DIR
+  if(!createPlannerRunLease({dataDir}).acquire().ok)process.exit(2)
+  withPlannerLedgerLock(dataDir,()=>process.exit(0))
+  process.exit(3)`
+  const child=spawnSync(process.execPath,['--input-type=module','-e',code],{env:{...process.env,TEST_DIR:dir},timeout:10000})
+  assert.equal(child.status,0,String(child.stderr))
+}
+test('planner startup after a real double-lock crash preserves every reservation and admits a fresh decision',()=>withHome(async dir=>{
+  const {__test}=await import('../lib/autonomous-planner.mjs')
+  __test.save(dir,{...__test.blank(),day:__test.day(T),lifeRuns:2,socialRuns:1,runs:3,willingnessBillingVersion:2})
+  const file=join(dir,'autonomous-planner.json'),before=readFileSync(file)
+  await crashBudgetWriter(dir)
+  let calls=0
+  const {planner,events}=setup(dir,async()=>{calls++;return '{"action":"skip","reason":"自主休息"}'},{value:T})
+  planner.start()
+  try{
+    assert.equal(planner.status().budgetWriter.recoveries,1)
+    assert.equal(planner.status().runLease.autoRecovery.count,1)
+    assert.deepEqual(readFileSync(file),before)
+    assert.equal(calls,0)
+    events.offer({kind:'dm-received',platform:'bilibili',sourceKey:'verified-incoming'})
+    await planner.tick()
+    assert.equal(calls,1)
+    assert.equal(planner.status().runs,4)
+    assert.equal(planner.status().budgetWriter.recoveries,1)
+  }finally{planner.stop()}
+}))
+for(const mode of ['live','absent','inconsistent','unknown','extra','fence','guard'])test('planner budget recovery preserves '+mode+' evidence',()=>withHome(async dir=>{
+  const {__test}=await import('../lib/autonomous-planner.mjs')
+  const path=join(dir,'autonomous-planner-ledger.lock'),owner=join(path,'owner.json')
+  if(mode!=='absent')__test.save(dir,{...__test.blank(),day:__test.day(T),lifeRuns:2,runs:mode==='inconsistent'?1:2,willingnessBillingVersion:2})
+  await crashBudgetWriter(dir)
+  rmSync(join(dir,'autonomous-planner-run.lock'),{recursive:true})
+  if(mode==='extra')writeFileSync(join(path,'unexpected'),'')
+  if(mode==='guard')mkdirSync(join(dir,'autonomous-planner-run-recovery.lock'))
+  if(mode==='live')writeFileSync(owner,JSON.stringify({...JSON.parse(readFileSync(owner)),pid:process.pid}))
+  if(mode==='unknown')writeFileSync(owner,'{}')
+  const contents=readFileSync(owner)
+  const {planner}=setup(dir,async()=>assert.fail(),{value:T})
+  const marker=dir+'.cold-restore-pending-v1.json'
+  if(mode==='fence')writeFileSync(marker,'{}')
+  try{
+    planner.start()
+    assert.deepEqual(readFileSync(owner),contents)
+    assert.equal(planner.status().budgetWriter.recoveries,0)
+    assert.equal(planner.status().budgetWriter.issue,mode==='live'?'planner-ledger-busy':'planner-ledger-review-required')
+  }finally{planner.stop();if(mode==='fence')rmSync(marker)}
+}))

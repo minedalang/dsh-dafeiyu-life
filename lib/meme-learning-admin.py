@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fixed-path cross-video meme evidence review. No network or AI access."""
-import hashlib,json,sqlite3,sys,re,datetime,os,unicodedata
+import time,hashlib,json,sqlite3,sys,re,datetime,os,unicodedata
 from pathlib import Path
 
 def term_key(value):
@@ -288,6 +288,27 @@ def observe(con,payload):
             'parkedNow':parked,'restored':restored,'duplicates':duplicates,'merged':merged,'upgraded':upgraded,'capacityBlocked':capacity_blocked,
             'capacity':pending_capacity(count+added+recovered)}
 
+def reflection_clock(con, mode, payload):
+    # One timer watermark for the existing shared cross-video library.
+    # Serialize before dispatch. A crash never implies an unused reservation.
+    with con:
+        con.execute('BEGIN IMMEDIATE')
+        con.execute('CREATE TABLE IF NOT EXISTS meme_reflection_clock (id INTEGER PRIMARY KEY CHECK(id=1), due_ms INTEGER NOT NULL)')
+        now=time.time_ns()//1_000_000
+        start=payload.get('startedAt') if isinstance(payload,dict) else None
+        if type(start) is not int or start<=0 or start>now:
+            raise ValueError('invalid start')
+        con.execute('INSERT OR IGNORE INTO meme_reflection_clock VALUES(1,?)',(start+3*3600000,))
+        due=con.execute('SELECT due_ms FROM meme_reflection_clock WHERE id=1').fetchone()[0]
+        if type(due) is not int or due<=0:
+            raise ValueError('invalid reflection clock')
+        if mode=='reserve' and now<due:
+            return {'ok':True,'reserved':False,'dueAt':due}
+        due=max(now+6*3600000,due)
+        con.execute('UPDATE meme_reflection_clock SET due_ms=? WHERE id=1',(due,))
+        return {'ok':True,'reserved':True,'dueAt':due}
+
+
 def operate(home,mode,payload=None):
     home=Path(home).resolve();file=home/'meme-memory.sqlite3'
     if file.is_symlink():return {'ok':False,'error':'unsafe database path'}
@@ -296,6 +317,7 @@ def operate(home,mode,payload=None):
     con=sqlite3.connect(file,timeout=8);con.row_factory=sqlite3.Row
     try:
         init_db(con)
+        if mode in ('reserve','manual-reserve'):return reflection_clock(con,mode,payload)
         if mode=='observe':return observe(con,payload)
         if mode=='list':
             # Count actual occupied slots and project candidates in one read
@@ -321,7 +343,10 @@ def operate(home,mode,payload=None):
                         if versions[key]:
                             row['priorVersion']=versions[key]
                             row['priorMeaning']=prior['meaning']
-            return {'ok':True,'rows':rows,'pending':len(rows),'parked':parked_count(con),'capacity':pending_capacity(used)}
+            clock=None
+            if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='meme_reflection_clock'").fetchone():
+                clock=con.execute('SELECT due_ms FROM meme_reflection_clock WHERE id=1').fetchone()
+            return {'ok':True,**({'dueAt':clock[0]} if clock else {}),'rows':rows,'pending':len(rows),'parked':parked_count(con),'capacity':pending_capacity(used)}
         if mode!='commit':return {'ok':False,'error':'unsupported'}
         if not isinstance(payload,dict):return {'ok':False,'error':'invalid payload'}
         entries=payload.get('entries') or []
@@ -403,7 +428,7 @@ if __name__=='__main__':
         # A commit carries up to 35 original snapshots as well as 3 entries.
         # Reject overflow explicitly, never parse a clipped JSON prefix.
         payload=None
-        if mode in ('commit','observe'):
+        if mode in ('commit','observe','reserve','manual-reserve'):
             limit=65536 if mode=='commit' else 16000
             raw=sys.stdin.read(limit+1)
             if len(raw)>limit:raise ValueError('payload too large')

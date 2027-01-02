@@ -64,6 +64,11 @@ test('native-first scoped tools, real files, route evidence, correction and stab
   const review=await w.offer().study({kind:'study',id:w.id,rethink:{base:last.number,basis:'native',run:last.nativeWork.entry,text:'改用新样本再检查',why:'文件已读取，尚未执行'}},current)
   assert.ok(review.ok);assert.equal(currentInsight(w.row(),w.inspect().study),undefined)
   assert.equal(cards(w.offer())[0].insight.text,'改用新样本再检查')
+  const records=w.inspect().study.studyTrace
+  assert.equal(records[0].operation,undefined)
+  assert.equal(records[1].operation.match,true)
+  assert.deepEqual(records.filter(x=>x.operation).map(x=>x.operation.tool),['read','edit','read','write','open'])
+  assert.doesNotMatch(JSON.stringify(records),/合计|print|digest|output|generation/)
   const trials=w.row().trials
   const keepSteps=trials.map((x,i)=>x.received&&x.tool!=='dsh.open'?i+1:0).filter(Boolean)
   const retained=await w.offer().study({kind:'study',id:w.id,note:'已写并读回两版脚本',next:'继续用不同样本核查',method:'先写再读再改',review:'读回不是执行',keepSteps},current)

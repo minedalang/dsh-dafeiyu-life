@@ -878,3 +878,25 @@ test('management timeline suppresses ordinary selection receipts but retains own
  const index=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  assert.match(index,/buildLifeTimeline\(\{[^\n]+includeSelectionLedger:false\}/)
 })
+
+test('学习轨道只投影有时间的回执，读续段一次，区分阻塞、尝试与工具结果',()=>{
+ const step=(kind,code)=>({at:NOW,type:'context-evidence',kind,code,title:'SECRET'})
+ const start=step('study-window','offered')
+ const row={steps:[start],thoughtFlow:{events:[start,step('study-tool','pwsh'),step('study-composition','native-program-error'),step('study-entry','SECRET')],incomplete:true}}
+ const data=projection.flow([row,{steps:[{at:at(1),type:'blocked',code:'planner-ledger-busy'}]},{steps:[step('study-motivation','offered')]}]).studies
+ assert.equal(data.length,3)
+ assert.match(data[0].label,/锁占用/)
+ assert.equal(data[1].steps.length,3)
+ assert.equal(data[1].level,4)
+ assert.ok(data[1].partial)
+ assert.equal(data[2].level,0)
+ const [pending,complete]=projection.flow([
+   {steps:[step('study-request','write')]},
+   {steps:[step('study-request','write'),step('study-tool','write'),step('study-cognition','recognize-empty')]}
+ ]).studies
+ assert.equal(pending.level,4)
+ assert.match(pending.label,/执行结果未知/)
+ assert.equal(complete.level,3)
+ assert.equal(complete.steps.at(-1).label,'再认 · 没有结果')
+ assert.doesNotMatch(JSON.stringify(data),/SECRET/)
+})

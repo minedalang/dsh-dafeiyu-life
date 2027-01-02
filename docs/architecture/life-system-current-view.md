@@ -2176,6 +2176,21 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code pythonPick87 | lib/dshm-runtime.mjs | export function dshmStudyPython(
 %% @code binding87 | lib/study-native-host.mjs | function sameInterpreter(
 %% @code retained87 | lib/study-native-diagnostic.mjs | const events=Array.isArray(run.thoughtFlow?.events)
+  writer88["运行租约内复核预算写锁 · 死进程与完整账本"] -->|允许新预约| hint79
+  hint79 --> organize88["独处可选整理"] --> sort88["最多六题 · 逐题理由 · 无工具"] --> timeline88["技能与认知 · 逐轮留存步骤"]
+  request88["宿主调用前记录工具类型"] --> hostRun
+  request88 -.-> timeline88
+  shellReceipt --> history88["逐题版本 · 结果及读回核对"]
+  timeline88 -.->|重查权限并打开列表| history88
+  cultureCycle87 --> clock88["跨视频证据达标 · 共库预约"] --> check88["跨重启间隔与检查状态"]
+%% @code writer88 | lib/life-planner-atomic.mjs | function recoverBudgetWriter(
+%% @code organize88 | lib/autonomous-planner.mjs | const organizing=turn.sorting
+%% @code sort88 | lib/life-study.mjs | if(studyQuestion?.sortOnly){
+%% @code request88 | lib/autonomous-planner.mjs | const traceWorkspaceRequest=code=>
+%% @code timeline88 | lib/management-console.js | const projectStudy=run=>
+%% @code history88 | lib/life-skill-learning.mjs | function operation(item){
+%% @code clock88 | lib/meme-learning-admin.py | def reflection_clock(
+%% @code check88 | lib/meme-learning.mjs | const intervalMs=3*3600_000,initialMs=60_000
 ```
 
 ## 二、八类候选细目
@@ -3593,7 +3608,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   workTicket --> groupTotals26["分组键和整数值逐项核对"]
 %% @code groupTotals26 | lib/study-table.mjs | if(table.groups){
   practiceOffer --> classifySelf34["六条以内自选目标 · 未展开不带后续步骤"]
-%% @code classifySelf34 | lib/life-study.mjs | const sorting=(unsorted.length>6
+%% @code classifySelf34 | lib/life-study.mjs | const sortingRows=(unsorted.length>6
   mobileRead23 --> social35["动态、收藏和通知 · 按账号范围读取"]
 %% @code social35 | lib/dshm-social-read.mjs | export async function readSocial(
   mobileRead23 --> folderSource36["按账号核对创建历史与当前收藏夹 · 仅供判断"]
@@ -3813,6 +3828,21 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code pythonPick87 | lib/dshm-runtime.mjs | export function dshmStudyPython(
 %% @code binding87 | lib/study-native-host.mjs | function sameInterpreter(
 %% @code retained87 | lib/study-native-diagnostic.mjs | const events=Array.isArray(run.thoughtFlow?.events)
+  writer88["运行租约内复核预算写锁 · 死进程与完整账本"] -->|允许新预约| hint79
+  hint79 --> organize88["独处可选整理"] --> sort88["最多六题 · 逐题理由 · 无工具"] --> timeline88["技能与认知 · 逐轮留存步骤"]
+  request88["宿主调用前记录工具类型"] --> hostRun
+  request88 -.-> timeline88
+  shellReceipt --> history88["逐题版本 · 结果及读回核对"]
+  timeline88 -.->|重查权限并打开列表| history88
+  cultureCycle87 --> clock88["跨视频证据达标 · 共库预约"] --> check88["跨重启间隔与检查状态"]
+%% @code writer88 | lib/life-planner-atomic.mjs | function recoverBudgetWriter(
+%% @code organize88 | lib/autonomous-planner.mjs | const organizing=turn.sorting
+%% @code sort88 | lib/life-study.mjs | if(studyQuestion?.sortOnly){
+%% @code request88 | lib/autonomous-planner.mjs | const traceWorkspaceRequest=code=>
+%% @code timeline88 | lib/management-console.js | const projectStudy=run=>
+%% @code history88 | lib/life-skill-learning.mjs | function operation(item){
+%% @code clock88 | lib/meme-learning-admin.py | def reflection_clock(
+%% @code check88 | lib/meme-learning.mjs | const intervalMs=3*3600_000,initialMs=60_000
 ```
 
 ## 三、可信回执与记忆闭环
@@ -5644,6 +5674,21 @@ scopedWatch134 --> outbox
 %% @code pythonPick87 | lib/dshm-runtime.mjs | export function dshmStudyPython(
 %% @code binding87 | lib/study-native-host.mjs | function sameInterpreter(
 %% @code retained87 | lib/study-native-diagnostic.mjs | const events=Array.isArray(run.thoughtFlow?.events)
+  writer88["运行租约内复核预算写锁 · 死进程与完整账本"] -->|允许新预约| hint79
+  hint79 --> organize88["独处可选整理"] --> sort88["最多六题 · 逐题理由 · 无工具"] --> timeline88["技能与认知 · 逐轮留存步骤"]
+  request88["宿主调用前记录工具类型"] --> hostRun
+  request88 -.-> timeline88
+  shellReceipt --> history88["逐题版本 · 结果及读回核对"]
+  timeline88 -.->|重查权限并打开列表| history88
+  cultureCycle87 --> clock88["跨视频证据达标 · 共库预约"] --> check88["跨重启间隔与检查状态"]
+%% @code writer88 | lib/life-planner-atomic.mjs | function recoverBudgetWriter(
+%% @code organize88 | lib/autonomous-planner.mjs | const organizing=turn.sorting
+%% @code sort88 | lib/life-study.mjs | if(studyQuestion?.sortOnly){
+%% @code request88 | lib/autonomous-planner.mjs | const traceWorkspaceRequest=code=>
+%% @code timeline88 | lib/management-console.js | const projectStudy=run=>
+%% @code history88 | lib/life-skill-learning.mjs | function operation(item){
+%% @code clock88 | lib/meme-learning-admin.py | def reflection_clock(
+%% @code check88 | lib/meme-learning.mjs | const intervalMs=3*3600_000,initialMs=60_000
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -7308,4 +7353,19 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code pythonPick87 | lib/dshm-runtime.mjs | export function dshmStudyPython(
 %% @code binding87 | lib/study-native-host.mjs | function sameInterpreter(
 %% @code retained87 | lib/study-native-diagnostic.mjs | const events=Array.isArray(run.thoughtFlow?.events)
+  writer88["运行租约内复核预算写锁 · 死进程与完整账本"] -->|允许新预约| hint79
+  hint79 --> organize88["独处可选整理"] --> sort88["最多六题 · 逐题理由 · 无工具"] --> timeline88["技能与认知 · 逐轮留存步骤"]
+  request88["宿主调用前记录工具类型"] --> hostRun
+  request88 -.-> timeline88
+  shellReceipt --> history88["逐题版本 · 结果及读回核对"]
+  timeline88 -.->|重查权限并打开列表| history88
+  cultureCycle87 --> clock88["跨视频证据达标 · 共库预约"] --> check88["跨重启间隔与检查状态"]
+%% @code writer88 | lib/life-planner-atomic.mjs | function recoverBudgetWriter(
+%% @code organize88 | lib/autonomous-planner.mjs | const organizing=turn.sorting
+%% @code sort88 | lib/life-study.mjs | if(studyQuestion?.sortOnly){
+%% @code request88 | lib/autonomous-planner.mjs | const traceWorkspaceRequest=code=>
+%% @code timeline88 | lib/management-console.js | const projectStudy=run=>
+%% @code history88 | lib/life-skill-learning.mjs | function operation(item){
+%% @code clock88 | lib/meme-learning-admin.py | def reflection_clock(
+%% @code check88 | lib/meme-learning.mjs | const intervalMs=3*3600_000,initialMs=60_000
 ```

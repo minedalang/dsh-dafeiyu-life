@@ -286,3 +286,48 @@ test('a switch revoked during the culture snapshot blocks model disclosure',asyn
  assert.equal((await engine.reflect()).skipped,'disabled')
  assert.equal((await engine.status()).lastAttempt.stage,'disabled')
 })
+
+test('跨重启反思沿用 SQLite 时钟，两实例同一机会只准一次，手动操作不绕过会话',async t=>{
+ const home=mkdtempSync(join(tmpdir(),'reflection-clock-'))
+ t.after(()=>rmSync(home,{recursive:true,force:true}))
+ const script=fileURLToPath(new URL('../lib/meme-learning-admin.py',import.meta.url))
+ const call=(mode,payload)=>{const r=spawnSync(process.env.PYTHON||'python',[script,home,mode],{input:JSON.stringify(payload||{}),encoding:'utf8',timeout:10000});assert.equal(r.status,0,r.stderr);return JSON.parse(r.stdout)}
+ call('observe',{videos:[]})
+ const rows=[row(1,'BV1ab2345678'),row(2,'BV1cd2345678')]
+ let models=0,allowed=true
+ const build=()=>createMemeLearning({getConfig:()=>({masterEnabled:allowed,memeMemoryEnabled:true}),
+   read:()=>({ok:true,rows,dueAt:call('list').dueAt}),reserve:({startedAt,force})=>call(force?'manual-reserve':'reserve',{startedAt}),
+   invokeModel:()=>{models++;return '{"entries":[]}'},commit:()=>({ok:true})})
+ const first=build()
+ first.start()
+ assert.ok((await first.status()).nextCheckAt>Date.now())
+ assert.equal((await first.reflect()).skipped,'interval')
+ const due=(await first.status()).dueAt
+ await first.closeAndWait()
+ assert.ok(due>Date.now()+2*3600_000)
+ assert.equal((await build().reflect()).skipped,'interval')
+ assert.equal(models,0)
+ assert.equal((await build().status()).dueAt,due)
+ const expire=spawnSync(process.env.PYTHON||'python',['-c',"import sqlite3,sys;c=sqlite3.connect(sys.argv[1]);c.execute('update meme_reflection_clock set due_ms=1');c.commit()",join(home,'meme-memory.sqlite3')],{timeout:10000})
+ assert.equal(expire.status,0)
+ const results=await Promise.all([build().reflect(),build().reflect()])
+ assert.equal(models,1)
+ assert.equal(results.filter(r=>r.skipped==='interval').length,1)
+ assert.ok((await build().status()).dueAt>Date.now()+5*3600_000)
+ allowed=false
+ assert.equal((await build().reflect({force:true})).skipped,'disabled')
+ assert.equal(models,1)
+})
+test('反思预约后撤销授权、存储失败或证据不足均不调用模型',async()=>{
+ for(const mode of ['disabled','error','insufficient']){
+   let enabled=true,models=0,reservations=0
+   const engine=createMemeLearning({getConfig:()=>({masterEnabled:enabled,memeMemoryEnabled:true}),
+     read:()=>({ok:true,rows:[row(1,'BV1ab2345678'),row(2,'BV1cd2345678')].slice(0,mode==='insufficient'?1:2)}),
+     reserve:()=>{reservations++;if(mode==='error')throw Error('SECRET');enabled=false;return {ok:true,reserved:true,dueAt:1}},
+     invokeModel:()=>{models++},commit:()=>assert.fail()})
+   await engine.reflect()
+   assert.equal(reservations,mode==='insufficient'?0:1)
+   assert.equal(models,0)
+   assert.doesNotMatch(JSON.stringify((await engine.status()).lastAttempt),/SECRET/)
+ }
+})

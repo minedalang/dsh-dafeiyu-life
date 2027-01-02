@@ -6319,6 +6319,9 @@ test('DSH 原生工作 Session 自主跨日读写与认知复盘，Planner 仅�
    await r.planner.tick({force:true})
    assert.deepEqual(r.calls,[])
    const steps=trace.list().runs[0].steps
+   const tools=steps.filter(s=>s.kind==='study-tool'||s.kind==='study-request').map(s=>s.kind+':'+s.code)
+   const tool=['open','write','open','read',null,'edit','read'][day]
+   assert.deepEqual(tools,tool?['study-request:'+tool,'study-tool:'+tool]:[])
    assert.doesNotMatch(JSON.stringify(steps),/序列程序|print\(|sum\.py|读回只证明/)
    const coverage=steps.filter(s=>s.kind==='study-coverage').map(s=>s.code)
    assert.ok(coverage.includes('native-offered'),JSON.stringify(coverage))
@@ -6472,4 +6475,27 @@ test('Life 自主续研从分镜核对到隔离程序产物与复验，跨日重
  assert.ok(!existsSync(join(workspace.root,'cognition.json')))
  for(const code of ['researchShown','collect-received','observe-received','cognition-input','input-used','file-passed'])
    assert.ok(events.includes(code),code)
+}))
+
+test('自主整理选择仅展开自选题，提交后有分类回执，不展示命令和私人理由',()=>temp(async dir=>{
+ const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),live=()=>true
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',enabled:true,revision:0},live).ok)
+ const {id}=book.offerStudyStart(scope).interest({title:'练习渐变曲线',goal:'试用不同的采样距离'},live)
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ let shown=false
+ const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
+   beginDecisionTrace:o=>trace.begin(o),getStudyStart:(s,o)=>book.offerStudyStart(s,o),
+   getPlatformPractice:(s,o)=>book.offer(s,{...o,platform:true}),
+   invokeMotivation:async p=>{shown=p.includes('next:"organize"');return JSON.stringify({current_thought:'整理一下旧题',next:'organize'})}
+ },hostReply:p=>{
+   assert.match(p,/只整理你自选的旧题/)
+   assert.doesNotMatch(p,/dsh\.open|nativeWorkspace/)
+   return JSON.stringify({action:'consider_inner_life',next:'rest',practice:{kind:'study',organize:[{id,track:'skill',why:'反复观察渐变误差'}]}})
+ }})
+ await r.planner.tick()
+ assert.ok(shown)
+ const steps=trace.list().runs[0].thoughtFlow.events
+ assert.ok(steps.some(x=>x.kind==='study-coverage'&&x.code==='organized'&&x.provided===1))
+ assert.equal(book.inspect(scope).study.projects[0].learningTrack,'skill')
+ assert.doesNotMatch(JSON.stringify(steps),/渐变|采样距离/)
 }))

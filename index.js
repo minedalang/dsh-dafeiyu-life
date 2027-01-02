@@ -9430,7 +9430,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const build=leads=>{
         if(!current())return null
         const offer=localSkillLearning.offerStudyStart(scope,{context:preview?context:undefined,platform:!local,account:preview&&!local?tag:'',roleNames:leads?.valid()?leads.names:[]})
-        return offer&&{empty:offer.empty,full:offer.full,overview:offer.overview,domains:offer.domains,workspaceHint:offer.workspaceHint,
+        return offer&&{empty:offer.empty,full:offer.full,overview:offer.overview,domains:offer.domains,workspaceHint:offer.workspaceHint,workspaceCode:offer.workspaceCode,
           ...(offer.window?{window:{...offer.window,current:()=>current()&&offer.window.current(),
             ...(offer.window.pick?{pick:refs=>{
               const open=current()&&offer.window.pick(refs)
@@ -9471,9 +9471,10 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const bound=()=>tag===trustedLifeAccountTag()&&scope===platformSkillLearningScope()&&platformPracticeActive()&&
         revision===platformSkillLearningRevision(scope)&&automaticSession.current()
       const live=()=>bound()&&options.isCurrent()
-      await localSkillLearning.prepareStudyWorkspace(scope,live)
+      const sorting=options.studyQuestion?.sortOnly===true
+      if(!sorting)await localSkillLearning.prepareStudyWorkspace(scope,live)
       let leads=null
-      if(live()&&localSkillLearning.canExplorePortraits(scope)){
+      if(!sorting&&live()&&localSkillLearning.canExplorePortraits(scope)){
         leads=await interactionMemeLookup.portraitLeads(bound)
       }
       if(!live())return null
@@ -9488,7 +9489,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     getLocalPractice:async(scope,options)=>{
       const revision=getSessionIntegration().revision
       const current=()=>isLocalLifeScope(scope)&&getSessionIntegration().revision===revision&&options.isCurrent()
-      await localSkillLearning.prepareStudyWorkspace(scope,current)
+      if(!options.studyQuestion?.sortOnly)await localSkillLearning.prepareStudyWorkspace(scope,current)
       return current()?localSkillLearning.offer(scope,options):null
     },
     automaticSession,
@@ -10120,7 +10121,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     },
     updateTodo:(id,action,opts)=>ownerTodos.update(id,action,opts),
     reflectionStatus:()=>lifeReflection.status(),reflect:options=>lifeReflection.reflect({force:false,origin:'life',isCurrent:options?.isCurrent}),
-    logger:{warn:m=>log('⚠️ '+m)},
+    logger:{info:log,warn:m=>log('⚠️ '+m)},
   })
   wakeSocialLife=()=>{autonomousPlanner.ensureStarted();return autonomousPlanner.tick({socialWake:true})}
   wakeAcceptedSocialTodo=id=>{autonomousPlanner.ensureStarted();return autonomousPlanner.tick({acceptedTodoWakeId:id})}
@@ -10531,6 +10532,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     automaticSession,
     getConfig:()=>{refreshCfg();return cfg},
     read:()=>memeLearningScript('list'),
+    reserve:({startedAt,force},current)=>memeLearningScript(force?'manual-reserve':'reserve',{startedAt},current),
     commit:data=>memeLearningScript('commit',data),
     invokeModel:(prompt,maxChars)=>invokeInteractionPrompt(prompt,maxChars),
     logger:{info:log,warn:m=>log('⚠️ '+m)},

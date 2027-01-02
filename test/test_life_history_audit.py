@@ -12,6 +12,19 @@ audit = runpy.run_path(str(Path(__file__).parents[1]/'tools'/'life-history-audit
 
 
 class LifeHistoryTest(unittest.TestCase):
+    def test_short_session_block_and_study_receipts_are_distinct(self):
+        coverage=runpy.run_path(str(Path(__file__).parents[1]/'tools'/'life-history-audit.py'))['trace_version_coverage']
+        blocked=dict(type='blocked',code='planner-ledger-busy')
+        tool=dict(type='context-evidence',kind='study-tool',code='write',text='secret')
+        old='2.8.8-dev.87'
+        new='2.8.8-dev.88'
+        result=coverage([dict(pluginVersion=old,steps=[blocked,blocked]),
+                         dict(pluginVersion=new,flowVersion=1,steps=[dict(type='model-input')],
+                              continuityTail=[dict(tool,kind='study-request'),tool,dict(tool,code='secret')])])
+        self.assertEqual(result[old]['affectedTraces'],{'blocked/planner-ledger-busy':1})
+        self.assertEqual(result[new]['affectedTraces'],{'model-input':1,'study-request/write':1,'study-tool/write':1})
+        self.assertNotIn('secret',json.dumps(result))
+
     def test_private_creative_evidence(self):
         coverage=runpy.run_path(str(Path(__file__).parents[1]/'tools'/'life-history-audit.py'))['trace_version_coverage']
         events=['study-selection/native-saved','study-selection/native-not-saved','study-coverage/native-offered','study-coverage/native-files','study-coverage/native-pending','study-direction/related-offered','study-direction/related-picked',

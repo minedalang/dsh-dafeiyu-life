@@ -26,15 +26,20 @@ STUDY_CODES = ('study-window/invitation-expanded','study-window/offered','study-
                                       'local-practice/no-draft','local-practice/saved','local-practice/not-saved','local-practice/interrupted',
                                       'local-practice/unchanged','local-practice/review-existing','local-practice/considering')
 
+STUDY_CODES += tuple('study-cognition/'+task+'-'+status for task in ('recognize','verifyRecognition','locate')
+                     for status in ('empty','unavailable','busy','deferred','declined','private'))
 STUDY_CODES += tuple('study-progress/'+origin+'/'+step for origin in ('self','owner','invitation')
                     for step in ('suggest','first','practice','revision','research','recall','prepare','shelve','resume','decision'))
 STUDY_CODES += tuple('study-'+kind+'/'+code for kind,codes in (
-    ('motivation','offered unsorted pendingSkills readySkills revisits portraits videoTopics roleLeads discovery frameReview'),
-    ('coverage','classification role unpracticed revisit revisitWaiting collect watch classificationWaiting invitationWaiting discovery quiz frameReview native-offered native-files native-pending native-hint native-connect'),
-    ('window','life-menu continuation-menu no-study-draft interrupted'),
+    ('request','open read write edit bash pwsh shell'),
+    ('tool','open read write edit bash pwsh shell'),
+    ('cognition','offered not-delivered unavailable input-used input-failed recognize-received verifyRecognition-received locate-received'),
+    ('motivation','offered researchRevisits unsorted pendingSkills readySkills revisits portraits videoTopics roleLeads discovery frameReview'),
+    ('coverage','classification organized sortingOnly researchShown researchWaiting detailWaiting sameDay native-host native-isolated cognition-input role unpracticed revisit revisitWaiting collect watch classificationWaiting invitationWaiting discovery quiz frameReview native-offered native-files native-pending native-hint native-connect'),
+    ('window','budget-unavailable ledger-busy life-menu continuation-menu no-study-draft interrupted'),
     ('in-life','no-card budget-omitted offered proposed conflict interrupted invalid not-saved decided practiced shelved work-saved'),
     ('outcome','work-saved located capture-only cross-day-practice cross-day-revision method-transfer check-transfer note-passed note-retry work-passed work-retry file-passed file-retry file-rechecked file-transfer file-unchecked shelf-later shelf-shelved shelf-dismissed'),
-    ('direction','focused proposed other life-focused continuation-focused browse picked opened related-offered related-picked compact pick-invalid pick-stale'),('thought','settled pending invalidated unavailable recovered'),
+    ('direction','organize focused proposed other life-focused continuation-focused browse picked opened related-offered related-picked compact pick-invalid pick-stale'),('thought','settled pending invalidated unavailable recovered'),
     ('composition','advance complete waiting preview cancelled not-saved selected no-match paused abandoned image-draft image-ready image-revise image-saved image-retained pixels-draft pixels-ready pixels-revise pixels-saved pixels-retained plot-saved plot-adapted plot-retired art-saved art-existing art-unavailable python-draft python-offline python-limit python-error python-invalid-output python-ran python-matched python-mismatch python-kept python-reviewed python-retired workspace-saved workspace-existing workspace-unavailable native-ready native-received native-cancelled native-program-error native-tool-error native-timeout native-unverified native-withheld native-host-error native-host-unavailable native-workspace-unavailable native-boundary-changed native-no-native-tools native-session-busy native-session-conflict native-busy'),
     ('processing','invalid-compute invalid-pixels saved unchanged preview cancelled unverified mismatch shape integer capacity empty private'),
     ('lookup','busy full duplicate received empty unavailable deferred declined private')) for code in codes.split())
@@ -99,6 +104,10 @@ def trace_version_coverage(traces):
     for version,rows in sorted(groups.items()):
         events,affected=Counter(),Counter()
         for row in rows:
+            if any(s.get('type')=='blocked' and s.get('code')=='planner-ledger-busy' for s in trace_steps(row)):
+                affected['blocked/planner-ledger-busy']+=1
+            if any(s.get('type')=='model-input' for s in trace_steps(row)):
+                affected['model-input']+=1
             codes=Counter(study_code(step) for step in trace_steps(row) if step.get('type')=='context-evidence')
             codes=Counter({k:v for k,v in codes.items() if k in STUDY_CODES or k in THOUGHT_CODES})
             events.update(codes)
