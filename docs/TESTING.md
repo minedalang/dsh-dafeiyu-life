@@ -1,5 +1,11 @@
 # 当前测试入口（2.8.8）
 
+## 2.8.8-dev.93 · 自主分类、研究价值与生活流原题详情
+
+[生产架构](architecture/2.8.8-dev93-research-flow.md) · [阶段验收](release/2.8.8-dev93-audit.md)
+
+专项 node --test test/v288-dev93-research-flow.test.mjs，联动现有 dev13、学习、角色、管理路由及历史用例。覆盖合并分类与尝试、原版本、结题、真实前序尝试、拒绝跨作用域/过期、候选与确认、批量回执；用隔离真实账本和 Chromium 1440×900、390×844 验证详情与窄屏。按审计列出限时分组、实际结果与未验收事项。
+
 ## 2.8.8-dev.92 · 自主生活节奏、探索接续与认知池轮换
 
 [生产架构](architecture/2.8.8-dev92-life-rhythm.md) · [阶段验收](release/2.8.8-dev92-audit.md)

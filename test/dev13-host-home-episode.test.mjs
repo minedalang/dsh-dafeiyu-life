@@ -5147,6 +5147,8 @@ test('自选课题从疑问到实测、检出遗漏、换法复练，独处结�
  assert.deepEqual(steps.filter(e=>e.kind==='study-memory').map(e=>e.code),['not-saved','not-saved'])
  assert.doesNotMatch(JSON.stringify(steps),/私人存储故障/)
  assert.deepEqual(steps.filter(e=>e.kind==='study-entry').map(e=>e.code),['suggest','learn','learn'])
+ const ref=book.inspect(scope).study.projects[0].studyRef
+ assert.deepEqual(steps.filter(e=>e.kind==='study-entry').map(e=>[e.studyRef,e.studyEntry]),[[ref,1],[ref,2],[ref,3]])
  assert.doesNotMatch(JSON.stringify(steps),/短句留白|风过月明|树梢/)
 }))
 
@@ -5645,6 +5647,10 @@ test('study opportunity trace separates exposure, successful classification and 
  assert.ok(steps.some(x=>x.kind==='study-motivation'&&x.code==='unsorted'&&x.provided===1))
  assert.ok(steps.some(x=>x.kind==='study-coverage'&&x.code==='classification'&&x.provided===1))
  assert.ok(steps.some(x=>x.kind==='study-selection'&&x.code==='classification-saved'))
+ const ref=book.inspect(scope).study.projects[0].studyRef
+ const saved=steps.find(x=>x.kind==='study-entry'&&x.code==='setTrack')
+ assert.equal(saved.studyRef,ref);assert.equal(saved.studyEntry,2)
+ assert.equal(book.studyFlowEntry(scope,{ref,entry:2,revision:book.inspect(scope).revision},live).organized.why,'按时间反复试验')
  assert.doesNotMatch(JSON.stringify(steps),/练习辨别节奏|按时间反复试验/)
 }))
 
@@ -6506,4 +6512,32 @@ test('自主整理选择仅展开自选题，提交后有分类回执，不展�
  assert.ok(steps.some(x=>x.kind==='study-coverage'&&x.code==='organized'&&x.provided===1))
  assert.equal(book.inspect(scope).study.projects[0].learningTrack,'skill')
  assert.doesNotMatch(JSON.stringify(steps),/渐变|采样距离/)
+}))
+
+
+test('普通生活已选旧研究可同次分类与练习，入账引用在私密轨迹准确读取',()=>temp(async dir=>{
+ const {createLifeSkillLearning}=await import('../lib/life-skill-learning.mjs')
+ const book=createLifeSkillLearning({stateDir:dir,now:()=>T}),live=()=>true
+ assert.ok(book.manage(scope,{op:'studyPermission',key:'enabled',enabled:true,revision:0},live).ok)
+ const first=await book.offer(scope).study({kind:'study',title:'水汽凝结的条件',goal:'理解影响液滴形成的因素',note:'先列出理论因素',next:'对照不同条件'},live)
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
+   beginDecisionTrace:o=>trace.begin(o),getStudyStart:(s,o)=>book.offerStudyStart(s,o),
+   getPlatformPractice:(s,o)=>book.offer(s,{...o,platform:true}),
+   invokeMotivation:async()=>JSON.stringify({current_thought:'想继续刚才的问题',next:'study'})
+ },hostReply:p=>{
+   assert.match(p,/classificationWhy/)
+   return JSON.stringify({action:'consider_inner_life',next:'rest',practice:{kind:'study',id:first.id,
+     learningTrack:'research',classificationWhy:'目标是解释条件',note:'对照理论适用范围',review:'仍需实际观测',next:'查证独立资料'}})
+ }})
+ await r.planner.tick()
+ const data=book.inspect(scope),row=data.study.projects[0]
+ assert.equal(row.learningTrack,'research');assert.equal(row.progress.attempts,2)
+ const steps=trace.list().runs[0].thoughtFlow.events
+ const receipt=steps.find(x=>x.kind==='study-entry'&&x.code==='learn')
+ assert.equal(receipt.studyRef,row.studyRef);assert.equal(receipt.studyEntry,2)
+ assert.ok(steps.some(x=>x.kind==='study-selection'&&x.code==='classification-saved'))
+ const detail=book.studyFlowEntry(scope,{ref:receipt.studyRef,entry:receipt.studyEntry,revision:data.revision},live)
+ assert.equal(detail.step.note,'对照理论适用范围');assert.equal(detail.organized.why,'目标是解释条件')
+ assert.doesNotMatch(JSON.stringify(steps),/水汽凝结|对照理论适用范围|目标是解释条件/)
 }))

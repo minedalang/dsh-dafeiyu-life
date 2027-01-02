@@ -11470,6 +11470,12 @@ logger:{warn:m=>log('社交意图：'+m)}
           (local?scope===localOwnerThoughtReadScope():identity===platformSkillLearningRevision())
         if(!current())return sendJson(res,409,{ok:false,error:'本地身份不可用，请检查绑定与重启状态'},headers)
         const localLifePlansRevision=identity
+        if(req.method==='GET'&&url.searchParams.get('view')==='study-entry'){
+          const revision=Number(url.searchParams.get('revision')),entry=Number(url.searchParams.get('entry'))
+          const item=localSkillLearning.studyFlowEntry(scope,{ref:url.searchParams.get('ref'),entry,revision},current)
+          if(!current())throw Error('scope')
+          return sendJson(res,200,{ok:true,localLifePlansRevision,revision,item},headers)
+        }
         if(req.method==='GET'&&url.searchParams.get('activity')==='1'){
           const {revision,notes}=localSkillLearning.activityState(scope)
           if(!current())throw Error('scope')

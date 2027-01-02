@@ -5389,7 +5389,7 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 #panel-life-agent #life-panorama .life-panorama-snapshot-panel>summary .life-panorama-snapshot-time{margin-left:auto;font-size:11px}
 #panel-life-agent #life-panorama .life-panorama-snapshot-panel>.life-panorama-snapshot{padding:8px}
 #life-panorama-detail-dialog{width:min(520px,94vw);max-height:86vh;border-radius:18px;padding:16px;background:var(--panel);color:var(--ink);border:1px solid var(--stroke);overflow:auto}
-#life-panorama-detail-dialog[data-story="true"]{width:min(800px,calc(100vw - 24px));max-width:calc(100vw - 24px);box-sizing:border-box;padding:0}
+#life-panorama-detail-dialog[data-story="true"],#life-panorama-detail-dialog[data-study="true"]{width:min(800px,calc(100vw - 24px));max-width:calc(100vw - 24px);box-sizing:border-box;padding:0}
 #life-panorama-detail-dialog[data-story="true"] .life-panorama-detail-head{
   position:sticky;top:0;z-index:3;padding:16px 22px;margin:0;background:var(--panel);border-bottom:1px solid var(--stroke)
 }
@@ -5430,7 +5430,13 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 #life-panorama-detail-progress{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
 #life-panorama-detail-dialog .life-panorama-detail-content{display:grid;gap:9px}
 #life-panorama-detail-dialog .life-panorama-detail-record{border:1px solid var(--stroke);border-radius:10px;padding:12px;overflow-wrap:anywhere}
-#life-panorama-detail-dialog .life-panorama-detail-record p{margin:5px 0;line-height:1.5}
+#life-panorama-detail-dialog .life-panorama-detail-record p{margin:5px 0;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.life-panorama-study-receipts{margin:10px 0}
+.life-panorama-study-entry{padding:12px;margin:10px 0;border:1px solid var(--stroke);border-radius:10px;background:var(--panel)}
+.life-panorama-study-entry h4{font-size:17px;margin:5px 0 12px;overflow-wrap:anywhere}
+.life-panorama-study-entry strong{display:block;margin-top:9px;font-size:13px}
+.life-panorama-study-entry button{margin-top:10px;max-width:100%;white-space:normal}
+#life-panorama-detail-dialog[data-study="true"] summary{cursor:pointer;color:var(--muted);font-size:13px}
 #life-panorama-detail-dialog .life-panorama-detail-record .toolbar{gap:6px;margin:7px 0 0}
 @media(max-width:580px){#panel-life-agent #life-panorama>.life-behavior-card,#panel-life-agent #life-panorama>.life-now-emotion,#panel-life-agent #life-panorama .life-panorama-flow{padding:10px}#panel-life-agent #life-panorama #emotion-current .emotion-metric-card,#panel-life-agent #life-panorama #emotion-current .emotion-metric-card:last-child{grid-template-columns:1fr;grid-column:span 2}#panel-life-agent #life-panorama .life-panorama-snapshot-panel>summary .life-panorama-snapshot-time{margin-left:0}}
 #panel-life-agent #life-panorama #emotion-current .emotion-state-heading{grid-column:1/-1;border-top:1px solid var(--pan-line);padding:9px 6px 2px}

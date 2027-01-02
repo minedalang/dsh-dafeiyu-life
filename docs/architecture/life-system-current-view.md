@@ -2222,6 +2222,9 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code resume92 | lib/life-opportunities.mjs | const choiceHistory=
 %% @code window92 | lib/meme-learning-admin.py | def review_window(
 %% @code page92 | lib/management-console.js | async function showPool(
+  timeline88 --> studyRead93["原题回执引用与历史版本 · 重新核验身份和权限 · 只读"]
+%% @code studyRead93 | lib/life-skill-learning.mjs | function studyFlowEntry(scope,
+%% @code studyRead93 | index.js | if(req.method==='GET'&&url.searchParams.get('view')==='study-entry')
 %% @code private91 | index.js | const consolidationOpportunity=
 %% @code review91 | lib/memory-consolidation.mjs | const opportunity=
 %% @code commit91 | lib/long-term-memory.mjs | const consolidate=
@@ -3923,6 +3926,10 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code resume92 | lib/life-opportunities.mjs | const choiceHistory=
 %% @code window92 | lib/meme-learning-admin.py | def review_window(
 %% @code page92 | lib/management-console.js | async function showPool(
+  practiceOffer --> studyReview93["原目标与真实旧尝试 · 区分新证据、重复与局限"]
+  classifySelf34 --> classifyAttempt93["续学显式选轨道及理由 · 同次原题入账"]
+%% @code studyReview93 | lib/life-study.mjs | let recentAttempts=[]
+%% @code classifyAttempt93 | lib/life-study.mjs | const classifyWithAttempt=Boolean(
 %% @code private91 | index.js | const consolidationOpportunity=
 %% @code review91 | lib/memory-consolidation.mjs | const opportunity=
 %% @code commit91 | lib/long-term-memory.mjs | const consolidate=
@@ -5817,6 +5824,10 @@ scopedWatch134 --> outbox
 %% @code resume92 | lib/life-opportunities.mjs | const choiceHistory=
 %% @code window92 | lib/meme-learning-admin.py | def review_window(
 %% @code page92 | lib/management-console.js | async function showPool(
+  studyTrack31 --> studyExact93["逐笔真实入账版本与作用域引用 · 原账本按序号读取"]
+  studyExact93 --> timeline88
+%% @code studyExact93 | lib/life-skill-learning.mjs | function flowEntries(scope,result,receipts=[result])
+%% @code studyExact93 | lib/life-decision-trace.mjs | Number.isSafeInteger(fields.studyEntry)
 %% @code private91 | index.js | const consolidationOpportunity=
 %% @code review91 | lib/memory-consolidation.mjs | const opportunity=
 %% @code commit91 | lib/long-term-memory.mjs | const consolidate=
@@ -7544,6 +7555,9 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code resume92 | lib/life-opportunities.mjs | const choiceHistory=
 %% @code window92 | lib/meme-learning-admin.py | def review_window(
 %% @code page92 | lib/management-console.js | async function showPool(
+  offeredWindow43 --> conclude93["研究可形成理解并自愿放下 · 不需虚构练习"]
+  conclude93 --> studyOutcome42
+%% @code conclude93 | lib/life-study.mjs | const {shelve,revisit,learningTrack,classificationWhy,...draft}=p
 %% @code private91 | index.js | const consolidationOpportunity=
 %% @code review91 | lib/memory-consolidation.mjs | const opportunity=
 %% @code commit91 | lib/long-term-memory.mjs | const consolidate=
