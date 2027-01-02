@@ -54,7 +54,7 @@ window.fetch=async(url,opts={})=>{
    const project=window.mode==='picture'?{...task,fromSession:true,step:undefined,decision:{choice:'pending'},
      methodShareable:false,ownerPicture:{},unidentified:[]}:task;
    return json({ok:true,revision:10+window.changes.length,localLifePlansRevision:'offline',active:true,works:[],
-     study:{enabled:true,inbox:true,sessionImages:true,bili:true,archive:true,visualRecognition:true,subjects:true,projects:window.mode==='empty'?[]:[project]}});
+     study:{enabled:true,workspaceReady:true,inbox:true,sessionImages:true,bili:true,archive:true,visualRecognition:true,subjects:true,projects:window.mode==='empty'?[]:[project]}});
  }
  if(opts.method&&opts.method!=='GET')return error();
  if(path==='/onboarding/status')return json(sample);
@@ -66,7 +66,7 @@ window.fetch=async(url,opts={})=>{
    if(window.cultureMode==='error')return error();
    const status={ok:true,pending:274,groupCount:248,eligibleCount:4,eligibleObservationCount:22,pendingTitleHints:[],
      lastReview:{offered:22,proposed:2,validated:1,reviewed:3,created:0}};
-   if(window.cultureMode!=='legacy')status.capacity={used:300,limit:300,remaining:0};
+   if(window.cultureMode!=='legacy')Object.assign(status,{capacity:{used:300,limit:300,remaining:0},paged:true,available:574,parked:300});
    return json(status);
  }
  if(path==='/emotion-state')return json({ok:true,state:{enabled:true,layers:{status:'current',longTermMood:22,feelings:[{mood:'curious',intensity:65}]}}});
@@ -222,16 +222,16 @@ async def main(args):
         await find('nav.tabs [data-tab=meme]').click()
         await find('#cognition-culture-tab').click()
         await find('#meme-transition-note > summary').click()
-        await find('#culture-progress').filter(has_text='线索池占用 300 / 300 · 剩余 0').wait_for()
+        await find('#culture-progress').filter(has_text='主池 300 条 · 暂存 300 条').wait_for()
         await find('#culture-progress').filter(has_text='可供整理 22 条观察').wait_for()
-        assert '新线索暂无法记录' in await find('#meme-reflection-status').text_content()
+        assert '线索池待反思：574 条' in await find('#meme-reflection-status').text_content()
         assert '结算 3 条、新建 0 项' in await find('#meme-reflection-status').text_content()
         await page.evaluate("window.cultureMode='legacy'")
         # The refresh button is in a collapsed disclosure.
         await find('#meme-learning-refresh').evaluate("e=>e.closest('details').open=true")
         await find('#meme-learning-refresh').click()
         await page.wait_for_function("""()=>{const t=document.querySelector('#culture-progress').textContent;
-          return t.includes('有效观察 274 条')&&!t.includes('线索池占用')}""")
+          return t.includes('有效观察 274 条')&&!t.includes('主池 300 条')}""")
         await page.evaluate("window.cultureMode='error'")
         await find('#meme-learning-refresh').click()
         await find('#culture-progress').filter(has_text='整理进度暂不可读取').wait_for()
@@ -261,6 +261,10 @@ async def main(args):
         assert len(tabs)>0
         for width,theme,placement in [(1440,'journal','left'),(1280,'club','top'),(1040,'system','left'),(390,'system','left'),(390,'journal','top'),(1340,'grove','top'),(1200,'sakura','left'),(390,'sakura','top')]:
             await page.set_viewport_size({'width':width,'height':900})
+            # This matrix checks the original drawer/top navigation. New
+            # narrow sessions open the mobile layout until explicitly switched.
+            if width==390 and placement=='left':
+                await page.get_by_role('button',name='原版界面',exact=True).click()
             await choose(theme)
             await choose(placement)
             if width==390:

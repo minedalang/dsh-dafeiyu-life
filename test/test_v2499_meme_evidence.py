@@ -88,14 +88,21 @@ class V2499MemeEvidence(unittest.TestCase):
                 c.executemany("INSERT INTO meme_observations(name,bvid,evidence,evidence_type,created_at) VALUES(?,?,?,'字幕','2026-01-01')",
                               [(f'词名{i}',f'BV{i:010d}','字幕内容') for i in range(300)])
             payload={'videos':[{'bvid':'BV9999999999','title':'【词名1】'}]}
-            self.assertEqual(call(home,'observe',payload)['capacityBlocked'],1)
+            admitted=call(home,'observe',payload)
+            self.assertEqual((admitted['capacityBlocked'],admitted['added'],admitted['pending']),(0,1,301))
+            page=call(home,'list')
+            self.assertEqual(call(home,'list',{'after':page['nextAfter']})['rows'][0]['bvid'],'BV9999999999')
+            payload['videos'][0]['bvid']='BV8888888888'
             with sqlite3.connect(db) as c:
+                self.assertEqual(c.execute("SELECT count(*) FROM meme_observations WHERE evidence_type='字幕' AND status='pending'").fetchone()[0],300)
                 c.execute("UPDATE meme_observations SET evidence_type='标题',evidence='【词名0】' WHERE id=1")
                 c.execute("CREATE TRIGGER fault BEFORE INSERT ON meme_observations BEGIN SELECT RAISE(ABORT,'test'); END")
             self.assertFalse(call(home,'observe',payload)['ok'])
-            self.assertEqual(call(home,'list')['pending'],300)
+            self.assertEqual(call(home,'list')['capacity']['used'],301)
             self.assertEqual(call(home,'list')['parked'],0)
-    def test_full_pool_protects_known_aliases_and_bounds_parked_titles(self):
+            with sqlite3.connect(db) as c:
+                self.assertEqual(c.execute("SELECT COUNT(*) FROM meme_observations").fetchone()[0],301)
+    def test_full_pool_protects_known_aliases_and_pages_parked_titles(self):
         with tempfile.TemporaryDirectory() as home:
             call(home,'observe',{'videos':[]})
             db=pathlib.Path(home)/'meme-memory.sqlite3'
@@ -110,8 +117,33 @@ class V2499MemeEvidence(unittest.TestCase):
                 c.executemany("INSERT INTO meme_observations(name,bvid,evidence,evidence_type,created_at,status) VALUES(?,?,?,'标题','2026','parked-title')",
                               [(f'候选{i}',f'BV{i:010d}','原文') for i in range(299)])
             payload['videos'][0]['bvid']='BV8888888888'
-            self.assertEqual(call(home,'observe',payload)['capacityBlocked'],1)
-            self.assertEqual(call(home,'list')['parked'],300)
+            self.assertEqual(call(home,'observe',payload)['capacityBlocked'],0)
+            first=call(home,'list')
+            self.assertEqual(first['parked'],301)
+            second=call(home,'list',{'after':first['nextAfter']})
+            self.assertEqual(len(first['shelf'])+len(second['shelf']),301)
+            self.assertEqual(first['available'],601)
+            with sqlite3.connect(db) as c:
+                self.assertEqual(c.execute('SELECT status FROM meme_observations WHERE id=1').fetchone()[0],'pending')
+                self.assertEqual(c.execute('SELECT COUNT(*) FROM meme_observations').fetchone()[0],601)
+    def test_portable_backup_ceiling_rolls_back_all_new_rows(self):
+        with tempfile.TemporaryDirectory() as home:
+            call(home,'observe',{'videos':[]})
+            db=pathlib.Path(home)/'meme-memory.sqlite3'
+            with sqlite3.connect(db) as c:
+                c.execute("CREATE TABLE padding(data BLOB)")
+                c.execute("CREATE TRIGGER grow AFTER INSERT ON meme_observations BEGIN INSERT INTO padding VALUES(zeroblob(13000000)); END")
+            videos=[{'bvid':f'BV{i:010d}','title':'【晴天记录】'} for i in range(2)]
+            failed=call(home,'observe',{'videos':videos})
+            self.assertFalse(failed['ok'])
+            self.assertIn('24 MiB',failed['error'])
+            with sqlite3.connect(db) as c:
+                self.assertEqual(c.execute("PRAGMA integrity_check").fetchone()[0],'ok')
+                self.assertEqual(c.execute('SELECT count(*) FROM padding').fetchone()[0],0)
+                self.assertEqual(c.execute('SELECT count(*) FROM meme_observations').fetchone()[0],0)
+                c.execute('DROP TRIGGER grow')
+            self.assertEqual(call(home,'observe',{'videos':videos})['added'],2)
+
     def test_real_selected_title_observations_are_persisted_across_videos(self):
         with tempfile.TemporaryDirectory() as folder:
             home=pathlib.Path(folder)

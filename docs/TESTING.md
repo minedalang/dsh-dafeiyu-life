@@ -1,5 +1,11 @@
 # 当前测试入口（2.8.8）
 
+## 2.8.8-dev.92 · 自主生活节奏、探索接续与认知池轮换
+
+[生产架构](architecture/2.8.8-dev92-life-rhythm.md) · [阶段验收](release/2.8.8-dev92-audit.md)
+
+专项用 node --test test/v288-dev92-life-rhythm.test.mjs 与 python -m unittest discover -s test -p test_v2499_meme_evidence.py。覆盖重启、暂停、提前、过窗、拒绝过期证据、跨页核验、容量失败及备份恢复。分组上限与剩余实机范围见验收。
+
 ## 2.8.8-dev.90 · 日常自主反思
 
 [架构与自主性排查](architecture/2.8.8-dev90-autonomous-reflection.md) · [验收与交付](release/2.8.8-dev90-audit.md)

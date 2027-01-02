@@ -1660,6 +1660,22 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   review91 --> commit91["来源及权限再核验 · 保留原记录"] --> pools89
   picked90 --> ledger91["按真实字节容量保护候选 · 不截断待选"] --> pools89
   thought91["私信已确认回复 · 自主选择续想"] --> send91["冷却 · 来信 · 发送权限及回执"]
+  choice90 --> revisit92["当前念头可选回看时间 · 可放下"]
+  due92["同账号新经历已到期"] -.->|仅同意时缩短自选等待| rhythm92
+  revisit92 --> rhythm92["原脉冲 · 最短间隔 · 时段 · 退避 · 预算"] --> menu92["核对当前可选项 · 轮换未展示项"]
+  menu92 --> choice90
+  menu92 --> explore92["自选续读或暂停 · 保留已核验候选"]
+  explore92 --> resume92["同账号恢复 · 重新核验与换窗"] --> choice90
+  scope90 --> window92["主池与暂存 · 同组展示 · 轮换位置随库保存"] --> verify90
+  pools89 -.-> page92["管理页分窗只读 · 不推进反思"]
+%% @code revisit92 | lib/instant-thought-recovery.mjs | function timing(
+%% @code due92 | lib/life-agent-events.mjs | latestDueExperienceAt:
+%% @code rhythm92 | lib/autonomous-planner.mjs | const lifeTiming=
+%% @code menu92 | lib/autonomous-planner.mjs | const menuSweep=
+%% @code explore92 | lib/life-opportunities.mjs | const browseHomeMore=
+%% @code resume92 | lib/life-opportunities.mjs | const choiceHistory=
+%% @code window92 | lib/meme-learning-admin.py | def review_window(
+%% @code page92 | lib/management-console.js | async function showPool(
 %% @code private91 | index.js | const consolidationOpportunity=
 %% @code review91 | lib/memory-consolidation.mjs | const opportunity=
 %% @code commit91 | lib/long-term-memory.mjs | const consolidate=

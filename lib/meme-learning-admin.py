@@ -53,8 +53,8 @@ def known_names(con):
         for k in names_of(row):index.setdefault(k,[]).append(row)
     return index
 
-# Existing pending-pool admission limit. It is separate from the configured
-# capacity for confirmed entries; keep admission and the readout identical.
+# Legacy working-set size and IPC page, never a storage cap. Existing
+# singleton shelving is reversible. Even parked titles participate in review.
 PENDING_CAPACITY=300
 
 
@@ -62,14 +62,64 @@ def pending_capacity(used):
     return {'used':used,'limit':PENDING_CAPACITY,'remaining':max(0,PENDING_CAPACITY-used)}
 
 
-def pending_rows(con):
-    # Project old databases without changing a single row on a status read.
+def usable(name,bv):
+    return bool(isinstance(name,str) and name.strip() and isinstance(bv,str) and BV.fullmatch(bv) and not generic_marker(name))
+
+
+def review_window(con,progress):
+    # Walk group anchors, not individual videos. Freeze the high-water mark
+    # for this pass so continual intake cannot prevent a return to older rows.
+    con.create_function('term_key',1,term_key)
+    cursor=progress.get('cursor',{})
+    after,end,turn=(cursor.get(k,0) for k in ('after','end','turn'))
+    where="status IN ('pending','parked-title') AND usable(name,bvid)"
+    def anchors():
+        return con.execute(f"""SELECT term_key(name) k, MIN(id) anchor FROM meme_observations
+            WHERE {where} GROUP BY term_key(name) HAVING MIN(id)>? AND MIN(id)<=?
+            ORDER BY anchor LIMIT ?""",(after,end,PENDING_CAPACITY)).fetchall()
+    page=anchors() if end else []
+    if not page:
+        after=0
+        turn+=int(bool(end))
+        end=con.execute('SELECT COALESCE(MAX(id),0) FROM meme_observations').fetchone()[0]
+        page=anchors()
     rows=[]
-    for r in con.execute("SELECT * FROM meme_observations WHERE status='pending' ORDER BY id"):
+    if page:
+        # One scan, independent of pool size in the response. Keep a
+        # corroboration set together and rotate examples within a large group.
+        groups={r['k']:[] for r in page}
+        for row in con.execute(f"""SELECT id,name,evidence_type FROM meme_observations WHERE {where} ORDER BY id"""):
+            group=groups.get(term_key(row['name']))
+            if group is not None:group.append((row['id'],row['evidence_type']))
+        ids=[]
+        for item in page:
+            group=groups[item['k']]
+            if ids and len(ids)+len(group)>PENDING_CAPACITY:break
+            offset=turn%len(group)
+            ordered=group[offset:]+group[:offset]
+            if len(ordered)>PENDING_CAPACITY:
+                # Reserve just the corroborating core. A long run of stronger
+                # observations must not permanently hide the rest of the group.
+                core=sorted(ordered,key=lambda r:0 if r[1]=='核验简介' else 1 if r[1] in STRONG_BODY_EVIDENCE else 2)[:3]
+                ordered=core+[row for row in ordered if row not in core]
+            ids.extend(i for i,_ in ordered[:PENDING_CAPACITY])
+        lookup={r['id']:dict(r) for r in con.execute("SELECT * FROM meme_observations WHERE id IN ("+
+                ','.join('?' for _ in ids)+')',ids)}
+        rows=[lookup[i] for i in ids]
+        # The group anchor may lie outside a rotated sample.
+        anchors_by_name={r['k']:r['anchor'] for r in page}
+        for r in rows:r['anchor']=anchors_by_name[term_key(r['name'])]
+    return rows,dict(after=after,end=end,turn=turn)
+
+
+def status_page(con,status,after):
+    result=[]
+    for r in con.execute("SELECT * FROM meme_observations WHERE status=? AND id>? ORDER BY id",(status,after)):
         if r['evidence_type']=='标题' and generic_marker(r['name']):continue
-        rows.append(dict(r))
-        if len(rows)==PENDING_CAPACITY:break
-    return rows
+        if len(result)==PENDING_CAPACITY:return result,True
+        result.append(dict(r))
+    return result,False
+
 
 def archive_markers(con):
     # Only run inside an authorized observation transaction. Preserve source,
@@ -168,14 +218,15 @@ def admit_support(con,key,bv,used):
     for row in rows:groups.setdefault(term_key(row['name']),[]).append(row)
     group=groups.get(key,[])
     sleeping=[r for r in group if r['status']=='parked-title']
-    needed=max(0,used+len(sleeping)+1-PENDING_CAPACITY)
+    needed=min(len(sleeping)+1,max(0,used+len(sleeping)+1-PENDING_CAPACITY))
     if needed:
         if not any(BV.fullmatch(r['bvid']) and r['bvid']!=bv for r in group):return None
-        if used>PENDING_CAPACITY or parked_count(con)-len(sleeping)+needed>PENDING_CAPACITY:return None
         protected=known_names(con)
         candidates=[g[0] for k,g in groups.items() if k!=key and k not in protected and len(g)==1
                     and g[0]['status']=='pending' and g[0]['evidence_type']=='标题' and BV.fullmatch(g[0]['bvid'])]
-        if len(candidates)<needed:return None
+        # When every active row is protected, expand the working set.
+        # No replacement and no lost corroboration for the incoming group.
+        needed=min(needed,len(candidates))
         con.executemany("UPDATE meme_observations SET status='parked-title' WHERE id=?",
                         [(r['id'],) for r in candidates[:needed]])
     con.executemany("UPDATE meme_observations SET status='pending' WHERE id=?",[(r['id'],) for r in sleeping])
@@ -208,6 +259,10 @@ def pool_progress(con):
             result[phase]={k:v for k,v in data.items() if k in ('at','added','duplicates','upgraded','capacityBlocked',
                 'parkedNow','restored','created','reviewed','revised','supplemented','offered','considered','proposed','validated')
                 and type(v) is int and 0<=v<2**53}
+            cursor=data.get('cursor')
+            if phase=='review' and isinstance(cursor,dict) and all(type(cursor.get(k)) is int and
+                    0<=cursor[k]<2**53 for k in ('after','end','turn')) and cursor['after']<=cursor['end']:
+                result['cursor']={k:cursor[k] for k in ('after','end','turn')}
             order=data.get('order')
             if phase=='review' and isinstance(order,list) and len(order)<=PENDING_CAPACITY and all(type(i) is int and 0<i<2**53 for i in order):
                 result['order']=order
@@ -293,7 +348,7 @@ def observe(con,payload):
                 if shift is None:
                     # Reserve the spare title shelf for a genuinely new
                     # singleton. A second BV can wake it via admit_support.
-                    if (kind=='标题' and count+added==PENDING_CAPACITY and parked_count(con)<PENDING_CAPACITY
+                    if (kind=='标题' and count+added>=PENDING_CAPACITY
                             and key not in known_names(con) and not any(term_key(r[0])==key for r in
                             con.execute("SELECT name FROM meme_observations WHERE status IN ('pending','parked-title')"))):
                         now=datetime.datetime.now().astimezone().isoformat(timespec='seconds')
@@ -301,8 +356,9 @@ def observe(con,payload):
                                     (name,bv,evidence,kind,now))
                         parked+=1
                         continue
-                    capacity_blocked+=1
-                    continue
+                    # Bodies, discussion terms and protected names remain
+                    # active even when there is no movable singleton.
+                    shift=(0,0)
                 moved,woke=shift
                 parked+=moved
                 restored+=woke
@@ -317,7 +373,6 @@ def observe(con,payload):
         for r in markers:
             if not BV.fullmatch(r['bvid']):continue
             for name in title_candidates(r['evidence']):
-                if count+added+recovered>=PENDING_CAPACITY:break
                 recovered+=con.execute("INSERT OR IGNORE INTO meme_observations(name,bvid,evidence,evidence_type,created_at) VALUES(?,?,?,'标题',?)",
                     (name,r['bvid'],r['evidence'],r['created_at'])).rowcount
         if added or duplicates or upgraded or capacity_blocked or parked or restored:
@@ -334,6 +389,11 @@ def operate(home,mode,payload=None):
     if mode=='observe' and not file.exists():home.mkdir(parents=True,exist_ok=True)
     con=sqlite3.connect(file,timeout=8);con.row_factory=sqlite3.Row
     try:
+        # Match the portable SQLite snapshot ceiling in data-backup-sqlite.py.
+        # Connection-local only. Refuse growth atomically, never shrink old DBs.
+        if mode in ('observe','commit'):
+            page_size=con.execute('PRAGMA page_size').fetchone()[0]
+            con.execute('PRAGMA max_page_count='+str((24*1024*1024)//page_size))
         init_db(con)
         if mode=='observe':return observe(con,payload)
         if mode=='list':
@@ -341,10 +401,28 @@ def operate(home,mode,payload=None):
             # snapshot. Old markers can occupy capacity without being usable.
             con.execute('BEGIN')
             used=con.execute("SELECT COUNT(*) FROM meme_observations WHERE status='pending'").fetchone()[0]
-            rows=pending_rows(con)
-            shelf=[dict(r) for r in con.execute(
-                "SELECT name,bvid,evidence_type FROM meme_observations WHERE status='parked-title' AND evidence_type='标题' ORDER BY id LIMIT ?",
-                (PENDING_CAPACITY,)) if not generic_marker(r['name'])]
+            con.create_function('usable',2,usable)
+            available=con.execute("SELECT COUNT(*) FROM meme_observations WHERE status IN ('pending','parked-title') AND usable(name,bvid)").fetchone()[0]
+            progress=pool_progress(con)
+            options=payload if isinstance(payload,dict) else {}
+            timing={}
+            if options.get('review') is True:
+                rows,cursor=review_window(con,progress)
+                timing={'window':cursor}
+                shelf=[]
+            else:
+                after=options.get('after',0)
+                if type(after) is not int or not 0<=after<2**53:raise ValueError('invalid page')
+                rows,more=status_page(con,'pending',after)
+                shelf,more_shelf=status_page(con,'parked-title',after)
+                edges=[page[-1]['id'] for page,extra in ((rows,more),(shelf,more_shelf)) if extra]
+                if edges:
+                    edge=min(edges)
+                    rows=[r for r in rows if r['id']<=edge]
+                    shelf=[r for r in shelf if r['id']<=edge]
+                    timing={'nextAfter':edge}
+                shelf=[{k:r[k] for k in ('name','bvid','evidence_type')} for r in shelf if r['evidence_type']=='标题']
+            progress.pop('cursor',None)
             # A unique approved name can be supplemented but is not a new
             # concept. Expose old meaning only for independently reviewable machine entries.
             if 'review_status' in {r[1] for r in con.execute('PRAGMA table_info(memes)')}:
@@ -363,7 +441,7 @@ def operate(home,mode,payload=None):
                         if versions[key]:
                             row['priorVersion']=versions[key]
                             row['priorMeaning']=prior['meaning']
-            return {'ok':True,**pool_progress(con),'rows':rows,'shelf':shelf,'pending':len(rows),'parked':parked_count(con),'capacity':pending_capacity(used)}
+            return {'ok':True,'available':available,**progress,**timing,'rows':rows,'shelf':shelf,'pending':len(rows),'parked':parked_count(con),'capacity':pending_capacity(used)}
         if mode!='commit':return {'ok':False,'error':'unsupported'}
         if not isinstance(payload,dict):return {'ok':False,'error':'invalid payload'}
         entries=payload.get('entries') or []
@@ -377,7 +455,14 @@ def operate(home,mode,payload=None):
         except (TypeError,ValueError): cap=300
         with con:
             con.execute('BEGIN IMMEDIATE')
-            byid={r["id"]:r for r in pending_rows(con)}
+            # Resolve only referenced rows, including legitimate evidence
+            # beyond the status page. Recheck source snapshots in this transaction.
+            ids={i for e in entries if isinstance(e,dict) and isinstance(e.get('observation_ids'),list)
+                 for i in e['observation_ids'] if type(i) is int and 0<i<2**53}
+            byid={}
+            for i in ids:
+                r=con.execute("SELECT * FROM meme_observations WHERE id=? AND status IN ('pending','parked-title')",(i,)).fetchone()
+                if r and usable(r['name'],r['bvid']):byid[i]=dict(r)
             index=known_names(con)
             state=maintenance_state(con)
             proposed={}
@@ -428,7 +513,7 @@ def operate(home,mode,payload=None):
                 for r in src:
                     added+=con.execute('''INSERT OR IGNORE INTO meme_sources(meme_id,bvid,evidence_type,evidence,noted_at)
                         VALUES(?,?,?,?,?)''',(mid,r['bvid'],r['evidence_type'],r['evidence'],r['created_at'])).rowcount
-                    reviewed+=con.execute("UPDATE meme_observations SET status='reflected' WHERE id=? AND status='pending'",(r['id'],)).rowcount
+                    reviewed+=con.execute("UPDATE meme_observations SET status='reflected' WHERE id=? AND status IN ('pending','parked-title')",(r['id'],)).rowcount
                     byid.pop(r['id'],None)
                 if old and not entry.get('revise') and added:
                     supplemented+=1
@@ -437,10 +522,14 @@ def operate(home,mode,payload=None):
                 proposed.pop(key,None)
             restored=restore_titles(con) if reviewed else 0
             if 'offered' in payload:
-                remember_pool(con,'review',dict(order=payload.get('order'),offered=payload['offered'],
+                remember_pool(con,'review',dict(cursor=payload.get('cursor'),order=payload.get('order'),offered=payload['offered'],
                     considered=payload.get('considered'),proposed=payload.get('proposed'),validated=len(entries),created=created,reviewed=reviewed,
                     revised=revised,supplemented=supplemented,restored=restored))
         return {'ok':True,'created':created,'reviewed':reviewed,'revised':revised,'supplemented':supplemented,'supplementSources':added_sources}
+    except sqlite3.Error as exc:
+        if getattr(exc,'sqlite_errorcode',None)==sqlite3.SQLITE_FULL:
+            return {'ok':False,'error':'磁盘或认知库便携备份容量不足（单库 24 MiB），事务未完成，请保留原库并检查存储。'}
+        raise
     finally:con.close()
 
 if __name__=='__main__':
@@ -448,10 +537,12 @@ if __name__=='__main__':
         home,mode=sys.argv[1:3]
         # Reject overflow explicitly, never parse a clipped JSON prefix.
         payload=None
-        if mode in ('commit','observe'):
+        if mode in ('commit','observe','list'):
             limit=65536 if mode=='commit' else 16000
             raw=sys.stdin.read(limit+1)
             if len(raw)>limit:raise ValueError('payload too large')
-            payload=json.loads(raw)
-        print(json.dumps(operate(home,mode,payload),ensure_ascii=True))
+            payload={} if mode=='list' and not raw else json.loads(raw)
+        # The Node adapter parses UTF-8. Avoid six-byte JSON escapes for
+        # every CJK character while keeping stdout independent of host locale.
+        sys.stdout.buffer.write(json.dumps(operate(home,mode,payload),ensure_ascii=False,separators=(',',':')).encode('utf-8'))
     except Exception as exc:print(json.dumps({'ok':False,'error':str(exc)[:180]},ensure_ascii=True))

@@ -10556,7 +10556,7 @@ logger:{warn:m=>log('社交意图：'+m)}
   memeLearning=createMemeLearning({
     automaticSession,
     getConfig:()=>{refreshCfg();return cfg},
-    read:()=>memeLearningScript('list'),
+    read:options=>memeLearningScript('list',options),
     withLock:fn=>withDurableFileLockAsync(join(stateDir,'meme-memory.sqlite3.reflect.lock'),fn,{staleMs:5000}),
     commit:(data,current)=>memeLearningScript('commit',data,current),
     invokeModel:(prompt,maxChars)=>invokeInteractionPrompt(prompt,maxChars,{modelRoute:'reflection'}),
@@ -13316,7 +13316,9 @@ logger:{warn:m=>log('社交意图：'+m)}
     // 独立的人生记忆页：兴趣趋势只读展示，不重新触发模型；
     // 旧成长记录由 /persona-growth 读作历史资料，不自动迁移或删除。
     if (req.method === 'GET' && path === '/api/bili-duty/meme-learning') {
-      try{return sendJson(res,200,await memeLearning.status())}
+      const after=Number(url.searchParams.get('after')||0)
+      if(!Number.isSafeInteger(after)||after<0)return sendJson(res,400,{ok:false,error:'无效的观察位置'})
+      try{return sendJson(res,200,await memeLearning.status(after))}
       catch(e){return sendJson(res,400,{ok:false,error:String(e?.message||e).slice(0,180)})}
     }
     if (req.method === 'POST' && path === '/api/bili-duty/meme-learning/reflect') {
